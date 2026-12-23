@@ -116,6 +116,7 @@ export function surroundings(level: Level, state: Flooding): Surroundings {
 
   return {
     boxes,
+    posts: level.posts,
     waterAt: (x, z) => waterAt(level, levels, x, z),
     currentAt(x, z) {
       const total = { x: 0, z: 0 };

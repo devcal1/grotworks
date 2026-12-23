@@ -1,0 +1,195 @@
+import { TUNING } from '../tuning.ts';
+import { BELL, clearance, driftAt, groundAt, START, VOICES } from './canyon.ts';
+import { STEP } from './movement.ts';
+
+const C = TUNING.craft;
+const S = TUNING.sonar;
+
+/** The last active ping: where it was sent from, and what came back. */
+export interface Ping {
+  id: number;
+  /** Seconds since it was sent. */
+  age: number;
+  x: number; z: number;
+  heading: number;
+  /**
+   * Metres to the first rock at the sub's own depth, for bearings evenly spaced clockwise from the
+   * bow. 0 where nothing answered; negative where the rock is low enough to rise over.
+   */
+  echoes: number[];
+  /** Metres of water under the keel. */
+  under: number;
+}
+
+/** A sudden knock to the whole sub. Browsers shake when `id` changes. */
+export interface Jolt { id: number; /** Where on the hull, relative to the sub. */ x: number; z: number; /** Metres a second. */ hard: number }
+
+/** Where the sub is and what drives it. Plain data, sent to browsers as it is. */
+export interface Craft {
+  /** The middle of the hull, in the world. See canyon.ts. */
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  /** Radians clockwise from +X, seen from above. Never wrapped, so it blends smoothly. */
+  heading: number;
+  turning: number;
+  /** The three controls at the helm. Wheel: -1 port to 1 starboard. Ballast: -1 sinks, 1 rises. */
+  wheel: number;
+  throttle: number;
+  ballast: number;
+  /** Is the engine lit? And how many times it has turned, for drawing it. */
+  running: boolean;
+  turns: number;
+  /** At anchor until somebody first touches the throttle or ballast. */
+  moored: boolean;
+  /** 0 in shallow water, 1 where the hull was never meant to go. */
+  strain: number;
+  /** Everything the sea can hear of the sub, 0 to about 1. */
+  noise: number;
+  ping: Ping | null;
+  jolt: Jolt;
+  /** What passive listening makes of the sea: bearings from the bow, clockwise, and loudness. */
+  heard: { kind: 'bell' | 'vent'; bearing: number; loud: number }[];
+  /** Has the sub reached the bell? */
+  through: boolean;
+}
+
+/** The middle of the hull in the coordinates goblins use, and its half sizes. */
+export const MIDDLE = { x: -10.75, y: 1.05, z: 0 };
+const HULL = { long: 16.2, tall: 2.1, wide: 4 };
+/** Places on the hull that can touch rock, relative to its middle. */
+const PROBES: [number, number, number][] = [];
+for (const x of [-1, -0.6, -0.2, 0.2, 0.6, 1]) {
+  // The ends are narrower than the middle.
+  const wide = Math.abs(x) === 1 ? 0.55 : 1;
+  for (const z of [-1, 1]) for (const y of [-1, 0.6]) PROBES.push([x * HULL.long, y * HULL.tall, z * HULL.wide * wide]);
+}
+PROBES.push([HULL.long + 0.4, 0, 0], [-HULL.long - 0.4, 0, 0]);
+
+export const launch = (): Craft => ({
+  ...START, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, running: true, turns: 0, moored: true,
+  strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, z: 0, hard: 0 }, heard: [], through: false,
+});
+
+export const depthOf = (craft: Pick<Craft, 'y'>) => -craft.y;
+export const strainAt = (depth: number) => Math.max(0, (depth - C.safeDepth) / (C.crushDepth - C.safeDepth));
+
+const toward = (from: number, to: number, most: number) => from + Math.max(-most, Math.min(most, to - from));
+const approach = (from: number, to: number, rate: number) => to + (from - to) * Math.exp(-rate * STEP);
+
+/** What a pilot asks of the controls this step: each -1, 0 or 1. */
+export interface Hands { wheel: number; throttle: number; ballast: number }
+
+/** Heave on the controls for one step. With nobody at the wheel it swings back to the middle. */
+export function handle(craft: Craft, hands: Hands | null): void {
+  craft.wheel = hands?.wheel ? toward(craft.wheel, hands.wheel, C.wheelRate * STEP) : toward(craft.wheel, 0, C.wheelReturn * STEP);
+  for (const lever of ['throttle', 'ballast'] as const) {
+    const least = lever === 'throttle' ? -C.reverse : -1;
+    const push = hands?.[lever] ?? 0;
+    if (push) craft[lever] = Math.max(least, Math.min(1, craft[lever] + push * C.leverRate * STEP));
+    // A notch in the middle, so a lever let go nearly upright stands upright.
+    else if (Math.abs(craft[lever]) < C.notch) craft[lever] = toward(craft[lever], 0, 0.3 * STEP);
+    if (push) craft.moored = false;
+  }
+}
+
+/** Something the hull ran into this step, relative to the sub in goblin coordinates. */
+export interface Strike { x: number; z: number; hard: number }
+
+/** Move the sub for one step, carrying some tonnes of water it should not have. */
+export function stepCraft(craft: Craft, flooded: number): Strike | null {
+  const c = craft;
+  const drive = c.running ? c.throttle : 0;
+  c.turns += (c.running ? C.idleTurns + Math.abs(c.throttle) * C.fullTurns : 0) * STEP;
+  c.strain = strainAt(depthOf(c));
+  if (c.moored) return null;
+
+  const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+  const drift = driftAt(c.x, c.z, C.drift);
+  // Speed through the water, along the hull and across it. A long hull slides sideways badly.
+  let ahead = (c.vx - drift.x) * cos + (c.vz - drift.z) * sin;
+  let aside = -(c.vx - drift.x) * sin + (c.vz - drift.z) * cos;
+  ahead = approach(ahead, drive * C.speed, C.push);
+  aside = approach(aside, 0, C.keel);
+  c.vx = ahead * cos - aside * sin + drift.x;
+  c.vz = ahead * sin + aside * cos + drift.z;
+  const heavy = Math.min(C.sinkMost, flooded * C.sinkPerTonne);
+  c.vy = approach(c.vy, c.ballast * C.rise - heavy, C.lift);
+  // The rudder needs water moving over it, though the screw helps a little.
+  const bite = Math.max(-0.6, Math.min(1, ahead / (C.speed * 0.6) + drive * 0.25));
+  c.turning = approach(c.turning, c.wheel * C.turn * bite, C.swing);
+
+  c.heading += c.turning * STEP;
+  c.x += c.vx * STEP;
+  c.y += c.vy * STEP;
+  c.z += c.vz * STEP;
+  if (c.y > C.shallowest) {
+    c.y = C.shallowest;
+    c.vy = Math.min(0, c.vy);
+  }
+  if (Math.hypot(c.x - BELL.x, c.z - BELL.z) < C.arrive) c.through = true;
+  return scrape(c);
+}
+
+/** Keep the hull out of the rock. Returns the hardest knock. */
+function scrape(c: Craft): Strike | null {
+  let strike: Strike | null = null;
+  for (let pass = 0; pass < 2; pass++) {
+    const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+    let worst: { gap: number; nx: number; ny: number; nz: number; x: number; z: number; rx: number; rz: number } | null = null;
+    for (const [x, y, z] of PROBES) {
+      const [rx, rz] = [x * cos - z * sin, x * sin + z * cos];
+      const near = clearance(c.x + rx, c.y + y, c.z + rz);
+      if (near.gap < (worst?.gap ?? 0)) worst = { ...near, x, z, rx, rz };
+    }
+    if (!worst) break;
+    const { gap, nx, ny, nz, rx, rz } = worst;
+    c.x -= nx * gap;
+    c.y -= ny * gap;
+    c.z -= nz * gap;
+    // Speed of that part of the hull into the rock. Turning swings the ends.
+    const into = -((c.vx - c.turning * rz) * nx + c.vy * ny + (c.vz + c.turning * rx) * nz);
+    if (into <= 0) continue;
+    const bounce = into * (1 + C.bounce);
+    c.vx += nx * bounce;
+    c.vy += ny * bounce;
+    c.vz += nz * bounce;
+    // A knock on the end turns the sub away from it.
+    c.turning = Math.max(-C.turn, Math.min(C.turn, c.turning + ((rx * nz - rz * nx) / HULL.long) * into * C.spin));
+    if (into > (strike?.hard ?? 0)) strike = { x: worst.x + MIDDLE.x, z: worst.z, hard: into };
+  }
+  return strike;
+}
+
+/** Send out a ping and listen to what comes back. */
+export function sendPing(craft: Craft): Ping {
+  const { x, y, z, heading } = craft;
+  const echoes = Array.from({ length: S.bearings }, (_, i) => {
+    const way = heading + (i / S.bearings) * Math.PI * 2;
+    const [dx, dz] = [Math.cos(way), Math.sin(way)];
+    for (let far = 4; far < S.range; far += 1) {
+      if (groundAt(x + dx * far, z + dz * far) < y - HULL.tall) continue;
+      // Is there a way over the top within the next few metres?
+      let top = -Infinity;
+      for (let past = 0; past <= 12; past += 2) top = Math.max(top, groundAt(x + dx * (far + past), z + dz * (far + past)));
+      return top < y - HULL.tall + S.lowRock ? -far : far;
+    }
+    return 0;
+  });
+  let ground = -Infinity;
+  for (const [px, , pz] of PROBES) {
+    ground = Math.max(ground, groundAt(x + px * Math.cos(heading) - pz * Math.sin(heading), z + px * Math.sin(heading) + pz * Math.cos(heading)));
+  }
+  return { id: (craft.ping?.id ?? 0) + 1, age: 0, x, z, heading, echoes, under: Math.round(Math.max(0, y - HULL.tall - ground) * 10) / 10 };
+}
+
+/** What can be heard without a ping. The sub's own racket drowns out the sea. */
+export function listen(craft: Craft): Craft['heard'] {
+  const clear = Math.max(0, 1 - craft.noise / S.deafAt);
+  return VOICES.flatMap((v) => {
+    const away = Math.hypot(v.x - craft.x, v.z - craft.z);
+    const loud = v.loud * clear / (1 + (away / S.hearing) ** 2);
+    if (loud < S.faintest) return [];
+    const bearing = Math.atan2(v.z - craft.z, v.x - craft.x) - craft.heading;
+    return [{ kind: v.kind, bearing: Math.atan2(Math.sin(bearing), Math.cos(bearing)), loud }];
+  });
+}

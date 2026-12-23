@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { float, length, mix, positionLocal, sin, smoothstep, uniform, vec3 } from 'three/tsl';
+import { float, length, positionLocal, sin, smoothstep, uniform, vec3 } from 'three/tsl';
 import type { Box, Hatch, Level, Room } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
@@ -155,17 +155,10 @@ function furnish(t: Timber, group: THREE.Group, b: Box, assets: Assets, painted:
     case 'console': {
       for (let i = 0; i < 6; i++) t.block([b.x0, b.y0, b.z0 + (d * i) / 6 + 0.005], [b.x1 - 0.06, b.y1 - 0.05, b.z0 + (d * (i + 1)) / 6 - 0.005], '#4f4a44');
       t.block([b.x0, b.y1 - 0.05, b.z0 - 0.04], [b.x1, b.y1, b.z1 + 0.04], '#75634e');
-      // The sonar's glass, asleep until stage 6.
+      // The case for the sonar's glass, which works.ts draws.
       const [y, r] = [b.y1 + 0.42, 0.34];
       t.shape(new THREE.CylinderGeometry(r + 0.06, r + 0.1, 0.34, 28), place(b.x0 + 0.22, y, z, 0, 0, -Math.PI / 2), '#33323a', IRON, 0.3);
       t.shape(new THREE.TorusGeometry(r + 0.02, 0.045, 8, 32), place(b.x0 + 0.4, y, z, 0, Math.PI / 2), '#8f6330', BRASS, 0.5);
-      const away = length(positionLocal.xy).div(r);
-      const rings = smoothstep(0.06, 0.0, sin(away.mul(12.6)).abs().mul(0.3));
-      const breath = sin(time.mul(0.9)).mul(0.2).add(0.8);
-      const glass = glowing(new THREE.CircleGeometry(r, 40), mix(vec3(0.03, 0.22, 0.17), vec3(0.15, 0.95, 0.7), rings.mul(0.5)).mul(breath).mul(smoothstep(1.1, 0.4, away).add(0.3)));
-      glass.position.set(b.x0 + 0.41, y, z);
-      glass.rotation.y = Math.PI / 2;
-      group.add(glass);
       return;
     }
     case 'engine': {
@@ -177,8 +170,6 @@ function furnish(t: Timber, group: THREE.Group, b: Box, assets: Assets, painted:
         t.shape(new THREE.CylinderGeometry(0.2, 0.22, 0.42, 16), place(cx, y + 0.95, z), '#4a464c', IRON, 0.3);
         t.shape(new THREE.CylinderGeometry(0.235, 0.235, 0.05, 16), place(cx, y + 1.15, z), '#8f6330', BRASS, 0.6);
       }
-      t.shape(new THREE.TorusGeometry(0.5, 0.07, 8, 32), place(b.x1 - 0.02, y + 0.6, z, 0, Math.PI / 2), '#2d2a30', IRON, 0.5);
-      for (let i = 0; i < 3; i++) t.shape(new THREE.BoxGeometry(0.05, 0.96, 0.06), place(b.x1 - 0.02, y + 0.6, z, (i * Math.PI) / 3), '#2d2a30', IRON, 0.4);
       return;
     }
     case 'boiler': {

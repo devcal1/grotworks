@@ -118,7 +118,10 @@ async function run(): Promise<void> {
     const scene = session.scene(now);
     view.draw(me, controls, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
-    prompt.show(me && latest && controls.captured && !me.down && !me.climbing && !latest.loss ? findTarget(SUB, latest.leaks, me) : null, latest, me?.work ?? 0);
+    const able = me && latest && controls.captured && !me.down && !me.climbing && !latest.loss;
+    const taken = new Set(scene?.others.map((p) => p.post));
+    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me) : null, latest, me?.work ?? 0, taken);
+    prompt.advise(able ? me.post : -1, !!able && latest.craft.through, now);
     fate.update(me, latest, view.watching);
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view.under, elapsed / 1000);
     frames++;

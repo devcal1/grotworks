@@ -7,7 +7,9 @@ import { type Body, eyeHeight } from './movement.ts';
 export type Target =
   | { kind: 'leak'; id: number }
   | { kind: 'hatch'; index: number }
-  | { kind: 'pump' };
+  | { kind: 'pump' }
+  | { kind: 'engine' }
+  | { kind: 'post'; index: number };
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -33,5 +35,8 @@ export function findTarget(level: Level, leaks: Leak[], body: Body): Target | nu
     consider({ kind: 'hatch', index }, (h.x0 + h.x1) / 2, 1.05, (h.z0 + h.z1) / 2, 1, 0.8);
   }
   consider({ kind: 'pump' }, level.pump.x, level.pump.y, level.pump.z, 1.05, 0.7);
+  const { flywheel: f } = level;
+  consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
+  for (const [index, { at }] of level.posts.entries()) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);
   return best;
 }

@@ -32,6 +32,15 @@ export class Sound {
   private knock = 0;
   private lost = false;
   private nextGroan = 6;
+  private turns = 0;
+  private engine!: GainNode;
+  private engineTone!: BiquadFilterNode;
+  private pinged = 0;
+  private jolted: number | null = null;
+  private omen = '';
+  private creakIn = 0;
+  private toll = 0;
+  private levers = [0, 0, 0];
   private under = false;
 
   constructor(level: Level) {
@@ -57,6 +66,18 @@ export class Sound {
     // The sea leaning on the hull, and water moving about inside it.
     this.rumble = this.hum(90, 0.16);
     this.slosh = this.hum(420, 0);
+
+    // The engine's drone. Its beat is struck separately, turn by turn.
+    const drone = c.createOscillator();
+    drone.type = 'sawtooth';
+    drone.frequency.value = 41;
+    this.engineTone = c.createBiquadFilter();
+    this.engineTone.type = 'lowpass';
+    this.engineTone.frequency.value = 120;
+    this.engine = c.createGain();
+    this.engine.gain.value = 0;
+    drone.connect(this.engineTone).connect(this.engine).connect(this.at(this.level.flywheel, 5));
+    drone.start();
   }
 
   stop(): void {
@@ -136,11 +157,13 @@ export class Sound {
       this.out.frequency.setTargetAtTime(under ? 420 : 18_000, now, 0.05);
       this.puff(self, { pitch: 700, to: 180, loud: 0.5, long: 0.5, type: 'lowpass' });
     }
-    this.rumble.gain.setTargetAtTime(under ? 0.5 : 0.16, now, 0.2);
+    const way = Math.hypot(sub.craft.vx, sub.craft.vz) / TUNING.craft.speed;
+    this.rumble.gain.setTargetAtTime(under ? 0.5 : 0.14 + way * 0.1 + sub.craft.strain * 0.08, now, 0.4);
     const room = Math.max(0, roomAt(this.level, self.x, self.z));
     const deep = sub.levels[room]! - this.level.rooms[room]!.floors.at(-1)!.y;
     this.slosh.gain.setTargetAtTime(Math.min(0.12, Math.max(0, deep) * 0.12) * (0.7 + 0.3 * Math.sin(now * 1.3)), now, 0.3);
 
+    this.craft(self, sub, dt);
     this.groan(self, sub, dt);
     this.water(sub, dt);
     this.fittings(sub, patches, self);
@@ -189,13 +212,76 @@ export class Sound {
     this.lost = !!sub.loss;
   }
 
+  /** Engine, sonar, knocks, and the hull about to give. */
+  private craft(self: Player, sub: Sub, dt: number): void {
+    const c = sub.craft;
+    const now = this.context!.currentTime;
+    const push = c.running ? 0.25 + Math.abs(c.throttle) * 0.75 : 0;
+    this.engine.gain.setTargetAtTime(push * 0.3, now, 0.4);
+    this.engineTone.frequency.setTargetAtTime(90 + push * 190, now, 0.4);
+    const { flywheel } = this.level;
+    if (Math.floor(c.turns * 2) !== Math.floor(this.turns * 2)) {
+      this.puff(flywheel, { pitch: 170, to: 60, loud: 0.5 + push, long: 0.16, type: 'lowpass' });
+      this.puff(flywheel, { pitch: 1500, to: 700, loud: 0.1 + push * 0.12, long: 0.12, q: 1.5, after: 0.07 });
+    }
+    this.turns = c.turns;
+
+    const sonar = this.level.posts.find((p) => p.kind === 'sonar')!.at;
+    if (c.ping && c.ping.id !== this.pinged && c.ping.age < 1) {
+      // Heard all over the sub, and by anything outside it.
+      this.ring(sonar, { pitch: 1240, to: 1215, loud: 0.5, long: 2.2 }, 10);
+      this.ring(sonar, { pitch: 622, to: 610, loud: 0.3, long: 1.4 }, 10);
+      const near = c.ping.echoes.filter(Boolean).map(Math.abs).sort((a, b) => a - b);
+      for (const part of [0, 0.35, 0.7]) {
+        const far = near[Math.floor(near.length * part)];
+        if (far) this.ring(sonar, { pitch: 1225, to: 1190, loud: 0.13 * (1 - part * 0.6), long: 0.9, attack: 0.06, after: far / TUNING.sonar.speed }, 3);
+      }
+    }
+    this.pinged = c.ping?.id ?? 0;
+    // In the operator's ears: the bell, far away.
+    const bell = c.heard.find((h) => h.kind === 'bell');
+    if (bell && self.post >= 0 && this.level.posts[self.post]!.kind === 'sonar' && (this.toll -= dt) <= 0) {
+      this.toll = 2.85;
+      const ahead = bell.bearing;
+      // The bow is +X, so a bearing becomes a place to the side it comes from.
+      const spot = { x: self.x + Math.cos(ahead) * 3, y: self.y + 1, z: self.z + Math.sin(ahead) * 3 };
+      this.ring(spot, { pitch: 740, to: 732, loud: 0.06 + bell.loud * 0.3, long: 2.2, attack: 0.02 }, 4);
+    }
+
+    if (this.jolted !== null && c.jolt.id !== this.jolted) {
+      const { x, z, hard } = c.jolt;
+      const spot = { x, y: 0.5, z };
+      const loud = Math.min(1, hard / 2);
+      this.puff(spot, { pitch: 110, to: 34, loud: 1.2 + loud * 2, long: 0.5 + loud * 0.5, type: 'lowpass' });
+      this.puff(spot, { pitch: 700, to: 240, loud: 0.5 * loud, long: 1.1, q: 1.2, after: 0.05 });
+      this.creak(spot, 0.2 + loud * 0.35);
+    }
+    this.jolted = c.jolt.id;
+
+    // The hull creaks at the very place it will open, faster as it goes.
+    const omen = sub.omen ? `${sub.omen.x},${sub.omen.z}` : '';
+    if (omen !== this.omen) [this.omen, this.creakIn] = [omen, 0];
+    if (sub.omen && (this.creakIn -= dt) <= 0) {
+      this.creakIn = 1.3 + Math.random() * 0.5;
+      this.creak(sub.omen, 0.3 + c.strain * 0.15);
+    }
+
+    // Levers click along their teeth.
+    const helm = this.level.levers;
+    for (const [i, [value, spot]] of ([[c.throttle, helm.throttle], [c.ballast, helm.ballast], [c.wheel, helm.throttle]] as const).entries()) {
+      const tooth = Math.round(value * 5);
+      if (tooth !== this.levers[i]) this.puff({ ...spot, y: 1.4 }, { pitch: i === 2 ? 420 : 1700, loud: i === 2 ? 0.25 : 0.4, long: 0.04, q: 3 });
+      this.levers[i] = tooth;
+    }
+  }
+
   /** The hull complains now and then, more often the more water is aboard. */
   private groan(self: Player, sub: Sub, dt: number): void {
     if ((this.nextGroan -= dt) > 0) return;
     const wet = sub.levels.reduce((sum, l, i) => sum + Math.max(0, l - this.level.rooms[i]!.rest), 0);
-    this.nextGroan = (9 + Math.random() * 16) / (1 + wet * 0.25);
+    this.nextGroan = (9 + Math.random() * 16) / (1 + wet * 0.25 + sub.craft.strain * 3);
     const side = Math.random() < 0.5 ? -4 : 4;
-    this.creak({ x: self.x + (Math.random() - 0.5) * 16, y: 1, z: side }, 0.16 + Math.random() * 0.14);
+    this.creak({ x: self.x + (Math.random() - 0.5) * 16, y: 1, z: side }, 0.16 + Math.random() * 0.14 + sub.craft.strain * 0.12);
   }
 
   private creak(spot: Spot, loud: number): void {

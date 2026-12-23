@@ -18,4 +18,11 @@ for (const size of [2, 3, 4]) {
     assert.equal(crew.world.loss, null);
     assert.ok(crew.world.air > 0.1, `${crew.world.air} air left`);
   });
+
+  test(`${size} goblins get through the canyon by sonar alone`, () => {
+    const crew = new Crew(size, 'sailing', 33);
+    crew.play(12 * 60);
+    assert.equal(crew.world.loss, null);
+    assert.ok(crew.world.craft.through, `stopped at ${crew.world.craft.x},${crew.world.craft.z}`);
+  });
 }

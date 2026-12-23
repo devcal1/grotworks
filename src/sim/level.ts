@@ -10,13 +10,16 @@
  * after changing that. The rest is drawn in plain timber by the browser, straight from this file.
  */
 export type BoxKind = 'shell' | 'deck' | 'step' | 'post' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel' | 'bollard'
-  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'hatch' | 'spares';
+  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'hatch' | 'spares' | 'lever';
 
 export interface Box {
   kind: BoxKind;
   x0: number; y0: number; z0: number;
   x1: number; y1: number; z1: number;
 }
+
+/** Somewhere to take hold of controls: where to stand, which way to face, and what to look at. */
+export interface Post { kind: 'helm' | 'sonar'; x: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
 /** The way something on a wall faces: out of the wall, into the room. */
 export type Facing = '+x' | '-x' | '+z' | '-z';
@@ -64,6 +67,11 @@ export interface Level {
   hatches: Hatch[];
   panels: Panel[];
   pump: { x: number; y: number; z: number };
+  posts: Post[];
+  /** The engine's flywheel, where it is stopped and started. */
+  flywheel: { x: number; y: number; z: number };
+  /** The helm's levers: the foot of each stand. */
+  levers: Record<'throttle' | 'ballast', { x: number; y: number; z: number }>;
   /** The barrel that new goblins climb out of: the middle of its lid, and the way it faces. */
   spares: { x: number; y: number; z: number; yaw: number };
   /** The dial that shows how much air is left. */
@@ -175,9 +183,13 @@ const bilgeArea = (BILGE.x + X) * (Z - BILGE.z);
 /** Under the hold's porthole, looking across at the gauge. */
 const SPARES = { x: -11.15, y: 0.95, z: -2.98, yaw: Math.PI };
 
+/** Either side of whoever is at the wheel. */
+const LEVERS = { throttle: { x: 4.05, y: 0.6, z: -0.62 }, ballast: { x: 4.05, y: 0.6, z: -2.18 } };
+
 export const SUB: Level = {
   boxes: [
     ...HELM.boxes,
+    ...Object.values(LEVERS).map((l) => standing('lever', l.x, l.y, l.z, 0.2, 0.7, 0.16)),
     box('shell', STERN - WALL, H, -Z - WALL, X + WALL, HIGH, Z + WALL),
     box('shell', STERN - WALL, DEEP, -Z - WALL, X + WALL, HIGH, -Z),
     box('shell', STERN - WALL, DEEP, Z, X + WALL, HIGH, Z + WALL),
@@ -257,6 +269,12 @@ export const SUB: Level = {
     { room: 5, faces: '+x', at: STERN, u0: -1.1, u1: 2.3, y0: 0.1, y1: 1.3 },
   ],
   pump: { x: -20.5, y: 0.5, z: 2.8 },
+  posts: [
+    { kind: 'helm', x: 3.5, z: -1.4, yaw: -Math.PI / 2, at: { x: 4.1, y: 1.45, z: -1.4 } },
+    { kind: 'sonar', x: -17.85, z: -2.35, yaw: Math.PI / 2, at: { x: -18.6, y: 1.2, z: -2.35 } },
+  ],
+  flywheel: { x: -21.98, y: 0.4, z: 0 },
+  levers: LEVERS,
   spares: SPARES,
   gauge: { x: -10, y: 1.98, z: Z, radius: 0.32, faces: '-z' },
   loose: [

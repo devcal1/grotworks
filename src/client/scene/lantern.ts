@@ -68,11 +68,11 @@ export class Lantern {
   private readonly phase: number;
 
   /** `air` is 1 while flames have plenty to burn, and 0 when the tank is empty. */
-  update(time: number, air = 1): void {
+  update(time: number, air = 1, swing = { x: 0, z: 0 }): void {
     const t = time + this.phase;
     const sway = this.live ? 1 : 0.35;
-    this.group.rotation.x = (Math.sin(t * 1.1) * 0.05 + Math.sin(t * 0.37) * 0.03) * sway;
-    this.group.rotation.z = Math.sin(t * 0.83 + 1) * 0.07 * sway;
+    this.group.rotation.x = (Math.sin(t * 1.1) * 0.05 + Math.sin(t * 0.37) * 0.03) * sway + swing.x * 1.6;
+    this.group.rotation.z = Math.sin(t * 0.83 + 1) * 0.07 * sway + swing.z * 1.6;
     this.flicker = 1 + Math.sin(t * 9.1) * 0.03 + Math.sin(t * 14.7 + 2) * 0.025 + Math.sin(t * 3.3) * 0.035;
     if (air < 1) {
       // Starved flames shrink, and gutter.

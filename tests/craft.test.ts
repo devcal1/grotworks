@@ -1,0 +1,147 @@
+/** The sub under way: its controls, the rock, the sonar, and what the sea hears. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { groundAt, MARKS } from '../src/sim/canyon.ts';
+import { sendPing } from '../src/sim/craft.ts';
+import { SUB } from '../src/sim/level.ts';
+import { BUTTON, STEP } from '../src/sim/movement.ts';
+import { TUNING } from '../src/tuning.ts';
+import { type Player, World } from '../src/sim/world.ts';
+import { seeded } from './crew.ts';
+
+const quiet = () => Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false });
+let seq = 0;
+const run = (w: World, seconds: number, buttons: (p: Player) => number = () => 0) => {
+  for (let i = 0; i < seconds / STEP; i++) {
+    seq++;
+    for (const p of w.players.values()) w.queueInput(p.id, { seq, buttons: buttons(p), yaw: p.yaw, pitch: p.pitch });
+    w.step();
+  }
+};
+/** A goblin with its hands on the wheel or the sonar. */
+const manning = (w: World, post: number) => {
+  const { x, z, yaw } = SUB.posts[post]!;
+  const p = Object.assign(w.addPlayer(), { x, z, yaw, y: post === 0 ? 0.6 : 0, pitch: -0.2 });
+  run(w, 0.3);
+  run(w, 0.3, () => BUTTON.use);
+  assert.equal(p.post, post);
+  run(w, 0.2);
+  return p;
+};
+
+test('the pilot stands still, works all three controls, and lets go with E', () => {
+  const w = quiet();
+  const p = manning(w, 0);
+  const { craft } = w;
+  run(w, 1.5, () => BUTTON.forward | BUTTON.right | BUTTON.jump);
+  assert.ok(craft.throttle > 0.6 && craft.wheel === 1 && craft.ballast > 0.6);
+  assert.ok(Math.abs(p.x - SUB.posts[0]!.x) < 0.01);
+  run(w, 2);
+  assert.equal(craft.wheel, 0, 'a loose wheel comes back');
+  assert.ok(craft.throttle > 0.6, 'levers stay where they are put');
+  run(w, 0.3, () => BUTTON.use);
+  run(w, 0.3);
+  assert.equal(p.post, -1);
+  run(w, 0.5, () => BUTTON.back);
+  assert.ok(p.x < SUB.posts[0]!.x - 0.5, 'walks away');
+});
+
+test('two goblins cannot hold one wheel', () => {
+  const w = quiet();
+  manning(w, 0);
+  const q = Object.assign(w.addPlayer(), { x: 3.4, z: -1.2, y: 0.6, yaw: -Math.PI / 2 });
+  run(w, 0.5, (p) => (p === q ? BUTTON.use : 0));
+  assert.equal(q.post, -1);
+});
+
+test('the sub waits at anchor, then steers, climbs, and sinks when flooded', () => {
+  const w = quiet();
+  w.addPlayer();
+  const { craft } = w;
+  run(w, 20);
+  assert.equal(craft.x, 0);
+  Object.assign(craft, { moored: false, throttle: 0.7, ballast: 0.5 });
+  run(w, 12);
+  assert.ok(craft.x > 12 && craft.y > -22, `${craft.x}, ${craft.y}`);
+  Object.assign(craft, { throttle: 0, ballast: 0, vy: 0 });
+  w.volumes[1] = 160;
+  run(w, 6);
+  assert.ok(craft.vy < -0.5, 'heavy with water');
+});
+
+test('hitting rock never puts the hull inside it, and a hard knock springs a leak close by', () => {
+  const w = quiet();
+  const p = w.addPlayer();
+  const { craft } = w;
+  w.leaking = true;
+  Object.assign(w, { nextLeak: 1e9 });
+  // Straight across the canyon.
+  Object.assign(craft, { moored: false, throttle: 1, heading: Math.PI / 2, y: -34 });
+  let floored = false;
+  for (let i = 0; i < 40 && !w.leaks.length; i++) { run(w, 0.5); floored ||= p.down > 0; }
+  assert.ok(craft.jolt.hard > TUNING.craft.leakAt);
+  assert.ok(craft.jolt.x > -2, 'struck at the bow');
+  assert.equal(w.leaks[0]!.room, 0);
+  run(w, 30);
+  const [bowX, bowZ] = [craft.x + Math.cos(craft.heading) * 16, craft.z + Math.sin(craft.heading) * 16];
+  assert.ok(groundAt(bowX, bowZ) < craft.y + 2.5, 'the bow is in open water');
+  assert.ok(craft.noise > 0.3, 'and it was loud');
+});
+
+test('a ping shows the canyon walls and is loud; the bell is heard only when the sub is quiet', () => {
+  const w = quiet();
+  w.addPlayer();
+  const { craft } = w;
+  const { echoes, under } = sendPing(craft);
+  const [ahead, right, left] = [echoes[0]!, echoes[24]!, echoes[72]!];
+  assert.ok(right > 15 && right < 40 && left > 15 && left < 40, `${right} ${left}`);
+  assert.ok(ahead === 0 || ahead > 60, `${ahead}`);
+  assert.ok(under > 5 && under < 25, `${under}`);
+  run(w, 2);
+  const before = craft.noise;
+  assert.ok(w.ping());
+  assert.ok(!w.ping(), 'must wait for the last');
+  run(w, 0.6);
+  assert.ok(craft.noise > before + 0.3);
+
+  Object.assign(craft, MARKS.at(-30)!, { y: -110, throttle: 1, moored: true });
+  run(w, 15);
+  const loud = craft.heard.find((h) => h.kind === 'bell')?.loud ?? 0;
+  craft.running = false;
+  run(w, 5);
+  assert.ok(craft.noise < 0.02, `${craft.noise}`);
+  assert.ok(craft.heard.find((h) => h.kind === 'bell')!.loud > loud * 1.5);
+});
+
+test('the engine stops at a pull on its flywheel, and then nothing drives the sub', () => {
+  const w = quiet();
+  const p = Object.assign(w.addPlayer(), { x: -21, y: -0.34, z: 0, yaw: Math.PI / 2, pitch: -0.3 });
+  run(w, 1, () => BUTTON.use);
+  assert.equal(w.craft.running, false);
+  assert.equal(p.post, -1);
+  Object.assign(w.craft, { moored: false, throttle: 1 });
+  run(w, 5);
+  assert.ok(Math.hypot(w.craft.vx, w.craft.vz) < 0.4, 'only drifts');
+});
+
+test('a strained hull leaks more often, and always creaks first', () => {
+  const leaks = (y: number) => {
+    const w = Object.assign(new World({ random: seeded(5) }), { mortal: false });
+    w.addPlayer();
+    w.craft.y = y;
+    let count = 0;
+    let creaking = false;
+    for (let i = 0; i < 1200 / STEP; i++) {
+      w.step();
+      if (w.leaks.length) {
+        assert.ok(creaking, 'no warning');
+        count += w.leaks.length;
+        w.leaks.length = 0;
+      }
+      creaking = !!w.sub().omen;
+    }
+    return count;
+  };
+  const [shallow, deep] = [leaks(-20), leaks(-150)];
+  assert.ok(deep > shallow * 1.8, `${shallow} shallow, ${deep} deep`);
+});

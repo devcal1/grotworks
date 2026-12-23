@@ -283,8 +283,8 @@ export class Session {
 }
 
 function bodyOf(p: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing } = p;
-  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing };
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post };
 }
 
 function blend(a: Body, b: Body, t: number): Body {
@@ -294,7 +294,7 @@ function blend(a: Body, b: Body, t: number): Body {
     x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
     vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
     yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
-    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing,
+    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post,
   };
 }
 
@@ -304,9 +304,20 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     ...b,
     levels: b.levels.map((level, i) => mix(a.levels[i]!, level)),
     crank: mix(a.crank, b.crank),
+    craft: blendCraft(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;
       return { ...item, x: mix(was.x, item.x), y: mix(was.y, item.y), z: mix(was.z, item.z), yaw: mix(was.yaw, item.yaw) };
     }),
   };
+}
+
+function blendCraft(a: Sub, b: Sub, t: number): Sub['craft'] {
+  // A new dive starts somewhere else entirely.
+  if (a.dive !== b.dive) return b.craft;
+  const [from, to] = [a.craft, b.craft];
+  const mixed = { ...to };
+  for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'heading', 'turning', 'wheel', 'throttle', 'ballast', 'turns', 'strain', 'noise'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  if (to.ping && from.ping?.id === to.ping.id) mixed.ping = { ...to.ping, age: from.ping.age + (to.ping.age - from.ping.age) * t };
+  return mixed;
 }

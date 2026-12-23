@@ -13,6 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { Session } from '../src/client/session.ts';
 import { startServer } from '../src/server/server.ts';
+import { type Craft, launch } from '../src/sim/craft.ts';
 import { SUB } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
@@ -72,6 +73,9 @@ interface Tour extends Spot {
   /** Fields of the player, and of the world, held as they are for the picture. */
   me?: object;
   world?: object;
+  /** Where the sub is and what it is doing, and whether it has just pinged. */
+  craft?: Partial<Craft>;
+  ping?: boolean;
   wait?: number;
 }
 const WEST = Math.PI / 2;
@@ -122,6 +126,17 @@ const TOURS: Record<string, Tour> = {
     // Never so long ago that the sub dives again by itself.
     world: { lostAt: Infinity, loss: { seconds: 734, mended: 9, woken: 2, ready: [], worst: { room: 5, tonnes: 148, seconds: 192, mended: false }, deaths: [{ look: 1, cause: 'drowned', room: 5, at: 610 }, { look: 2, cause: 'drowned', room: 3, at: 702 }, { look: 0, cause: 'drowned', room: 1, at: 734 }] } },
   },
+  // Stage 6: under way.
+  pilot: { at: [0, 0, 0], yaw: -WEST + 0.0, pitch: 0.02, own: [3.5, 0.6, -1.4], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6, wheel: -0.3, ballast: -0.3 } },
+  'pilot-wall': { at: [4.45, 1.74, -1.35], yaw: -WEST + 0.05, pitch: 0, craft: { x: 58, y: -36, z: -14, heading: -0.75, throttle: 0.2 } },
+  'pilot-deep': { at: [4.45, 1.74, -1.35], yaw: -WEST, pitch: 0, craft: { x: 418, y: -118, z: 160, heading: 0.9, throttle: 0.5, ballast: 0.4, strain: 0.7 } },
+  levers: { at: [2.9, 1.8, 0.2], yaw: -WEST + 0.62, pitch: -0.18, craft: { throttle: 0.8, ballast: -0.7, wheel: 0.5 } },
+  sonar: { at: [-17.75, 1.25, -2.35], yaw: WEST, pitch: 0, ping: true, wait: 3400, craft: { x: 70, y: -36, z: 0, heading: -0.4 } },
+  'sonar-sill': { at: [-17.75, 1.25, -2.35], yaw: WEST, pitch: 0, ping: true, wait: 3400, craft: { x: 170, y: -46, z: -52, heading: -0.1 } },
+  'sonar-quiet': { at: [-17.3, 1.3, -1.9], yaw: WEST + 0.3, pitch: -0.05, wait: 2500, craft: { x: 430, y: -112, z: 160, heading: 0.3, running: false } },
+  'own-sonar': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-17.85, 0, -2.35], me: { post: 1, task: 'station' }, ping: true, wait: 3000, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },
+  flywheel: { at: [-20.2, 0.9, -1.2], yaw: WEST - 0.35, pitch: -0.2, craft: { turns: 0.1 } },
+  leaning: { at: [-6.2, 1.3, 0.4], yaw: WEST - 0.1, pitch: -0.08, wait: 2500, levels: [0.5, 0.6, 0.5, 0.5, 0.5, 0.4], craft: { turning: 0.13, vy: 1.4 } },
   under: { at: [-6.4, 0.9, 0.6], yaw: WEST - 0.1, pitch: 0.12, levels: [1.9, 1.9, 1.9, 1.9, 1.9, 1.9], wait: 3500, crew: [{ x: -9.2, y: 0.8, z: -0.2, yaw: -1.4 }] },
 };
 
@@ -215,6 +230,9 @@ try {
       world.leaks.length = 0;
       held = [];
       Object.assign(world, { air: 1, loss: null });
+      Object.assign(world.craft, launch(), tour.craft);
+      if (tour.craft) held.push([world.craft, tour.craft]);
+      if (tour.ping) world.ping();
       for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0 });
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;

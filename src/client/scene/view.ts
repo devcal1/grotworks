@@ -3,6 +3,7 @@ import { densityFogFactor, fog, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { HELM, type Level, ROOM } from '../../sim/level.ts';
 import { type Body, eyeHeight } from '../../sim/movement.ts';
+import { launch } from '../../sim/craft.ts';
 import type { Patch } from '../../sim/damage.ts';
 import { roomAt, waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
@@ -18,10 +19,12 @@ import { Lantern } from './lantern.ts';
 import { grade, submerged } from './grade.ts';
 import { Leaks } from './leaks.ts';
 import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
-import { Porthole } from './porthole.ts';
+import { Motion } from './motion.ts';
+import { Porthole, setSea } from './porthole.ts';
 import { buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
+import { Works } from './works.ts';
 import { headUnder } from '../../sim/lungs.ts';
 import { TUNING } from '../../tuning.ts';
 
@@ -29,7 +32,7 @@ const GLOOM = new THREE.Color('#120b12');
 const MURK = new THREE.Color('#07282c');
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.rest), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null,
+  levels: level.rooms.map((r) => r.rest), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null,
 });
 
 /** Draws the game. Reads state, never changes it. */
@@ -39,7 +42,6 @@ export class View {
   private readonly camera = new THREE.PerspectiveCamera(75, 1, 0.04, 60);
   private readonly pipeline: THREE.RenderPipeline;
   private readonly lanterns: Lantern[];
-  private readonly portholes: Porthole[];
   private readonly flood: Flood;
   private readonly dust: Dust;
   private readonly wheel: THREE.Object3D;
@@ -49,6 +51,9 @@ export class View {
   private readonly hatches: HatchDoor[];
   private readonly crank: THREE.Mesh;
   private readonly spares: Spares;
+  private readonly works: Works;
+  private readonly motion = new Motion();
+  private readonly tilt = new THREE.Quaternion();
   private readonly bubbles = new Bubbles();
   /** Who was dead last frame, and when each goblin next lets out a breath. */
   private readonly gasps = new Map<number, { dead: boolean; next: number }>();
@@ -121,10 +126,11 @@ export class View {
     this.spares = new Spares(level, assets, painted);
     soak(this.spares.group, 1);
     this.afloat = new Afloat(assets, painted);
-    this.portholes = level.fittings.portholes.map((p) => new Porthole(p));
+    this.works = new Works(level, assets, painted);
+    const portholes = level.fittings.portholes.map((p) => new Porthole(p));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust(ROOM);
-    this.scene.add(this.crank, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, ...this.portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    this.scene.add(this.crank, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -158,8 +164,9 @@ export class View {
   }
 
   draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number, sub: Sub = calm(this.level), patches: Patch[] = []): void {
+    this.motion.update(sub.craft, time, dt);
     const flames = THREE.MathUtils.smoothstep(sub.air, 0, 0.22);
-    for (const lantern of this.lanterns) lantern.update(time, flames);
+    for (const lantern of this.lanterns) lantern.update(time, flames, this.motion.swing);
     const main = this.lanterns[0]!;
     bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
     flameAt.value.copy(main.flame);
@@ -174,9 +181,10 @@ export class View {
     this.leaks.update(sub.leaks, patches, surface, time, dt);
     this.afloat.update(sub.loose, (x, z) => this.wet[Math.max(0, roomAt(this.level, x, z))]!, time, dt);
     this.dust.update(time, main.flame, main.flicker);
-    for (const porthole of this.portholes) porthole.update(time);
-    // Nobody steers yet: the wheel just worries at its rope.
-    this.wheel.rotation.x = Math.sin(time * 0.31) * 0.12 + Math.sin(time * 0.83) * 0.03;
+    setSea(sub.craft, time);
+    this.works.update(sub, this.camera.position.x, time, dt);
+    // Three quarters of a turn each way, and it never quite rests.
+    this.wheel.rotation.x = sub.craft.wheel * 4.7 + Math.sin(time * 0.83) * 0.02;
 
     // From three seconds after death until the next goblin, wait inside the barrel.
     this.watching = !!self?.dead && TUNING.spares.seconds - self.back > BLACKOUT;
@@ -218,9 +226,21 @@ export class View {
       this.camera.rotation.set(-0.08, -0.95 + Math.sin(time * 0.15) * 0.06, 0);
       this.floor = null;
     }
+    this.sway(time);
     this.showHands(self, sub, time, dt);
     this.plunge(sub, time);
     this.pipeline.render();
+  }
+
+  /** Lean the camera a little with the sub, and rattle it after a knock. */
+  private sway(time: number): void {
+    const { roll, pitch, shake } = this.motion;
+    this.tilt.setFromEuler(new THREE.Euler(-roll * 0.55, 0, -pitch * 0.55));
+    this.camera.quaternion.premultiply(this.tilt);
+    if (shake < 0.001) return;
+    this.camera.position.x += Math.sin(time * 71) * shake * 0.5;
+    this.camera.position.y += Math.sin(time * 83 + 1) * shake;
+    this.camera.position.z += Math.sin(time * 67 + 2) * shake * 0.5;
   }
 
   /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
@@ -275,7 +295,7 @@ export class View {
     this.fogDensity.value = this.under ? 0.34 : 0.025;
     (this.scene.background as THREE.Color).copy(this.fogColour.value);
     const room = roomAt(this.level, x, z);
-    this.flood.update(time, sub, this.under ? Math.max(0, room) : -1);
+    this.flood.update(time, sub, this.under ? Math.max(0, room) : -1, this.motion.slosh);
     // Only the lanterns near the camera redraw their shadows; the rest would cost as much unseen.
     for (const { light, group } of this.lanterns) {
       if (light.castShadow) light.shadow.autoUpdate = Math.abs(group.position.x - x) < 7.5;

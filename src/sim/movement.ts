@@ -22,11 +22,15 @@ export interface Body {
   down: number;
   /** Steps left climbing out of the spare-crew barrel. Its velocity waits for the hop at the end. */
   climbing: number;
+  /** Which of the level's posts it has its hands on, or -1. It stands still and works the controls. */
+  post: number;
 }
 
 /** What a goblin moves through. See water.ts for how it follows from the state of the sub. */
 export interface Surroundings {
   boxes: Box[];
+  /** Where to stand at each post. */
+  posts: { x: number; z: number }[];
   /** Height of the water's surface at a place; -Infinity where there is none. */
   waterAt(x: number, z: number): number;
   /** How fast the water there is moving. */
@@ -113,6 +117,15 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     body.climbing--;
     body.y += TUNING.spares.climb / CLIMB_STEPS;
     if (body.climbing === 0) body.vy = TUNING.spares.pop;
+    return;
+  }
+
+  const post = around.posts[body.post];
+  if (post) {
+    // Shuffle up to the controls and stay there.
+    body.x += (post.x - body.x) * 0.2;
+    body.z += (post.z - body.z) * 0.2;
+    body.vx = body.vy = body.vz = 0;
     return;
   }
 

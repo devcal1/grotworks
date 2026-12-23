@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 6**
+**Next stage: 6b**
 
 ## How we work
 
@@ -45,6 +45,7 @@ stage says so.
 | Testing | One playtest session |
 | Hosting | Todd's PC through a temporary link for the playtest, a small rented server later |
 | Saving work | Commit and push to the public repo at the end of every stage |
+| Sub's shape | Rounder, with stacked decks, so rising water takes the low rooms first. Todd asked for this after seeing the stage 4 layout; built at stage 6b |
 | Never in the repo | `reference/`, which holds the design document and other games' screenshots |
 
 ### Defaults Claude chose
@@ -63,6 +64,9 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Tilting sub:** the floor stays level in the simulation. Tilt is faked with camera sway,
   swinging props, sloshing water and sound, so walking never jitters.
 - **Goblins pass through each other** for now, which keeps movement smooth over the network.
+- **Helm:** one goblin at the wheel also works the throttle and ballast levers beside it. E takes hold
+  and lets go. The engine is stopped and started at its flywheel. Added at stage 6.
+- **Heavy water:** water aboard makes the sub sink. Added at stage 6.
 - **Bilge pump:** water leaves only through a hand-cranked pump in the engine room, so a flooded
   compartment must be drained aft through open hatches. Added at stage 4.
 - **Voice** is Discord.
@@ -245,7 +249,7 @@ crew size.
 
 `/clear`
 
-#### [ ] Stage 6: Helm, depth and sonar
+#### [x] Stage 6: Helm, depth and sonar
 
 *Goal: the crew needs each other to get anywhere.*
 
@@ -261,6 +265,20 @@ crew size.
 
 **Done when** an automated pilot steers a route while another player walks inside without
 jitter, and a scripted crew with sonar gets through the canyon.
+
+`/clear`
+
+#### [ ] Stage 6b: A rounder, taller sub
+
+*Goal: water takes the low rooms first, so the crew must choose what to give up.*
+
+- Todd approves drawings of the new layout before anything is built.
+- A rounded hull with decks above one another, joined by ladders and openings that water falls through.
+- Water, movement, collision and leaks on curved walls and stacked rooms. The finished helm is rebuilt
+  to fit. Simulated crews are retuned.
+
+**Done when** water entering high up runs down and fills the sub from the bottom, goblins climb between
+decks without jitter, and the stage 5 and 6 crews still pass.
 
 `/clear`
 

@@ -61,13 +61,18 @@ export class Flood {
   }
 
   /** `diver` is the room whose water the camera is under, or -1. */
-  update(now: number, state: Flooding, diver: number): void {
+  update(now: number, state: Flooding, diver: number, slosh = { x: 0, z: 0 }): void {
     time.value = now;
     const { rooms, hatches } = this.level;
     for (const [i, mesh] of this.surfaces.entries()) {
       const y = state.levels[i]!;
       mesh.position.y = y;
       mesh.userData.standing = Math.min(...rooms[i]!.floors.map((f) => (y > f.y ? y - f.y : 9)));
+      // The surface leans as one, never so far that it bares the floor or climbs the walls.
+      const most = Math.min(0.13, (mesh.userData.standing as number) * 0.4);
+      const lean = (angle: number, half: number) => Math.max(-most / half, Math.min(most / half, angle));
+      mesh.rotation.x = lean(slosh.x, (rooms[i]!.z1 - rooms[i]!.z0) / 2);
+      mesh.rotation.z = lean(slosh.z, (rooms[i]!.x1 - rooms[i]!.x0) / 2);
       // A film on the boards would only flicker; and from below, the underside is drawn instead.
       mesh.visible = diver < 0 && y > rooms[i]!.floors[0]!.y + 0.012 && y < rooms[i]!.ceiling - 0.01;
     }

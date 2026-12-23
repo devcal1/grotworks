@@ -108,6 +108,44 @@ describe('two players', { concurrency: true }, () => {
     });
   }
 
+  test('one steers while the other walks about inside without jitter', async () => {
+    const a = new Bot({ lag: 40, jitter: 20 });
+    const b = new Bot({ lag: 40, jitter: 20 });
+    await b.join(await a.join());
+    const { world } = server.crews.get(a.session.crew)!;
+    world.leaking = false;
+    Object.assign(world.players.get(a.session.id)!, { x: 3.5, y: 0.6, z: -1.4 });
+    a.yaw = -Math.PI / 2;
+    await sleep(500);
+    a.buttons = BUTTON.use;
+    await until(() => a.session.self(1)!.post === 0);
+    a.buttons = BUTTON.forward | BUTTON.right | BUTTON.crouch;
+    await until(() => b.session.latest!.craft.throttle > 0.9);
+    await sleep(2500);
+    b.session.worstCorrection = a.session.worstCorrection = 0;
+    const seen: { t: number; x: number; heading: number; gone: number }[] = [];
+    b.yaw = Math.PI / 2;
+    b.buttons = BUTTON.forward;
+    const start = performance.now();
+    while (performance.now() - start < 1800) {
+      const t = performance.now();
+      const { craft } = b.session.scene(t)!.sub;
+      seen.push({ t, x: b.session.self(1)!.x, heading: craft.heading, gone: Math.hypot(craft.x, craft.z) });
+      await sleep(16);
+    }
+    assert.ok(seen.at(-1)!.x < seen[0]!.x - 3, 'walked');
+    assert.ok(seen.at(-1)!.gone > seen[0]!.gone + 1.5, 'while the sub moved');
+    // The sea must slide past as smoothly as the floor: no frame backwards, none leaping.
+    for (const [i, s] of seen.slice(1).entries()) {
+      const [turn, moved, dt] = [s.heading - seen[i]!.heading, s.gone - seen[i]!.gone, (s.t - seen[i]!.t) / 1000];
+      assert.ok(turn >= -1e-3 && moved >= -1e-3, `went back ${turn}, ${moved}`);
+      assert.ok(moved < (TUNING.craft.speed * 1.3 + 0.3) * dt + 0.02, `leapt ${moved} m in ${dt} s`);
+    }
+    for (const bot of [a, b]) assert.ok(bot.session.worstCorrection < 0.01, `corrected by ${bot.session.worstCorrection}`);
+    a.quit();
+    b.quit();
+  });
+
   test('one can drop and rejoin as the same goblin', async () => {
     const a = new Bot({ lag: 30 });
     const b = new Bot();

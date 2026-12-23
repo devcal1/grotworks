@@ -1,0 +1,131 @@
+/**
+ * The water the sub moves through: a winding canyon with cliffs that reach the surface. World
+ * coordinates, in metres: y is up and the sea's surface is y = 0. The ground is one height for each
+ * place, kept on a grid that the simulation, the sonar and the portholes all read, so what the
+ * pilot sees is exactly what the sub hits.
+ */
+
+/** Points down the middle of the canyon: half its width there, and the height of its floor. */
+const COURSE = [
+  { x: -45, z: 0, half: 24, floor: -44 },
+  { x: 50, z: 0, half: 24, floor: -50 },
+  { x: 140, z: -45, half: 21, floor: -58 },
+  // A sill to climb over.
+  { x: 225, z: -55, half: 21, floor: -37 },
+  { x: 305, z: 0, half: 20, floor: -78 },
+  { x: 345, z: 95, half: 22, floor: -108 },
+  { x: 430, z: 160, half: 19, floor: -138 },
+  { x: 530, z: 150, half: 24, floor: -128 },
+  { x: 600, z: 125, half: 42, floor: -120 },
+];
+/** Rock standing in the way, with room to pass on one side. */
+const SPIRES = [
+  { x: 95, z: -34, top: -22 }, { x: 268, z: -19, top: -20 }, { x: 352, z: 58, top: -62 }, { x: 478, z: 146, top: -92 },
+];
+const RIM = 14;
+
+export const START = { x: 0, y: -26, z: 0 };
+/** A bell on a buoy at the far end. */
+export const BELL = { x: 600, y: -96, z: 125 };
+/** Things that make a noise of their own, for passive listening. */
+export const VOICES: { kind: 'bell' | 'vent'; x: number; y: number; z: number; loud: number }[] = [
+  { kind: 'bell', ...BELL, loud: 1 },
+  { kind: 'vent', x: 172, y: -52, z: -40, loud: 0.45 },
+  { kind: 'vent', x: 330, y: -98, z: 78, loud: 0.45 },
+  { kind: 'vent', x: 500, y: -128, z: 166, loud: 0.45 },
+];
+
+interface Mark { x: number; z: number; half: number; floor: number; /** Which way the canyon runs. */ dx: number; dz: number }
+
+/** The course as a smooth line, a mark every few metres. */
+export const MARKS: Mark[] = [];
+for (let i = 0; i < COURSE.length - 1; i++) {
+  const [a, b, c, d] = [COURSE[Math.max(0, i - 1)]!, COURSE[i]!, COURSE[i + 1]!, COURSE[Math.min(COURSE.length - 1, i + 2)]!];
+  const steps = Math.round(Math.hypot(c.x - b.x, c.z - b.z) / 5);
+  for (let s = 0; s < steps + Number(i === COURSE.length - 2); s++) {
+    const t = s / steps;
+    const curve = (k: 'x' | 'z') => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3);
+    const ease = t * t * (3 - 2 * t);
+    MARKS.push({ x: curve('x'), z: curve('z'), half: b.half + (c.half - b.half) * ease, floor: b.floor + (c.floor - b.floor) * ease, dx: 1, dz: 0 });
+  }
+}
+for (const [i, m] of MARKS.entries()) {
+  const [a, b] = [MARKS[Math.max(0, i - 1)]!, MARKS[Math.min(MARKS.length - 1, i + 1)]!];
+  const long = Math.hypot(b.x - a.x, b.z - a.z);
+  [m.dx, m.dz] = [(b.x - a.x) / long, (b.z - a.z) / long];
+}
+
+/** The mark nearest a place, and how far away it is. */
+export function nearest(x: number, z: number): { index: number; away: number } {
+  let index = 0;
+  let least = Infinity;
+  for (const [i, m] of MARKS.entries()) {
+    const d = (m.x - x) ** 2 + (m.z - z) ** 2;
+    if (d < least) [index, least] = [i, d];
+  }
+  return { index, away: Math.sqrt(least) };
+}
+
+/** Smooth random lumps, about -1 to 1. */
+function lumps(x: number, z: number): number {
+  const hash = (i: number, j: number) => {
+    let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1;
+  };
+  const [i, j] = [Math.floor(x), Math.floor(z)];
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const [f, g] = [ease(x - i), ease(z - j)];
+  return (hash(i, j) * (1 - f) + hash(i + 1, j) * f) * (1 - g) + (hash(i, j + 1) * (1 - f) + hash(i + 1, j + 1) * f) * g;
+}
+
+export const GRID = { x0: -100, z0: -120, cell: 2, wide: 380, deep: 175 };
+let grid: Float32Array | undefined;
+
+/** Ground heights, row by row along z. Worked out the first time anyone asks. */
+export function heights(): Float32Array {
+  if (grid) return grid;
+  grid = new Float32Array(GRID.wide * GRID.deep);
+  for (let j = 0; j < GRID.deep; j++) for (let i = 0; i < GRID.wide; i++) {
+    const [x, z] = [GRID.x0 + i * GRID.cell, GRID.z0 + j * GRID.cell];
+    const { index, away } = nearest(x, z);
+    const { half, floor } = MARKS[index]!;
+    const out = away - half + lumps(x / 17, z / 17) * 3 + lumps(x / 7 + 40, z / 7) * 1.2;
+    // A rounded foot, then a cliff.
+    const rise = out > 0 ? out * 3.4 : 0;
+    let y = floor + rise + 3.5 * Math.exp(-((Math.min(out, 0) / 7) ** 2)) + lumps(x / 11, z / 11 + 9) * 1.6;
+    for (const s of SPIRES) y = Math.max(y, s.top - Math.max(0, Math.hypot(x - s.x, z - s.z) + lumps(x / 5, z / 5) - 2) * 5);
+    grid[j * GRID.wide + i] = Math.min(RIM, y);
+  }
+  return grid;
+}
+
+/** Height of the ground at a place. */
+export function groundAt(x: number, z: number): number {
+  const h = heights();
+  const u = Math.min(GRID.wide - 1.001, Math.max(0, (x - GRID.x0) / GRID.cell));
+  const v = Math.min(GRID.deep - 1.001, Math.max(0, (z - GRID.z0) / GRID.cell));
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const [f, g] = [u - i, v - j];
+  const at = j * GRID.wide + i;
+  return (h[at]! * (1 - f) + h[at + 1]! * f) * (1 - g) + (h[at + GRID.wide]! * (1 - f) + h[at + GRID.wide + 1]! * f) * g;
+}
+
+/** Roughly how far a place is from the nearest rock (negative inside it), and which way is out. */
+export function clearance(x: number, y: number, z: number): { gap: number; nx: number; ny: number; nz: number } {
+  const e = GRID.cell / 2;
+  const sx = (groundAt(x + e, z) - groundAt(x - e, z)) / (2 * e);
+  const sz = (groundAt(x, z + e) - groundAt(x, z - e)) / (2 * e);
+  const long = Math.hypot(sx, 1, sz);
+  return { gap: (y - groundAt(x, z)) / long, nx: -sx / long, ny: 1 / long, nz: -sz / long };
+}
+
+/** How the water itself moves: gently down the canyon, wandering from side to side. */
+export function driftAt(x: number, z: number, speed: number): { x: number; z: number } {
+  const { index } = nearest(x, z);
+  const { dx, dz } = MARKS[index]!;
+  // Still water at both ends.
+  const strength = speed * Math.min(1, index / 12, (MARKS.length - 1 - index) / 12);
+  const aside = Math.sin(index * 0.21) * 0.35;
+  return { x: (dx - dz * aside) * strength, z: (dz + dx * aside) * strength };
+}

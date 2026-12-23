@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stage 5 is finished: the sub floods and its air runs down, goblins drown or choke, new ones climb out
-of a barrel, and a dead crew sees what killed it and dives again. The sub does not move yet.
+Stage 6 is finished: the crew steers the sub through a dark canyon by helm and sonar, under a hull
+that strains with depth. The sub's layout is about to be redrawn, rounder and with stacked decks.
 
 ## Running it
 
@@ -20,7 +20,15 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## What works
 
 - Bow to stern: helm, hold, a gangway with the sonar nook and diving lock either side, engine room.
-  Five hatches. The sonar, engine and diving hatch are scenery until their stages.
+  Five hatches. The diving hatch is scenery until stage 8.
+- At the wheel: A and D steer, W and S throttle, Space and C ballast, E lets go. The sub waits at
+  anchor until a lever moves, coasts a long way, drifts with the current, and sinks with water aboard.
+- At the sonar: Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
+  smears round the rim are sounds. The gold one is the bell at the canyon's end. Our own noise hides them.
+- E at the flywheel stops or starts the engine.
+- Leaks come faster with depth, and the hull creaks at the spot for five seconds first. Hitting rock
+  springs leaks near the blow, and a hard hit floors everyone.
+- The portholes show the real canyon. The camera, lanterns and water sway with the sub.
 - Leaks start as drips and grow in a minute to jets that knock goblins flat. Hold E to nail planks
   over one; two goblins are twice as fast, and the planks stay.
 - Water runs between rooms over sills, faster the deeper it is. It slows, floats and submerges
@@ -33,8 +41,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
-- Simulated crews of two, three and four that ignore leaks die in about four minutes. Ones that mend
-  them survive 30 with 5 to 20% of the air left. They play better than people will, and never died.
+- Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
+  get through the canyon using only sonar, in 4 to 16 minutes. Pairs must stop the sub to mend.
 - On this computer 125 to 200 fps with WebGPU, over 100 with the WebGL 2 fallback.
 
 ## How it fits together
@@ -45,6 +53,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   is how leaks are mended (kept separate so fetched parts can replace it), `use.ts` picks what E
   does, `loose.ts` is floating props, and `lungs.ts` is breath and oxygen. Death, waking and wipes are
   in `world.ts`; `leaking` and `mortal` there switch off trouble for tests and pictures.
+- `src/sim/canyon.ts` is the canyon as a grid of heights, shared by collision, sonar and portholes.
+  `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
+- `Body.post` is the station a goblin is holding; `stepBody` keeps it still there.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
 - `stepBody` in `movement.ts` runs on server and browser alike. It takes `Surroundings`, which
   `water.ts` builds from water levels and hatches, so swimming is predicted too. Jets are decided
@@ -53,6 +64,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `src/client/session.ts` is the netcode. `scene()` gives the crew and sub from one smoothed moment.
 - `src/client/scene/`: `quarters.ts` and `timber.ts` build the plain rooms from `level.ts`; `flood.ts`,
   `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
+- `works.ts` draws levers, dials, flywheel and the sonar's glass. `motion.ts` is all the faked tilt.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
 - `src/client/fate.ts` is everything the page says about breath, death and defeat.
 - `src/client/audio.ts` works out every sound from changes in state. The server sends no sound events.
@@ -62,7 +74,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Whether to keep these goblins or buy or commission one is Todd's open decision (see the plan).
 - Nobody has listened to the sounds. Only their level and freedom from errors were checked.
 - Swimming uses the jumping pose, and station hands do not reach for the real wheel or crank.
-- Water in a room is one flat level; it does not slosh. Only the helm has dust in its light.
+- Water in a room is one flat level that leans with the sub. Only the helm has dust in its light.
 - A goblin that wakes in a flooded hold can drown again before it gets out.
 - Goblins walk through each other, and small clutter does not block them.
 - The models are about 29 MB and are downloaded again on each visit, because the server does not
@@ -73,4 +85,4 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 6, helm, depth and sonar.
+Stage 6b, a rounder and taller sub. It starts from drawings Todd has approved.

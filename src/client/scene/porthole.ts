@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, color, exp, float, floor, Fn, fract, length, max, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3,
+  abs, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
+import { GRID, heights } from '../../sim/canyon.ts';
+import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -13,6 +15,44 @@ const SET_BACK = 0.13;
 
 /** One clock for every window, so they all look out on the same sea. */
 const time = uniform(0);
+/** The middle of the hull in the world, and which way it points. */
+const where = uniform(new THREE.Vector3());
+const facing = uniform(new THREE.Vector2(1, 0));
+/** How much daylight reaches this deep, and how far one can see. */
+const day = uniform(1);
+const sight = uniform(16);
+/** How far the sub has slid past the water: along its length, up, and sideways. */
+const slid = uniform(new THREE.Vector3());
+
+let last: { x: number; y: number; z: number; heading: number } | null = null;
+/** Move the sea past every window. */
+export function setSea(c: Craft, now: number): void {
+  time.value = now;
+  where.value.set(c.x, c.y, c.z);
+  const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+  facing.value.set(cos, sin);
+  day.value = Math.min(1, 1.35 * Math.exp(-depthOf(c) / 52));
+  sight.value = 11 + 11 * day.value;
+  if (last && Math.hypot(c.x - last.x, c.z - last.z) < 5) {
+    const [dx, dz] = [c.x - last.x, c.z - last.z];
+    slid.value.x += dx * cos + dz * sin;
+    slid.value.y += c.y - last.y;
+    // Turning sweeps the view sideways, as if the water were a few metres off.
+    slid.value.z += -dx * sin + dz * cos + (c.heading - last.heading) * 9;
+  }
+  last = { x: c.x, y: c.y, z: c.z, heading: c.heading };
+}
+
+let ground: THREE.DataTexture | undefined;
+/** The very heights the simulation collides with. */
+function groundTexture(): THREE.DataTexture {
+  if (ground) return ground;
+  const half = Uint16Array.from(heights(), (h) => THREE.DataUtils.toHalfFloat(h));
+  ground = new THREE.DataTexture(half, GRID.wide, GRID.deep, THREE.RedFormat, THREE.HalfFloatType);
+  ground.minFilter = ground.magFilter = THREE.LinearFilter;
+  ground.needsUpdate = true;
+  return ground;
+}
 
 /**
  * A round window. The sea beyond is painted on the glass, but each layer slides with the viewer's
@@ -26,10 +66,6 @@ export class Porthole {
     this.group.add(pane);
     if (p.faces === '-x') this.group.rotation.y = -Math.PI / 2;
     this.group.position.set(p.x + (p.faces === '-x' ? SET_BACK : 0), p.y, p.z - (p.faces === '+z' ? SET_BACK : 0));
-  }
-
-  update(now: number): void {
-    time.value = now;
   }
 }
 
@@ -47,6 +83,7 @@ function sea(p: { x: number; y: number; z: number; radius: number; faces: '-x' |
     const ahead = max(look.dot(out), 0.12);
     const drift = vec2(look.dot(right), look.y).div(ahead).toVar();
     const start = vec2(positionWorld.dot(right), positionWorld.y).toVar();
+    const past = vec2(slid.dot(right), slid.y).toVar();
     /** Where the line of sight crosses a plane this many metres outside. */
     const at = (metres: number): Pair => start.add(drift.mul(metres));
 
@@ -55,7 +92,7 @@ function sea(p: { x: number; y: number; z: number; radius: number; faces: '-x' |
     const up = look.y.add(wash.mul(0.22)).toVar();
     let paint: Colour = mix(color('#02060a'), color('#0a1b28'), smoothstep(-0.55, 0.0, up));
     paint = mix(paint, color('#124247'), smoothstep(-0.02, 0.34, up));
-    paint = mix(paint, color('#3b8579'), smoothstep(0.3, 0.85, up)).toVar();
+    paint = mix(paint, color('#3b8579'), smoothstep(0.3, 0.85, up)).mul(mix(vec3(0.16, 0.2, 0.34), vec3(1), day)).toVar();
     const haze = paint.mul(1.0).toVar();
 
     // Shafts of light leaning down from the surface.
@@ -63,7 +100,7 @@ function sea(p: { x: number; y: number; z: number; radius: number; faces: '-x' |
     const slant = beam.x.add(beam.y.mul(0.36));
     const shaft = smoothstep(0.52, 0.82, texture(noise, vec2(slant.mul(0.045).add(time.mul(0.0025)), time.mul(0.004))).r)
       .add(smoothstep(0.55, 0.8, texture(noise, vec2(slant.mul(0.13).sub(time.mul(0.004)), 0.37)).r).mul(0.5));
-    paint = paint.add(color('#3b867e').mul(shaft).mul(smoothstep(-0.2, 0.65, up)).mul(0.36));
+    paint = paint.add(color('#3b867e').mul(shaft).mul(smoothstep(-0.2, 0.65, up)).mul(0.36).mul(day.mul(day)));
 
     // Something large, far off, now and then. Never close enough to be sure.
     const cycle = fract(time.div(83).add(0.12));
@@ -73,50 +110,48 @@ function sea(p: { x: number; y: number; z: number; radius: number; faces: '-x' |
     const beast = smoothstep(0.35, -0.5, abs(swim).sub(girth)).mul(smoothstep(-15.5, -12, far.x)).mul(smoothstep(6.6, 4, far.x));
     paint = mix(paint, haze.mul(0.42), beast.mul(0.75));
 
-    // Rock spires, paler with distance.
-    const rock = (metres: number, foot: number, tall: number, seed: number, dark: number): void => {
-      const q = at(metres).toVar();
-      const ridge = texture(noise, vec2(q.x.add(sin(q.y.mul(4 / metres).add(seed * 20)).mul(0.05 * metres)).sub(q.y.mul(0.22)).mul(0.35 / metres).add(seed), seed)).r;
-      const chips = texture(noise, q.mul(0.9 / metres).add(seed)).b.sub(0.5);
-      const top = ridge.sub(0.42).max(0).mul(tall * 2.4).add(foot).add(chips.mul(tall * 0.16));
-      const face = smoothstep(0.02 * metres, -0.02 * metres, q.y.sub(top));
-      // One loose stroke of lighter paint down the lit side.
-      const lit = smoothstep(0.42, 0.72, texture(noise, vec2(q.y.mul(0.5 / metres), q.x.add(q.y.mul(0.45)).mul(1.1 / metres).add(chips.mul(0.05)).add(seed))).a);
-      const stone = mix(haze, color('#030a0e'), dark).add(color('#1a4a4e').mul(lit).mul(0.12 + 0.12 * dark));
-      paint = mix(paint, stone, face).toVar();
-    };
-    rock(17, -4.5, 11, 0.13, 0.35);
-    rock(10, -3.6, 6, 0.57, 0.62);
-
-    // Kelp, swaying from the foot up.
-    const kelp = (metres: number, every: number, seed: number, dark: number): void => {
-      const q = at(metres).toVar();
-      const sway = sin(q.y.mul(0.9).add(time.mul(0.5)).add(seed * 9)).mul(0.13).add(sin(q.y.mul(2.3).sub(time.mul(0.35))).mul(0.04));
-      const x = q.x.add(sway).div(every).add(seed).toVar();
-      const luck = hash(vec2(floor(x), seed * 13));
-      const off = fract(x).sub(luck.x.mul(0.4).add(0.3)).mul(every);
-      const top = luck.y.mul(4.4).sub(1.6);
-      const leaf = abs(fract(q.y.mul(1.7).add(luck.x.mul(5))).sub(0.5)).mul(0.13).add(0.018);
-      const strand = smoothstep(0.02, 0.0, abs(off).sub(leaf.mul(smoothstep(0, 0.9, top.sub(q.y)))))
-        .mul(smoothstep(0, 0.05, top.sub(q.y))).mul(smoothstep(0.42, 0.44, luck.y));
-      paint = mix(paint, mix(haze, color('#04120f'), dark), strand).toVar();
-    };
-    kelp(6.5, 1.1, 0.31, 0.62);
-    kelp(3.6, 1.5, 0.77, 0.85);
-    rock(4.6, -2.9, 2.6, 0.83, 0.88);
+    // The canyon itself, found by walking along the line of sight until it goes into the ground.
+    const swing = (v: Colour): Colour => vec3(v.x.mul(facing.x).sub(v.z.mul(facing.y)), v.y, v.x.mul(facing.y).add(v.z.mul(facing.x)));
+    const from = swing(positionWorld.sub(vec3(MIDDLE.x, MIDDLE.y, MIDDLE.z))).add(where).toVar();
+    const ray = swing(look).toVar();
+    const height = (spot: Colour): Scalar => texture(groundTexture(), spot.xz.sub(vec2(GRID.x0, GRID.z0)).div(GRID.cell).add(0.5).div(vec2(GRID.wide, GRID.deep))).level(float(0)).r;
+    const reach = float(0.2).toVar();
+    const gap = float(9).toVar();
+    Loop(34, () => {
+      const spot = from.add(ray.mul(reach));
+      gap.assign(spot.y.sub(height(spot)));
+      If(gap.lessThan(0.06).or(reach.greaterThan(46)), () => { Break(); });
+      reach.addAssign(gap.mul(0.24).clamp(0.12, 2.6));
+    });
+    const spot = from.add(ray.mul(reach)).toVar();
+    const slope = vec2(height(spot.add(vec3(1, 0, 0))).sub(height(spot.sub(vec3(1, 0, 0)))), height(spot.add(vec3(0, 0, 1))).sub(height(spot.sub(vec3(0, 0, 1))))).mul(0.5);
+    const normal = vec3(slope.x.negate(), 1, slope.y.negate()).normalize().toVar();
+    // Slabs of rock in loose strokes, with weed where it is flat enough to settle.
+    const along = spot.x.add(spot.z).mul(0.7);
+    const strokes = texture(noise, vec2(spot.y.mul(0.09), along.mul(0.05))).level(float(0)).a.toVar();
+    const lumps = texture(noise, vec2(along.mul(0.11), spot.y.mul(0.13).add(spot.x.mul(0.05)))).level(float(0)).toVar();
+    const tone = smoothstep(0.36, 0.64, strokes.mul(0.6).add(lumps.b.mul(0.4)));
+    const crack = smoothstep(0.72, 0.95, lumps.g).mul(0.6);
+    let stone: Colour = mix(color('#1b3038'), color('#5d7a78'), tone).mul(crack.oneMinus());
+    stone = mix(stone, color('#3d5a35'), smoothstep(0.45, 0.8, normal.y).mul(smoothstep(0.4, 0.6, lumps.r)).mul(0.7));
+    // Lit from above by what daylight is left, and close to by the lanterns behind the glass.
+    const lamp = normal.dot(ray).negate().clamp(0, 1).mul(0.8).add(0.2).mul(1.8).div(reach.mul(reach).mul(0.012).add(1));
+    const light = color('#4d9c98').mul(normal.y.mul(0.6).add(0.4)).mul(day).mul(1.5).add(color('#ffcf94').mul(lamp).mul(0.6));
+    const seen = exp(reach.div(sight).pow(1.5).negate()).mul(smoothstep(0.9, 0.3, gap));
+    paint = mix(paint, stone.mul(light).mul(1.7), seen).toVar();
 
     // Drifting specks near and far, and the odd living light.
     const specks = (metres: number, cell: number, size: number, bright: number): Colour => {
-      const q = at(metres).add(vec2(time.mul(0.05).add(sin(time.mul(0.2).add(metres)).mul(0.1)), time.mul(0.022))).div(cell).toVar();
+      const q = at(metres).add(past).add(vec2(time.mul(0.05).add(sin(time.mul(0.2).add(metres)).mul(0.1)), time.mul(0.022))).div(cell).toVar();
       const luck = hash(floor(q).add(metres * 7)).toVar();
       const d = length(fract(q).sub(luck.yx.mul(0.84).add(0.08))).mul(cell);
       const own = size * 0.5;
       return color('#8fd0cf').mul(exp(d.div(luck.x.mul(size).add(own)).pow(2).mul(-2.2))).mul(smoothstep(0.62, 1, luck.y).mul(bright * 0.75));
     };
     const snow = specks(0.45, 0.17, 0.007, 0.4).add(specks(1.4, 0.36, 0.016, 0.32)).add(specks(3.4, 0.7, 0.034, 0.22));
-    paint = paint.add(snow.mul(smoothstep(-0.9, 0.5, up).mul(0.8).add(0.3)));
+    paint = paint.add(snow.mul(smoothstep(-0.9, 0.5, up).mul(0.8).add(0.3)).mul(day.mul(0.7).add(0.3)));
     const motes = (metres: number, cell: number, tint: string): Colour => {
-      const q = at(metres).add(vec2(sin(time.mul(0.13)).mul(0.5), sin(time.mul(0.17).add(1)).mul(0.3))).div(cell).toVar();
+      const q = at(metres).add(past).add(vec2(sin(time.mul(0.13)).mul(0.5), sin(time.mul(0.17).add(1)).mul(0.3))).div(cell).toVar();
       const luck = hash(floor(q).add(metres * 3)).toVar();
       const d = length(fract(q).sub(luck.mul(0.5).add(0.25))).mul(cell);
       const pulse = sin(time.mul(luck.x.add(0.5)).add(luck.y.mul(40))).mul(0.5).add(0.5).pow(2);

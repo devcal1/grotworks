@@ -54,7 +54,11 @@ export const TUNING = {
   leaks: {
     /** Seconds before the first, then between them, at random within the range. */
     first: 14,
-    every: [16, 30],
+    every: [26, 46],
+    /** Hull strain makes them come this many times sooner, on top of the usual. */
+    strained: 1.6,
+    /** Seconds of creaking at the very spot before a leak opens. */
+    omen: 5,
     /** Chance that a second opens somewhere else moments later. */
     pairChance: 0.4,
     mostOpen: 6,
@@ -73,7 +77,7 @@ export const TUNING = {
   },
   /** By how many are aboard, one to four: how often leaks come, and how fast they pour. */
   crewed: {
-    pace: [0.7, 1, 1.35, 1.7],
+    pace: [0.5, 0.7, 1.15, 1.6],
     pour: [0.8, 1, 1.1, 1.2],
   },
   air: {
@@ -122,5 +126,70 @@ export const TUNING = {
     /** Fastest a doorway's current carries anyone, and how far from it the pull is felt. */
     pull: 3.2,
     pullReach: 1.6,
+  },
+  craft: {
+    /** Metres a second at full throttle, and the share of the throttle's travel that goes astern. */
+    speed: 3.6,
+    reverse: 0.5,
+    /** How briskly the sub gathers way, stops sliding sideways, rises, and starts to turn. Heavy things are slow. */
+    push: 0.16,
+    keel: 0.5,
+    lift: 0.35,
+    swing: 0.7,
+    /** Radians a second with the wheel hard over, and metres a second of rise with ballast blown. */
+    turn: 0.13,
+    rise: 1.5,
+    /** Share of each control's travel per second, and how fast a loose wheel comes back. */
+    wheelRate: 0.9,
+    wheelReturn: 0.7,
+    leverRate: 0.55,
+    notch: 0.07,
+    /** Turns of the flywheel a second. */
+    idleTurns: 0.5,
+    fullTurns: 2.2,
+    /** The canyon's current. */
+    drift: 0.35,
+    /** Water aboard weighs the sub down: metres a second for each tonne, up to a limit. */
+    sinkPerTonne: 0.006,
+    sinkMost: 1.3,
+    shallowest: -5,
+    /** Depth in metres where the hull starts to strain, and where strain reaches 1. */
+    safeDepth: 50,
+    crushDepth: 150,
+    bounce: 0.25,
+    spin: 0.08,
+    /** Knocks harder than this, in metres a second, spring a leak; harder than the second floor everyone. */
+    leakAt: 0.7,
+    floorAt: 1.7,
+    /** Seconds before another knock can do more damage. */
+    knockRest: 3,
+    /** How close to the bell counts as through the canyon. */
+    arrive: 42,
+  },
+  sonar: {
+    /** Metres, and how many directions a ping looks in. */
+    range: 95,
+    bearings: 96,
+    restSeconds: 4,
+    /** Metres a second the ping's ring crosses the glass. Far slower than real sound. */
+    speed: 38,
+    /** Rock no higher than this above the keel shows as something to rise over. */
+    lowRock: 16,
+    /** Passive listening: distance at which a voice is half as loud, own noise that hides everything, and the faintest heard. */
+    hearing: 260,
+    deafAt: 0.75,
+    faintest: 0.02,
+  },
+  /** How loud each thing is. The sea hears the sum. */
+  noise: {
+    idle: 0.12,
+    engine: 0.4,
+    hammer: 0.12,
+    pump: 0.07,
+    ping: 0.6,
+    /** For each metre a second of a knock. */
+    knock: 0.4,
+    /** Seconds for a sudden noise to die away to a third. */
+    fade: 2.5,
   },
 };
