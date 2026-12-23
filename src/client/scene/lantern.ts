@@ -1,59 +1,85 @@
 import * as THREE from 'three/webgpu';
+import { attribute, float, normalLocal, normalView, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
+import type { Level } from '../../sim/level.ts';
+import type { Assets } from './assets.ts';
 
-const WARM = '#ffb067';
+const WARM = '#ffc083';
 
-/** A hanging lantern that sways and flickers. Only some cast live shadows; they are costly. */
+/** A hanging lantern that sways and flickers. Live ones cast moving shadows; they are costly. */
 export class Lantern {
   readonly group = new THREE.Group();
-  private readonly light: THREE.PointLight;
-  private readonly glass: THREE.MeshBasicNodeMaterial;
+  readonly light: THREE.PointLight;
+  /** Where the flame is, in the room. */
+  readonly flame = new THREE.Vector3();
+  /** Current brightness, around 1. */
+  flicker = 1;
+  private readonly glow = uniform(1);
   private readonly power: number;
-  private readonly phase: number;
+  private readonly rope: number;
+  private readonly live: boolean;
 
-  constructor(options: { at: [number, number, number]; rope: number; power: number; shadows: boolean }) {
-    this.power = options.power;
-    this.phase = options.at[0] * 3.7;
-    this.group.position.set(...options.at);
-    const iron = new THREE.MeshStandardNodeMaterial({ color: '#2a2830', roughness: 0.5, metalness: 0.7 });
-    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, y: number) => {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.y = y - options.rope;
-      this.group.add(mesh);
-      return mesh;
-    };
-    const rope = add(new THREE.CylinderGeometry(0.012, 0.012, options.rope - 0.14, 6), new THREE.MeshStandardNodeMaterial({ color: '#7a6040' }), 0);
-    rope.position.y = -(options.rope - 0.14) / 2;
-    add(new THREE.ConeGeometry(0.12, 0.09, 8), iron, 0.15);
-    add(new THREE.CylinderGeometry(0.1, 0.11, 0.035, 8), iron, -0.11);
-    for (let i = 0; i < 4; i++) {
-      const bar = add(new THREE.BoxGeometry(0.012, 0.22, 0.012), iron, 0);
-      bar.position.x = Math.cos(i * Math.PI / 2) * 0.085;
-      bar.position.z = Math.sin(i * Math.PI / 2) * 0.085;
-    }
-    this.glass = new THREE.MeshBasicNodeMaterial();
-    add(new THREE.SphereGeometry(0.055, 14, 10), this.glass, 0).scale.y = 1.3;
+  constructor(at: Level['fittings']['lanterns'][number], index: number, assets: Assets, painted: THREE.Material) {
+    this.power = at.live ? 15 : 5;
+    this.live = at.live;
+    this.rope = at.rope;
+    this.group.position.set(at.x, at.y, at.z);
+    const hang = new THREE.Mesh(assets.props.get(`hang_${index}`)!, painted);
+    const cage = new THREE.Mesh(assets.props.get('lantern')!, cageMaterial(this.glow));
+    cage.position.y = -at.rope;
+    cage.rotation.y = index * 2.1;
+    cage.castShadow = hang.castShadow = at.live;
+
+    // A teardrop flame, white-hot low down and orange at the tip.
+    const material = new THREE.MeshBasicNodeMaterial({ fog: false });
+    const height = smoothstep(-0.03, 0.075, positionLocal.y);
+    const core = normalView.z.clamp(0, 1);
+    material.colorNode = vec3(1, float(0.72).sub(height.mul(0.42)), float(0.34).sub(height.mul(0.3))).mul(core.mul(14).add(8)).mul(this.glow);
+    const profile = [[0, -0.035], [0.017, -0.03], [0.026, -0.012], [0.024, 0.01], [0.013, 0.042], [0.004, 0.07], [0, 0.082]];
+    const flame = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 12), material);
+    flame.position.y = -at.rope;
+    this.flameShape = flame;
 
     this.light = new THREE.PointLight(WARM, this.power, 0, 2);
-    this.light.position.y = -options.rope;
-    if (options.shadows) {
+    this.light.position.y = -at.rope;
+    if (at.live) {
       this.light.castShadow = true;
-      this.light.shadow.mapSize.set(1024, 1024);
-      // Starts outside the lantern's own frame.
-      this.light.shadow.camera.near = 0.2;
+      this.light.shadow.mapSize.set(2048, 2048);
+      this.light.shadow.camera.near = 0.04;
       this.light.shadow.camera.far = 12;
       this.light.shadow.bias = -0.002;
-      this.light.shadow.normalBias = 0.03;
-      this.light.shadow.radius = 4;
+      this.light.shadow.normalBias = 0.02;
+      this.light.shadow.radius = 5;
     }
-    this.group.add(this.light);
+    this.group.add(hang, cage, flame, this.light);
+    this.phase = at.x * 3.7;
   }
+  private readonly flameShape: THREE.Mesh;
+  private readonly phase: number;
 
   update(time: number): void {
     const t = time + this.phase;
-    this.group.rotation.x = Math.sin(t * 1.1) * 0.035;
-    this.group.rotation.z = Math.sin(t * 0.83 + 1) * 0.045;
-    const flicker = 1 + Math.sin(t * 9.1) * 0.025 + Math.sin(t * 14.7 + 2) * 0.02 + Math.sin(t * 3.3) * 0.03;
-    this.light.intensity = this.power * flicker;
-    this.glass.color.set(WARM).multiplyScalar(9 * flicker);
+    const sway = this.live ? 1 : 0.35;
+    this.group.rotation.x = (Math.sin(t * 1.1) * 0.05 + Math.sin(t * 0.37) * 0.03) * sway;
+    this.group.rotation.z = Math.sin(t * 0.83 + 1) * 0.07 * sway;
+    this.flicker = 1 + Math.sin(t * 9.1) * 0.03 + Math.sin(t * 14.7 + 2) * 0.025 + Math.sin(t * 3.3) * 0.035;
+    this.light.intensity = this.power * this.flicker;
+    this.glow.value = this.flicker;
+    this.flameShape.scale.set(1, 1 + (this.flicker - 1) * 3, 1);
+    this.flameShape.rotation.z = -this.group.rotation.z * 1.5;
+    this.flame.set(0, -this.rope, 0).applyEuler(this.group.rotation).add(this.group.position);
   }
+}
+
+/**
+ * The cage is so close to the flame that real lighting burns it out to white. Instead its
+ * inside glows warmly and its outside stays dark iron.
+ */
+function cageMaterial(glow: THREE.UniformNode<'float', number>): THREE.MeshBasicNodeMaterial {
+  const material = new THREE.MeshBasicNodeMaterial();
+  const paint = attribute<'vec4'>('_tint', 'vec4');
+  const inward = normalLocal.dot(positionLocal.normalize().negate());
+  const lit = smoothstep(-0.35, 0.9, inward).mul(2.6).add(0.12).mul(glow);
+  const edge = paint.w.mul(0.05);
+  material.colorNode = paint.xyz.mul(paint.xyz).add(edge).mul(vec3(1, 0.6, 0.3)).mul(lit);
+  return material;
 }

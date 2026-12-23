@@ -55,7 +55,7 @@ test('random play never leaves the room or ends up inside anything', () => {
   const b = at(0, 0, 0);
   for (let i = 0; i < 4000; i++) {
     hold(b, Math.floor(random() * 64), 1 + Math.floor(random() * 12), random() * 6.28);
-    assert.ok(Math.abs(b.x) < ROOM.halfX && Math.abs(b.z) < ROOM.halfZ && b.y >= 0, `escaped at ${b.x},${b.y},${b.z}`);
+    assert.ok(Math.abs(b.x) < ROOM.halfX && Math.abs(b.z) < ROOM.halfZ && b.y >= ROOM.low, `escaped at ${b.x},${b.y},${b.z}`);
     assert.ok(hasRoom(boxes, b.x, b.y, b.z, bodyHeight(b.crouched) - 0.01), `stuck at ${b.x},${b.y},${b.z}`);
   }
 });

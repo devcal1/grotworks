@@ -11,7 +11,8 @@
     "build": "vite build",
     "start": "node src/server/main.ts",
     "check": "node scripts/check.ts",
-    "shots": "node scripts/shots.ts"
+    "shots": "node scripts/shots.ts",
+    "art": "node art/build.ts"
   },
   "dependencies": {
     "three": "0.188.0",

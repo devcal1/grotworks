@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 2**
+**Next stage: 3**
 
 ## How we work
 
@@ -104,6 +104,9 @@ Models, symbols and interface are original. The references set the style and are
 - **Fallback:** browsers without WebGPU drop to WebGL 2 automatically. It should run there,
   but is not tuned for it.
 - **Lighting:** a few baked lights for mood, with live shadows from one or two lanterns only.
+  Fixed scenery takes its soft light from a light map; moving things are lit live.
+- **Models** store colour, wear and metal at each corner instead of using textures. One painted
+  material draws them all.
 - **Networking:** WebSockets. The server owns the sub, water, oxygen, monsters and players,
   and browsers send inputs. Your own movement is predicted locally and corrected; other
   players are smoothed. Starting rates: 30 simulation steps and 20 updates a second.
@@ -157,12 +160,12 @@ network delay, and one can drop and rejoin.
 
 `/clear`
 
-#### [ ] Stage 2: The finished room
+#### [x] Stage 2: The finished room
 
 *Goal: one corner of the sub at final quality. This sets the standard for the whole game.*
 
-First step: confirm with Todd the exact Blender file and size, then download it. The plan is
-the 5.2 long-term release, run from a folder, with no sudo needed.
+Blender 5.2.6, the long-term release, is unpacked at `~/.local/opt/blender-5.2.6`. Todd approved
+the download. `npm run art` rebuilds every model.
 
 - Blender scripts for planks, beams, iron straps, rivets, rope, barrels, a lantern, a pipe
   run, a porthole and the ship's wheel. Edges are bevelled and worn; nothing is straight.

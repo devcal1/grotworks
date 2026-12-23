@@ -4,3 +4,4 @@ reference/
 *.log
 .env*
 shots/
+__pycache__/

@@ -1,0 +1,50 @@
+/**
+ * Rebuilds every model, texture and light bake from its script: npm run art
+ * Name some to rebuild only those: npm run art -- props room
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { ROOM, TEST_ROOM } from '../src/sim/level.ts';
+
+const BLENDER = process.env.BLENDER ?? join(homedir(), '.local/opt/blender-5.2.6/blender');
+/** What can be built, and how. The two brushes are separate so they can be painted at once. */
+const SCRIPTS: Record<string, string[]> = {
+  'brush-grain': ['brushes.py', '--', 'brush-grain'],
+  'brush-dabs': ['brushes.py', '--', 'brush-dabs'],
+  props: ['props.py'],
+  room: ['room.py'],
+};
+const names = Object.keys(SCRIPTS);
+
+if (!existsSync(BLENDER)) {
+  console.error(`Blender 5.2 not found at ${BLENDER}. Unpack it there, or set BLENDER to its path.`);
+  process.exit(1);
+}
+const wanted = process.argv.slice(2);
+const unknown = wanted.filter((name) => !names.includes(name));
+if (unknown.length) {
+  console.error(`No script called ${unknown.join(', ')}. There are: ${names.join(', ')}`);
+  process.exit(1);
+}
+const root = resolve(import.meta.dirname, '..');
+for (const folder of ['public/models', 'public/textures']) mkdirSync(join(root, folder), { recursive: true });
+const level = join(tmpdir(), `grotworks-level-${process.pid}.json`);
+writeFileSync(level, JSON.stringify({ room: ROOM, ...TEST_ROOM }));
+
+const results = await Promise.all((wanted.length ? wanted : names).map((name) => new Promise<boolean>((done) => {
+  const started = performance.now();
+  let output = '';
+  const blender = spawn(BLENDER, ['-b', '--factory-startup', '--python-exit-code', '1', '-P', join(root, 'art', SCRIPTS[name]![0]!), ...SCRIPTS[name]!.slice(1)], {
+    cwd: root, env: { ...process.env, GROTWORKS_LEVEL: level },
+  });
+  blender.stdout.on('data', (d) => (output += d));
+  blender.stderr.on('data', (d) => (output += d));
+  blender.on('close', (code) => {
+    console.log(`${code === 0 ? 'built' : 'FAILED'}  ${name} (${((performance.now() - started) / 1000).toFixed(0)}s)`);
+    console.log(code === 0 ? output.split('\n').filter((line) => line.startsWith('public/')).join('\n') : output);
+    done(code === 0);
+  });
+})));
+process.exit(results.every(Boolean) ? 0 : 1);
