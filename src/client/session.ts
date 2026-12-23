@@ -283,8 +283,8 @@ export class Session {
 }
 
 function bodyOf(p: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post } = p;
-  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post };
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder };
 }
 
 function blend(a: Body, b: Body, t: number): Body {
@@ -294,7 +294,7 @@ function blend(a: Body, b: Body, t: number): Body {
     x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
     vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
     yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
-    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post,
+    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post, ladder: b.ladder,
   };
 }
 

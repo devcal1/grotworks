@@ -121,7 +121,7 @@ async function run(): Promise<void> {
     const able = me && latest && controls.captured && !me.down && !me.climbing && !latest.loss;
     const taken = new Set(scene?.others.map((p) => p.post));
     prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me) : null, latest, me?.work ?? 0, taken);
-    prompt.advise(able ? me.post : -1, !!able && latest.craft.through, now);
+    prompt.advise(able ? me.post : -1, !!able && me.ladder >= 0, !!able && latest.craft.through, now);
     fate.update(me, latest, view.watching);
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view.under, elapsed / 1000);
     frames++;

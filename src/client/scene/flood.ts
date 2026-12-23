@@ -3,8 +3,9 @@ import {
   cameraFar, cameraNear, cameraPosition, color, exp, float, floor, Fn, fract, length, max, mix, perspectiveDepthToViewZ,
   positionView, positionWorld, screenUV, sin, smoothstep, texture, uniform, vec2, vec3, viewportDepthTexture, viewportSharedTexture,
 } from 'three/tsl';
-import type { Hatch, Level } from '../../sim/level.ts';
-import { type Flooding, shutAt } from '../../sim/water.ts';
+import { type Hatch, type Level, type Room, reachOf } from '../../sim/level.ts';
+import { brimming, type Flooding, shutAt, waterAt } from '../../sim/water.ts';
+import { Falls } from './falls.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -28,22 +29,35 @@ const lamps = [0, 1].map((which) => ({
 /** How deep the water being drawn is over the floor it last covered. Films get little foam. */
 const standing = uniform(1).onObjectUpdate(({ object }) => (object?.userData.standing as number | undefined) ?? 1);
 
-/** All the water inside the sub: a surface in every room, one in every doorway, and its underside. */
+/** All the water inside the sub: a surface in every room, one in every doorway, what pours between decks, and its underside. */
 export class Flood {
   readonly group = new THREE.Group();
   private readonly level: Level;
   private readonly surfaces: THREE.Mesh[];
+  /** Water over each hole in a deck, for when the room below is full. */
+  private readonly plugs: THREE.Mesh[];
+  private readonly falls: Falls;
+  private readonly halves: number[];
   private readonly doorways: THREE.Mesh[];
   private readonly under: THREE.Mesh;
 
   /** `lamps` lists the lamps in each room. */
   constructor(level: Level, lamps: Lamp[][]) {
     this.level = level;
+    this.halves = level.rooms.map(reachOf);
+    this.falls = new Falls(level);
+    this.group.add(this.falls.group);
     const material = waterMaterial();
     this.surfaces = level.rooms.map((room, i) => {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, room.z1 - room.z0).rotateX(-Math.PI / 2), material);
-      mesh.position.set((room.x0 + room.x1) / 2, room.rest, (room.z0 + room.z1) / 2);
+      const mesh = new THREE.Mesh(surfaceGeometry(level, room, i), material);
+      mesh.position.set((room.x0 + room.x1) / 2, room.floor, 0);
       mesh.userData.lamps = lamps[i];
+      return mesh;
+    });
+    this.plugs = level.openings.map((o) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.x1 - o.x0, o.z1 - o.z0).rotateX(-Math.PI / 2), material);
+      mesh.position.set((o.x0 + o.x1) / 2, 0, (o.z0 + o.z1) / 2);
+      mesh.userData.lamps = lamps[o.rooms[1]];
       return mesh;
     });
     this.doorways = level.hatches.map((h) => {
@@ -54,41 +68,77 @@ export class Flood {
     });
     this.under = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), undersideMaterial());
     this.under.visible = false;
-    for (const mesh of [...this.surfaces, ...this.doorways, this.under]) {
+    for (const mesh of [...this.surfaces, ...this.plugs, ...this.doorways, this.under]) {
       mesh.renderOrder = 5;
       this.group.add(mesh);
     }
   }
 
-  /** `diver` is the room whose water the camera is under, or -1. */
-  update(now: number, state: Flooding, diver: number, slosh = { x: 0, z: 0 }): void {
+  /** `diver` is where the camera is, if it is under water. */
+  update(now: number, state: Flooding, diver: { x: number; y: number; z: number } | null, slosh = { x: 0, z: 0 }): void {
     time.value = now;
-    const { rooms, hatches } = this.level;
+    const { rooms, hatches, openings } = this.level;
     for (const [i, mesh] of this.surfaces.entries()) {
       const y = state.levels[i]!;
       mesh.position.y = y;
-      mesh.userData.standing = Math.min(...rooms[i]!.floors.map((f) => (y > f.y ? y - f.y : 9)));
+      mesh.userData.standing = Math.max(0.01, y - rooms[i]!.floor);
       // The surface leans as one, never so far that it bares the floor or climbs the walls.
       const most = Math.min(0.13, (mesh.userData.standing as number) * 0.4);
       const lean = (angle: number, half: number) => Math.max(-most / half, Math.min(most / half, angle));
-      mesh.rotation.x = lean(slosh.x, (rooms[i]!.z1 - rooms[i]!.z0) / 2);
+      mesh.rotation.x = lean(slosh.x, this.halves[i]!);
       mesh.rotation.z = lean(slosh.z, (rooms[i]!.x1 - rooms[i]!.x0) / 2);
       // A film on the boards would only flicker; and from below, the underside is drawn instead.
-      mesh.visible = diver < 0 && y > rooms[i]!.floors[0]!.y + 0.012 && y < rooms[i]!.ceiling - 0.01;
+      mesh.visible = !diver && y > rooms[i]!.floor + 0.012 && y < rooms[i]!.ceiling - 0.01;
     }
-    this.under.visible = diver >= 0;
-    if (diver >= 0) {
-      const r = rooms[diver]!;
-      this.under.position.set((r.x0 + r.x1) / 2, state.levels[diver]!, (r.z0 + r.z1) / 2);
-      this.under.scale.set(r.x1 - r.x0, 1, r.z1 - r.z0);
+    this.falls.update(now, state.levels, !!diver);
+    for (const [i, o] of openings.entries()) {
+      const above = this.surfaces[o.rooms[1]]!;
+      const plug = this.plugs[i]!;
+      plug.visible = o.rooms[0] !== o.rooms[1] && above.visible && brimming(this.level, state.levels, o);
+      if (!plug.visible) continue;
+      // It rocks as part of the surface round it.
+      const [dx, dz] = [plug.position.x - above.position.x, plug.position.z];
+      plug.position.y = above.position.y + dx * Math.tan(above.rotation.z) - dz * Math.tan(above.rotation.x);
+      plug.rotation.copy(above.rotation);
+      plug.userData.standing = above.userData.standing;
+    }
+    this.under.visible = !!diver;
+    if (diver) {
+      // The surface overhead may belong to a room on a higher deck.
+      const y = waterAt(this.level, state.levels, diver.x, diver.y, diver.z);
+      const r = rooms.find((q, i) => state.levels[i] === y && diver.x > q.x0 - 0.4 && diver.x < q.x1 + 0.4) ?? rooms[0]!;
+      this.under.position.set((r.x0 + r.x1) / 2, y, 0);
+      this.under.scale.set(r.x1 - r.x0, 1, 9);
     }
     for (const [i, hatch] of hatches.entries()) {
       const levels = hatch.rooms.map((r) => state.levels[r]!) as [number, number];
       const mesh = this.doorways[i]!;
-      mesh.visible = diver < 0 && Math.max(...levels) > hatch.y0 + 0.004;
-      if (mesh.visible) shapeSheet(mesh.geometry, hatch, levels, state.open[i]!, hatch.rooms.map((r) => rooms[r]!.floors.at(-1)!.y) as [number, number]);
+      mesh.visible = !diver && Math.max(...levels) > hatch.y0 + 0.004;
+      if (mesh.visible) shapeSheet(mesh.geometry, hatch, levels, state.open[i]!, hatch.rooms.map((r) => rooms[r]!.floor) as [number, number]);
     }
   }
+}
+
+/** A flat sheet wide enough to lose its edges in the hull, with gaps where ladders come up through the floor. */
+function surfaceGeometry(level: Level, room: Room, index: number): THREE.BufferGeometry {
+  const middle = (room.x0 + room.x1) / 2;
+  const half = reachOf(room);
+  const holes = level.openings.filter((o) => o.rooms[1] === index && o.rooms[0] !== index);
+  const lines = (a: number, b: number, cuts: number[]) => [...new Set([a, ...cuts, b])].sort((p, q) => p - q);
+  const xs = lines(room.x0, room.x1, holes.flatMap((o) => [o.x0, o.x1]));
+  const zs = lines(-half, half, holes.flatMap((o) => [o.z0, o.z1]));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(xs.flatMap((x) => zs.flatMap((z) => [x - middle, 0, z])), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(xs.flatMap(() => zs.flatMap(() => [0, 1, 0])), 3));
+  const order: number[] = [];
+  for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) {
+    const [x, z] = [(xs[i - 1]! + xs[i]!) / 2, (zs[j - 1]! + zs[j]!) / 2];
+    if (holes.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1)) continue;
+    const at = (a: number, b: number) => a * zs.length + b;
+    order.push(at(i - 1, j - 1), at(i - 1, j), at(i, j), at(i - 1, j - 1), at(i, j), at(i, j - 1));
+  }
+  g.setIndex(order);
+  return g;
 }
 
 /** Two joined strips, one from each side of a doorway to where the hatch shuts. */
@@ -101,12 +151,10 @@ function sheetGeometry(): THREE.BufferGeometry {
 }
 
 function shapeSheet(g: THREE.BufferGeometry, h: Hatch, [low, high]: [number, number], open: boolean, floors: [number, number]): void {
-  const across = h.axis === 'x';
   const middle = shutAt(h);
-  const [a0, a1] = across ? [h.x0, h.x1] : [h.z0, h.z1];
-  const [d0, d1] = across ? [h.z0, h.z1] : [h.x0, h.x1];
+  const { x0: a0, x1: a1, z0: d0, z1: d1 } = h;
   const [wetLow, wetHigh] = [low > h.y0, high > h.y0];
-  const hidden = -5;
+  const hidden = -9;
   let rows: [number, number][];
   if (open) {
     // Water bends over the sill, then drops in a curtain to whatever is on the emptier side.
@@ -123,9 +171,8 @@ function shapeSheet(g: THREE.BufferGeometry, h: Hatch, [low, high]: [number, num
   }
   const position = g.getAttribute('position') as THREE.BufferAttribute;
   for (const [i, [a, y]] of rows.entries()) {
-    const [first, second] = across ? [d1, d0] : [d0, d1];
-    position.setXYZ(i * 2, across ? a : first, y, across ? first : a);
-    position.setXYZ(i * 2 + 1, across ? a : second, y, across ? second : a);
+    position.setXYZ(i * 2, a, y, d1);
+    position.setXYZ(i * 2 + 1, a, y, d0);
   }
   position.needsUpdate = true;
 }

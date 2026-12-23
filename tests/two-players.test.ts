@@ -3,8 +3,11 @@ import { after, before, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Session, type SessionOptions } from '../src/client/session.ts';
 import { type RunningServer, startServer } from '../src/server/server.ts';
+import { MID, TOP } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
+import { mountAt } from '../src/sim/hull.ts';
 import { TUNING } from '../src/tuning.ts';
+import { besides } from './crew.ts';
 
 let server: RunningServer;
 before(async () => { server = await startServer({ port: 0 }); });
@@ -66,9 +69,12 @@ describe('two players', { concurrency: true }, () => {
       const b = new Bot({ lag, jitter });
       await b.join(await a.join());
       await until(() => a.sees(b.session.id) && b.sees(a.session.id));
+      // Somewhere with room to pace.
+      Object.assign(server.crews.get(a.session.crew)!.world.players.get(a.session.id)!, { x: -1.6, y: MID, z: 0.9 });
       await sleep(2500); // let the delay estimate settle
 
       // Player A paces east and west; watch it on B's screen at 60 frames a second.
+      a.session.worstCorrection = 0;
       a.yaw = -Math.PI / 2;
       const seen: { t: number; x: number }[] = [];
       const start = performance.now();
@@ -114,7 +120,8 @@ describe('two players', { concurrency: true }, () => {
     await b.join(await a.join());
     const { world } = server.crews.get(a.session.crew)!;
     world.leaking = false;
-    Object.assign(world.players.get(a.session.id)!, { x: 3.5, y: 0.6, z: -1.4 });
+    Object.assign(world.players.get(a.session.id)!, { x: 7.8, y: MID, z: -0.3 });
+    Object.assign(world.players.get(b.session.id)!, { x: 6.9, y: TOP, z: 0.8 });
     a.yaw = -Math.PI / 2;
     await sleep(500);
     a.buttons = BUTTON.use;
@@ -181,11 +188,12 @@ describe('two players', { concurrency: true }, () => {
     const { world } = server.crews.get(a.session.crew)!;
     world.leaking = false;
     for (const mender of [a, b]) {
-      const leak = world.addLeak({ x: 2.6, y: 0.9, z: 3.5, faces: '-z', room: 0 })!;
+      const leak = world.addLeak({ ...mountAt(9.7, 1, 1), room: 0 })!;
       const other = mender === a ? b : a;
       await until(() => [a, b].every((s) => s.session.latest?.leaks[0]?.id === leak.id));
-      Object.assign(world.players.get(mender.session.id)!, { x: 2.3, y: 0, z: 2.8, vx: 0, vz: 0 });
-      mender.yaw = Math.PI;
+      Object.assign(world.players.get(mender.session.id)!, { ...besides(leak)[0], vx: 0, vz: 0 });
+      const spot = besides(leak)[0]!;
+      mender.yaw = Math.atan2(spot.x - leak.x, spot.z - leak.z);
       mender.buttons = BUTTON.use;
       await until(() => other.sees(mender.session.id)?.task === 'hammer');
       await until(() => [a, b].every((s) => s.session.patches.some((p) => p.id === leak.id) && !s.session.latest!.leaks.length));
@@ -194,7 +202,8 @@ describe('two players', { concurrency: true }, () => {
 
     // Afloat in a flooded helm, prediction still agrees with the server.
     world.open.fill(false);
-    world.volumes[0] = 100;
+    world.volumes[4] = 90;
+    world.volumes[0] = 60;
     await sleep(1500);
     a.session.worstCorrection = 0;
     a.yaw = Math.PI / 2;
@@ -217,9 +226,9 @@ describe('two players', { concurrency: true }, () => {
     const me = world.players.get(a.session.id)!;
     me.breath = 0;
     world.air = 0.5;
-    world.volumes[0] = 200;
+    world.volumes[4] = world.volumes[0] = 200;
     await until(() => a.session.self(1)?.dead && b.sees(a.session.id)?.dead);
-    world.volumes[0] = 0;
+    world.volumes.fill(0);
     me.back = 0.2;
     await until(() => b.sees(a.session.id)!.climbing > 0);
     await until(() => a.session.self(1)!.climbing > 0);

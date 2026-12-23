@@ -1,6 +1,7 @@
-import { NORMAL, type Level } from '../sim/level.ts';
+import { outOf } from '../sim/hull.ts';
+import { type Level } from '../sim/level.ts';
 import { headUnder } from '../sim/lungs.ts';
-import { roomAt, waterAt } from '../sim/water.ts';
+import { brimming, roomAt, waterAt } from '../sim/water.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 
@@ -22,6 +23,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private rumble!: GainNode;
   private slosh!: GainNode;
+  private readonly falls: { gain: GainNode; tone: BiquadFilterNode; panner: PannerNode }[] = [];
   private readonly roars = new Map<number, Roar>();
   private readonly walkers = new Map<number, Walker>();
   private open: boolean[] | null = null;
@@ -159,13 +161,14 @@ export class Sound {
     }
     const way = Math.hypot(sub.craft.vx, sub.craft.vz) / TUNING.craft.speed;
     this.rumble.gain.setTargetAtTime(under ? 0.5 : 0.14 + way * 0.1 + sub.craft.strain * 0.08, now, 0.4);
-    const room = Math.max(0, roomAt(this.level, self.x, self.z));
-    const deep = sub.levels[room]! - this.level.rooms[room]!.floors.at(-1)!.y;
+    const room = Math.max(0, roomAt(this.level, self.x, self.y, self.z));
+    const deep = sub.levels[room]! - this.level.rooms[room]!.floor;
     this.slosh.gain.setTargetAtTime(Math.min(0.12, Math.max(0, deep) * 0.12) * (0.7 + 0.3 * Math.sin(now * 1.3)), now, 0.3);
 
     this.craft(self, sub, dt);
     this.groan(self, sub, dt);
     this.water(sub, dt);
+    this.pouring(sub);
     this.fittings(sub, patches, self);
     this.lungs(self, others, sub, dt);
     for (const p of [self, ...others]) this.goblin(p, sub, dt);
@@ -249,8 +252,7 @@ export class Sound {
     }
 
     if (this.jolted !== null && c.jolt.id !== this.jolted) {
-      const { x, z, hard } = c.jolt;
-      const spot = { x, y: 0.5, z };
+      const { hard, ...spot } = c.jolt;
       const loud = Math.min(1, hard / 2);
       this.puff(spot, { pitch: 110, to: 34, loud: 1.2 + loud * 2, long: 0.5 + loud * 0.5, type: 'lowpass' });
       this.puff(spot, { pitch: 700, to: 240, loud: 0.5 * loud, long: 1.1, q: 1.2, after: 0.05 });
@@ -270,7 +272,7 @@ export class Sound {
     const helm = this.level.levers;
     for (const [i, [value, spot]] of ([[c.throttle, helm.throttle], [c.ballast, helm.ballast], [c.wheel, helm.throttle]] as const).entries()) {
       const tooth = Math.round(value * 5);
-      if (tooth !== this.levers[i]) this.puff({ ...spot, y: 1.4 }, { pitch: i === 2 ? 420 : 1700, loud: i === 2 ? 0.25 : 0.4, long: 0.04, q: 3 });
+      if (tooth !== this.levers[i]) this.puff({ ...spot, y: spot.y + 0.8 }, { pitch: i === 2 ? 420 : 1700, loud: i === 2 ? 0.25 : 0.4, long: 0.04, q: 3 });
       this.levers[i] = tooth;
     }
   }
@@ -278,10 +280,10 @@ export class Sound {
   /** The hull complains now and then, more often the more water is aboard. */
   private groan(self: Player, sub: Sub, dt: number): void {
     if ((this.nextGroan -= dt) > 0) return;
-    const wet = sub.levels.reduce((sum, l, i) => sum + Math.max(0, l - this.level.rooms[i]!.rest), 0);
+    const wet = sub.levels.reduce((sum, l, i) => sum + Math.max(0, l - this.level.rooms[i]!.floor), 0);
     this.nextGroan = (9 + Math.random() * 16) / (1 + wet * 0.25 + sub.craft.strain * 3);
     const side = Math.random() < 0.5 ? -4 : 4;
-    this.creak({ x: self.x + (Math.random() - 0.5) * 16, y: 1, z: side }, 0.16 + Math.random() * 0.14 + sub.craft.strain * 0.12);
+    this.creak({ x: self.x + (Math.random() - 0.5) * 16, y: self.y + 1, z: side }, 0.16 + Math.random() * 0.14 + sub.craft.strain * 0.12);
   }
 
   private creak(spot: Spot, loud: number): void {
@@ -291,6 +293,35 @@ export class Sound {
     this.ring(spot, { pitch: pitch * 2.03, to: pitch * 1.6, loud: loud * 0.5, long: long * 0.8, type: 'triangle', attack: long * 0.3, after: 0.1 });
     // Timber fibres letting go, one after another.
     for (let i = 0, t = long * 0.2; i < 7; i++, t += 0.03 + Math.random() * 0.14) this.puff(spot, { pitch: 500 + Math.random() * 900, q: 9, loud: loud * 0.9, long: 0.035, after: t });
+  }
+
+  /** Water pouring from deck to deck, loudest where it lands. */
+  private pouring(sub: Sub): void {
+    const c = this.context!;
+    for (const [i, o] of this.level.openings.entries()) {
+      if (o.rooms[0] === o.rooms[1]) continue;
+      const bottom = sub.levels[o.rooms[0]]!;
+      let fall = this.falls[i];
+      if (!fall) {
+        const source = c.createBufferSource();
+        source.buffer = this.noise;
+        source.loop = true;
+        const tone = c.createBiquadFilter();
+        tone.type = 'bandpass';
+        tone.Q.value = 0.5;
+        const gain = c.createGain();
+        gain.gain.value = 0;
+        const panner = this.at({ x: (o.x0 + o.x1) / 2, y: bottom, z: (o.z0 + o.z1) / 2 }, 1.8);
+        source.connect(tone).connect(gain).connect(panner);
+        source.start(c.currentTime, i * 0.7);
+        this.falls[i] = fall = { gain, tone, panner };
+      }
+      const deep = sub.levels[o.rooms[1]]! - o.y1;
+      const loud = deep > 0.004 && !brimming(this.level, sub.levels, o) ? Math.min(1, 0.12 + deep * 2.2) : 0;
+      fall.gain.gain.setTargetAtTime(loud * 0.7 * Math.min(1, 0.3 + (o.y1 - bottom) * 0.5), c.currentTime, 0.2);
+      fall.tone.frequency.setTargetAtTime(1300 - loud * 700, c.currentTime, 0.3);
+      fall.panner.positionY.setTargetAtTime(bottom, c.currentTime, 0.1);
+    }
   }
 
   private water(sub: Sub, dt: number): void {
@@ -313,7 +344,7 @@ export class Sound {
         tone.Q.value = 0.6;
         const gain = c.createGain();
         gain.gain.value = 0;
-        const n = NORMAL[leak.faces];
+        const n = outOf(leak);
         const panner = this.at({ x: leak.x + n.x * 0.3, y: leak.y, z: leak.z + n.z * 0.3 }, 1.8);
         source.connect(tone).connect(gain).connect(panner);
         source.start(now, Math.random() * 2);
@@ -332,7 +363,7 @@ export class Sound {
       if (leak.size < 0.45 && !drowned && (roar.drip -= dt) <= 0) {
         roar.drip = (0.09 + 0.6 * (1 - leak.size * 2) ** 2) * (0.6 + Math.random() * 0.8);
         const pitch = 700 + Math.random() * 700;
-        this.ring({ x: leak.x, y: 0, z: leak.z }, { pitch, to: pitch * 1.9, loud: 0.3, long: 0.07 });
+        this.ring({ x: leak.x, y: this.level.rooms[leak.room]!.floor, z: leak.z }, { pitch, to: pitch * 1.9, loud: 0.3, long: 0.07 });
       }
     }
   }
@@ -342,7 +373,7 @@ export class Sound {
     for (const [i, open] of sub.open.entries()) {
       if (open === this.open[i]) continue;
       const h = this.level.hatches[i]!;
-      const spot = { x: (h.x0 + h.x1) / 2, y: 1, z: (h.z0 + h.z1) / 2 };
+      const spot = { x: (h.x0 + h.x1) / 2, y: h.y0 + 0.9, z: (h.z0 + h.z1) / 2 };
       this.ring(spot, { pitch: open ? 190 : 260, to: open ? 330 : 170, loud: 0.13, long: 0.5, type: 'sawtooth', attack: 0.15 });
       this.puff(spot, { pitch: 160, to: 60, loud: 1.4, long: 0.3, type: 'lowpass', after: open ? 0.45 : 0.4 });
       this.ring(spot, { pitch: 410, to: 395, loud: 0.12, long: 0.5, type: 'triangle', after: 0.42 });
@@ -366,7 +397,7 @@ export class Sound {
   }
 
   private goblin(p: Player, sub: Sub, dt: number): void {
-    const depth = waterAt(this.level, sub.levels, p.x, p.z) - p.y;
+    const depth = waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
     let w = this.walkers.get(p.id);
     if (!w) this.walkers.set(p.id, w = { travelled: 0, grounded: true, wet: false, swing: 0, down: false, dead: !!p.dead, climbing: false, gasp: 0.5 });
     const feet = { x: p.x, y: p.y, z: p.z };
@@ -412,8 +443,16 @@ export class Sound {
       w.travelled = 0;
       step(0.34 * soft);
     }
+    // Boots on rungs: a dry knock, a little different each time.
+    if (p.ladder >= 0) w.travelled += Math.abs(p.vy) * dt * 2.6;
+    if (p.ladder >= 0 && w.travelled > STRIDE * 0.9) {
+      w.travelled = 0;
+      this.ring(feet, { pitch: 210 + Math.random() * 70, to: 150, loud: 0.2, long: 0.08, type: 'triangle' });
+      this.puff(feet, { pitch: 700 + Math.random() * 300, loud: 0.12, long: 0.04, q: 2 });
+    }
+    const held = p.grounded || p.ladder >= 0;
     if (p.grounded && !w.grounded) step(0.6);
-    w.grounded = p.grounded;
+    w.grounded = held;
 
     const wet = depth > 0.25;
     if (wet && !w.wet && speed + Math.abs(p.vy) > 1) this.puff(feet, { pitch: 900, to: 250, loud: 0.6, long: 0.5, type: 'lowpass' });

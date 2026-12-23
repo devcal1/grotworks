@@ -1,25 +1,28 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraProjectionMatrix, color, cos, float, fract, max, mix, modelViewMatrix, positionGeometry, positionLocal, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
+  attribute, cameraProjectionMatrix, color, cos, float, fract, max, mix, modelScale, modelViewMatrix, positionGeometry, positionLocal, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { jetSpeed, type Leak, type Patch } from '../../sim/damage.ts';
-import type { Facing } from '../../sim/level.ts';
+import { HULL, type Mount, outOf } from '../../sim/hull.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
 import { noiseTexture } from './noise.ts';
 
-const TURN: Record<Facing, number> = { '+z': 0, '+x': Math.PI / 2, '-z': Math.PI, '-x': -Math.PI / 2 };
+/** Square to the hull, as a thing built facing +Z. */
+const leaning = (at: Mount) => new THREE.Euler(-at.tilt, at.yaw, 0, 'YXZ');
+type Surface = (x: number, y: number, z: number) => number;
 const DROPS = 300;
 const PLANKS = ['plank_0', 'plank_1', 'plank_2'];
 
 /** What the shaders need to know about the leak being drawn. */
-interface Gush { speed: number; amount: number; fall: number; size: number }
+interface Gush { speed: number; amount: number; fall: number; size: number; /** Speed upwards, as it leaves. */ rise: number }
 const time = uniform(0);
 const each = (key: keyof Gush) => uniform(0).onObjectUpdate(({ object }) => (object?.userData.gush as Gush | undefined)?.[key] ?? 0);
 const speed = each('speed');
 const amount = each('amount');
 const fall = each('fall');
 const size = each('size');
+const rise = each('rise');
 
 /** Every open leak and every mended one. */
 export class Leaks {
@@ -29,7 +32,7 @@ export class Leaks {
   private readonly assets: Assets;
   private readonly painted: THREE.Material;
   private readonly spray = new THREE.Mesh(dropGeometry(), sprayMaterial());
-  private readonly dribble = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0), dribbleMaterial());
+  private readonly dribble = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 10).translate(0, -0.5, 0), dribbleMaterial());
 
   constructor(assets: Assets, painted: THREE.Material) {
     this.assets = assets;
@@ -41,7 +44,7 @@ export class Leaks {
   }
 
   /** `surface` gives the height that water lands on at a place. */
-  update(leaks: Leak[], patches: Patch[], surface: (x: number, z: number) => number, now: number, dt: number): void {
+  update(leaks: Leak[], patches: Patch[], surface: Surface, now: number, dt: number): void {
     time.value = now;
     for (const patch of patches) {
       if (this.mended.has(patch.id)) continue;
@@ -78,7 +81,7 @@ export class Leaks {
   private boardUp(at: Patch): THREE.Group {
     const group = new THREE.Group();
     group.position.set(at.x, at.y, at.z);
-    group.rotation.y = TURN[at.faces];
+    group.rotation.copy(leaning(at));
     const luck = Math.abs(Math.sin(at.id * 12.9898) * 43758.5453) % 1;
     for (const name of PLANKS) {
       const plank = new THREE.Mesh(this.assets.props.get(name)!, this.painted);
@@ -96,14 +99,18 @@ class Breach {
   private readonly hole: THREE.Mesh;
   private readonly streak: THREE.Mesh;
   private readonly spray: THREE.Mesh;
-  private readonly gush: Gush = { speed: 0, amount: 0, fall: 1, size: 0 };
+  private readonly gush: Gush = { speed: 0, amount: 0, fall: 1, size: 0, rise: 0 };
   private readonly landed = PLANKS.map(() => 1);
 
   constructor(leak: Leak, planks: THREE.Object3D, assets: Assets, painted: THREE.Material, spray: THREE.Mesh, dribble: THREE.Mesh) {
     this.planks = planks;
     const inner = new THREE.Group();
     inner.position.set(leak.x, leak.y, leak.z);
-    inner.rotation.y = TURN[leak.faces];
+    inner.rotation.copy(leaning(leak));
+    // Falling water keeps upright, whatever the wall does.
+    const level = new THREE.Group();
+    level.position.copy(inner.position);
+    level.rotation.y = leak.yaw;
     this.hole = new THREE.Mesh(assets.props.get('breach')!, painted);
     this.hole.rotation.z = leak.id * 2.4;
     this.spray = spray.clone();
@@ -113,23 +120,27 @@ class Breach {
     this.streak.position.set(0, 0, 0.045);
     this.spray.userData = { gush: this.gush };
     this.streak.userData = { gush: this.gush };
-    inner.add(this.hole, this.streak, this.spray);
-    this.group.add(inner, planks);
+    inner.add(this.hole, this.streak);
+    level.add(this.spray);
+    this.group.add(inner, level, planks);
   }
 
-  update(leak: Leak, surface: (x: number, z: number) => number, dt: number): void {
-    const n = { x: Math.sin(TURN[leak.faces]), z: Math.cos(TURN[leak.faces]) };
+  update(leak: Leak, surface: Surface, dt: number): void {
+    const n = outOf(leak);
     const held = 1 - leak.fixed * 0.85;
     const jetting = THREE.MathUtils.smoothstep(leak.size, TUNING.leaks.jetAt * 0.45, TUNING.leaks.jetAt);
     const { gush } = this;
     gush.size = leak.size;
-    gush.speed = THREE.MathUtils.lerp(0.22, jetSpeed(leak.size), jetting) * held;
+    const speed = THREE.MathUtils.lerp(0.22, jetSpeed(leak.size), jetting) * held;
+    gush.speed = speed * Math.cos(leak.tilt);
+    gush.rise = speed * Math.sin(leak.tilt);
     gush.amount = Math.min(1, 0.03 + leak.size * 0.5 + jetting * 0.5) * held;
     // Where it lands depends on how far out it gets, so look a little way into the room.
-    gush.fall = Math.max(0.02, leak.y - surface(leak.x + n.x * 0.5, leak.z + n.z * 0.5));
-    const drowned = leak.y < surface(leak.x + n.x * 0.5, leak.z + n.z * 0.5) + 0.02;
+    const lands = surface(leak.x + n.x * 0.5, leak.y, leak.z + n.z * 0.5);
+    gush.fall = Math.max(0.02, leak.y - lands);
+    const drowned = leak.y < lands + 0.02;
     this.spray.visible = this.streak.visible = !drowned;
-    this.streak.scale.set(0.14 + leak.size * 0.3, gush.fall, 1);
+    this.streak.scale.set(0.14 + leak.size * 0.3, gush.fall / Math.cos(leak.tilt), 1);
     this.hole.scale.setScalar(0.35 + leak.size * 0.85);
     // Planks are slapped on one by one as the hammering goes on.
     for (const [i, plank] of this.planks.children.entries()) {
@@ -159,11 +170,11 @@ function sprayMaterial(): THREE.Material {
   const seed = attribute<'vec4'>('seed', 'vec4');
   // The last third of the drops are the splash.
   const splash = smoothstep(0.69, 0.7, seed.w);
-  const airborne = sqrt(fall.div(4.9)).toVar();
+  const airborne = rise.add(sqrt(rise.mul(rise).add(fall.mul(19.6)))).div(9.8).toVar();
   const fast = speed.mul(seed.z.mul(0.22).add(0.89));
   const angle = seed.y.mul(6.283);
   const spread = vec2(cos(angle), sin(angle)).mul(seed.x.mul(0.8).add(0.2)).mul(size.mul(0.24).add(0.02));
-  const arc = (t: THREE.Node<'float'>) => vec3(spread.x.mul(t), spread.y.mul(t).sub(t.mul(t).mul(4.9)), fast.mul(t));
+  const arc = (t: THREE.Node<'float'>) => vec3(spread.x.mul(t), spread.y.add(rise).mul(t).sub(t.mul(t).mul(4.9)), fast.mul(t));
   const age = fract(time.div(airborne.max(0.12)).add(seed.x.mul(7.7)).add(seed.w));
   const flight = age.mul(airborne);
 
@@ -196,6 +207,9 @@ function dribbleMaterial(): THREE.Material {
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   const x = positionLocal.x;
   const down = positionLocal.y.negate();
+  // It keeps to the wall, which curves in below.
+  const run = positionGeometry.y.mul(modelScale.y);
+  material.positionNode = positionGeometry.add(vec3(0, 0, run.mul(run).div(2 * HULL.radius)));
   const threads = texture(noiseTexture(), vec2(x.mul(0.22).add(0.3), down.mul(0.07).sub(time.mul(0.11)))).b;
   const body = smoothstep(0.5, 0.15, x.abs().add(down.mul(0.1)));
   material.colorNode = mix(color('#123b3d'), color('#4f8a83'), smoothstep(0.55, 0.75, threads));

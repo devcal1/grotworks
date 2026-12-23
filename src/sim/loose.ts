@@ -23,21 +23,24 @@ const SHAPE: Record<LooseKind, { radius: number; height: number; draught: number
 export function stepLoose(items: Loose[], bodies: Iterable<Body>, around: Surroundings, time: number): void {
   for (const [i, item] of items.entries()) {
     const { radius, height, draught } = SHAPE[item.kind];
-    const water = around.waterAt(item.x, item.z);
+    const water = around.waterAt(item.x, item.y, item.z);
     let floor = -Infinity;
+    let roof = Infinity;
     for (const b of around.boxes) {
-      if (b.y1 <= item.y + 0.3 && b.y1 > floor && item.x > b.x0 && item.x < b.x1 && item.z > b.z0 && item.z < b.z1) floor = b.y1;
+      if (item.x <= b.x0 || item.x >= b.x1 || item.z <= b.z0 || item.z >= b.z1) continue;
+      if (b.y1 <= item.y + 0.3) floor = Math.max(floor, b.y1);
+      else if (b.y0 > item.y) roof = Math.min(roof, b.y0);
     }
-    const rides = water - draught;
+    const rides = Math.min(water - draught, roof - height);
     item.afloat = rides > floor + 0.005;
-    const rest = item.afloat ? Math.min(rides, around.waterAt(item.x, item.z) - draught) : floor;
+    const rest = item.afloat ? rides : floor;
     // Bobs up briskly but falls no faster than a fall.
     item.y += Math.max(-4 * STEP, Math.min(1.5 * STEP, rest - item.y));
 
     let wantX = 0;
     let wantZ = 0;
     if (item.afloat) {
-      const current = around.currentAt(item.x, item.z);
+      const current = around.currentAt(item.x, item.y, item.z);
       // A slow wander of its own, so a flooded room is never still.
       wantX = current.x + Math.sin(time * 0.23 + i * 2.4) * 0.12;
       wantZ = current.z + Math.cos(time * 0.19 + i * 1.7) * 0.12;
@@ -62,9 +65,9 @@ export function stepLoose(items: Loose[], bodies: Iterable<Body>, around: Surrou
       if (other !== item && Math.abs(other.y - item.y) < 0.4) shove(other.x, other.z, radius + SHAPE[other.kind].radius, 0.5);
     }
 
-    if (Math.abs(item.vx) + Math.abs(item.vz) < 0.004) continue;
+    if (Math.abs(item.vx) + Math.abs(item.vz) < 0.004 && Math.abs(rest - item.y) < 0.004) continue;
     // Floats over sills once the water is high enough; otherwise the lip stops it.
-    const next = pushOut(around.boxes, item.x + item.vx * STEP, item.z + item.vz * STEP, radius, item.y + 0.03, item.y + height);
+    const next = pushOut(around.boxes, item.x + item.vx * STEP, item.z + item.vz * STEP, radius, item.y + 0.03, item.y + Math.min(height, 0.3));
     item.vx = (next.x - item.x) / STEP;
     item.vz = (next.z - item.z) / STEP;
     [item.x, item.z] = [next.x, next.z];

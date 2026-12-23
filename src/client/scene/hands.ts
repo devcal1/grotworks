@@ -25,6 +25,7 @@ export class Hands {
   private moving = 0;
   private squat = 0;
   private air = 0;
+  private ladder = 0;
   private sway = { yaw: 0, pitch: 0 };
   private last: { yaw: number; pitch: number } | null = null;
 
@@ -61,14 +62,17 @@ export class Hands {
     const speed = self.grounded ? Math.hypot(self.vx, self.vz) : 0;
     this.moving = ease(this.moving, Math.min(speed / 3, 1), 10, dt);
     this.squat = ease(this.squat, self.crouched ? 1 : 0, 12, dt);
-    this.air = ease(this.air, self.grounded ? 0 : 1, 10, dt);
-    this.stride += (speed * dt) / (self.crouched ? 0.567 : 1.278);
+    this.ladder = ease(this.ladder, self.ladder >= 0 ? 1 : 0, 10, dt);
+    this.air = ease(this.air, self.grounded || self.ladder >= 0 ? 0 : 1, 10, dt);
+    this.stride += (speed * dt) / (self.crouched ? 0.567 : 1.278) + (self.ladder >= 0 ? (self.vy * dt) / 0.9 : 0);
 
     rig.reset();
     rig.lay('hands-idle', time / rig.seconds('hands-idle'));
     rig.lay('hands-run', this.stride, this.moving);
     rig.lay('hands-crouch', this.stride, this.squat);
     rig.lay('hands-air', time / rig.seconds('hands-air'), this.air);
+    rig.lay('hands-station', this.stride, this.ladder);
+    rig.lay('hands-run', this.stride, this.ladder * 0.45);
     for (const task of ['carry', 'hammer', 'station', 'choke'] as const) {
       this.weight[task] = ease(this.weight[task], mood.task === task ? 1 : 0, 12, dt);
       rig.lay(`hands-${task}`, time / rig.seconds(task), this.weight[task]);

@@ -42,7 +42,7 @@ export class Motion {
     if (this.jolt !== null && c.jolt.id !== this.jolt) {
       const { x, z, hard } = c.jolt;
       this.rolls.speed -= Math.sign(z) * Math.min(hard, 2.5) * 0.12;
-      this.pitches.speed -= Math.sign(x + 10.75) * Math.min(hard, 2.5) * 0.08;
+      this.pitches.speed -= Math.sign(x) * Math.min(hard, 2.5) * 0.08;
       this.shake = Math.min(0.09, hard * 0.045);
     }
     this.jolt = c.jolt.id;

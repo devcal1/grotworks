@@ -15,7 +15,7 @@ export class Afloat {
     this.painted = painted;
   }
 
-  update(loose: Loose[], wet: (x: number, z: number) => { y: number }, time: number, dt: number): void {
+  update(loose: Loose[], wet: (x: number, y: number, z: number) => { y: number }, time: number, dt: number): void {
     for (const [i, item] of loose.entries()) {
       let own = this.items[i];
       if (!own) {
@@ -31,7 +31,7 @@ export class Afloat {
       own.mesh.rotation.set(
         (Math.sin(t * 1.3) * 0.16 + (item.kind === 'bottle' ? 0.9 : 0.1)) * own.lift, item.yaw, Math.sin(t * 1.05 + 1) * 0.14 * own.lift,
       );
-      own.mesh.userData.wet = wet(item.x, item.z);
+      own.mesh.userData.wet = wet(item.x, item.y, item.z);
     }
   }
 }

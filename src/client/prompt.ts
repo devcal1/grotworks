@@ -6,6 +6,7 @@ const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
 const HELP: Record<string, string> = {
   helm: [key('A', '') + key('D', 'steer'), key('W', '') + key('S', 'throttle'), key('Space', 'rise'), key('C', 'sink'), key('E', 'let go')].join(' &ensp; '),
   sonar: [key('Space', 'ping'), key('E', 'let go')].join(' &ensp; '),
+  ladder: [key('W', 'climb'), key('Space', 'on up'), key('C', 'down')].join(' &ensp; '),
   through: 'You have reached the bell. The canyon is behind you.',
 };
 
@@ -20,9 +21,9 @@ export class Prompt {
   private helpFor = '';
   private helpUntil = 0;
 
-  /** Which keys do what at a post, for a few seconds after taking it. And once, that the canyon is behind. */
-  advise(post: number, through: boolean, now: number): void {
-    const what = through ? 'through' : post >= 0 ? SUB.posts[post]!.kind : '';
+  /** Which keys do what at a post or on a ladder, for a few seconds after taking it. And once, that the canyon is behind. */
+  advise(post: number, ladder: boolean, through: boolean, now: number): void {
+    const what = through ? 'through' : post >= 0 ? SUB.posts[post]!.kind : ladder ? 'ladder' : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
       this.helpUntil = now + (through ? 14_000 : 12_000);

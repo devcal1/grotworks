@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { densityFogFactor, fog, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { HELM, type Level, ROOM } from '../../sim/level.ts';
-import { type Body, eyeHeight } from '../../sim/movement.ts';
+import { HELM, type Level } from '../../sim/level.ts';
+import { type Body, eyeHeight, groundBelow } from '../../sim/movement.ts';
 import { launch } from '../../sim/craft.ts';
 import type { Patch } from '../../sim/damage.ts';
 import { roomAt, waterAt } from '../../sim/water.ts';
@@ -21,7 +21,7 @@ import { Leaks } from './leaks.ts';
 import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
 import { Motion } from './motion.ts';
 import { Porthole, setSea } from './porthole.ts';
-import { buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
+import { buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
 import { Works } from './works.ts';
@@ -32,7 +32,7 @@ const GLOOM = new THREE.Color('#120b12');
 const MURK = new THREE.Color('#07282c');
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.rest), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null,
+  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null,
 });
 
 /** Draws the game. Reads state, never changes it. */
@@ -95,12 +95,11 @@ export class View {
     this.flesh = fleshMaterial(assets);
     const painted = this.painted = paintedMaterial(assets);
     this.lanterns = level.fittings.lanterns.map((at, i) => new Lantern(at, i, assets, painted));
-    this.wet = level.rooms.map((r) => ({ y: r.rest }));
+    this.wet = level.rooms.map((r) => ({ y: r.floor }));
     const soak = (o: THREE.Object3D, room: number) => o.traverse((c) => { c.userData.wet = this.wet[room]; });
-    const inRoom = (room: number) => this.lanterns.filter((_, i) => roomAt(level, level.fittings.lanterns[i]!.x, level.fittings.lanterns[i]!.z) === room);
+    const inside = (at: { x: number; y: number; z: number; rope?: number }) => roomAt(level, at.x, at.y - (at.rope ?? 0), at.z);
+    const inRoom = (room: number) => this.lanterns.filter((_, i) => inside(level.fittings.lanterns[i]!) === room);
     this.lamps = level.rooms.map((_, i) => inRoom(i).slice(0, 2).map((l) => ({ at: l.flame, strength: 1 })));
-    // The helm's third lantern hangs over its bilge.
-    this.lamps[0]![1] = { at: this.lanterns[2]!.flame, strength: 0.6 };
 
     const room = buildHelm(HELM, assets, inRoom(0).filter((l) => l.light.castShadow).map((l) => l.light));
     soak(room.group, 0);
@@ -121,16 +120,17 @@ export class View {
     this.crank.scale.setScalar(2);
     this.crank.position.set(level.pump.x, level.pump.y - 0.1, level.pump.z + 0.12);
     this.crank.rotation.y = Math.PI;
-    soak(this.crank, level.rooms.length - 1);
+    soak(this.crank, inside(level.pump));
     this.leaks = new Leaks(assets, painted);
     this.spares = new Spares(level, assets, painted);
-    soak(this.spares.group, 1);
+    soak(this.spares.group, inside(level.spares));
+    const ladders = buildLadders(level, painted);
     this.afloat = new Afloat(assets, painted);
     this.works = new Works(level, assets, painted);
     const portholes = level.fittings.portholes.map((p) => new Porthole(p));
     this.flood = new Flood(level, this.lamps);
-    this.dust = new Dust(ROOM);
-    this.scene.add(this.crank, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    this.dust = new Dust(HELM);
+    this.scene.add(ladders, this.crank, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -171,18 +171,15 @@ export class View {
     bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
     flameAt.value.copy(main.flame);
     setGlowTime(time);
-    const surface = (x: number, z: number) => {
-      const room = Math.max(0, roomAt(this.level, x, z));
-      return Math.max(sub.levels[room]!, this.level.rooms[room]!.floors.at(-1)!.y);
-    };
+    const surface = (x: number, y: number, z: number) => Math.max(waterAt(this.level, sub.levels, x, y, z), groundBelow(this.level.boxes, x, z, y));
     for (const [i, wet] of this.wet.entries()) wet.y = sub.levels[i]! + 0.01;
     for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt);
     this.crank.rotation.z = sub.crank * Math.PI * 2;
     this.leaks.update(sub.leaks, patches, surface, time, dt);
-    this.afloat.update(sub.loose, (x, z) => this.wet[Math.max(0, roomAt(this.level, x, z))]!, time, dt);
+    this.afloat.update(sub.loose, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt);
     this.dust.update(time, main.flame, main.flicker);
     setSea(sub.craft, time);
-    this.works.update(sub, this.camera.position.x, time, dt);
+    this.works.update(sub, this.camera.position, time, dt);
     // Three quarters of a turn each way, and it never quite rests.
     this.wheel.rotation.x = sub.craft.wheel * 4.7 + Math.sin(time * 0.83) * 0.02;
 
@@ -209,7 +206,7 @@ export class View {
         this.scene.add(goblin.group);
       }
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, sub);
-      goblin.wet.y = waterAt(this.level, sub.levels, player.x, player.z);
+      goblin.wet.y = waterAt(this.level, sub.levels, player.x, player.y, player.z);
       goblin.update(player, time, dt);
       if (!goblin.landed) continue;
       // Everyone but the one who landed.
@@ -222,8 +219,8 @@ export class View {
     } else if (self && this.watching && !sub.loss) this.peep(look);
     else if (self && !this.watching) this.placeEyes(self, look, dt);
     else {
-      this.camera.position.set(-4.1, 1.5, 2.6);
-      this.camera.rotation.set(-0.08, -0.95 + Math.sin(time * 0.15) * 0.06, 0);
+      this.camera.position.set(4.75, 1.5, 1.7);
+      this.camera.rotation.set(-0.08, -1.22 + Math.sin(time * 0.15) * 0.06, 0);
       this.floor = null;
     }
     this.sway(time);
@@ -245,7 +242,7 @@ export class View {
 
   /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
   private moodOf(p: Player, sub: Sub): Mood {
-    const depth = waterAt(this.level, sub.levels, p.x, p.z) - p.y;
+    const depth = waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
     const gasping = !p.dead && p.breath < 0.6;
     return {
       task: gasping && !p.task ? 'choke' : p.task ?? undefined,
@@ -256,7 +253,7 @@ export class View {
 
   /** Bubbles from anyone under water: a trickle, then faster, then the last of it all at once. */
   private breathe(p: Player, sub: Sub, time: number): void {
-    const top = waterAt(this.level, sub.levels, p.x, p.z);
+    const top = waterAt(this.level, sub.levels, p.x, p.y, p.z);
     let gasp = this.gasps.get(p.id);
     if (!gasp) this.gasps.set(p.id, gasp = { dead: !!p.dead, next: time });
     const died = !!p.dead && !gasp.dead;
@@ -272,9 +269,9 @@ export class View {
 
   /** The view through the bunghole, with a little room to look about. */
   private peep(look: { yaw: number; pitch: number }): void {
-    const { x, y, z, yaw } = this.level.spares;
+    const { x, y, z, foot, yaw } = this.level.spares;
     const turn = Math.atan2(Math.sin(look.yaw - yaw), Math.cos(look.yaw - yaw));
-    this.camera.position.set(x - Math.sin(yaw) * 0.42, y * 0.72, z - Math.cos(yaw) * 0.42);
+    this.camera.position.set(x - Math.sin(yaw) * 0.42, foot + (y - foot) * 0.72, z - Math.cos(yaw) * 0.42);
     this.camera.rotation.set(0.1 + THREE.MathUtils.clamp(look.pitch, -0.6, 0.6) * 0.5, yaw + THREE.MathUtils.clamp(turn, -1.1, 1.1) * 0.6, 0);
     this.floor = null;
     this.roll = 0;
@@ -288,17 +285,16 @@ export class View {
   /** Under water everything close is teal and everything far is gone. */
   private plunge(sub: Sub, time: number): void {
     const { x, y, z } = this.camera.position;
-    const depth = waterAt(this.level, sub.levels, x, z) - y;
+    const depth = waterAt(this.level, sub.levels, x, y, z) - y;
     this.under = depth > 0.01;
     submerged.value = this.under ? 1 : 0;
     this.fogColour.value.copy(this.under ? MURK : GLOOM);
     this.fogDensity.value = this.under ? 0.34 : 0.025;
     (this.scene.background as THREE.Color).copy(this.fogColour.value);
-    const room = roomAt(this.level, x, z);
-    this.flood.update(time, sub, this.under ? Math.max(0, room) : -1, this.motion.slosh);
+    this.flood.update(time, sub, this.under ? this.camera.position : null, this.motion.slosh);
     // Only the lanterns near the camera redraw their shadows; the rest would cost as much unseen.
     for (const { light, group } of this.lanterns) {
-      if (light.castShadow) light.shadow.autoUpdate = Math.abs(group.position.x - x) < 7.5;
+      if (light.castShadow) light.shadow.autoUpdate = group.position.distanceTo(this.camera.position) < 7.5;
     }
   }
   /** Is the camera under water? */

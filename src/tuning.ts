@@ -37,6 +37,10 @@ export const TUNING = {
     /** Tallest ledge walked up without jumping. */
     stepHeight: 0.25,
 
+    /** How fast it goes up and down ladders, and how near one it must be to take hold. */
+    climbSpeed: 2.1,
+    ladderReach: 0.6,
+
     /** Water this deep starts to slow a goblin, and this deep lifts it off its feet. */
     wadeDepth: 0.15,
     swimDepth: 0.95,
@@ -64,8 +68,8 @@ export const TUNING = {
     mostOpen: 6,
     /** Seconds from the first drip to a full breach. */
     growSeconds: 60,
-    /** Cubic metres a second through a full breach. The whole sub holds about 520. */
-    fullRate: 0.55,
+    /** Cubic metres a second through a full breach. The whole sub holds about 760. */
+    fullRate: 0.68,
     /** Size (0 to 1) at which the water comes as a jet. */
     jetAt: 0.5,
     jetReach: 3,
@@ -120,6 +124,8 @@ export const TUNING = {
   water: {
     /** How freely water pours through a doorway; 1 is real water. */
     flow: 0.45,
+    /** And down through a ladder's hole. */
+    fall: 0.6,
     /** Cubic metres a second that trickle out of each room unaided, and that a crewed pump lifts. */
     seep: 0.012,
     pump: 0.7,

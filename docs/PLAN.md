@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 6b**
+**Next stage: 7**
 
 ## How we work
 
@@ -45,7 +45,7 @@ stage says so.
 | Testing | One playtest session |
 | Hosting | Todd's PC through a temporary link for the playtest, a small rented server later |
 | Saving work | Commit and push to the public repo at the end of every stage |
-| Sub's shape | Rounder, with stacked decks, so rising water takes the low rooms first. Todd asked for this after seeing the stage 4 layout; built at stage 6b |
+| Sub's shape | Rounder, with stacked decks, so rising water takes the low rooms first. Todd asked for this after seeing the stage 4 layout, then approved the layout in `reference/sub-layout/`; built at stage 6b |
 | Never in the repo | `reference/`, which holds the design document and other games' screenshots |
 
 ### Defaults Claude chose
@@ -67,8 +67,10 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Helm:** one goblin at the wheel also works the throttle and ballast levers beside it. E takes hold
   and lets go. The engine is stopped and started at its flywheel. Added at stage 6.
 - **Heavy water:** water aboard makes the sub sink. Added at stage 6.
-- **Bilge pump:** water leaves only through a hand-cranked pump in the engine room, so a flooded
-  compartment must be drained aft through open hatches. Added at stage 4.
+- **Bilge pump:** water leaves only through a hand-cranked pump in the hold. It draws from whichever low
+  room is deepest, so water higher up must first be let down there. Changed at stage 6b.
+- **Ladders:** walk into one to climb. W climbs, Space goes on up, C goes down. Ladder holes have no
+  hatches, so a deck cannot be sealed from the one below. Added at stage 6b.
 - **Voice** is Discord.
 - **Name:** "Grotworks" is a working title. Claude asks before the game goes online.
 
@@ -268,14 +270,15 @@ jitter, and a scripted crew with sonar gets through the canyon.
 
 `/clear`
 
-#### [ ] Stage 6b: A rounder, taller sub
+#### [x] Stage 6b: A rounder, taller sub
 
 *Goal: water takes the low rooms first, so the crew must choose what to give up.*
 
 - Todd approves drawings of the new layout before anything is built.
-  The first proposal, not yet approved, is `reference/sub-layout/`: a round hull 23 m long with three
+  The approved layout is `reference/sub-layout/`: a round hull 23 m long with three
   decks. Sonar and crew loft on top; hold, pump and helm in the middle; diving lock and stores below;
-  and an engine room two decks tall. `shape.js` there has every measurement.
+  and an engine room two decks tall. `shape.js` there has the measurements
+  as drawn; `src/sim/level.ts` has them as built.
 - A rounded hull with decks above one another, joined by ladders and openings that water falls through.
 - Water, movement, collision and leaks on curved walls and stacked rooms. The finished helm is rebuilt
   to fit. Simulated crews are retuned.

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { type Level, NORMAL } from '../../sim/level.ts';
+import type { Level } from '../../sim/level.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
@@ -25,40 +25,42 @@ export class Spares {
 
     // The model faces +Z, and yaw 0 faces -Z.
     const barrel = new THREE.Group();
-    barrel.position.set(spares.x, 0, spares.z);
+    barrel.position.set(spares.x, spares.foot, spares.z);
+    const tall = spares.y - spares.foot;
     barrel.rotation.y = spares.yaw + Math.PI;
     const inside = new THREE.Mesh(new THREE.CircleGeometry(0.275, 28), new THREE.MeshBasicNodeMaterial({ color: '#050304' }));
     inside.rotation.x = -Math.PI / 2;
-    inside.position.y = spares.y - 0.035;
-    this.lid.position.set(0, spares.y - 0.012, -0.315);
+    inside.position.y = tall - 0.035;
+    this.lid.position.set(0, tall - 0.012, -0.315);
     this.lid.add(prop('lid'));
     barrel.add(prop('spares'), inside, this.lid);
 
     const t = new Timber(91);
-    const wall = level.rooms[1]!.z0;
-    t.block([spares.x - 0.36, 1.36, wall + 0.02], [spares.x + 0.3, 1.6, wall + 0.05], '#8d7355');
-    const n = NORMAL[gauge.faces];
+    // Its sign, on two sticks behind it.
+    const [back, high] = [spares.z - 0.5, spares.foot + 1.32];
+    t.block([spares.x - 0.36, high - 0.12, back], [spares.x + 0.36, high + 0.12, back + 0.03], '#8d7355');
+    for (const x of [-0.28, 0.27]) t.beam(new THREE.Vector3(spares.x + x, spares.foot + 0.7, back - 0.025), new THREE.Vector3(x * 0.1, 1, 0), new THREE.Vector3(0, 0, 1), [1.4, 0.04, 0.06], '#6b5642');
     // Pipework feeding the gauge, up to the run along the ceiling.
     const pipe = (r: number, y: number, long: number, colour: string) => t.shape(
-      new THREE.CylinderGeometry(r, r, long, 12), new THREE.Matrix4().setPosition(gauge.x, y, gauge.z + n.z * 0.12), colour, r > 0.05 ? BRASS : IRON, 0.4,
+      new THREE.CylinderGeometry(r, r, long, 12), new THREE.Matrix4().setPosition(gauge.x + 0.12, y, gauge.z), colour, r > 0.05 ? BRASS : IRON, 0.4,
     );
-    pipe(0.035, gauge.y + gauge.radius + 0.1, 0.3, '#33323a');
+    pipe(0.035, gauge.y + gauge.radius + 0.18, 0.5, '#33323a');
     pipe(0.06, gauge.y + gauge.radius + 0.06, 0.06, '#8f6330');
     // The bell that rings as the tank runs down.
-    const bell = new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(gauge.x + gauge.radius + 0.24, gauge.y + 0.08, gauge.z + n.z * 0.12);
+    const bell = new THREE.Matrix4().makeRotationZ(-Math.PI / 2).setPosition(gauge.x + 0.12, gauge.y + 0.08, gauge.z - gauge.radius - 0.24);
     t.shape(new THREE.SphereGeometry(0.13, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), bell, '#a8742f', BRASS, 0.7);
-    t.shape(new THREE.TorusGeometry(0.13, 0.014, 6, 24), new THREE.Matrix4().setPosition(gauge.x + gauge.radius + 0.24, gauge.y + 0.08, gauge.z + n.z * 0.12), '#8f6330', BRASS, 0.8);
+    t.shape(new THREE.TorusGeometry(0.13, 0.014, 6, 24), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(gauge.x + 0.12, gauge.y + 0.08, gauge.z - gauge.radius - 0.24), '#8f6330', BRASS, 0.8);
     const fixed = new THREE.Mesh(t.geometry(), painted);
     fixed.castShadow = fixed.receiveShadow = true;
 
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.2), lettering('SPARE CREW'));
-    sign.position.set(spares.x - 0.03, 1.48, wall + 0.056);
+    sign.position.set(spares.x, high, back + 0.037);
     sign.rotation.z = -0.02;
     sign.receiveShadow = true;
 
     const dial = new THREE.Group();
-    dial.position.set(gauge.x, gauge.y, gauge.z + n.z * 0.1);
-    dial.rotation.y = Math.atan2(n.x, n.z);
+    dial.position.set(gauge.x + 0.1, gauge.y, gauge.z);
+    dial.rotation.y = Math.PI / 2;
     dial.scale.setScalar(gauge.radius / 0.11);
     this.needle = prop('needle');
     this.needle.position.z = 0.018;

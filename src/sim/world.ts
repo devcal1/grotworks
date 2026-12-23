@@ -1,13 +1,14 @@
 import { TUNING } from '../tuning.ts';
 import { type Craft, type Hands, handle, launch, listen, MIDDLE, sendPing, stepCraft, type Strike } from './craft.ts';
-import { findSpot, inflow, inJet, type Leak, type Patch } from './damage.ts';
-import { type Level, NORMAL, SUB } from './level.ts';
+import { findSpot, inflow, inJet, type Leak, type Patch, spotOn } from './damage.ts';
+import { outOf } from './hull.ts';
+import { type Level, SUB } from './level.ts';
 import { type Loose, stepLoose } from './loose.ts';
 import { breathe, type Cause, headUnder, used } from './lungs.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
 import { holdToRepair, type Repair } from './repair.ts';
 import { findTarget } from './use.ts';
-import { capacity, flow, roomAt, type Flooding, levelOf, shutBox, surroundings, volumeAt } from './water.ts';
+import { crammed, flow, roomAt, type Flooding, levelOf, shutBox, surroundings } from './water.ts';
 
 export interface Player extends Body {
   id: number;
@@ -68,7 +69,7 @@ export interface WorldOptions {
   repair?: Repair;
 }
 
-const laidOut = (level: Level): Loose[] => level.loose.map((l, i) => ({ ...l, y: 0, yaw: i * 2.1, afloat: false, vx: 0, vz: 0 }));
+const laidOut = (level: Level): Loose[] => level.loose.map((l, i) => ({ ...l, yaw: i * 2.1, afloat: false, vx: 0, vz: 0 }));
 const round = (n: number, places = 1000) => Math.round(n * places) / places;
 const N = TUNING.net;
 
@@ -137,7 +138,7 @@ export class World {
     this.random = random;
     this.repair = repair;
     this.open = level.hatches.map(() => true);
-    this.volumes = level.rooms.map((r) => volumeAt(r, r.rest));
+    this.volumes = level.rooms.map(() => 0);
     this.around = surroundings(level, this.flooding());
     this.loose = laidOut(level);
   }
@@ -156,7 +157,7 @@ export class World {
       loss: this.loss,
       craft: this.craftSent(),
       omen: this.omen && { x: round(this.omen.x), y: round(this.omen.y), z: round(this.omen.z) },
-      leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), size: round(l.size), fixed: round(l.fixed) })),
+      leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
       loose: this.loose.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), vx: 0, vz: 0 })),
     };
   }
@@ -176,7 +177,7 @@ export class World {
     const player: Player = {
       id: this.nextId++, look, awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
-      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1,
+      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1,
       task: null, work: 0, breath: 1, dead: null, back: 0,
     };
     this.players.set(player.id, player);
@@ -251,8 +252,8 @@ export class World {
         continue;
       }
       if (p.climbing > 0) continue;
-      p.breath = breathe(p.breath, headUnder(p, this.around.waterAt(p.x, p.z)), this.air, STEP);
-      if (p.breath <= 0) this.kill(p, headUnder(p, this.around.waterAt(p.x, p.z)) ? 'drowned' : 'choked');
+      p.breath = breathe(p.breath, headUnder(p, this.around.waterAt(p.x, p.y, p.z)), this.air, STEP);
+      if (p.breath <= 0) this.kill(p, headUnder(p, this.around.waterAt(p.x, p.y, p.z)) ? 'drowned' : 'choked');
     }
     if (this.loss) return;
     if (everyone.every((p) => p.dead || !p.awake)) return this.lose();
@@ -268,9 +269,9 @@ export class World {
     p.back = TUNING.spares.seconds;
     p.down = 60;
     p.crouched = false;
-    p.post = -1;
+    p.post = p.ladder = -1;
     this.rest(p);
-    this.deaths.push({ look: p.look, cause, room: roomAt(this.level, p.x, p.z), at: Math.round(this.seconds) });
+    this.deaths.push({ look: p.look, cause, room: roomAt(this.level, p.x, p.y, p.z), at: Math.round(this.seconds) });
   }
 
   /** A new goblin for a dead one's player, on its way out of the barrel. */
@@ -327,11 +328,11 @@ export class World {
     this.omen = null;
     this.racket = this.knockRest = 0;
     this.open.fill(true);
-    for (const [i, r] of level.rooms.entries()) this.volumes[i] = volumeAt(r, r.rest);
+    this.volumes.fill(0);
     this.loose.splice(0, Infinity, ...laidOut(level));
     for (const p of this.players.values()) {
       Object.assign(p, level.spawns[p.look % level.spawns.length]!, {
-        pitch: 0, vx: 0, vy: 0, vz: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, breath: 1, dead: null, back: 0,
+        pitch: 0, vx: 0, vy: 0, vz: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, breath: 1, dead: null, back: 0,
       });
       this.rest(p);
       // E is still down from asking for this dive.
@@ -374,7 +375,7 @@ export class World {
       if (leak.fixed < 1) continue;
       this.leaks.splice(i, 1);
       this.harm.get(leak.id)!.ended = this.tick;
-      this.patches.push({ id: leak.id, x: round(leak.x), y: round(leak.y), z: round(leak.z), faces: leak.faces });
+      this.patches.push({ id: leak.id, x: round(leak.x), y: round(leak.y), z: round(leak.z), yaw: round(leak.yaw), tilt: round(leak.tilt) });
     }
   }
   private readonly workedOn = new Set<number>();
@@ -384,8 +385,7 @@ export class World {
     const c = this.craft;
     const N = TUNING.noise;
     handle(c, this.hands);
-    const { rooms } = this.level;
-    const flooded = rooms.reduce((sum, r, i) => sum + Math.max(0, this.volumes[i]! - volumeAt(r, r.rest)), 0);
+    const flooded = this.volumes.reduce((sum, v) => sum + v, 0);
     const strike = stepCraft(c, flooded);
     this.knockRest = Math.max(0, this.knockRest - STEP);
     if (strike && this.knockRest === 0 && strike.hard > 0.25) this.knock(strike);
@@ -400,16 +400,15 @@ export class World {
 
   private knock(strike: Strike): void {
     const C = TUNING.craft;
-    const { hard, x, z } = strike;
+    const { hard, x, y, z } = strike;
     this.racket += hard * TUNING.noise.knock;
-    this.craft.jolt = { id: this.craft.jolt.id + 1, x: round(x), z: round(z), hard: round(hard) };
+    this.craft.jolt = { id: this.craft.jolt.id + 1, x: round(x), y: round(y), z: round(z), hard: round(hard) };
     this.knockRest = hard > C.leakAt ? C.knockRest : 0.8;
     if (hard > C.leakAt && this.leaking && !this.loss && this.leaks.length < TUNING.leaks.mostOpen) {
       // The nearest stretch of hull to the blow gives way.
       const panels = this.level.panels.map((p) => {
-        const middle = (p.u0 + p.u1) / 2;
-        const [px, pz] = p.faces[1] === 'z' ? [middle, p.at] : [p.at, middle];
-        return { p, away: Math.hypot(px - x, pz - z) };
+        const middle = spotOn(p, 0.5, 0.5);
+        return { p, away: Math.hypot(middle.x - x, middle.y - y, middle.z - z) };
       }).sort((a, b) => a.away - b.away).slice(0, hard > C.floorAt ? 2 : 1);
       for (const { p } of panels) {
         const spot = findSpot({ ...this.level, panels: [p] }, this.leaks, this.patches, this.random);
@@ -432,20 +431,25 @@ export class World {
   private stepWater(): void {
     const { rooms } = this.level;
     const { volumes } = this;
-    const limit = (i: number) => (volumes[i] = Math.min(volumes[i]!, capacity(rooms[i]!)));
     for (const leak of this.leaks) {
       const before = volumes[leak.room]!;
-      volumes[leak.room] = before + inflow(leak) * TUNING.crewed.pour[this.crew() - 1]! * STEP;
-      limit(leak.room);
+      volumes[leak.room] = Math.min(crammed(rooms[leak.room]!), before + inflow(leak) * TUNING.crewed.pour[this.crew() - 1]! * STEP);
       this.harm.get(leak.id)!.tonnes += volumes[leak.room]! - before;
     }
     flow(this.level, volumes, this.open, STEP);
-    for (const [i, room] of rooms.entries()) this.drain(i, TUNING.water.seep, volumeAt(room, room.rest));
+    for (const i of rooms.keys()) this.drain(i, TUNING.water.seep);
   }
 
-  private drain(room: number, rate: number, floor: number): void {
-    const now = this.volumes[room]!;
-    if (now > floor) this.volumes[room] = Math.max(floor, now - rate * STEP);
+  private drain(room: number, rate: number): void {
+    this.volumes[room] = Math.max(0, this.volumes[room]! - rate * STEP);
+  }
+
+  /** The pump's pipes run down to every room on the lowest deck, and draw from the fullest. */
+  private pumped(): number {
+    const { rooms } = this.level;
+    const lowest = Math.min(...rooms.map((r) => r.floor));
+    const levels = rooms.map((r, i) => (r.floor === lowest ? levelOf(r, this.volumes[i]!) : -Infinity));
+    return levels.indexOf(Math.max(...levels));
   }
 
   private stepJets(): void {
@@ -457,10 +461,10 @@ export class World {
         this.mercy.set(player.id, mercy - 1);
         continue;
       }
-      const water = this.around.waterAt(player.x, player.z);
+      const water = this.around.waterAt(player.x, player.y, player.z);
       const leak = this.leaks.find((l) => inJet(l, water, player));
       if (!leak) continue;
-      const n = NORMAL[leak.faces];
+      const n = outOf(leak);
       player.post = -1;
       player.vx = n.x * L.jetPush * leak.size;
       player.vz = n.z * L.jetPush * leak.size;
@@ -516,9 +520,8 @@ export class World {
     if (target.kind === 'pump') {
       this.bustle += TUNING.noise.pump;
       player.work = 0;
-      const engine = this.level.rooms.length - 1;
       this.crank += STEP * 0.8;
-      this.drain(engine, TUNING.water.pump, 0);
+      this.drain(this.pumped(), TUNING.water.pump);
       return;
     }
     const hatch = this.level.hatches[target.index]!;
@@ -536,7 +539,7 @@ export class World {
 
   /** At the helm or the sonar. E again lets go, and so does deep water. */
   private manPost(player: Player, buttons: number, using: boolean): void {
-    const afloat = this.around.waterAt(player.x, player.z) - player.y > TUNING.goblin.swimDepth;
+    const afloat = this.around.waterAt(player.x, player.y, player.z) - player.y > TUNING.goblin.swimDepth;
     if (player.down > 0 || afloat || (using && !this.spent.has(player.id))) {
       player.post = -1;
       this.spent.add(player.id);
@@ -564,7 +567,7 @@ export class World {
     const box = shutBox(this.level.hatches[index]!);
     const near = (x: number, z: number, radius: number) =>
       x > box.x0 - radius && x < box.x1 + radius && z > box.z0 - radius && z < box.z1 + radius;
-    return [...this.players.values()].some((p) => !p.dead && near(p.x, p.z, TUNING.goblin.radius));
+    return [...this.players.values()].some((p) => !p.dead && near(p.x, p.z, TUNING.goblin.radius) && p.y > box.y0 - 1 && p.y < box.y1);
   }
 
   private stepPlayer(player: Player): void {

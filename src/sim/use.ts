@@ -32,7 +32,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body): Target | nu
   };
   for (const leak of leaks) consider({ kind: 'leak', id: leak.id }, leak.x, leak.y, leak.z, 1.15, 0.72);
   for (const [index, h] of level.hatches.entries()) {
-    consider({ kind: 'hatch', index }, (h.x0 + h.x1) / 2, 1.05, (h.z0 + h.z1) / 2, 1, 0.8);
+    consider({ kind: 'hatch', index }, (h.x0 + h.x1) / 2, h.y0 + 0.93, (h.z0 + h.z1) / 2, 1, 0.8);
   }
   consider({ kind: 'pump' }, level.pump.x, level.pump.y, level.pump.z, 1.05, 0.7);
   const { flywheel: f } = level;

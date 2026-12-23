@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groundAt, MARKS } from '../src/sim/canyon.ts';
 import { sendPing } from '../src/sim/craft.ts';
-import { SUB } from '../src/sim/level.ts';
+import { LOW, MID, SUB } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
 import { type Player, World } from '../src/sim/world.ts';
@@ -20,8 +20,8 @@ const run = (w: World, seconds: number, buttons: (p: Player) => number = () => 0
 };
 /** A goblin with its hands on the wheel or the sonar. */
 const manning = (w: World, post: number) => {
-  const { x, z, yaw } = SUB.posts[post]!;
-  const p = Object.assign(w.addPlayer(), { x, z, yaw, y: post === 0 ? 0.6 : 0, pitch: -0.2 });
+  const { x, y, z, yaw } = SUB.posts[post]!;
+  const p = Object.assign(w.addPlayer(), { x, y, z, yaw, pitch: -0.2 });
   run(w, 0.3);
   run(w, 0.3, () => BUTTON.use);
   assert.equal(p.post, post);
@@ -49,7 +49,7 @@ test('the pilot stands still, works all three controls, and lets go with E', () 
 test('two goblins cannot hold one wheel', () => {
   const w = quiet();
   manning(w, 0);
-  const q = Object.assign(w.addPlayer(), { x: 3.4, z: -1.2, y: 0.6, yaw: -Math.PI / 2 });
+  const q = Object.assign(w.addPlayer(), { x: 7.8, z: -0.7, y: MID, yaw: -Math.PI / 2 });
   run(w, 0.5, (p) => (p === q ? BUTTON.use : 0));
   assert.equal(q.post, -1);
 });
@@ -80,10 +80,10 @@ test('hitting rock never puts the hull inside it, and a hard knock springs a lea
   let floored = false;
   for (let i = 0; i < 40 && !w.leaks.length; i++) { run(w, 0.5); floored ||= p.down > 0; }
   assert.ok(craft.jolt.hard > TUNING.craft.leakAt);
-  assert.ok(craft.jolt.x > -2, 'struck at the bow');
+  assert.ok(craft.jolt.x > 6, 'struck at the bow');
   assert.equal(w.leaks[0]!.room, 0);
   run(w, 30);
-  const [bowX, bowZ] = [craft.x + Math.cos(craft.heading) * 16, craft.z + Math.sin(craft.heading) * 16];
+  const [bowX, bowZ] = [craft.x + Math.cos(craft.heading) * 11, craft.z + Math.sin(craft.heading) * 11];
   assert.ok(groundAt(bowX, bowZ) < craft.y + 2.5, 'the bow is in open water');
   assert.ok(craft.noise > 0.3, 'and it was loud');
 });
@@ -115,7 +115,7 @@ test('a ping shows the canyon walls and is loud; the bell is heard only when the
 
 test('the engine stops at a pull on its flywheel, and then nothing drives the sub', () => {
   const w = quiet();
-  const p = Object.assign(w.addPlayer(), { x: -21, y: -0.34, z: 0, yaw: Math.PI / 2, pitch: -0.3 });
+  const p = Object.assign(w.addPlayer(), { x: -4.2, y: LOW, z: 0, yaw: Math.PI / 2, pitch: -0.3 });
   run(w, 1, () => BUTTON.use);
   assert.equal(w.craft.running, false);
   assert.equal(p.post, -1);

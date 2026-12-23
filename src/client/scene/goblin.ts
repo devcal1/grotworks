@@ -65,6 +65,7 @@ export class Goblin {
   private running = 0;
   private squat = 0;
   private sleep = 0;
+  private ladder = 0;
   private air = 0;
   private lean = 0;
   private fear = 0;
@@ -113,7 +114,10 @@ export class Goblin {
     if (this.floor === null || !p.grounded || Math.abs(p.y - this.floor) > 0.5) this.floor = p.y;
     else this.floor = ease(this.floor, p.y, 16, dt);
     this.group.position.set(p.x, this.floor, p.z);
-    this.group.rotation.y = p.yaw;
+    // On a ladder the body faces the rungs, wherever the eyes go.
+    this.ladder = ease(this.ladder, p.ladder >= 0 ? 1 : 0, 10, dt);
+    const round = Math.atan2(Math.sin(Math.PI / 2 - p.yaw), Math.cos(Math.PI / 2 - p.yaw)) * this.ladder;
+    this.group.rotation.y = p.yaw + round;
 
     const climbing = p.climbing > 0;
     const speed = climbing || p.dead ? 0 : Math.hypot(p.vx, p.vz);
@@ -125,17 +129,17 @@ export class Goblin {
     this.squat = ease(this.squat, p.crouched ? 1 : 0, 13, dt);
     this.sleep = ease(this.sleep, p.awake ? 0 : 1, 4, dt);
     this.landed = 0;
-    if (!p.grounded) this.fall = Math.max(0, -p.vy);
+    if (!p.grounded && p.ladder < 0) this.fall = Math.max(0, -p.vy);
     else if (this.fall > 0) {
       this.landed = this.fall > 2 ? this.fall : 0;
       this.fall = 0;
     }
     // Only a real jump or fall throws the arms up, not the lip of a step.
-    this.air = ease(this.air, p.grounded || climbing ? 0 : 1, p.grounded ? 16 : 11, dt);
+    this.air = ease(this.air, p.grounded || climbing || p.ladder >= 0 ? 0 : 1, p.grounded ? 16 : 11, dt);
 
     // One stride position shared by every gait, so blending between them keeps feet in step.
     const cycle = THREE.MathUtils.lerp(THREE.MathUtils.lerp(STRIDE.walk, STRIDE.run, this.running), STRIDE.creep, this.squat);
-    this.stride += (back * speed * dt) / cycle;
+    this.stride += (back * speed * dt) / cycle + (p.ladder >= 0 ? (p.vy * dt) / 0.58 : 0);
 
     rig.reset();
     const own = time + this.seed;
@@ -145,6 +149,9 @@ export class Goblin {
     // Fear makes anyone cower.
     rig.lay('crouch', own / rig.seconds('crouch'), Math.max(this.squat, this.fear * 0.42 * (1 - this.moving)));
     rig.lay('creep', this.stride, this.squat * this.moving);
+    // Hand over hand: arms held to the rungs, swung a little with the climbing legs.
+    rig.lay('creep', this.stride, this.ladder * 0.7);
+    rig.lay('station', this.stride, this.ladder * 0.85);
     rig.lay('air', own / rig.seconds('air'), this.air * (1 - this.squat * 0.6));
     for (const task of ['carry', 'hammer', 'station', 'choke'] as const) {
       this.weight[task] = ease(this.weight[task], mood.task === task ? 1 : 0, 12, dt);
@@ -161,7 +168,7 @@ export class Goblin {
     const way = speed > 0.3 ? clamp(Math.atan2(left * back, Math.abs(ahead)), -1.1, 1.1) : 0;
     this.lean = ease(this.lean, way * this.moving, 10, dt);
     rig.bone('hips').rotateY(this.lean * 0.75);
-    rig.bone('spine').rotateY(-this.lean * 0.4);
+    rig.bone('spine').rotateY(-this.lean * 0.4 - clamp(round, -1, 1) * 0.5);
     rig.bone('chest').rotateY(-this.lean * 0.35);
 
     // A new goblin does not get up from where the last one fell.

@@ -14,32 +14,33 @@ import puppeteer from 'puppeteer-core';
 import { Session } from '../src/client/session.ts';
 import { startServer } from '../src/server/server.ts';
 import { type Craft, launch } from '../src/sim/craft.ts';
+import { spotOn } from '../src/sim/damage.ts';
 import { SUB } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
 
 /** Where to stand and look to judge the room. Yaw 0 faces -Z, positive turns left. */
 const SPOTS: Record<string, { at: [number, number, number]; yaw: number; pitch: number }> = {
-  helm: { at: [0.9, 1.25, 0.6], yaw: -1.05, pitch: 0.02 },
-  pilot: { at: [3.35, 1.7, -1.15], yaw: -1.45, pitch: -0.06 },
-  bilge: { at: [-1.6, 1.15, 0.9], yaw: 2.15, pitch: -0.24 },
-  length: { at: [4.3, 1.7, 0.1], yaw: 1.35, pitch: -0.1 },
-  crates: { at: [-1.9, 1.1, -0.6], yaw: 0.85, pitch: -0.08 },
-  table: { at: [1.7, 1.1, 0.4], yaw: 2.6, pitch: -0.18 },
-  floor: { at: [0.3, 1.1, -1.6], yaw: -1.9, pitch: -0.7 },
+  helm: { at: [6.1, 1.3, 1.15], yaw: -1.35, pitch: -0.02 },
+  pilot: { at: [7.9, 1.15, 0], yaw: -Math.PI / 2, pitch: 0.12 },
+  aft: { at: [10.1, 1.5, 0.5], yaw: 1.5, pitch: -0.12 },
+  crates: { at: [6.6, 1.2, -0.9], yaw: 0.95, pitch: -0.1 },
+  table: { at: [5.0, 1.2, 0.5], yaw: 3.9, pitch: -0.2 },
+  floor: { at: [7.2, 1.2, 0.3], yaw: 0.95, pitch: -0.65 },
+  ceiling: { at: [8.8, 1.0, -1.2], yaw: 1.2, pitch: 0.4 },
 };
 
 interface Pose { look: number; x: number; z: number; yaw: number; speed?: number; pitch?: number; crouched?: boolean; air?: boolean; asleep?: boolean; mood?: object }
 interface Scene { at: [number, number, number]; yaw: number; pitch: number; cast: Pose[]; wait?: number; getUp?: boolean; sound?: [number, number, number] }
 const row = (each: Partial<Pose>[], looks = [0, 1, 2, 3]): Pose[] =>
-  each.map((pose, i) => ({ look: looks[i % looks.length]!, x: 0.9, z: -1.35 + i * 0.9, yaw: Math.PI / 2 + 0.25, ...pose }));
-const facing = { at: [-2.0, 1.1, 0.0] as [number, number, number], yaw: -Math.PI / 2, pitch: -0.2 };
-const face = (look: number): Scene => ({ at: [-0.02, 1.08, 0.42], yaw: -Math.PI / 2 - 0.12, pitch: -0.08, cast: [{ look, x: 0.92, z: 0.5, yaw: Math.PI / 2 - 0.45 }] });
+  each.map((pose, i) => ({ look: looks[i % looks.length]!, x: 7.1, z: -1.15 + i * 0.72, yaw: Math.PI / 2 + 0.25, ...pose }));
+const facing = { at: [4.7, 1.1, 0.0] as [number, number, number], yaw: -Math.PI / 2, pitch: -0.2 };
+const face = (look: number): Scene => ({ at: [6.18, 1.08, 0.42], yaw: -Math.PI / 2 - 0.12, pitch: -0.08, cast: [{ look, x: 7.12, z: 0.5, yaw: Math.PI / 2 - 0.45 }] });
 const GOBLINS: Record<string, Scene> = {
   crew: { ...facing, cast: row([{}, {}, {}, {}]) },
   backs: { ...facing, cast: row([{ yaw: -1.2 }, { yaw: -1.9 }, { yaw: -1.4 }, { yaw: 0.2 }]) },
   'face-0': face(0), 'face-1': face(1), 'face-2': face(2), 'face-3': face(3),
-  'full-0': { at: [-0.75, 0.85, 0.35], yaw: -Math.PI / 2, pitch: -0.14, cast: [{ look: 0, x: 0.9, z: 0.35, yaw: Math.PI / 2 - 0.35 }] },
+  'full-0': { at: [5.45, 0.85, 0.35], yaw: -Math.PI / 2, pitch: -0.14, cast: [{ look: 0, x: 7.1, z: 0.35, yaw: Math.PI / 2 - 0.35 }] },
   run: { ...facing, cast: row([{ speed: 3.3, yaw: 0.5 }, { speed: 3.3, yaw: 0.2 }, { speed: 3.3, yaw: 2.6 }, { speed: 3.3, yaw: 1.5 }]) },
   walk: { ...facing, cast: row([{ speed: 1.2, yaw: 0.3 }, { speed: 1.2, yaw: 0.1 }, { speed: 1.2, yaw: 2.8 }, { speed: 1.2, yaw: 1.5 }]) },
   low: { ...facing, cast: row([{ crouched: true }, { crouched: true, speed: 1.5, yaw: 0.2 }, { air: true }, { air: true, yaw: 0.4 }]) },
@@ -49,7 +50,7 @@ const GOBLINS: Record<string, Scene> = {
   falling: { ...facing, wait: 300, cast: row([{ mood: { down: true } }, { mood: { down: true }, yaw: 0.1 }, { mood: { down: true }, yaw: 2.4 }, { mood: { down: true }, yaw: 0.6 }]) },
   floored: { ...facing, wait: 1700, cast: row([{ mood: { down: true } }, { mood: { down: true }, yaw: 0.1 }, { asleep: true }, { asleep: true, yaw: 0.6 }]) },
   fear: { ...facing, wait: 1200, cast: row([{ mood: { fear: 1 } }, { mood: { fear: 1 } }, { mood: { fear: 1 } }, { mood: { fear: 1 } }]) },
-  sound: { ...facing, wait: 350, sound: [1, 1, 5], cast: row([{}, {}, {}, {}]) },
+  sound: { ...facing, wait: 350, sound: [7, 1, 5], cast: row([{}, {}, {}, {}]) },
 };
 /** The player's own view: which way to look, and what the hands are doing. */
 const HANDS: Record<string, { yaw: number; pitch: number; mood?: object; buttons?: number }> = {
@@ -63,9 +64,10 @@ const HANDS: Record<string, { yaw: number; pitch: number; mood?: object; buttons
 type Spot = { at: [number, number, number]; yaw: number; pitch: number };
 /** Tours of the whole sub: how full each room is, which leaks are open, and what the goblins do. */
 interface Tour extends Spot {
-  levels?: number[];
+  /** Water standing in rooms, by name: depth over the floor in metres. */
+  wet?: Record<string, number>;
   shut?: number[];
-  leaks?: { panel: number; along: number; y: number; size: number; fixed?: number }[];
+  leaks?: { panel: number; along: number; up: number; size: number; fixed?: number }[];
   /** Goblins standing somewhere, looking somewhere, holding buttons. */
   crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean; hold?: object }[];
   /** Stand the player here, and see through its eyes instead of a fixed camera. */
@@ -80,64 +82,77 @@ interface Tour extends Spot {
 }
 const WEST = Math.PI / 2;
 const TOURS: Record<string, Tour> = {
-  'dry-doorway': { at: [-1.2, 1.2, -0.2], yaw: WEST, pitch: -0.05 },
-  'dry-hold': { at: [-6.2, 1.3, 0.4], yaw: WEST - 0.1, pitch: -0.08, crew: [{ x: -11, z: -0.6, yaw: -1.2 }, { x: -9, z: 1.6, yaw: 1 }] },
-  'dry-hold-bow': { at: [-13.9, 1.3, 0.9], yaw: -WEST + 0.1, pitch: -0.06 },
-  'dry-gangway': { at: [-14.2, 1.2, 0], yaw: WEST, pitch: -0.05 },
-  'dry-sonar': { at: [-15.5, 1.25, -1.6], yaw: WEST - 0.25, pitch: -0.1 },
-  'dry-lock': { at: [-15.4, 1.3, 1.5], yaw: WEST + 0.35, pitch: -0.25 },
-  'dry-engine': { at: [-20.1, 1.2, -1.6], yaw: WEST + 0.35, pitch: -0.08 },
-  'dry-pump': { at: [-23.2, 1.1, 1.3], yaw: -WEST - 0.6, pitch: -0.12, crew: [{ x: -20.5, y: -0.34, z: 2.1, yaw: Math.PI, buttons: BUTTON.use }] },
-  shut: { at: [-8.2, 1.2, -0.6], yaw: -WEST - 0.05, pitch: -0.05, shut: [0] },
-  drip: { at: [-9.3, 1.1, 1.6], yaw: 2.7, pitch: -0.08, leaks: [{ panel: 6, along: 0.5, y: 1.2, size: 0.15 }] },
+  'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
+  'dry-hold-bow': { at: [-1.7, 1.35, 1.1], yaw: -WEST + 0.2, pitch: -0.12 },
+  'dry-engine': { at: [-2.9, 1.15, -1.5], yaw: WEST + 0.35, pitch: -0.32 },
+  'dry-engine-low': { at: [-3.6, -1.4, -1.9], yaw: WEST + 0.35, pitch: 0.05, crew: [{ x: -4.5, y: -2.6, z: 1.5, yaw: -0.8 }] },
+  'dry-gallery': { at: [-8.0, -1.3, 1.5], yaw: -WEST - 0.25, pitch: 0.22, crew: [{ x: -3.5, y: 0, z: -0.6, yaw: 1.4 }] },
+  'dry-lock': { at: [2.2, -1.3, -1.2], yaw: WEST - 0.3, pitch: -0.18 },
+  'dry-stores': { at: [3.3, -1.3, -0.3], yaw: -WEST - 0.1, pitch: -0.08 },
+  'dry-sonar': { at: [-3.0, 3.7, 0.9], yaw: WEST - 0.2, pitch: -0.12 },
+  'dry-loft': { at: [-1.6, 3.8, -0.6], yaw: -WEST - 0.1, pitch: -0.12, crew: [{ x: 2.6, y: 2.5, z: 0.7, yaw: 1.2 }] },
+  'dry-loft-aft': { at: [6.9, 3.7, 0.3], yaw: WEST + 0.05, pitch: -0.12 },
+  'dry-pump': { at: [0.4, 1.2, 0.5], yaw: WEST + 1.0, pitch: -0.12, crew: [{ x: -1.3, y: 0, z: 1.4, yaw: Math.PI, buttons: BUTTON.use }] },
+  'down-ladder': { at: [1.9, 1.5, 0.35], yaw: WEST + 0.3, pitch: -0.75 },
+  'on-ladder': { at: [2.6, 1.1, 1.3], yaw: WEST - 0.6, pitch: 0.05, crew: [{ x: 0.9, y: 1.0, z: 0, yaw: WEST, hold: { y: 1.0, x: 0.9, z: 0 } }, { x: 0.2, y: 0, z: 1.8, yaw: -1 }] },
+  'own-ladder': { at: [0, 0, 0], yaw: WEST, pitch: 0.2, own: [0.9, 0.9, 0], me: { x: 0.9, y: 0.9, z: 0, ladder: 0 } },
+  shut: { at: [1.9, 1.2, -0.6], yaw: -WEST - 0.2, pitch: -0.05, shut: [0] },
+  drip: { at: [0.9, 1.1, 1.5], yaw: Math.PI - 0.3, pitch: -0.08, leaks: [{ panel: 4, along: 0.6, up: 0.6, size: 0.15 }] },
   jets: {
-    at: [-7.6, 1.2, 0.9], yaw: 1.95, pitch: -0.1, levels: [0.05, 0.25, 0, 0.2, 0, 0], wait: 1400,
-    leaks: [{ panel: 6, along: 0.3, y: 1.2, size: 0.95 }, { panel: 6, along: 0.9, y: 0.9, size: 0.6, fixed: 0.45 }, { panel: 4, along: 0.6, y: 1.3, size: 0.75 }],
-    crew: [{ x: -9.6, z: 2.8, yaw: 2.65, pitch: -0.1, buttons: BUTTON.use }, { x: -10.45, z: 1.4, yaw: 0.6 }],
+    at: [2.6, 1.3, 0.3], yaw: 2.35, pitch: -0.12, wet: { hold: 0.1, lock: 0.5 }, wait: 1400,
+    leaks: [{ panel: 4, along: 0.75, up: 0.6, size: 0.95 }, { panel: 4, along: 0.1, up: 0.4, size: 0.6, fixed: 0.45 }],
+    crew: [{ x: 0.1, z: 2.95, yaw: 2.65, pitch: -0.1, buttons: BUTTON.use }, { x: -0.4, z: 0.9, yaw: -2.2 }],
+  },
+  'low-jets': {
+    at: [1.9, -1.2, 0.4], yaw: WEST + 0.1, pitch: -0.12, wet: { lock: 0.35 }, wait: 1400,
+    leaks: [{ panel: 9, along: 0.5, up: 0.5, size: 0.95 }, { panel: 8, along: 0.3, up: 0.8, size: 0.7 }], crew: [{ x: 0, y: -2.6, z: 1.55, yaw: 2.6, buttons: BUTTON.use }],
+  },
+  'high-jets': {
+    at: [3.6, 3.6, 0.6], yaw: WEST - 0.1, pitch: -0.12, wet: { loft: 0.12, hold: 0.06 }, wait: 1400,
+    leaks: [{ panel: 14, along: 0.5, up: 0.5, size: 0.95 }], crew: [{ x: 1.7, y: 2.5, z: -2.2, yaw: 0.6, buttons: BUTTON.use }],
   },
   'helm-jet': {
-    at: [0.6, 1.2, 0.2], yaw: 3.7, pitch: -0.12, levels: [0.12, 0.05, 0, 0, 0, 0],
-    leaks: [{ panel: 2, along: 0.5, y: 0.95, size: 0.9 }], crew: [{ x: 3.0, z: 2.75, yaw: 2.6, buttons: BUTTON.use }],
+    at: [6.0, 1.3, 0.3], yaw: -WEST - 0.35, pitch: -0.12, wet: { helm: 0.12, stores: 0.4 },
+    leaks: [{ panel: 1, along: 0.4, up: 0.5, size: 0.9 }], crew: [{ x: 8.6, z: 1.6, yaw: -2.2, buttons: BUTTON.use }],
   },
-  pouring: { at: [-8.6, 1.35, 1.2], yaw: -WEST + 0.25, pitch: -0.22, levels: [1.0, 0.1, 0, 0, 0, 0] },
-  flooded: { at: [-6.4, 1.75, 0.6], yaw: WEST, pitch: -0.16, levels: [1.15, 1.15, 1.1, 1.1, 1.1, 1.0], wait: 3500, crew: [{ x: -10.5, y: 0.2, z: -0.6, yaw: -1.4 }, { x: -9, y: 0.2, z: 1.5, yaw: 1 }] },
-  'flooded-helm': { at: [-3.9, 1.7, 1.9], yaw: -0.95, pitch: -0.12, levels: [0.9, 0.9, 0.8, 0.8, 0.8, 0.8], wait: 2500 },
+  falls: { at: [2.9, 1.35, 1.2], yaw: WEST - 0.5, pitch: -0.05, wet: { loft: 0.35, hold: 0.25, lock: 0.7 }, wait: 1500 },
+  'falls-below': { at: [2.2, -1.2, -1.7], yaw: WEST + 0.75, pitch: 0.05, wet: { hold: 0.3, lock: 0.5 }, wait: 1500, crew: [{ x: -0.4, y: -2.6, z: 0.9, yaw: -0.9 }] },
+  'falls-trickle': { at: [2.2, -1.2, -1.7], yaw: WEST + 0.75, pitch: 0.05, wet: { hold: 0.05, lock: 0.1 }, wait: 1500 },
+  pouring: { at: [0.9, 1.35, 1.6], yaw: -WEST + 0.3, pitch: -0.22, wet: { helm: 1.0, hold: 0.1, stores: 9, lock: 1.2 } },
+  flooded: { at: [3.4, 1.75, 0.9], yaw: WEST - 0.15, pitch: -0.16, wet: { helm: 1.15, hold: 1.15, lock: 9, stores: 9, engine: 3.7 }, wait: 3500, crew: [{ x: -0.5, y: 0.2, z: -1.2, yaw: -1.4 }, { x: 0.2, y: 0.2, z: 1.7, yaw: -1 }] },
+  'flooded-low': { at: [1.9, -0.75, -1.0], yaw: WEST - 0.3, pitch: -0.2, wet: { lock: 1.3, stores: 1.2, engine: 1 }, wait: 3000 },
+  'flooded-engine': { at: [-2.9, 1.15, -1.5], yaw: WEST + 0.35, pitch: -0.36, wet: { engine: 1.5 }, wait: 3000, crew: [{ x: -7.4, y: -1.8, z: 1.4, yaw: -1.2 }] },
+  'flooded-helm': { at: [4.9, 1.75, 1.0], yaw: -1.35, pitch: -0.14, wet: { helm: 0.9, hold: 0.9, stores: 9, lock: 9 }, wait: 2500 },
   floored: {
-    at: [-7.8, 1.1, 0.6], yaw: 2.1, pitch: -0.25, wait: 1100, leaks: [{ panel: 6, along: 0.4, y: 1.1, size: 0.95 }],
+    at: [2.4, 1.1, 0.4], yaw: 2.1, pitch: -0.25, wait: 1100, leaks: [{ panel: 4, along: 0.6, up: 0.5, size: 0.95 }],
     // Held down, because taking the picture is slower than getting up.
-    crew: [{ x: -9.5, z: 1.7, yaw: 0.4, down: true }],
+    crew: [{ x: 0.7, z: 1.9, yaw: 0.4, down: true }],
   },
   // Through the player's own eyes.
-  'own-hammer': { at: [0, 0, 0], yaw: 2.75, pitch: -0.05, own: [-9.75, 0, 2.75], wait: 1500, leaks: [{ panel: 6, along: 0.45, y: 1.1, size: 0.85 }] },
-  'own-hatch': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [-13.5, 0, 0], shut: [1] },
-  // Stage 5: air, death and coming back.
-  barrel: { at: [-10.2, 1.25, -0.9], yaw: 0.45, pitch: -0.2 },
-  gauge: { at: [-9.7, 1.3, 1.5], yaw: 3.2, pitch: 0.24, world: { air: 0.62 } },
-  climbing: { at: [-10.5, 1.2, -1.1], yaw: 0.35, pitch: -0.05, crew: [{ x: -11.15, y: 0.25, z: -2.98, yaw: 3.0, hold: { climbing: 26, y: 0.4 } }] },
-  shouting: { at: [-10.5, 1.2, -1.1], yaw: 0.35, pitch: 0.05, crew: [{ x: -11.15, y: 0.8, z: -2.98, yaw: 3.0, hold: { climbing: 7, y: 0.8 } }] },
-  drowning: { at: [-7.6, 1.7, 0.2], yaw: WEST - 0.05, pitch: 0.1, levels: [2.6, 2.6, 2.1, 2.1, 2.1, 2.1], wait: 2500, crew: [{ x: -9.2, y: 0.8, z: 0.3, yaw: -1.4, hold: { breath: 0.2 } }, { x: -9.4, y: 1.3, z: -0.9, yaw: -0.6, hold: { dead: 'drowned', back: 12, down: 60 } }] },
-  afloat: { at: [-6.6, 1.85, 0.6], yaw: WEST, pitch: -0.3, levels: [1.3, 1.3, 1.3, 1.3, 1.3, 1.3], wait: 3000, crew: [{ x: -8.6, y: 0.4, z: 0.2, yaw: -0.6, hold: { dead: 'drowned', back: 12, down: 60 } }, { x: -9.8, y: 0.4, z: 1.4, yaw: -1.4 }] },
-  choking: { at: [-7.6, 1.15, 0.2], yaw: WEST, pitch: -0.12, world: { air: 0 }, wait: 1800, crew: [{ x: -9.2, z: 0.5, yaw: -1.4, hold: { breath: 0.3 } }, { x: -9.4, z: -0.8, yaw: -0.6, hold: { dead: 'choked', back: 12, down: 60 } }] },
-  'thin-air': { at: [0.9, 1.25, 0.6], yaw: -1.05, pitch: 0.02, world: { air: 0.08 }, wait: 1500 },
-  'own-breath': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-7, 1, 0.4], levels: [2.6, 2.6, 2.1, 2.1, 2.1, 2.1], me: { breath: 0.22 }, wait: 1500 },
-  peep: { at: [0, 0, 0], yaw: Math.PI, pitch: 0, own: [-8, 0, 1], world: { air: 0.35 }, me: { dead: 'drowned', back: 9, down: 60 }, wait: 1500, leaks: [{ panel: 6, along: 0.6, y: 1.1, size: 0.9 }], crew: [{ x: -9.6, z: 2.8, yaw: 2.9, pitch: -0.1, buttons: BUTTON.use }] },
+  'own-hammer': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.12, own: [1.3, 0, 3.2], wait: 1500, leaks: [{ panel: 4, along: 0.8, up: 0.6, size: 0.4 }] },
+  'own-hatch': { at: [0, 0, 0], yaw: -WEST, pitch: -0.05, own: [2.7, 0, 0], shut: [0] },
+  // Air, death and coming back.
+  barrel: { at: [2.6, 3.7, 0.6], yaw: -0.45, pitch: -0.2 },
+  gauge: { at: [-0.4, 1.35, 0.8], yaw: WEST + 0.4, pitch: 0.08, world: { air: 0.62 } },
+  climbing: { at: [2.7, 3.6, 0.5], yaw: -0.4, pitch: -0.05, crew: [{ x: 3.6, y: 2.75, z: -1.5, yaw: 3.0, hold: { climbing: 26, y: 2.9 } }] },
+  drowning: { at: [3.4, 1.7, 0.6], yaw: WEST - 0.05, pitch: 0.05, wet: { helm: 9, hold: 9, lock: 9, stores: 9, engine: 9 }, wait: 2500, crew: [{ x: 1.7, y: 0.6, z: 1.1, yaw: -1.4, hold: { breath: 0.2 } }, { x: 1.4, y: 0.9, z: -0.5, yaw: -0.6, hold: { dead: 'drowned', back: 12, down: 60 } }] },
+  choking: { at: [2.9, 1.15, 0.7], yaw: WEST, pitch: -0.12, world: { air: 0 }, wait: 1800, crew: [{ x: 1.6, z: 0.95, yaw: -1.4, hold: { breath: 0.3 } }, { x: 1.2, z: -1.1, yaw: -0.6, hold: { dead: 'choked', back: 12, down: 60 } }] },
+  'thin-air': { at: [6.1, 1.3, 1.15], yaw: -1.35, pitch: -0.02, world: { air: 0.08 }, wait: 1500 },
+  peep: { at: [0, 0, 0], yaw: Math.PI, pitch: 0, own: [1, 0, 1], world: { air: 0.35 }, me: { dead: 'drowned', back: 9, down: 60 }, wait: 1500, leaks: [{ panel: 15, along: 0.7, up: 0.5, size: 0.9 }], crew: [{ x: 3.3, y: 2.5, z: 2.0, yaw: 2.9, pitch: -0.1, buttons: BUTTON.use }] },
   lost: {
-    at: [0, 0, 0], yaw: 0, pitch: 0, own: [-3, 0.5, 0], levels: [1.2, 1.2, 1, 1, 1, 1], me: { dead: 'drowned', back: 9, down: 60 }, wait: 1500,
+    at: [0, 0, 0], yaw: 0, pitch: 0, own: [5, 0.5, 0], wet: { helm: 1.2, hold: 1.2, stores: 9, lock: 9 }, me: { dead: 'drowned', back: 9, down: 60 }, wait: 1500,
     // Never so long ago that the sub dives again by itself.
-    world: { lostAt: Infinity, loss: { seconds: 734, mended: 9, woken: 2, ready: [], worst: { room: 5, tonnes: 148, seconds: 192, mended: false }, deaths: [{ look: 1, cause: 'drowned', room: 5, at: 610 }, { look: 2, cause: 'drowned', room: 3, at: 702 }, { look: 0, cause: 'drowned', room: 1, at: 734 }] } },
+    world: { lostAt: Infinity, loss: { seconds: 734, mended: 9, woken: 2, ready: [], worst: { room: 2, tonnes: 148, seconds: 192, mended: false, by: 'wear' }, deaths: [{ look: 1, cause: 'drowned', room: 2, at: 610 }, { look: 2, cause: 'drowned', room: 3, at: 702 }, { look: 0, cause: 'drowned', room: 1, at: 734 }] } },
   },
-  // Stage 6: under way.
-  pilot: { at: [0, 0, 0], yaw: -WEST + 0.0, pitch: 0.02, own: [3.5, 0.6, -1.4], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6, wheel: -0.3, ballast: -0.3 } },
-  'pilot-wall': { at: [4.45, 1.74, -1.35], yaw: -WEST + 0.05, pitch: 0, craft: { x: 58, y: -36, z: -14, heading: -0.75, throttle: 0.2 } },
-  'pilot-deep': { at: [4.45, 1.74, -1.35], yaw: -WEST, pitch: 0, craft: { x: 418, y: -118, z: 160, heading: 0.9, throttle: 0.5, ballast: 0.4, strain: 0.7 } },
-  levers: { at: [2.9, 1.8, 0.2], yaw: -WEST + 0.62, pitch: -0.18, craft: { throttle: 0.8, ballast: -0.7, wheel: 0.5 } },
-  sonar: { at: [-17.75, 1.25, -2.35], yaw: WEST, pitch: 0, ping: true, wait: 3400, craft: { x: 70, y: -36, z: 0, heading: -0.4 } },
-  'sonar-sill': { at: [-17.75, 1.25, -2.35], yaw: WEST, pitch: 0, ping: true, wait: 3400, craft: { x: 170, y: -46, z: -52, heading: -0.1 } },
-  'sonar-quiet': { at: [-17.3, 1.3, -1.9], yaw: WEST + 0.3, pitch: -0.05, wait: 2500, craft: { x: 430, y: -112, z: 160, heading: 0.3, running: false } },
-  'own-sonar': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-17.85, 0, -2.35], me: { post: 1, task: 'station' }, ping: true, wait: 3000, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },
-  flywheel: { at: [-20.2, 0.9, -1.2], yaw: WEST - 0.35, pitch: -0.2, craft: { turns: 0.1 } },
-  leaning: { at: [-6.2, 1.3, 0.4], yaw: WEST - 0.1, pitch: -0.08, wait: 2500, levels: [0.5, 0.6, 0.5, 0.5, 0.5, 0.4], craft: { turning: 0.13, vy: 1.4 } },
-  under: { at: [-6.4, 0.9, 0.6], yaw: WEST - 0.1, pitch: 0.12, levels: [1.9, 1.9, 1.9, 1.9, 1.9, 1.9], wait: 3500, crew: [{ x: -9.2, y: 0.8, z: -0.2, yaw: -1.4 }] },
+  // Under way.
+  pilot: { at: [0, 0, 0], yaw: -WEST, pitch: 0.12, own: [7.9, 0, 0], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6, wheel: -0.3, ballast: -0.3 } },
+  'pilot-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 418, y: -118, z: 160, heading: 0.9, throttle: 0.5, ballast: 0.4, strain: 0.7 } },
+  levers: { at: [7.4, 1.5, 1.1], yaw: -WEST + 0.62, pitch: -0.3, craft: { throttle: 0.8, ballast: -0.7, wheel: 0.5 } },
+  sonar: { at: [-5.6, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 3400, craft: { x: 70, y: -36, z: 0, heading: -0.4 } },
+  'own-sonar': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },
+  flywheel: { at: [-3.4, -1.5, -1.0], yaw: WEST + 0.35, pitch: -0.2, craft: { turns: 0.1 } },
+  leaning: { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, wait: 2500, wet: { hold: 0.6, helm: 0.5, lock: 9, stores: 9 }, craft: { turning: 0.13, vy: 1.4 } },
+  under: { at: [3.0, 0.7, 0.9], yaw: WEST - 0.1, pitch: 0.12, wet: { helm: 1.9, hold: 1.9, lock: 9, stores: 9, engine: 4.4 }, wait: 3500, crew: [{ x: 0.8, y: 0.6, z: 1.3, yaw: -1.4 }] },
 };
 
 const tours = process.argv.find((a) => a.startsWith('--sub'));
@@ -236,15 +251,13 @@ try {
       for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0 });
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;
-      for (const [i, room] of SUB.rooms.entries()) world.volumes[i] = volumeAt(room, Math.max(room.rest, tour.levels?.[i] ?? -9));
+      for (const [i, room] of SUB.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));
       for (const l of tour.leaks ?? []) {
         const p = SUB.panels[l.panel]!;
-        const u = p.u0 + (p.u1 - p.u0) * l.along;
-        const [x, z] = p.faces[1] === 'z' ? [u, p.at] : [p.at, u];
-        Object.assign(world.addLeak({ x, z, y: l.y, faces: p.faces, room: p.room })!, { size: l.size, fixed: l.fixed ?? 0 });
+        Object.assign(world.addLeak(spotOn(p, l.along, l.up))!, { size: l.size, fixed: l.fixed ?? 0 });
       }
       for (const [i, bot] of bots.entries()) {
-        const place = tour.crew?.[i] ?? { x: 4, y: 0.6, z: -2.4, yaw: 0 };
+        const place = tour.crew?.[i] ?? { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 };
         Object.assign(world.players.get(bot.id)!, { x: place.x, y: place.y ?? 0, z: place.z, vx: 0, vy: 0, vz: 0, down: place.down ? 150 : 0 });
         Object.assign(acts[i]!, { yaw: place.yaw, pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
       }
@@ -253,7 +266,7 @@ try {
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);
       const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch };
-      const [x, y, z] = tour.own ?? [3.6, 0.6, -3];
+      const [x, y, z] = tour.own ?? [10, 0, -0.8];
       Object.assign(world.players.get(player)!, { x, y, z, vx: 0, vy: 0, vz: 0, down: 0 });
       await page.evaluate(`{
         const { view, controls } = window.grotworks;

@@ -11,6 +11,13 @@ type Vec = [number, number, number];
 export interface Rect { u0: number; u1: number; v0: number; v1: number }
 /** A flat side of a room: boards run along `u`, courses stack along `v`, and `out` faces the room. */
 export interface Side { at: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; out: THREE.Vector3 }
+interface Boards {
+  wide?: [number, number]; long?: [number, number]; thick?: number;
+  /** Leave out boards that this says are wholly out of sight. */
+  shown?: (u0: number, u1: number, v0: number, v1: number) => boolean;
+}
+/** A curved side of a room: where each (u, v) is, sunk this far behind its surface. */
+export type Skin = (u: number, v: number, sunk: number) => THREE.Vector3;
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -136,10 +143,39 @@ export class Timber {
     for (let i = 0; i < (order?.count ?? position!.count); i++) this.index.push(first + (order ? order.getX(i) : i));
   }
 
-  /** Board over one side of a room, leaving rectangular holes. */
-  planks(side: Side, area: Rect, holes: Rect[], colour: string, options: { wide?: [number, number]; long?: [number, number]; thick?: number } = {}): void {
-    const { wide = [0.2, 0.36], long = [1.1, 2.8], thick = 0.06 } = options;
-    // Courses break at the edges of holes, so boards end cleanly there.
+  /** Board over one flat side of a room, leaving rectangular holes. */
+  planks(side: Side, area: Rect, holes: Rect[], colour: string, options: Boards = {}): void {
+    const { thick = 0.06, shown = () => true } = options;
+    this.courses(area, holes, options, (u0, u1, v0, v1) => {
+      if (!shown(u0, u1, v0, v1)) return;
+      this.board(side, (u0 + u1) / 2, (v0 + v1) / 2, u1 - u0 - this.random(0.006, 0.02), v1 - v0 - this.random(0.006, 0.018), thick, colour);
+    });
+    this.blackness(side, area, holes);
+  }
+
+  /** Board over a curved side. `out` is the way the room lies from a place on it. */
+  curve(skin: Skin, area: Rect, holes: Rect[], colour: () => string, options: Boards = {}): void {
+    this.courses(area, holes, options, (u0, u1, v0, v1) => {
+      const [g, h, sunk] = [this.random(0.003, 0.009), this.random(0.003, 0.008), this.random(0, 0.012)];
+      const corners = [[u0 + g, v0 + h], [u1 - g, v0 + h], [u1 - g, v1 - h], [u0 + g, v1 - h]] as const;
+      this.plate(corners.map(([u, v]) => skin(u, v, sunk + this.random(0, 0.006))), skin((u0 + u1) / 2, (v0 + v1) / 2, -1), colour());
+    });
+    const lines = (a: number, b: number, step: number, edges: number[]) => {
+      const count = Math.ceil((b - a) / step);
+      return [...Array.from({ length: count + 1 }, (_, i) => a + ((b - a) * i) / count), ...edges].filter((n) => n >= a && n <= b).sort((x, y) => x - y);
+    };
+    const us = lines(area.u0, area.u1, 0.5, holes.flatMap((q) => [q.u0, q.u1]));
+    const vs = lines(area.v0, area.v1, 0.4, holes.flatMap((q) => [q.v0, q.v1]));
+    for (let i = 1; i < us.length; i++) for (let j = 1; j < vs.length; j++) {
+      const [a, b, c, d] = [us[i - 1]!, us[i]!, vs[j - 1]!, vs[j]!];
+      const [u, v] = [(a + b) / 2, (c + d) / 2];
+      if (b - a < 1e-6 || d - c < 1e-6 || holes.some((q) => u > q.u0 && u < q.u1 && v > q.v0 && v < q.v1)) continue;
+      this.quad([skin(a, c, 0.06), skin(b, c, 0.06), skin(b, d, 0.06), skin(a, d, 0.06)], skin(u, v, -1), [0.17, 0.14, 0.15], 0, BLACKNESS, 0, [0, 0, 1, 1]);
+    }
+  }
+
+  /** Lay out boards in courses along `u`, broken at the edges of holes so they end cleanly there. */
+  private courses(area: Rect, holes: Rect[], { wide = [0.2, 0.36], long = [1.1, 2.8] }: Boards, draw: (u0: number, u1: number, v0: number, v1: number) => void): void {
     const breaks = [...new Set([area.v0, area.v1, ...holes.flatMap((h) => [h.v0, h.v1])])].filter((v) => v >= area.v0 && v <= area.v1).sort((a, b) => a - b);
     for (let i = 1; i < breaks.length; i++) {
       const [low, high] = [breaks[i - 1]!, breaks[i]!];
@@ -154,14 +190,50 @@ export class Timber {
           while (b - u > 1e-3) {
             let end = u + this.random(...long);
             if (b - end < long[0] * 0.5) end = b;
-            this.board(side, (u + end) / 2, (v + top) / 2, end - u - this.random(0.006, 0.02), top - v - this.random(0.006, 0.018), thick, colour);
+            draw(u, end, v, top);
             u = end;
           }
         }
         v = top;
       }
     }
-    this.blackness(side, area, holes);
+  }
+
+  /** Four corners that face `toward`. */
+  private quad(p: THREE.Vector3[], toward: THREE.Vector3, tint: Vec, wear: number, finish: Finish, luck: number, [u0, v0, u1, v1]: [number, number, number, number], normal?: THREE.Vector3): void {
+    const n = v3(0, 0, 0).crossVectors(p[2]!.clone().sub(p[0]!), p[3]!.clone().sub(p[1]!)).normalize();
+    const flipped = n.dot(toward.clone().sub(p[0]!)) < 0;
+    if (flipped) n.negate();
+    const ids = ([[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as const).map(([u, v], i) => this.corner(p[i]!, normal ?? n, u, v, tint, wear, finish, luck));
+    if (flipped) ids.reverse();
+    this.index.push(ids[0]!, ids[1]!, ids[2]!, ids[0]!, ids[2]!, ids[3]!);
+  }
+
+  /** A board bent to fit four corners, with rubbed edges. Its grain runs from the first to the second. */
+  private plate(corners: THREE.Vector3[], toward: THREE.Vector3, colour: string): void {
+    const tint = this.paint(colour, 0.28);
+    const luck = this.random();
+    const [du, dv] = [this.random(0, 9), this.random(0, 9)];
+    const long = corners[0]!.distanceTo(corners[1]!);
+    const wide = corners[1]!.distanceTo(corners[2]!);
+    const middle = corners.reduce((sum, p) => sum.add(p), v3(0, 0, 0)).divideScalar(4);
+    const out = v3(0, 0, 0).crossVectors(corners[2]!.clone().sub(corners[0]!), corners[3]!.clone().sub(corners[1]!)).normalize();
+    if (out.dot(toward.clone().sub(middle)) < 0) out.negate();
+    const b = 0.013;
+    const along = corners[1]!.clone().sub(corners[0]!).normalize().multiplyScalar(b);
+    const across = corners[3]!.clone().sub(corners[0]!).normalize().multiplyScalar(b);
+    const face = corners.map((p, i) => p.clone().addScaledVector(along, i === 0 || i === 3 ? 1 : -1).addScaledVector(across, i < 2 ? 1 : -1));
+    const rim = corners.map((p) => p.clone().addScaledVector(out, -b));
+    const back = corners.map((p) => p.clone().addScaledVector(out, -0.055));
+    this.quad(face, toward, tint, 0.1, WOOD, luck, [du, dv, du + long, dv + wide]);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const side = rim[i]!.clone().add(rim[j]!).multiplyScalar(0.5).sub(middle).normalize();
+      const run = i % 2 ? wide : long;
+      const edge = middle.clone().addScaledVector(side, 9);
+      this.quad([face[i]!, face[j]!, rim[j]!, rim[i]!], toward, tint, 0.62, WOOD, luck, [du, dv, du + run, dv + b], side.clone().add(out).normalize());
+      this.quad([rim[i]!, rim[j]!, back[j]!, back[i]!], edge, tint, 0.15, WOOD, luck, [du, dv, du + run, dv + 0.05]);
+    }
   }
 
   private board(side: Side, u: number, v: number, long: number, wide: number, thick: number, colour: string): void {

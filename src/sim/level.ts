@@ -1,16 +1,19 @@
+import { halfAt, type Mount, mountAt } from './hull.ts';
+
 /**
  * The space goblins walk in. All coordinates are relative to the sub, never the world, so
- * walking is identical whether or not the sub is moving. Y is up; yaw 0 faces -Z. The bow is +X.
+ * walking is identical whether or not the sub is moving. Y is up from the middle deck; yaw 0
+ * faces -Z. The bow is +X. Three decks inside a round hull (hull.ts):
  *
- *   engine room | sonar nook          | hold | helm
- *               | gangway             |
- *               | lock (diving hatch) |
+ *            sonar nest | crew loft
+ *   engine | gallery    | hold          | helm )
+ *   engine              | lock | stores
  *
  * The helm is finished: the Blender scripts in art/ build it from HELM, so run `npm run art -- room`
  * after changing that. The rest is drawn in plain timber by the browser, straight from this file.
  */
-export type BoxKind = 'shell' | 'deck' | 'step' | 'post' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel' | 'bollard'
-  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'hatch' | 'spares' | 'lever';
+export type BoxKind = 'shell' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel'
+  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever';
 
 export interface Box {
   kind: BoxKind;
@@ -19,44 +22,48 @@ export interface Box {
 }
 
 /** Somewhere to take hold of controls: where to stand, which way to face, and what to look at. */
-export interface Post { kind: 'helm' | 'sonar'; x: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
-
-/** The way something on a wall faces: out of the wall, into the room. */
-export type Facing = '+x' | '-x' | '+z' | '-z';
-export const NORMAL: Record<Facing, { x: number; z: number }> = {
-  '+x': { x: 1, z: 0 }, '-x': { x: -1, z: 0 }, '+z': { x: 0, z: 1 }, '-z': { x: 0, z: -1 },
-};
+export interface Post { kind: 'helm' | 'sonar'; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
 export interface Fittings {
-  /** Round windows. `faces` is the direction from the sea into the room. */
-  portholes: { x: number; y: number; z: number; radius: number; faces: '-x' | '+z' }[];
+  /** Round windows, and the way each faces into the room. */
+  portholes: (Mount & { radius: number })[];
   /** Hook on the ceiling, and how far below it the flame hangs. Live ones cast moving shadows. */
   lanterns: { x: number; y: number; z: number; rope: number; live: boolean; tint?: string }[];
 }
 
-/** A space that fills with water as one. */
+/** A space that fills with water as one. The hull rounds off its corners. */
 export interface Room {
   name: string;
-  x0: number; z0: number; x1: number; z1: number;
+  x0: number; x1: number;
+  floor: number;
   /** The highest water can stand. */
   ceiling: number;
-  /** Floors at their different heights, lowest first. */
-  floors: { y: number; area: number }[];
-  /** Water stands this high when all is well. */
-  rest: number;
 }
 
-/** An opening between two rooms, with a hatch that shuts it. */
+/** A doorway between two rooms on one deck, with a hatch that shuts it. */
 export interface Hatch extends Omit<Box, 'kind'> {
-  /** The rooms on its low and high side, along `axis`. */
+  /** The rooms aft and forward of it. */
   rooms: [number, number];
-  axis: 'x' | 'z';
   /** Which side it swings to when open. */
   swings: -1 | 1;
 }
 
-/** A stretch of outer hull that can spring a leak. `at` is where the wall stands; u runs along it. */
-export interface Panel { faces: Facing; at: number; u0: number; u1: number; y0: number; y1: number; room: number }
+/** A hole in a deck that a ladder goes through and water falls down. `y1` is the upper floor. */
+export interface Opening extends Omit<Box, 'kind'> {
+  /** The rooms below and above. The same room twice where a gallery hangs in a tall one. */
+  rooms: [number, number];
+}
+
+/** A ladder along the aft edge of its openings. Climbers hang at (x, z) and face aft. */
+export interface Ladder {
+  x: number; z: number;
+  y0: number; y1: number;
+  /** Decks it passes or ends at, above its foot. */
+  stops: number[];
+}
+
+/** A stretch of outer hull that can spring a leak. `side` is -1 for port, 1 for starboard. */
+export interface Panel { room: number; side: -1 | 1; x0: number; x1: number; y0: number; y1: number }
 
 export type LooseKind = 'keg' | 'bucket' | 'box' | 'bottle';
 
@@ -65,6 +72,8 @@ export interface Level {
   spawns: { x: number; y: number; z: number; yaw: number }[];
   rooms: Room[];
   hatches: Hatch[];
+  openings: Opening[];
+  ladders: Ladder[];
   panels: Panel[];
   pump: { x: number; y: number; z: number };
   posts: Post[];
@@ -72,15 +81,24 @@ export interface Level {
   flywheel: { x: number; y: number; z: number };
   /** The helm's levers: the foot of each stand. */
   levers: Record<'throttle' | 'ballast', { x: number; y: number; z: number }>;
-  /** The barrel that new goblins climb out of: the middle of its lid, and the way it faces. */
-  spares: { x: number; y: number; z: number; yaw: number };
-  /** The dial that shows how much air is left. */
-  gauge: { x: number; y: number; z: number; radius: number; faces: Facing };
-  loose: { kind: LooseKind; x: number; z: number }[];
+  /** The barrel that new goblins climb out of: the middle of its lid, its foot, and the way it faces. */
+  spares: { x: number; y: number; z: number; foot: number; yaw: number };
+  /** The dial that shows how much air is left, on a wall that faces the bow. */
+  gauge: { x: number; y: number; z: number; radius: number };
+  loose: { kind: LooseKind; x: number; y: number; z: number }[];
   fittings: Fittings;
 }
 
-export const ROOM = { halfX: 5, halfZ: 3.5, height: 2.6, low: -0.44 };
+/** Floors of the three decks, and how thick a deck is. */
+export const LOW = -2.6;
+export const MID = 0;
+export const TOP = 2.5;
+export const THICK = 0.2;
+/** Every doorway has the same lip to step over and the same low lintel. */
+const DOOR = { half: 0.6, sill: 0.12, top: 1.8 };
+/** Half the width of the hole a ladder goes through. */
+const GAP = 0.45;
+const WEST = Math.PI / 2;
 
 function box(kind: BoxKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box {
   return { kind, x0, y0, z0, x1, y1, z1 };
@@ -91,212 +109,230 @@ function standing(kind: BoxKind, x: number, y: number, z: number, w: number, h: 
   return box(kind, x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2);
 }
 
-const { halfX: X, halfZ: Z, height: H, low: LOW } = ROOM;
-const WALL = 0.5;
-/** The bilge: a sunken corner of the floor. */
-const BILGE = { x: -2.3, z: 0.9 };
+/** Walls and decks run out past the hull, which hides their ends. */
+const WIDE = 4.6;
+
+/** A wall across the sub from one height to another, with a doorway on each of some decks. */
+function bulkhead(x0: number, x1: number, y0: number, y1: number, decks: number[]): Box[] {
+  const parts: Box[] = [];
+  let from = y0;
+  for (const deck of decks) {
+    const [sill, top] = [deck + DOOR.sill, deck + DOOR.top];
+    parts.push(box('shell', x0, from, -WIDE, x1, sill, WIDE), box('shell', x0, sill, -WIDE, x1, top, -DOOR.half), box('shell', x0, sill, DOOR.half, x1, top, WIDE));
+    from = top;
+  }
+  return [...parts, box('shell', x0, from, -WIDE, x1, y1, WIDE)];
+}
+
+/** A deck whose top is at `y`, with square holes for ladders. */
+function deck(y: number, x0: number, x1: number, holes: { x: number; z: number }[]): Box[] {
+  const parts: Box[] = [];
+  let from = x0;
+  for (const h of [...holes].sort((a, b) => a.x - b.x)) {
+    const slab = (a: number, b: number, z0: number, z1: number) => parts.push(box('shell', a, y - THICK, z0, b, y, z1));
+    slab(from, h.x - GAP, -WIDE, WIDE);
+    slab(h.x - GAP, h.x + GAP, -WIDE, h.z - GAP);
+    slab(h.x - GAP, h.x + GAP, h.z + GAP, WIDE);
+    from = h.x + GAP;
+  }
+  return [...parts, box('shell', from, y - THICK, -WIDE, x1, y, WIDE)];
+}
+
+const hatch = (rooms: [number, number], swings: -1 | 1, x0: number, x1: number, floor: number): Hatch =>
+  ({ rooms, swings, x0, x1, y0: floor + DOOR.sill, y1: floor + DOOR.top, z0: -DOOR.half, z1: DOOR.half });
+const opening = (rooms: [number, number], at: { x: number; z: number }, y: number): Opening =>
+  ({ rooms, x0: at.x - GAP, x1: at.x + GAP, z0: at.z - GAP, z1: at.z + GAP, y0: y - THICK, y1: y });
+
+const MAIN = { x: 0.9, z: 0 };
+const FORE = { x: 5.6, z: -1.1 };
+const AFT = { x: -3.1, z: 1.4 };
+/** The gallery's open edge, over the engine. */
+const LEDGE = -4.2;
 
 /** The first room, as the art scripts see it. */
 export const HELM = {
+  x0: 4.2, x1: 11, height: TOP - THICK,
   boxes: [
-    // Floor, in three pieces around and under the bilge.
-    box('shell', BILGE.x, -WALL, -Z - WALL, X + WALL, 0, Z + WALL),
-    box('shell', -X, -WALL, -Z - WALL, BILGE.x, 0, BILGE.z),
-    box('shell', -X, LOW - WALL, BILGE.z - WALL, BILGE.x + WALL, LOW, Z + WALL),
-
-    box('step', BILGE.x - 0.34, LOW, BILGE.z, BILGE.x, -0.22, Z),
-    box('deck', 2.8, 0, -Z, X, 0.6, 0.4),
-    box('step', 2.5, 0, -2.2, 2.8, 0.4, -0.9),
-    box('step', 2.2, 0, -2.2, 2.5, 0.2, -0.9),
-
-    standing('post', -1.7, 0, -1.5, 0.24, H, 0.24),
-    standing('post', 1.7, 0, 1.4, 0.24, H, 0.24),
-    standing('bollard', 2.89, 0.6, 0.31, 0.16, 0.52, 0.16),
-    standing('wheel', 4.25, 0.6, -1.4, 0.3, 1.3, 0.7),
-
-    standing('crate', -4.45, 0, -2.95, 0.8, 0.8, 0.8),
-    standing('crate', -3.5, 0, -3.05, 0.62, 0.55, 0.62),
-    standing('crate', -4.5, 0.8, -3.0, 0.5, 0.5, 0.5),
-    standing('crate', 0.95, 0, 3.05, 0.55, 0.5, 0.55),
-
-    standing('barrel', 4.5, 0, 3.0, 0.62, 0.85, 0.62),
-    standing('barrel', 3.75, 0, 3.05, 0.62, 0.85, 0.62),
-    standing('barrel', 4.5, 0.6, -3.0, 0.62, 0.85, 0.62),
-    standing('barrel', -4.45, LOW, 2.95, 0.66, 0.92, 0.66),
-    standing('barrel', -4.45, LOW + 0.92, 2.95, 0.6, 0.82, 0.6),
-    standing('barrel', -3.65, LOW, 3.05, 0.6, 0.8, 0.6),
-
+    standing('wheel', 8.65, 0, 0, 0.3, 1.3, 0.7),
+    standing('crate', 4.75, 0, 2.95, 0.8, 0.8, 0.8),
+    standing('crate', 4.8, 0.8, 2.9, 0.5, 0.5, 0.5),
+    standing('crate', 4.65, 0, -3.1, 0.62, 0.55, 0.62),
+    standing('barrel', 7.6, 0, -2.85, 0.62, 0.85, 0.62),
+    standing('barrel', 8.3, 0, -2.6, 0.62, 0.85, 0.62),
+    standing('barrel', 8.9, 0, 2.3, 0.6, 0.8, 0.6),
     // Low enough underneath that only a crouching goblin fits.
-    box('tabletop', -1.6, 0.84, 2.1, 0.5, 0.94, 3.2),
-    standing('leg', -1.5, 0, 2.2, 0.14, 0.84, 0.14),
-    standing('leg', 0.4, 0, 2.2, 0.14, 0.84, 0.14),
-    standing('leg', -1.5, 0, 3.1, 0.14, 0.84, 0.14),
-    standing('leg', 0.4, 0, 3.1, 0.14, 0.84, 0.14),
+    box('tabletop', 5.7, 0.84, 2.0, 7.6, 0.94, 2.95),
+    standing('leg', 5.8, 0, 2.1, 0.14, 0.84, 0.14),
+    standing('leg', 7.5, 0, 2.1, 0.14, 0.84, 0.14),
+    standing('leg', 5.8, 0, 2.85, 0.14, 0.84, 0.14),
+    standing('leg', 7.5, 0, 2.85, 0.14, 0.84, 0.14),
   ],
-  /** The opening in the west wall. */
-  doorway: { z0: -0.75, z1: 0.45, sill: 0.12, top: 1.9 },
+  /** The opening in its aft wall. */
+  doorway: { z0: -DOOR.half, z1: DOOR.half, sill: DOOR.sill, top: DOOR.top },
+  /** The ladder's hole in its floor. */
+  opening: { x0: FORE.x - GAP, x1: FORE.x + GAP, z0: FORE.z - GAP, z1: FORE.z + GAP },
   fittings: {
     portholes: [
-      { x: X, y: 1.72, z: -1.4, radius: 0.44, faces: '-x' as const },
-      { x: X, y: 1.5, z: 2.0, radius: 0.3, faces: '-x' as const },
-      { x: -3.3, y: 1.55, z: -Z, radius: 0.3, faces: '+z' as const },
+      // The great bow window.
+      { x: 11, y: 1.2, z: 0, yaw: -WEST, tilt: 0, radius: 0.95 },
+      { ...mountAt(6.7, 1.35, -1), radius: 0.32 },
+      { ...mountAt(8.3, 1.4, 1), radius: 0.28 },
     ],
     lanterns: [
-      { x: -0.3, y: H, z: -0.3, rope: 0.72, live: true },
-      { x: 3.4, y: H, z: -2.5, rope: 0.6, live: false },
-      { x: -3.6, y: H, z: 1.6, rope: 0.66, live: false },
+      { x: 7.0, y: TOP - THICK, z: 0.35, rope: 0.72, live: true },
+      { x: 9.3, y: TOP - THICK, z: -1.4, rope: 0.6, live: false },
+      { x: 4.9, y: TOP - THICK, z: 1.8, rope: 0.66, live: false },
     ],
     /** Middle of the ship's wheel. Its axle runs along X. */
-    wheel: { x: 4.1, y: 1.36, z: -1.4, radius: 0.42 },
-    /** Standing water in the bilge. */
-    water: { x0: -X, z0: BILGE.z, x1: BILGE.x, z1: Z, y: -0.1 },
+    wheel: { x: 8.5, y: 0.76, z: 0, radius: 0.42 },
   },
 };
 
-/** Every doorway has the same lip to step over and the same low lintel. */
-const { sill: SILL, top: LINTEL } = HELM.doorway;
-const DEEP = -1;
-const HIGH = 3.1;
-const STERN = -26.5;
-const ENGINE_FLOOR = -0.34;
-const GANGWAY_CEILING = 2.1;
-
-/** A wall across the sub with one doorway in it. `a` is its thickness, `b` its width, `d` the doorway. */
-function bulkhead(axis: 'x' | 'z', a0: number, a1: number, b0: number, b1: number, d0: number, d1: number): Box[] {
-  const part = (y0: number, y1: number, from: number, to: number) =>
-    axis === 'x' ? box('shell', a0, y0, from, a1, y1, to) : box('shell', from, y0, a0, to, y1, a1);
-  return [part(DEEP, HIGH, b0, d0), part(DEEP, HIGH, d1, b1), part(DEEP, SILL, d0, d1), part(LINTEL, HIGH, d0, d1)];
-}
-
-function hatch(rooms: [number, number], axis: 'x' | 'z', swings: -1 | 1, a0: number, a1: number, d0: number, d1: number): Hatch {
-  const span = axis === 'x' ? { x0: a0, x1: a1, z0: d0, z1: d1 } : { x0: d0, x1: d1, z0: a0, z1: a1 };
-  return { rooms, axis, swings, y0: SILL, y1: LINTEL, ...span };
-}
-
-function room(name: string, x0: number, x1: number, z0: number, z1: number, floor = 0): Room {
-  return { name, x0, x1, z0, z1, ceiling: H, floors: [{ y: floor, area: (x1 - x0) * (z1 - z0) }], rest: floor };
-}
-
-const { doorway: D } = HELM;
-const bilgeArea = (BILGE.x + X) * (Z - BILGE.z);
-
-/** Under the hold's porthole, looking across at the gauge. */
-const SPARES = { x: -11.15, y: 0.95, z: -2.98, yaw: Math.PI };
-
+const SPARES = { x: 3.6, y: TOP + 0.95, z: -1.5, foot: TOP, yaw: Math.PI };
 /** Either side of whoever is at the wheel. */
-const LEVERS = { throttle: { x: 4.05, y: 0.6, z: -0.62 }, ballast: { x: 4.05, y: 0.6, z: -2.18 } };
+const LEVERS = { throttle: { x: 8.45, y: 0, z: 0.8 }, ballast: { x: 8.45, y: 0, z: -0.8 } };
+const ENGINE = { x0: -7.1, x1: -4.7 };
 
 export const SUB: Level = {
   boxes: [
     ...HELM.boxes,
     ...Object.values(LEVERS).map((l) => standing('lever', l.x, l.y, l.z, 0.2, 0.7, 0.16)),
-    box('shell', STERN - WALL, H, -Z - WALL, X + WALL, HIGH, Z + WALL),
-    box('shell', STERN - WALL, DEEP, -Z - WALL, X + WALL, HIGH, -Z),
-    box('shell', STERN - WALL, DEEP, Z, X + WALL, HIGH, Z + WALL),
-    box('shell', X, DEEP, -Z, X + WALL, HIGH, Z),
-    box('shell', STERN - WALL, DEEP, -Z, STERN, HIGH, Z),
-    ...bulkhead('x', -5.5, -5, -Z, Z, D.z0, D.z1),
-    ...bulkhead('x', -15, -14.5, -Z, Z, -0.6, 0.6),
-    ...bulkhead('x', -19.5, -19, -Z, Z, -0.6, 0.6),
-    ...bulkhead('z', -1.1, -0.8, -19, -15, -17.6, -16.4),
-    ...bulkhead('z', 0.8, 1.1, -19, -15, -17.6, -16.4),
-    box('shell', -19, DEEP, -Z, -5.5, 0, Z),
-    box('shell', STERN, DEEP, -Z, -19.5, ENGINE_FLOOR, Z),
-    box('shell', -19, GANGWAY_CEILING, -0.8, -15, HIGH, 0.8),
+    // Decks, then walls from stern to bow.
+    box('shell', -11.5, LOW - 0.6, -WIDE, 11.5, LOW, WIDE),
+    ...deck(MID, LEDGE, 11.5, [AFT, MAIN, FORE]),
+    ...deck(TOP, -11.5, 11.5, [MAIN]),
+    box('shell', -11.5, LOW, -WIDE, -9.3, TOP - THICK, WIDE),
+    box('shell', -11.5, TOP, -WIDE, -7.6, 5.2, WIDE),
+    ...bulkhead(-2.4, -2.1, LOW, 5.2, [MID, TOP]),
+    ...bulkhead(2.6, 2.9, LOW, MID - THICK, [LOW]),
+    ...bulkhead(3.9, 4.2, MID, TOP - THICK, [MID]),
+    box('shell', 8.6, LOW, -WIDE, 11.5, MID - THICK, WIDE),
+    box('shell', HELM.x1, MID, -WIDE, 11.5, TOP - THICK, WIDE),
+    box('shell', 7.4, TOP, -WIDE, 11.5, 5.2, WIDE),
 
-    // Hold. The rack by the helm bulkhead is where spare parts will be kept.
-    standing('post', -8.3, 0, -1.5, 0.24, H, 0.24),
-    standing('post', -11.7, 0, 1.5, 0.24, H, 0.24),
-    standing('crate', -12.95, 0, 2.95, 0.85, 0.8, 0.85),
-    standing('crate', -12.95, 0.8, 3.0, 0.55, 0.5, 0.55),
-    standing('crate', -12.1, 0, 3.05, 0.62, 0.55, 0.62),
-    standing('crate', -6.3, 0, -2.95, 0.9, 0.8, 0.9),
-    standing('barrel', -14.1, 0, 3.05, 0.62, 0.85, 0.62),
-    standing('barrel', -7.1, 0, -3.1, 0.6, 0.8, 0.6),
-    standing('spares', SPARES.x, 0, SPARES.z, 0.72, SPARES.y, 0.72),
-    box('rack', -5.95, 0, 1.2, -5.5, 1.6, 3.2),
+    // Engine room. A rail along the gallery's edge, low enough to vault.
+    box('engine', ENGINE.x0, LOW, -0.75, ENGINE.x1, LOW + 1.5, 0.75),
+    box('boiler', -8.65, LOW, -0.55, -7.55, 0.4, 0.55),
+    box('rail', LEDGE, MID, -WIDE, LEDGE + 0.08, MID + 0.7, WIDE),
 
-    // Sonar nook, and the bench in the lock.
-    box('console', -19, 0, -3.3, -18.25, 0.85, -1.4),
-    box('rack', -19, 0, 1.4, -18.65, 1.6, 3.1),
+    // Hold. Salvage will be stacked by the helm.
+    standing('pump', -1.3, MID, 2.45, 0.5, 0.85, 0.5),
+    standing('crate', 2.9, MID, 2.4, 1.1, 0.85, 1.1),
+    standing('crate', 2.9, MID + 0.85, 2.4, 0.6, 0.5, 0.6),
+    standing('crate', 3.45, MID, -2.9, 0.8, 0.8, 0.8),
+    standing('barrel', 2.7, MID, -3.15, 0.62, 0.85, 0.62),
+    standing('barrel', -1.7, MID, -3.0, 0.62, 0.85, 0.62),
 
-    // Engine room, a step down from the rest. The bare wall aft of the hatch is for the power board.
-    box('step', -19.95, ENGINE_FLOOR, -0.7, -19.5, -0.11, 0.7),
-    box('engine', -24.4, ENGINE_FLOOR, -0.85, -22, 0.85, 0.85),
-    box('boiler', -26.3, ENGINE_FLOOR, -3.1, -24.95, 1.9, -1.75),
-    standing('pump', -20.5, ENGINE_FLOOR, 3.15, 0.5, 0.85, 0.5),
-    standing('barrel', -25.9, ENGINE_FLOOR, 3.05, 0.62, 0.85, 0.62),
+    // Lock and stores.
+    box('rack', -2.1, LOW, -1.6, -1.8, LOW + 1.5, 1.6),
+    standing('barrel', 3.25, LOW, 1.4, 0.6, 0.8, 0.6),
+    standing('barrel', 3.9, LOW, 1.5, 0.6, 0.8, 0.6),
+    standing('crate', 6.9, LOW, 0.1, 0.9, 0.85, 1.2),
+    standing('crate', 6.95, LOW + 0.85, 0.05, 0.6, 0.5, 0.6),
+
+    // Sonar nest and crew loft.
+    box('console', -6.75, TOP, -0.85, -6.05, TOP + 0.85, 0.85),
+    standing('spares', SPARES.x, TOP, SPARES.z, 0.72, 0.95, 0.72),
+    box('bunk', 4.6, TOP, 1.6, 6.6, TOP + 0.4, 2.5),
+    box('bunk', -1.6, TOP, 1.9, 0.4, TOP + 0.4, 2.8),
+    standing('crate', 6.7, TOP, -1.3, 0.7, 0.6, 0.7),
+    standing('barrel', -1.75, TOP, -2.2, 0.6, 0.75, 0.6),
   ],
   spawns: [
-    { x: -0.8, y: 0, z: 0.7, yaw: -Math.PI / 2 },
-    { x: 0.9, y: 0, z: 0.5, yaw: Math.PI / 2 },
-    { x: 0.6, y: 0, z: -1.6, yaw: Math.PI },
-    { x: -2.8, y: 0, z: 0.2, yaw: -Math.PI / 2 },
+    { x: 6.9, y: MID, z: 0.9, yaw: -WEST },
+    { x: 7.4, y: MID, z: -1.3, yaw: WEST },
+    { x: 6.8, y: MID, z: -0.4, yaw: -WEST },
+    { x: 5.3, y: MID, z: 0.8, yaw: -WEST },
   ],
   rooms: [
-    {
-      name: 'helm', x0: -X, x1: X, z0: -Z, z1: Z, ceiling: H,
-      floors: [{ y: LOW, area: bilgeArea }, { y: 0, area: 4 * X * Z - bilgeArea }], rest: HELM.fittings.water.y,
-    },
-    room('hold', -14.5, -5.5, -Z, Z),
-    room('sonar', -19, -15, -Z, -1.1),
-    // Its low ceiling is left out here: a gangway full to the top still passes water on under pressure.
-    room('gangway', -19, -15, -0.8, 0.8),
-    room('lock', -19, -15, 1.1, Z),
-    room('engine', STERN, -19.5, -Z, Z, ENGINE_FLOOR),
+    { name: 'helm', x0: HELM.x0, x1: HELM.x1, floor: MID, ceiling: TOP - THICK },
+    { name: 'hold', x0: -2.1, x1: 3.9, floor: MID, ceiling: TOP - THICK },
+    { name: 'engine', x0: -9.3, x1: -2.4, floor: LOW, ceiling: TOP - THICK },
+    { name: 'lock', x0: -2.1, x1: 2.6, floor: LOW, ceiling: MID - THICK },
+    { name: 'stores', x0: 2.9, x1: 8.6, floor: LOW, ceiling: MID - THICK },
+    { name: 'sonar', x0: -7.6, x1: -2.4, floor: TOP, ceiling: 5 },
+    { name: 'loft', x0: -2.1, x1: 7.4, floor: TOP, ceiling: 5 },
   ],
   hatches: [
-    hatch([1, 0], 'x', -1, -5.5, -5, D.z0, D.z1),
-    hatch([3, 1], 'x', 1, -15, -14.5, -0.6, 0.6),
-    hatch([5, 3], 'x', -1, -19.5, -19, -0.6, 0.6),
-    hatch([2, 3], 'z', -1, -1.1, -0.8, -17.6, -16.4),
-    hatch([3, 4], 'z', 1, 0.8, 1.1, -17.6, -16.4),
+    hatch([1, 0], -1, 3.9, 4.2, MID),
+    hatch([2, 1], 1, -2.4, -2.1, MID),
+    hatch([3, 4], -1, 2.6, 2.9, LOW),
+    hatch([5, 6], 1, -2.4, -2.1, TOP),
+  ],
+  openings: [
+    opening([3, 1], MAIN, MID),
+    opening([1, 6], MAIN, TOP),
+    opening([4, 0], FORE, MID),
+    opening([2, 2], AFT, MID),
+  ],
+  ladders: [
+    { ...MAIN, y0: LOW, y1: TOP, stops: [MID, TOP] },
+    { ...FORE, y0: LOW, y1: MID, stops: [MID] },
+    { ...AFT, y0: LOW, y1: MID, stops: [MID] },
   ],
   // Only where a goblin can stand in front and nothing hangs in the way.
   panels: [
-    { room: 0, faces: '+z', at: -Z, u0: -1.45, u1: -0.3, y0: 0.4, y1: 1.05 },
-    { room: 0, faces: '+z', at: -Z, u0: 1.95, u1: 2.3, y0: 0.4, y1: 1.5 },
-    { room: 0, faces: '-z', at: Z, u0: 2.0, u1: 3.1, y0: 0.4, y1: 1.2 },
-    { room: 0, faces: '-x', at: X, u0: 0.85, u1: 1.5, y0: 0.4, y1: 1.6 },
-    { room: 1, faces: '+z', at: -Z, u0: -14.1, u1: -12.2, y0: 0.4, y1: 1.6 },
-    { room: 1, faces: '+z', at: -Z, u0: -9.4, u1: -8.8, y0: 0.4, y1: 1.6 },
-    { room: 1, faces: '-z', at: Z, u0: -11.2, u1: -8.8, y0: 0.4, y1: 1.3 },
-    { room: 1, faces: '-z', at: Z, u0: -7.8, u1: -6.4, y0: 0.4, y1: 1.6 },
-    { room: 2, faces: '+z', at: -Z, u0: -17.9, u1: -16.9, y0: 0.4, y1: 1.6 },
-    { room: 4, faces: '-z', at: Z, u0: -18.2, u1: -15.4, y0: 0.4, y1: 1.6 },
-    { room: 5, faces: '+z', at: -Z, u0: -24.1, u1: -21.9, y0: 0.1, y1: 1.3 },
-    { room: 5, faces: '-z', at: Z, u0: -24.1, u1: -21.9, y0: 0.1, y1: 1.3 },
-    { room: 5, faces: '+x', at: STERN, u0: -1.1, u1: 2.3, y0: 0.1, y1: 1.3 },
+    { room: 0, side: -1, x0: 9.0, x1: 9.7, y0: 0.4, y1: 1.5 },
+    { room: 0, side: 1, x0: 9.5, x1: 10.0, y0: 0.4, y1: 1.4 },
+    { room: 0, side: -1, x0: 5.6, x1: 6.3, y0: 0.4, y1: 1.5 },
+    { room: 1, side: -1, x0: -0.9, x1: 1.9, y0: 0.4, y1: 1.6 },
+    { room: 1, side: 1, x0: -0.5, x1: 1.8, y0: 0.4, y1: 1.6 },
+    { room: 2, side: -1, x0: -5.5, x1: -3.0, y0: -2.25, y1: -1.8 },
+    { room: 2, side: 1, x0: -5.5, x1: -4.2, y0: -2.25, y1: -1.8 },
+    { room: 2, side: -1, x0: -3.7, x1: -2.8, y0: 0.4, y1: 1.6 },
+    { room: 3, side: -1, x0: -1.4, x1: 1.6, y0: -2.25, y1: -1.8 },
+    { room: 3, side: 1, x0: -1.4, x1: 1.6, y0: -2.25, y1: -1.8 },
+    { room: 4, side: -1, x0: 3.4, x1: 4.7, y0: -2.25, y1: -1.8 },
+    { room: 4, side: 1, x0: 4.6, x1: 5.6, y0: -2.25, y1: -1.8 },
+    { room: 5, side: -1, x0: -5.4, x1: -3.2, y0: 2.9, y1: 3.6 },
+    { room: 5, side: 1, x0: -5.4, x1: -3.2, y0: 2.9, y1: 3.6 },
+    { room: 6, side: -1, x0: -0.6, x1: 2.6, y0: 2.9, y1: 3.6 },
+    { room: 6, side: 1, x0: 1.2, x1: 3.8, y0: 2.9, y1: 3.6 },
   ],
-  pump: { x: -20.5, y: 0.5, z: 2.8 },
+  pump: { x: -1.3, y: 0.84, z: 2.1 },
   posts: [
-    { kind: 'helm', x: 3.5, z: -1.4, yaw: -Math.PI / 2, at: { x: 4.1, y: 1.45, z: -1.4 } },
-    { kind: 'sonar', x: -17.85, z: -2.35, yaw: Math.PI / 2, at: { x: -18.6, y: 1.2, z: -2.35 } },
+    { kind: 'helm', x: 7.9, y: MID, z: 0, yaw: -WEST, at: { x: 8.5, y: 0.85, z: 0 } },
+    { kind: 'sonar', x: -5.62, y: TOP, z: 0, yaw: WEST, at: { x: -6.35, y: TOP + 1.2, z: 0 } },
   ],
-  flywheel: { x: -21.98, y: 0.4, z: 0 },
+  flywheel: { x: ENGINE.x1 + 0.02, y: LOW + 0.74, z: 0 },
   levers: LEVERS,
   spares: SPARES,
-  gauge: { x: -10, y: 1.98, z: Z, radius: 0.32, faces: '-z' },
+  gauge: { x: -2.1, y: 1.6, z: 1.6, radius: 0.32 },
   loose: [
-    { kind: 'bucket', x: -7.6, z: 2.2 }, { kind: 'keg', x: -9.7, z: -2.6 }, { kind: 'keg', x: -10.2, z: -2.9 },
-    { kind: 'box', x: -13.6, z: -1.4 }, { kind: 'bottle', x: -9.2, z: 0.9 }, { kind: 'box', x: 1.2, z: -2.7 },
-    { kind: 'bottle', x: 1.6, z: 2.4 }, { kind: 'bucket', x: -21.2, z: -2.4 }, { kind: 'keg', x: -25.2, z: 2.3 },
-    { kind: 'bottle', x: -15.6, z: -2.9 }, { kind: 'bucket', x: -15.5, z: 2.9 },
+    { kind: 'bucket', x: 6.4, y: MID, z: -2.6 }, { kind: 'bottle', x: 8.2, y: MID, z: 1.6 }, { kind: 'box', x: 4.8, y: MID, z: -1.8 },
+    { kind: 'keg', x: 0.3, y: MID, z: 3.1 }, { kind: 'keg', x: -0.4, y: MID, z: -2.9 }, { kind: 'box', x: 1.9, y: MID, z: -1.9 },
+    { kind: 'bucket', x: -4.4, y: LOW, z: -1.2 }, { kind: 'keg', x: -1.2, y: LOW, z: 1.2 }, { kind: 'bottle', x: 1.9, y: LOW, z: -1.3 },
+    { kind: 'keg', x: 4.6, y: LOW, z: 1.2 }, { kind: 'bucket', x: 3.4, y: LOW, z: -1.2 },
+    { kind: 'bottle', x: -4.2, y: TOP, z: 1.6 }, { kind: 'bucket', x: 2.6, y: TOP, z: 1.9 },
   ],
   fittings: {
     portholes: [
       ...HELM.fittings.portholes,
-      { x: -10.3, y: 1.55, z: -Z, radius: 0.36, faces: '+z' },
-      { x: -15.9, y: 1.45, z: -Z, radius: 0.26, faces: '+z' },
-      { x: -20.7, y: 1.45, z: -Z, radius: 0.3, faces: '+z' },
+      { ...mountAt(2.3, 1.35, -1), radius: 0.34 },
+      { ...mountAt(-4.6, 1.2, 1), radius: 0.34 },
+      { ...mountAt(-3.0, 3.75, 1), radius: 0.24 },
+      { ...mountAt(4.6, 3.75, -1), radius: 0.28 },
+      { ...mountAt(-0.2, -1.1, 1), radius: 0.26 },
     ],
     lanterns: [
       ...HELM.fittings.lanterns,
-      { x: -10, y: H, z: 0.1, rope: 0.7, live: true },
-      { x: -17, y: GANGWAY_CEILING, z: 0, rope: 0.36, live: false },
-      { x: -17.2, y: H, z: -2.4, rope: 0.6, live: false, tint: '#7fe0c0' },
-      { x: -17.2, y: H, z: 2.3, rope: 0.6, live: false, tint: '#9fb8ff' },
-      { x: -21.2, y: H, z: 0.9, rope: 0.7, live: true, tint: '#ff9a55' },
+      { x: -0.3, y: TOP - THICK, z: 0.9, rope: 0.6, live: true },
+      { x: -5.4, y: TOP - THICK, z: 1.35, rope: 1.15, live: true, tint: '#ff9a55' },
+      { x: -3.4, y: MID - THICK, z: -1.0, rope: 0.5, live: false, tint: '#ff9a55' },
+      { x: -0.6, y: MID - THICK, z: -0.9, rope: 0.5, live: false, tint: '#9fb8ff' },
+      { x: 4.6, y: MID - THICK, z: 0.4, rope: 0.5, live: false },
+      { x: -4.3, y: 4.8, z: 0, rope: 0.62, live: false, tint: '#7fe0c0' },
+      { x: 2.4, y: 4.9, z: 0.4, rope: 0.66, live: false },
     ],
   },
 };
+
+/** The room's greatest half width, so flat things can be drawn wide enough and lose their ends in the hull. */
+export function reachOf(room: Room): number {
+  let most = 0;
+  for (let i = 0; i <= 20; i++) {
+    const x = room.x0 + ((room.x1 - room.x0) * i) / 20;
+    for (let j = 0; j <= 8; j++) most = Math.max(most, halfAt(x, room.floor + ((room.ceiling - room.floor) * j) / 8));
+  }
+  return most;
+}

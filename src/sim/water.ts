@@ -1,63 +1,108 @@
 import { TUNING } from '../tuning.ts';
-import type { Box, Hatch, Level, Room } from './level.ts';
+import { halfAt } from './hull.ts';
+import { type Box, type Hatch, type Level, type Opening, type Room, THICK } from './level.ts';
 import type { Surroundings } from './movement.ts';
 
 const W = TUNING.water;
 const GRAVITY = 9.8;
+/** Heights between entries in a room's table of volumes. */
+const SLICE = 0.05;
+/**
+ * A full room can hold a little more, under pressure, as if a narrow pipe stood on its ceiling.
+ * That is what drives water on through doorways and up through openings. In square metres.
+ */
+const PIPE = 0.8;
+/** How high water can stand in that pipe. */
+const PRESSED = 6;
+
+/** How much water a room holds up to each height, since the hull leaves no simple rule for it. */
+const tables = new WeakMap<Room, number[]>();
+function tableOf(room: Room): number[] {
+  let table = tables.get(room);
+  if (table) return table;
+  const areaAt = (y: number) => {
+    let area = 0;
+    for (let x = room.x0 + 0.05; x < room.x1; x += 0.1) area += 0.2 * halfAt(x, y);
+    // Never quite nothing, so a level can always be found.
+    return Math.max(area, 0.5);
+  };
+  table = [0];
+  const slices = Math.round((room.ceiling - room.floor) / SLICE);
+  for (let i = 0; i < slices; i++) table.push(table[i]! + areaAt(room.floor + (i + 0.5) * SLICE) * SLICE);
+  tables.set(room, table);
+  return table;
+}
+
+export const capacity = (room: Room) => tableOf(room).at(-1)!;
+/** The most that can be forced into a room. */
+export const crammed = (room: Room) => capacity(room) + PIPE * PRESSED;
 
 /** How much water a room holds when it stands at `level`. */
 export function volumeAt(room: Room, level: number): number {
-  const top = Math.min(level, room.ceiling);
-  return room.floors.reduce((sum, f) => sum + f.area * Math.max(0, top - f.y), 0);
+  const table = tableOf(room);
+  const at = Math.max(0, Math.min(table.length - 1, (level - room.floor) / SLICE));
+  const i = Math.min(Math.floor(at), table.length - 2);
+  return table[i]! + (table[i + 1]! - table[i]!) * (at - i);
 }
 
-export const capacity = (room: Room) => volumeAt(room, room.ceiling);
-
-/** How high a volume of water stands in a room. An empty room gives its lowest floor. */
-export function levelOf(room: Room, volume: number): number {
-  let area = 0;
-  let level = room.floors[0]!.y;
-  for (const [i, floor] of room.floors.entries()) {
-    area += floor.area;
-    const next = room.floors[i + 1]?.y ?? room.ceiling;
-    const fits = area * (next - floor.y);
-    if (volume <= fits) return level + Math.max(volume, 0) / area;
-    volume -= fits;
-    level = next;
+/** How high a volume of water would stand in a room: over the ceiling if it is under pressure. */
+function headOf(room: Room, volume: number): number {
+  const table = tableOf(room);
+  if (volume >= table.at(-1)!) return room.ceiling + (volume - table.at(-1)!) / PIPE;
+  if (volume <= 0) return room.floor;
+  let [low, high] = [0, table.length - 1];
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (table[middle]! <= volume) low = middle;
+    else high = middle;
   }
-  return level;
+  return room.floor + (low + (volume - table[low]!) / (table[high]! - table[low]!)) * SLICE;
 }
 
-/** Floor area under the surface: how much water one more metre would take. */
-const surfaceArea = (room: Room, level: number) =>
-  room.floors.reduce((sum, f, i) => sum + (i === 0 || level > f.y ? f.area : 0), 0);
+/** How high a volume of water stands in a room. An empty room gives its floor. */
+export const levelOf = (room: Room, volume: number) => Math.min(room.ceiling, headOf(room, volume));
 
-/** Let water find its way through open hatches for one step. Changes `volumes`. */
+/** How much water one more metre would take. */
+function surfaceArea(room: Room, head: number): number {
+  if (head >= room.ceiling) return PIPE;
+  const table = tableOf(room);
+  const i = Math.max(0, Math.min(table.length - 2, Math.floor((head - room.floor) / SLICE)));
+  return (table[i + 1]! - table[i]!) / SLICE;
+}
+
+/** Let water find its way through open hatches and down openings for one step. Changes `volumes`. */
 export function flow(level: Level, volumes: number[], open: boolean[], seconds: number): void {
-  for (const [i, hatch] of level.hatches.entries()) {
-    if (!open[i]) continue;
-    const [a, b] = hatch.rooms;
-    const heights = [levelOf(level.rooms[a]!, volumes[a]!), levelOf(level.rooms[b]!, volumes[b]!)] as const;
-    const [from, to] = heights[0] > heights[1] ? [a, b] : [b, a];
-    const high = Math.max(...heights);
-    const low = Math.min(...heights);
-    const drop = high - Math.max(low, hatch.y0);
-    if (drop <= 1e-5) continue;
-
-    // Falling freely over the sill, plus pushed through below the lower surface.
-    const free = Math.max(0, Math.min(high, hatch.y1) - Math.max(low, hatch.y0));
-    const under = Math.max(0, Math.min(low, hatch.y1) - hatch.y0);
-    const wide = hatch.axis === 'x' ? hatch.z1 - hatch.z0 : hatch.x1 - hatch.x0;
-    const rate = W.flow * wide * Math.sqrt(2 * GRAVITY * drop) * (free * 0.6 + under);
-
+  const pass = ([a, b]: [number, number], sill: number, rateAt: (high: number, low: number, drop: number) => number) => {
+    const heads = [headOf(level.rooms[a]!, volumes[a]!), headOf(level.rooms[b]!, volumes[b]!)] as const;
+    const [from, to] = heads[0] > heads[1] ? [a, b] : [b, a];
+    const [high, low] = [Math.max(...heads), Math.min(...heads)];
+    const drop = high - Math.max(low, sill);
+    if (drop <= 1e-5) return;
     // Never past level, or the two rooms would slosh for ever.
     const [fromRoom, toRoom] = [level.rooms[from]!, level.rooms[to]!];
-    const [fromArea, toArea] = [surfaceArea(fromRoom, high), surfaceArea(toRoom, low)];
-    const settle = drop * (fromArea * toArea) / (fromArea + toArea) * 0.5;
-    const spare = fromArea * (high - hatch.y0);
-    const moved = Math.min(rate * seconds, settle, spare, capacity(toRoom) - volumes[to]!);
+    const fromArea = surfaceArea(fromRoom, high);
+    // Falling on a room that is not yet up to the sill cannot overshoot.
+    const settle = low < sill - 0.1 ? Infinity : drop * (fromArea * surfaceArea(toRoom, low)) / (fromArea + surfaceArea(toRoom, low)) * 0.5;
+    const spare = volumes[from]! - volumeAt(fromRoom, sill);
+    const moved = Math.max(0, Math.min(rateAt(high, low, drop) * seconds, settle, spare, crammed(toRoom) - volumes[to]!));
     volumes[from]! -= moved;
     volumes[to]! += moved;
+  };
+  // From the top down, so water does not wait a step on each deck.
+  for (const o of [...level.openings].sort((p, q) => q.y1 - p.y1)) {
+    if (o.rooms[0] === o.rooms[1]) continue;
+    const [wide, long] = [o.x1 - o.x0, o.z1 - o.z0];
+    // Over the rim on all four sides, until the whole hole runs full.
+    pass(o.rooms, o.y1, (_, __, drop) => W.fall * Math.min(2 * (wide + long) * drop, wide * long) * Math.sqrt(2 * GRAVITY * drop));
+  }
+  for (const [i, h] of level.hatches.entries()) {
+    if (!open[i]) continue;
+    pass(h.rooms, h.y0, (high, low, drop) => {
+      // Falling freely over the sill, plus pushed through below the lower surface.
+      const free = Math.max(0, Math.min(high, h.y1) - Math.max(low, h.y0));
+      const under = Math.max(0, Math.min(low, h.y1) - h.y0);
+      return W.flow * (h.z1 - h.z0) * Math.sqrt(2 * GRAVITY * drop) * (free * 0.6 + under);
+    });
   }
 }
 
@@ -69,29 +114,41 @@ export interface Flooding {
   open: boolean[];
 }
 
-const THICKNESS = 0.16;
-/** Where along its axis a hatch shuts: flush with the wall on the side it swings to. */
-export const shutAt = (h: Hatch) => (h.swings > 0 ? h[`${h.axis}1`] - THICKNESS / 2 : h[`${h.axis}0`] + THICKNESS / 2);
+const LEAF = 0.16;
+/** Where a hatch shuts: flush with the wall on the side it swings to. */
+export const shutAt = (h: Hatch) => (h.swings > 0 ? h.x1 - LEAF / 2 : h.x0 + LEAF / 2);
 /** A shut hatch as something to bump into. */
 export function shutBox(hatch: Hatch): Box {
-  const { x0, x1, y0, y1, z0, z1 } = hatch;
+  const { y0, y1, z0, z1 } = hatch;
   const middle = shutAt(hatch);
-  const across = hatch.axis === 'x' ? { x0: middle - THICKNESS / 2, x1: middle + THICKNESS / 2, z0, z1 } : { x0, x1, z0: middle - THICKNESS / 2, z1: middle + THICKNESS / 2 };
-  return { kind: 'hatch', y0, y1, ...across };
+  return { kind: 'hatch', x0: middle - LEAF / 2, x1: middle + LEAF / 2, y0, y1, z0, z1 };
 }
 
-const inside = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) =>
-  x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+/** The room a place is in, or -1 in a doorway. The deck under a room counts as part of it. */
+export const roomAt = (level: Level, x: number, y: number, z: number): number =>
+  level.rooms.findIndex((r) => x >= r.x0 && x <= r.x1 && y >= r.floor - THICK && y < r.ceiling + 1e-6 && Math.abs(z) < 5);
 
-export const roomAt = (level: Level, x: number, z: number): number => level.rooms.findIndex((r) => inside(r, x, z));
+/** Is water standing over an opening, rather than falling through it? */
+export const brimming = (level: Level, levels: number[], o: Opening) => levels[o.rooms[0]]! >= level.rooms[o.rooms[0]]!.ceiling - 0.03;
 
-/** Height of the water's surface at a place, or -Infinity. */
-export function waterAt(level: Level, levels: number[], x: number, z: number): number {
-  const room = roomAt(level, x, z);
-  if (room >= 0) return levels[room]!;
-  const h = level.hatches.find((d) => inside(d, x, z));
+/** Height of the surface over a place, or -Infinity where there is no water. */
+export function waterAt(level: Level, levels: number[], x: number, y: number, z: number): number {
+  const room = roomAt(level, x, y, z);
+  if (room >= 0) {
+    // A full room under a wet one is all one depth of water, as far as anyone in it can tell.
+    let surface = levels[room]!;
+    for (let below = room, i = 0; i < level.openings.length; i++) {
+      const o = level.openings[i]!;
+      if (o.rooms[0] !== below || o.rooms[1] === below || !brimming(level, levels, o) || levels[o.rooms[1]]! < o.y1 + 0.01) continue;
+      below = o.rooms[1];
+      surface = levels[below]!;
+      i = -1;
+    }
+    return surface;
+  }
+  const h = level.hatches.find((d) => x >= d.x0 && x <= d.x1 && z >= d.z0 - 0.01 && z <= d.z1 + 0.01 && y > d.y0 - 0.3 && y < d.y1 + 0.1);
   if (!h) return -Infinity;
-  const part = h.axis === 'x' ? (x - h.x0) / (h.x1 - h.x0) : (z - h.z0) / (h.z1 - h.z0);
+  const part = (x - h.x0) / (h.x1 - h.x0);
   // Below the sill there is no water in the doorway, whatever stands either side.
   const [a, b] = h.rooms.map((r) => Math.max(levels[r]!, h.y0)) as [number, number];
   const surface = a + (b - a) * part;
@@ -104,26 +161,39 @@ export function surroundings(level: Level, state: Flooding): Surroundings {
   const boxes = level.boxes.concat(level.hatches.filter((_, i) => !open[i]).map(shutBox));
 
   /** Currents near each open doorway: strongest in it, fading with distance. */
-  const currents = level.hatches.flatMap((h, i) => {
+  const doors = level.hatches.flatMap((h, i) => {
     if (!open[i]) return [];
-    const [low, high] = [levels[h.rooms[0]]!, levels[h.rooms[1]]!];
-    const above = Math.max(low, high) - h.y0;
-    const drop = Math.max(low, high) - Math.max(Math.min(low, high), h.y0);
+    const [aft, fore] = [levels[h.rooms[0]]!, levels[h.rooms[1]]!];
+    const above = Math.max(aft, fore) - h.y0;
+    const drop = Math.max(aft, fore) - Math.max(Math.min(aft, fore), h.y0);
     if (above < 0.08 || drop < 0.01) return [];
     const speed = Math.min(W.pull, W.flow * 1.6 * Math.sqrt(2 * GRAVITY * drop)) * Math.min(above / 0.4, 1);
-    return [{ h, speed: low > high ? speed : -speed, x: (h.x0 + h.x1) / 2, z: (h.z0 + h.z1) / 2 }];
+    return [{ speed: aft > fore ? speed : -speed, x: (h.x0 + h.x1) / 2, y: h.y0, z: (h.z0 + h.z1) / 2 }];
   });
+  /** And towards openings that water is falling down. */
+  const drains = level.openings.flatMap((o) => {
+    const deep = levels[o.rooms[1]]! - o.y1;
+    if (o.rooms[0] === o.rooms[1] || deep < 0.08 || brimming(level, levels, o)) return [];
+    return [{ speed: Math.min(W.pull, 1.2 * Math.sqrt(2 * GRAVITY * deep)) * Math.min(deep / 0.4, 1), x: (o.x0 + o.x1) / 2, y: o.y1, z: (o.z0 + o.z1) / 2 }];
+  });
+  const fade = (away: number) => Math.max(0, 1 - Math.max(0, away - 0.4) / W.pullReach);
 
   return {
     boxes,
     posts: level.posts,
-    waterAt: (x, z) => waterAt(level, levels, x, z),
-    currentAt(x, z) {
+    ladders: level.ladders,
+    waterAt: (x, y, z) => waterAt(level, levels, x, y, z),
+    currentAt(x, y, z) {
       const total = { x: 0, z: 0 };
-      for (const c of currents) {
-        const away = Math.hypot(x - c.x, z - c.z);
-        const fade = Math.max(0, 1 - Math.max(0, away - 0.4) / W.pullReach);
-        total[c.h.axis] += c.speed * fade;
+      const near = (c: { y: number }) => y > c.y - 0.5 && y < c.y + 2;
+      for (const c of doors) if (near(c)) total.x += c.speed * fade(Math.hypot(x - c.x, z - c.z));
+      for (const c of drains) {
+        const [dx, dz] = [c.x - x, c.z - z];
+        const away = Math.hypot(dx, dz);
+        if (!near(c) || away < 0.05) continue;
+        const pull = (c.speed * fade(away) * Math.min(1, away / 0.3)) / away;
+        total.x += dx * pull;
+        total.z += dz * pull;
       }
       return total;
     },

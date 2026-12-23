@@ -50,7 +50,7 @@ export class Lantern {
     flame.position.y = -at.rope;
     this.flameShape = flame;
 
-    this.light = new THREE.PointLight(at.tint ?? WARM, this.power, index < 3 ? 0 : 11, 2);
+    this.light = new THREE.PointLight(at.tint ?? WARM, this.power, 11, 2);
     this.light.position.y = -at.rope;
     if (at.live) {
       this.light.castShadow = true;

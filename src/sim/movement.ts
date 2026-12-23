@@ -1,5 +1,6 @@
 import { TUNING } from '../tuning.ts';
-import type { Box } from './level.ts';
+import { confine, holds } from './hull.ts';
+import type { Box, Ladder } from './level.ts';
 
 export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64 } as const;
 
@@ -24,6 +25,8 @@ export interface Body {
   climbing: number;
   /** Which of the level's posts it has its hands on, or -1. It stands still and works the controls. */
   post: number;
+  /** Which of the level's ladders it is hanging on, or -1. */
+  ladder: number;
 }
 
 /** What a goblin moves through. See water.ts for how it follows from the state of the sub. */
@@ -31,10 +34,11 @@ export interface Surroundings {
   boxes: Box[];
   /** Where to stand at each post. */
   posts: { x: number; z: number }[];
-  /** Height of the water's surface at a place; -Infinity where there is none. */
-  waterAt(x: number, z: number): number;
+  ladders: Ladder[];
+  /** Height of the water's surface over a place; -Infinity where there is none. */
+  waterAt(x: number, y: number, z: number): number;
   /** How fast the water there is moving. */
-  currentAt(x: number, z: number): { x: number; z: number };
+  currentAt(x: number, y: number, z: number): { x: number; z: number };
 }
 
 export const STEP = 1 / TUNING.net.stepsPerSecond;
@@ -55,11 +59,11 @@ function touches(b: Box, x: number, z: number, radius: number): boolean {
 }
 
 export function hasRoom(boxes: Box[], x: number, y: number, z: number, height: number): boolean {
-  return !boxes.some((b) => b.y1 > y + EPS && b.y0 < y + height - EPS && touches(b, x, z, FOOT));
+  return holds(x, z, FOOT, y, y + height) && !boxes.some((b) => b.y1 > y + EPS && b.y0 < y + height - EPS && touches(b, x, z, FOOT));
 }
 
 /** Highest surface under the body whose top is no higher than `limit`. */
-function groundBelow(boxes: Box[], x: number, z: number, limit: number): number {
+export function groundBelow(boxes: Box[], x: number, z: number, limit: number): number {
   let top = -Infinity;
   for (const b of boxes) {
     if (b.y1 <= limit + EPS && b.y1 > top && touches(b, x, z, FOOT)) top = b.y1;
@@ -68,10 +72,10 @@ function groundBelow(boxes: Box[], x: number, z: number, limit: number): number 
 }
 
 /**
- * Push an upright cylinder at (x, z) out of every box it overlaps between two heights.
- * Returns where it ends up.
+ * Push an upright cylinder at (x, z) out of every box it overlaps between two heights, and back
+ * inside the hull. `foot` is its true foot, if that is lower. Returns where it ends up.
  */
-export function pushOut(boxes: Box[], x: number, z: number, radius: number, low: number, high: number): { x: number; z: number } {
+export function pushOut(boxes: Box[], x: number, z: number, radius: number, low: number, high: number, foot = low): { x: number; z: number } {
   // A few passes settle corners where one push leads into another box.
   for (let pass = 0; pass < 3; pass++) {
     let pushed = false;
@@ -97,7 +101,9 @@ export function pushOut(boxes: Box[], x: number, z: number, radius: number, low:
         else z = b.z1 + radius;
       }
     }
-    if (!pushed) break;
+    const inside = confine(x, z, radius, foot, high);
+    [x, z] = [inside.x, inside.z];
+    if (!pushed && !inside.moved) break;
   }
   return { x, z };
 }
@@ -116,7 +122,11 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
   if (body.climbing > 0) {
     body.climbing--;
     body.y += TUNING.spares.climb / CLIMB_STEPS;
-    if (body.climbing === 0) body.vy = TUNING.spares.pop;
+    if (body.climbing === 0) {
+      body.vy = TUNING.spares.pop;
+      // The hull is close overhead up there.
+      body.crouched = true;
+    }
     return;
   }
 
@@ -129,6 +139,9 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     return;
   }
 
+  const water = around.waterAt(body.x, body.y, body.z);
+  if (stepLadder(body, input, around, isSwimming(body, water))) return;
+
   if (on(BUTTON.crouch)) body.crouched = true;
   else if (body.crouched && hasRoom(boxes, body.x, body.y, body.z, G.height)) body.crouched = false;
   const height = bodyHeight(body.crouched);
@@ -139,7 +152,6 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     ahead *= Math.SQRT1_2;
     side *= Math.SQRT1_2;
   }
-  const water = around.waterAt(body.x, body.z);
   const depth = water - body.y;
   const swimming = isSwimming(body, water);
   if (swimming) body.grounded = false;
@@ -153,7 +165,7 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
   let wantZ = (-cos * ahead - sin * side) * speed;
   if (depth > G.wadeDepth) {
     // Moving water carries swimmers whole, and tugs at anyone standing in it.
-    const current = around.currentAt(body.x, body.z);
+    const current = around.currentAt(body.x, body.y, body.z);
     const carried = swimming || body.down > 0 ? 1 : 0.6 * wading;
     wantX += current.x * carried;
     wantZ += current.z * carried;
@@ -167,7 +179,7 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     body.grounded = false;
   }
 
-  moveAcross(body, height, boxes, swimming);
+  moveAcross(body, height, boxes, swimming ? G.swimClimb : 0);
   if (swimming) {
     let rise = Math.max(-1.6, Math.min(1.6, (water - G.floatDepth - body.y) * 4));
     if (on(BUTTON.crouch)) rise = -G.diveSpeed;
@@ -179,14 +191,72 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
   } else moveVertically(body, height, boxes, true);
 }
 
-function moveAcross(body: Body, height: number, boxes: Box[], swimming: boolean): void {
+/** Close enough to a deck to step off a ladder onto it. */
+const STEP_OFF = 0.22;
+
+/**
+ * Climb, or hang on a ladder, for one step. Forward climbs to the next deck and then steps off;
+ * looking up or down, or the jump and crouch keys, go on past it. Anyone who walks into a ladder's
+ * hole catches hold. Returns false if there is nothing to hold.
+ */
+function stepLadder(body: Body, input: Input, around: Surroundings, swimming: boolean): boolean {
+  body.ladder = -1;
+  if (body.down > 0) return false;
+  const index = around.ladders.findIndex((l) =>
+    Math.abs(body.x - l.x) < G.ladderReach && Math.abs(body.z - l.z) < G.ladderReach && body.y > l.y0 - 0.05 && body.y < l.y1 + 0.05);
+  const l = around.ladders[index];
+  if (!l) return false;
+
+  const on = (bit: number) => Number((input.buttons & bit) !== 0);
+  const ahead = on(BUTTON.forward) - on(BUTTON.back);
+  const side = on(BUTTON.right) - on(BUTTON.left);
+  const [sin, cos] = [Math.sin(body.yaw), Math.cos(body.yaw)];
+  let way = on(BUTTON.jump) - on(BUTTON.crouch);
+  if (!way && ahead) {
+    if (body.pitch > 0.45) way = ahead;
+    else if (body.pitch < -0.6) way = -ahead;
+    else if (sin > 0.75 && !l.stops.some((y) => Math.abs(body.y - y) < STEP_OFF)) way = ahead;
+  }
+  if (way < 0 && body.y <= l.y0 + 0.01) return false;
+  // Standing somewhere, only a wish to go up takes hold. Afloat, only a wish to go somewhere.
+  if (body.grounded && (way <= 0 || body.y > l.y1 - 0.3 || Math.abs(body.z - l.z) > 0.38)) return false;
+  if (swimming && !way) return false;
+  if (way > 0 && body.y >= l.y1 - 1e-3) way = 0;
+
+  const { boxes } = around;
+  body.ladder = index;
+  body.grounded = false;
+  if (body.crouched && hasRoom(boxes, body.x, body.y, body.z, G.height)) body.crouched = false;
+  const height = bodyHeight(body.crouched);
+  const grip = 1 - Math.exp(-G.groundGrip * STEP);
+  if (way) {
+    // Shuffle to the middle of the hole on the way.
+    const toward = (from: number, to: number) => Math.max(-2, Math.min(2, (to - from) * 9));
+    body.vx = toward(body.x, l.x);
+    body.vz = toward(body.z, l.z);
+    moveAcross(body, height, boxes, 0);
+    body.vy = Math.min(way * G.climbSpeed, (l.y1 - body.y) / STEP);
+    moveVertically(body, height, boxes, false);
+  } else {
+    body.vx += ((-sin * ahead + cos * side) * G.climbSpeed - body.vx) * grip;
+    body.vz += ((-cos * ahead - sin * side) * G.climbSpeed - body.vz) * grip;
+    body.vy = 0;
+    moveAcross(body, height, boxes, STEP_OFF + 0.05);
+    if (body.y - groundBelow(boxes, body.x, body.z, body.y) < 1e-3) body.grounded = true;
+  }
+  if (body.grounded) body.ladder = -1;
+  return true;
+}
+
+/** `clamber` is the tallest ledge it can haul itself over while off its feet. */
+function moveAcross(body: Body, height: number, boxes: Box[], clamber: number): void {
   const fromX = body.x;
   const fromZ = body.z;
-  const climb = swimming ? G.swimClimb : body.grounded ? G.stepHeight : 0;
-  let { x, z } = pushOut(boxes, fromX + body.vx * STEP, fromZ + body.vz * STEP, G.radius, body.y + climb, body.y + height);
+  const climb = body.grounded ? G.stepHeight : clamber;
+  let { x, z } = pushOut(boxes, fromX + body.vx * STEP, fromZ + body.vz * STEP, G.radius, body.y + climb, body.y + height, body.y);
 
-  if (swimming) {
-    // Clamber over sills and steps.
+  if (!body.grounded && clamber) {
+    // Sills, steps, and the edge of a deck.
     const ledge = groundBelow(boxes, x, z, body.y + climb);
     if (ledge > body.y + EPS) {
       if (hasRoom(boxes, x, ledge, z, height)) body.y = ledge;
@@ -200,12 +270,18 @@ function moveAcross(body: Body, height: number, boxes: Box[], swimming: boolean)
     if (ground > body.y + EPS && !hasRoom(boxes, x, ground, z, height)) {
       x = fromX;
       z = fromZ;
+    } else if (ground < body.y - EPS && ground >= body.y - G.stepHeight && !hasRoom(boxes, x, ground, z, height)) {
+      // The hull curves in below: slide in along it, or stay perched.
+      const slid = pushOut(boxes, x, z, G.radius, ground + G.stepHeight, ground + height, ground);
+      if (hasRoom(boxes, slid.x, ground, slid.z, height)) [x, z, body.y] = [slid.x, slid.z, ground];
     } else if (ground >= body.y - G.stepHeight) {
       body.y = ground;
     } else {
       body.grounded = false;
     }
   }
+  // Pushed two ways at once, as between a crate and the hull: stay out of the gap.
+  if (!hasRoom(boxes, x, body.y, z, height) && hasRoom(boxes, fromX, body.y, fromZ, height)) [x, z] = [fromX, fromZ];
 
   body.vx = (x - fromX) / STEP;
   body.vz = (z - fromZ) / STEP;
@@ -228,12 +304,27 @@ function moveVertically(body: Body, height: number, boxes: Box[], falls: boolean
       body.vy = 0;
       body.grounded = true;
     }
+    if (!holds(body.x, body.z, FOOT, y, y + height)) {
+      // Low down the hull curves in underfoot, so slide down it. Wedged there, stand.
+      const slid = pushOut(boxes, body.x, body.z, G.radius, y, y + height);
+      if (hasRoom(boxes, slid.x, y, slid.z, height)) [body.x, body.z] = [slid.x, slid.z];
+      else {
+        y = fromY;
+        body.vy = 0;
+        body.grounded = true;
+      }
+    }
   } else {
     for (const b of boxes) {
       if (b.y0 >= fromY + height - EPS && b.y0 < y + height && touches(b, body.x, body.z, FOOT)) {
         y = b.y0 - height;
         body.vy = 0;
       }
+    }
+    // High up it curves in overhead.
+    if (!holds(body.x, body.z, FOOT, y, y + height)) {
+      y = fromY;
+      body.vy = 0;
     }
   }
   body.y = y;

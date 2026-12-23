@@ -3,7 +3,7 @@ import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 
 const NAMES = ['The green one', 'The teal one', 'The yellow one', 'The purple one'];
-const PLACES: Record<string, string> = { helm: 'helm', hold: 'hold', sonar: 'sonar nook', gangway: 'gangway', lock: 'diving lock', engine: 'engine room' };
+const PLACES: Record<string, string> = { helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft' };
 const place = (room: number) => (SUB.rooms[room] ? `the ${PLACES[SUB.rooms[room]!.name]}` : 'a doorway');
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { positionLocal, smoothstep, texture, vec3 } from 'three/tsl';
 import type { Craft } from '../../sim/craft.ts';
 import { depthOf } from '../../sim/craft.ts';
+import { HULL } from '../../sim/hull.ts';
 import type { Level } from '../../sim/level.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
@@ -59,11 +60,19 @@ export class Works {
     this.group.add(this.flywheel);
 
     const deepest = 200;
-    const bow = level.rooms[0]!.x1;
+    // The pilot's dials hang from a beam over the great window.
+    const { x: pilot } = level.posts.find((p) => p.kind === 'helm')!;
+    const bow = pilot + 1.45;
+    const board = new Timber(155);
+    board.block([bow + 0.02, 1.7, -0.72], [bow + 0.09, 2.06, 0.72], '#6b5642');
+    board.block([bow - 0.02, 2.06, -0.8], [bow + 0.13, 2.13, 0.8], '#7a6048');
+    for (const z of [-0.66, 0.66]) board.block([bow + 0.03, 2.1, z - 0.04], [bow + 0.1, level.rooms[0]!.ceiling, z + 0.04], '#33323a', IRON);
+    for (const z of [-0.66, -0.12, 0.2, 0.66]) for (const y of [1.75, 2.01]) board.shape(new THREE.SphereGeometry(0.016, 8, 6), place(bow + 0.015, y, z), '#8f6330', BRASS, 0.7);
+    this.group.add(mesh(board));
     this.depth = new Dial(assets, painted, 0.2, { title: 'DEPTH', marks: [0, 50, 100, 150, 200], most: deepest, red: TUNING.craft.crushDepth });
-    this.depth.group.position.set(bow - 0.07, 1.74, -0.56);
+    this.depth.group.position.set(bow - 0.02, 1.86, -0.39);
     this.compass = new Dial(assets, painted, 0.15, { title: '', marks: [], most: 1, compass: true });
-    this.compass.group.position.set(bow - 0.07, 1.82, -0.12);
+    this.compass.group.position.set(bow - 0.02, 1.87, 0.02);
     for (const d of [this.depth, this.compass]) d.group.rotation.y = -Math.PI / 2;
 
     const console = level.boxes.find((b) => b.kind === 'console')!;
@@ -78,8 +87,8 @@ export class Works {
     this.group.add(this.depth.group, this.compass.group, this.scope.mesh, this.keel.group, this.noise.group);
   }
 
-  /** `eye` is where the camera is along the sub; the sonar is only drawn for someone near it. */
-  update(sub: Sub, eye: number, time: number, dt: number): void {
+  /** `eye` is where the camera is; the sonar is only drawn for someone near it. */
+  update(sub: Sub, eye: THREE.Vector3, time: number, dt: number): void {
     const c = sub.craft;
     this.arms.throttle.rotation.z = -c.throttle * 0.75;
     // Pulled back to rise.
@@ -91,7 +100,7 @@ export class Works {
     this.compass.turn(-Math.PI / 2 - c.heading + Math.sin(time * 0.9) * 0.02);
     this.keel.point(c.ping ? Math.min(1.03, c.ping.under / 40) : 0, dt);
     this.noise.point(Math.min(1.03, c.noise) + shiver * 2, dt);
-    if (Math.abs(eye - this.scope.mesh.position.x) < 13) this.scope.update(c, time);
+    if (this.scope.mesh.position.distanceTo(eye) < 11) this.scope.update(c, time);
   }
 }
 
@@ -296,7 +305,7 @@ class Scope {
     c.globalCompositeOperation = 'source-over';
     c.fillStyle = '#c9ffe9';
     c.beginPath();
-    c.ellipse(0, 0, (4 / range) * R, (16 / range) * R, 0, 0, Math.PI * 2);
+    c.ellipse(0, 0, (HULL.radius / range) * R, (HULL.long / range) * R, 0, 0, Math.PI * 2);
     c.fill();
     this.map.needsUpdate = true;
   }

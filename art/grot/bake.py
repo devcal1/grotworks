@@ -106,14 +106,15 @@ def bake(shape, uv, size, level, path):
         bpy.data.images.remove(image)
         return out.reshape(size, size, 4)[..., :3]
 
-    room, fittings = level['room'], level['fittings']
+    fittings = level['fittings']
     live, still = [], []
     for lamp in fittings['lanterns']:
         at = (lamp['x'], lamp['y'] - lamp['rope'], lamp['z'])
         candela = 15 if lamp['live'] else 5
         (live if lamp['live'] else still).append(stage.light('POINT', at, WARM, candela * 4 * math.pi, 0.05))
     for hole in fittings['portholes']:
-        n = np.array({'-x': (-1, 0, 0), '+z': (0, 0, 1)}[hole['faces']], float)
+        tilt, yaw = hole['tilt'], hole['yaw']
+        n = np.array((math.sin(yaw) * math.cos(tilt), math.sin(tilt), math.cos(yaw) * math.cos(tilt)))
         at = np.array([hole['x'], hole['y'], hole['z']]) - n * 0.02
         # Aimed a little down, as if from the surface far above.
         glow = stage.light('AREA', at, (0.10, 0.62, 0.72), 26 * hole['radius'] ** 2, hole['radius'] * 1.8, at + n + (0, -0.35, 0))

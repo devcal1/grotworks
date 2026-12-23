@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, exp, float, fract, length, mix, positionGeometry, sin, smoothstep, uniform, vec3, vec4,
 } from 'three/tsl';
+import { HULL } from '../../sim/hull.ts';
 
 const MOTES = 600;
 
@@ -12,7 +13,7 @@ export class Dust {
   private readonly lamp = uniform(new THREE.Vector3());
   private readonly strength = uniform(1);
 
-  constructor(bounds: { halfX: number; halfZ: number; height: number }) {
+  constructor(bounds: { x0: number; x1: number; height: number }) {
     const plane = new THREE.PlaneGeometry(2, 2);
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.index = plane.index;
@@ -28,12 +29,12 @@ export class Dust {
     const seed = attribute<'vec4'>('seed', 'vec4');
     const isMote = smoothstep(0.05, 0.1, seed.w);
     const t = this.time;
-    const { halfX, halfZ, height } = bounds;
+    const { x0, x1, height } = bounds;
     // Slow sinking and wandering, wrapping round when they leave the room.
     const place = vec3(
-      fract(seed.x.add(t.mul(0.0021).mul(seed.w))).mul(2).sub(1).mul(halfX),
+      fract(seed.x.add(t.mul(0.0021).mul(seed.w))).mul(x1 - x0).add(x0),
       fract(seed.y.sub(t.mul(0.0042).mul(seed.w))).mul(height),
-      fract(seed.z.add(t.mul(0.0016))).mul(2).sub(1).mul(halfZ),
+      fract(seed.z.add(t.mul(0.0016))).mul(2).sub(1).mul(HULL.radius),
     ).add(vec3(sin(t.mul(0.31).add(seed.y.mul(40))), sin(t.mul(0.23).add(seed.z.mul(50))), sin(t.mul(0.27).add(seed.x.mul(60)))).mul(0.12));
     const centre = mix(this.lamp, place, isMote);
     const view = cameraViewMatrix.mul(vec4(centre, 1));

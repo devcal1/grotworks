@@ -4,6 +4,7 @@ import {
 } from 'three/tsl';
 import { GRID, heights } from '../../sim/canyon.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
+import type { Mount } from '../../sim/hull.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -61,22 +62,22 @@ function groundTexture(): THREE.DataTexture {
 export class Porthole {
   readonly group = new THREE.Group();
 
-  constructor(p: { x: number; y: number; z: number; radius: number; faces: '-x' | '+z' }) {
+  constructor(p: Mount & { radius: number }) {
     const pane = new THREE.Mesh(new THREE.CircleGeometry(p.radius + 0.03, 48), sea(p));
     this.group.add(pane);
-    if (p.faces === '-x') this.group.rotation.y = -Math.PI / 2;
-    this.group.position.set(p.x + (p.faces === '-x' ? SET_BACK : 0), p.y, p.z - (p.faces === '+z' ? SET_BACK : 0));
+    this.group.rotation.set(-p.tilt, p.yaw, 0, 'YXZ');
+    this.group.position.set(0, 0, -SET_BACK).applyEuler(this.group.rotation).add(new THREE.Vector3(p.x, p.y, p.z));
   }
 }
 
 const hash = (p: Pair): Pair => fract(sin(vec2(p.dot(vec2(127.1, 311.7)), p.dot(vec2(269.5, 183.3)))).mul(43758.545));
 
-function sea(p: { x: number; y: number; z: number; radius: number; faces: '-x' | '+z' }): THREE.Material {
+function sea(p: Mount & { radius: number }): THREE.Material {
   const material = new THREE.MeshBasicNodeMaterial({ fog: false });
   const noise = noiseTexture();
   // Looking out: `right` and `out` in the room's axes.
-  const right = p.faces === '-x' ? vec3(0, 0, 1) : vec3(1, 0, 0);
-  const out = p.faces === '-x' ? vec3(1, 0, 0) : vec3(0, 0, -1);
+  const right = vec3(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+  const out = vec3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
 
   material.colorNode = Fn(() => {
     const look = positionWorld.sub(cameraPosition).normalize().toVar();

@@ -1,7 +1,7 @@
 /** Air, death, the spare-crew barrel, and starting again. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SUB } from '../src/sim/level.ts';
+import { MID, SUB, TOP } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { capacity } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
@@ -21,8 +21,10 @@ const run = (w: World, seconds: number, buttons: (p: Player) => number = () => 0
 };
 const full = (w: World, room: number) => {
   w.open.fill(false);
-  w.volumes[room] = capacity(SUB.rooms[room]!);
+  // The rooms below too, or it would drain away down the ladders.
+  for (const [i, r] of SUB.rooms.entries()) if (i === room || r.floor < MID) w.volumes[i] = capacity(r);
 };
+const drain = (w: World) => w.volumes.fill(0);
 
 test('a full tank lasts a resting crew the same time, whatever its size', () => {
   for (const size of [2, 3, 4]) {
@@ -36,14 +38,14 @@ test('a full tank lasts a resting crew the same time, whatever its size', () => 
 test('a goblin under water drowns, but gets its breath back if it comes up in time', () => {
   const w = quiet();
   w.addPlayer();
-  const p = Object.assign(w.addPlayer(), { x: -10, y: 0, z: 0 });
+  const p = Object.assign(w.addPlayer(), { x: -0.6, y: MID, z: 0.9 });
   full(w, HOLD);
   run(w, A.drownSeconds * 0.8);
   assert.ok(!p.dead && p.breath < 0.4);
-  w.volumes[HOLD] = 0;
+  drain(w);
   run(w, A.recoverSeconds + 1);
   assert.equal(p.breath, 1);
-  w.volumes[HOLD] = capacity(SUB.rooms[HOLD]!);
+  full(w, HOLD);
   run(w, A.drownSeconds + 2);
   assert.equal(p.dead, 'drowned');
 });
@@ -51,11 +53,11 @@ test('a goblin under water drowns, but gets its breath back if it comes up in ti
 test('a dead goblin lies limp, then its player climbs out of the barrel and can walk off', () => {
   const w = quiet();
   w.addPlayer();
-  const p = Object.assign(w.addPlayer(), { x: -8, y: 0, z: 2, breath: 0.001 });
+  const p = Object.assign(w.addPlayer(), { x: 1.4, y: MID, z: 1.4, breath: 0.001 });
   full(w, HOLD);
   run(w, 0.5);
   assert.equal(p.dead, 'drowned');
-  w.volumes[HOLD] = 0;
+  drain(w);
   run(w, 2);
   const lay = { x: p.x, z: p.z };
   run(w, 3, () => BUTTON.forward);
@@ -66,7 +68,7 @@ test('a dead goblin lies limp, then its player climbs out of the barrel and can 
   assert.ok(p.climbing > 0, 'climbing out');
   assert.ok(air - w.air > S.air && air - w.air < S.air + 0.02, 'which cost air');
   run(w, S.climbSeconds + 2);
-  assert.ok(p.grounded && p.y < 0.01 && p.z > SUB.spares.z + 0.6, `landed at ${p.y}, ${p.z}`);
+  assert.ok(p.grounded && Math.abs(p.y - TOP) < 0.01 && p.z > SUB.spares.z + 0.6, `landed at ${p.y}, ${p.z}`);
   const { z } = p;
   run(w, 0.5, (q) => {
     q.yaw = Math.PI;
@@ -78,10 +80,10 @@ test('a dead goblin lies limp, then its player climbs out of the barrel and can 
 test('two dead goblins take turns with the barrel', () => {
   const w = quiet();
   w.addPlayer();
-  const dead = [w.addPlayer(), w.addPlayer()].map((p) => Object.assign(p, { breath: 0.0001, x: -10, z: p.id - 2 }));
+  const dead = [w.addPlayer(), w.addPlayer()].map((p) => Object.assign(p, { breath: 0.0001, x: -0.6, z: p.id - 2 }));
   full(w, HOLD);
   run(w, 0.3);
-  w.volumes[HOLD] = 0;
+  drain(w);
   let together = 0;
   run(w, S.seconds + 2 * S.climbSeconds + 1, () => {
     if (dead.every((p) => p.climbing > 0)) together++;
@@ -123,7 +125,7 @@ test('a lost crew says when it is ready, and starts again dry, whole and breathi
   assert.equal(w.loss, null);
   assert.equal(w.dive, 2);
   assert.ok(w.air > 0.99 && !w.leaks.length && !w.patches.length);
-  assert.ok(crew.every((p) => !p.dead && p.breath === 1 && p.down === 0 && p.x > -5));
+  assert.ok(crew.every((p) => !p.dead && p.breath === 1 && p.down === 0 && p.x > 4.2));
 });
 
 test('a lost crew dives again by itself if nobody answers', () => {
