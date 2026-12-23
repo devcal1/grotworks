@@ -198,7 +198,8 @@ const TOURS: Record<string, Tour> = {
   'sea-jelly-deep': beside(115),
   'sea-face': { at: [-3.6, -4.75, 6.7], yaw: 0.75, pitch: 0.0, out: true, craft: course(0.22, 44), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.7, yaw: 2.5 + Math.PI / 2 - 1.2, out: true, hold: { suit: 1, lamp: true } }] },
   // Getting ready to go.
-  suits: { at: [0.5, -1.4, -0.4], yaw: WEST - 0.1, pitch: -0.15 },
+  suits: { at: [-0.4, -1.4, -1.95], yaw: WEST + 0.6, pitch: -0.15 },
+  'suits-port': { at: [-0.4, -1.4, 1.95], yaw: WEST - 0.6, pitch: -0.15 },
   pot: { at: [0.75, -1.35, -2.0], yaw: WEST + 1.1, pitch: -0.12, crew: [{ x: -0.75, y: -2.6, z: 0, yaw: 0, hold: { suit: 0, lock: Math.round(LOCK_STEPS * 0.5) } }, { x: -1.0, y: -2.6, z: -1.5, yaw: -0.9, hold: { suit: 1 } }] },
   'own-suit': { at: [0, 0, 0], yaw: WEST + 1.2, pitch: -0.1, own: [0.8, -2.6, -1.4], me: { suit: 0, lamp: true } },
   'own-pot': { at: [0, 0, 0], yaw: 0.3, pitch: -0.1, own: [POT.x, LOW, POT.z], me: { suit: 0, lamp: true, lock: Math.round(LOCK_STEPS * 0.5) }, wait: 1300 },
