@@ -204,6 +204,8 @@ function drawFace(face: Face): HTMLCanvasElement {
 const BEAST: Partial<Record<Craft['heard'][number]['kind'], { tint: string; pulse(time: number): number }>> = {
   curious: { tint: '190,130,255', pulse: (t) => 0.25 + 0.75 * Math.max(0, Math.sin(t * 2)) },
   hunting: { tint: '255,32,20', pulse: (t) => (Math.sin(t * 19) > -0.2 ? 1 : 0.35) },
+  // Off after somebody outside: a sickly green that throbs like a pulse.
+  stalking: { tint: '170,255,70', pulse: (t) => Math.max(0.15, Math.sin(t * 7)) * (0.6 + 0.4 * Math.sin(t * 1.7)) },
   losing: { tint: '90,130,255', pulse: (t) => 1 - ((t * 0.3) % 1) * 0.85 },
 };
 

@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Player } from '../../sim/world.ts';
+import { WAIST } from '../../sim/diving.ts';
 import { CLIMB_STEPS } from '../../sim/movement.ts';
 import { Animator } from './animator.ts';
 import type { Assets } from './assets.ts';
+import { dress, SQUEEZE, type HandLantern, makeLantern } from './gear.ts';
 
 /** What a goblin is doing with its hands. Each is a clip laid over its legs. */
 export type Task = 'carry' | 'hammer' | 'station' | 'choke';
@@ -53,6 +55,12 @@ export class Goblin {
   landed = 0;
   private readonly rig: Animator;
   private readonly held: { hammer: THREE.Object3D; bundle: THREE.Object3D };
+  private readonly suit: THREE.Object3D[];
+  private readonly lantern: HandLantern;
+  /** Turns about the waist, as a swimmer does. */
+  private readonly waist = new THREE.Group();
+  private swim = 0;
+  private pitch = 0;
   private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0, choke: 0 };
   private readonly ears = ['_r', '_l'].map((side, i) => ({
     side, sign: i === 0 ? 1 : -1, lift: new Spring(), turn: new Spring(), tip: new Spring(), twitch: 0,
@@ -89,7 +97,10 @@ export class Goblin {
       o.frustumCulled = false;
       o.userData = { wet: this.wet };
     });
-    this.group.add(model);
+    this.waist.position.y = WAIST;
+    model.position.y = -WAIST;
+    this.waist.add(model);
+    this.group.add(this.waist);
     this.rig = new Animator(model, assets.moves);
     const hold = (prop: string, bone: string) => {
       const mesh = new THREE.Mesh(assets.props.get(prop)!, painted);
@@ -99,6 +110,14 @@ export class Goblin {
       return mesh;
     };
     this.held = { hammer: hold('hammer', 'grip_r'), bundle: hold('bundle', 'carry') };
+    this.suit = dress((name) => this.rig.bone(name), painted);
+    this.lantern = makeLantern(assets);
+    this.rig.bone('grip_l').add(this.lantern.group);
+  }
+
+  /** Where the lantern it carries is burning. */
+  get flame(): THREE.Vector3 {
+    return this.lantern.flame.getWorldPosition(new THREE.Vector3());
   }
 
   /** Something made a noise. Loudness 1 is a dropped pot across the room. */
@@ -119,8 +138,16 @@ export class Goblin {
     const round = Math.atan2(Math.sin(Math.PI / 2 - p.yaw), Math.cos(Math.PI / 2 - p.yaw)) * this.ladder;
     this.group.rotation.y = p.yaw + round;
 
+    const suited = p.suit >= 0;
+    for (const piece of this.suit) piece.visible = suited;
+    // A goblin has to squeeze to fit.
+    rig.bone('head').scale.setScalar(suited ? SQUEEZE : 1);
+    for (const { side } of this.ears) rig.bone(`ear${side}`).scale.setScalar(suited ? 0.001 : 1);
+    this.lantern.group.visible = suited && (p.out || p.lamp);
+    this.swim = ease(this.swim, p.out && !p.dead ? 1 : 0, 3, dt);
+
     const climbing = p.climbing > 0;
-    const speed = climbing || p.dead ? 0 : Math.hypot(p.vx, p.vz);
+    const speed = climbing || p.dead || p.out ? 0 : Math.hypot(p.vx, p.vz);
     const ahead = -Math.sin(p.yaw) * p.vx - Math.cos(p.yaw) * p.vz;
     const left = -Math.cos(p.yaw) * p.vx + Math.sin(p.yaw) * p.vz;
     const back = ahead < -0.15 * speed ? -1 : 1;
@@ -129,13 +156,14 @@ export class Goblin {
     this.squat = ease(this.squat, p.crouched ? 1 : 0, 13, dt);
     this.sleep = ease(this.sleep, p.awake ? 0 : 1, 4, dt);
     this.landed = 0;
-    if (!p.grounded && p.ladder < 0) this.fall = Math.max(0, -p.vy);
+    if (p.out) this.fall = 0;
+    else if (!p.grounded && p.ladder < 0) this.fall = Math.max(0, -p.vy);
     else if (this.fall > 0) {
       this.landed = this.fall > 2 ? this.fall : 0;
       this.fall = 0;
     }
     // Only a real jump or fall throws the arms up, not the lip of a step.
-    this.air = ease(this.air, p.grounded || climbing || p.ladder >= 0 ? 0 : 1, p.grounded ? 16 : 11, dt);
+    this.air = ease(this.air, p.grounded || climbing || p.ladder >= 0 || p.out ? 0 : 1, p.grounded ? 16 : 11, dt);
 
     // One stride position shared by every gait, so blending between them keeps feet in step.
     const cycle = THREE.MathUtils.lerp(THREE.MathUtils.lerp(STRIDE.walk, STRIDE.run, this.running), STRIDE.creep, this.squat);
@@ -153,6 +181,7 @@ export class Goblin {
     rig.lay('creep', this.stride, this.ladder * 0.7);
     rig.lay('station', this.stride, this.ladder * 0.85);
     rig.lay('air', own / rig.seconds('air'), this.air * (1 - this.squat * 0.6));
+    this.paddle(p, own, dt);
     for (const task of ['carry', 'hammer', 'station', 'choke'] as const) {
       this.weight[task] = ease(this.weight[task], mood.task === task ? 1 : 0, 12, dt);
       rig.lay(task, own / rig.seconds(task), this.weight[task]);
@@ -183,10 +212,38 @@ export class Goblin {
     rig.bone('neck').rotateX(p.pitch * 0.24 * up);
     rig.bone('head').rotateX(p.pitch * 0.42 * up);
 
+    if (this.lantern.group.visible) {
+      this.group.updateWorldMatrix(true, true);
+      this.lantern.hang(p.lamp, own * 1.7);
+    }
     this.fear = ease(this.fear, mood.dead ? 0 : mood.fear ?? 0, 5, dt);
     this.listen(p, own, dt, up);
     this.look(own, dt, flat);
   }
+
+  /** Hung in the water: slow scissoring legs, arms out, leaning the way it is going. */
+  private paddle(p: Player, own: number, dt: number): void {
+    const { rig } = this;
+    const on = this.swim;
+    // The sub's own speed is in there too, so go by where it looks and how hard it could be trying.
+    const fast = Math.min(1, Math.hypot(p.vx, p.vy, p.vz) / 2.5) * on;
+    this.pitch = ease(this.pitch, on * (p.pitch * 0.55 - fast * 0.75), 3, dt);
+    this.waist.rotation.set(this.pitch, 0, Math.sin(own * 0.8) * 0.06 * on);
+    if (on < 0.01) return;
+    this.kick += dt * (1.6 + fast * 3.4);
+    rig.lay('drowned', own / rig.seconds('drowned'), on * 0.35);
+    for (const [side, s] of [['_r', 1], ['_l', -1]] as const) {
+      const k = Math.sin(this.kick + (s > 0 ? 0 : Math.PI));
+      rig.bone(`thigh${side}`).rotateX((k * (0.25 + fast * 0.25) + 0.12) * on);
+      rig.bone(`shin${side}`).rotateX((-0.35 - Math.max(0, -k) * 0.45) * on);
+    }
+    // One arm holds the light ahead; the other sculls.
+    rig.bone('arm_l').rotateX(1.05 * on);
+    rig.bone('forearm_l').rotateX(0.35 * on);
+    rig.bone('arm_r').rotateX((0.35 + Math.sin(this.kick * 0.5) * 0.35) * on);
+    rig.bone('arm_r').rotateZ((0.35 + Math.cos(this.kick * 0.5) * 0.2) * on);
+  }
+  private kick = 0;
 
   /** Knocked over, lying there, and getting up. Returns how far from upright it is. */
   private fallOver(dt: number): number {

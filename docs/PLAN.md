@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 8**
+**Next stage: 9**
 
 ## How we work
 
@@ -78,6 +78,15 @@ Todd has not ruled on these. They stand unless he says otherwise.
   away while the crew has too much on. Added at stage 7.
 - **Voice** is Discord.
 - **Name:** "Grotworks" is a working title. Claude asks before the game goes online.
+- **Going outside** is through a copper pot over the hatch in the lock. It takes one suited goblin at a time and
+  about five seconds, and each return leaves a tonne of sea in the lock. It will not open onto rock. Stage 8.
+- **Two suits**, each with three and a half minutes of air, less if swum hard. On its peg a suit refills in 45
+  seconds from the sub's own tank. Suits are slow to walk in, but keep a goblin alive in a flooded room. A diver
+  who dies leaves the suit's tank empty; the suit itself comes back to its peg.
+- **A diver swims slower than the sub.** Water close to the hull is dragged along with it, so holding near is easy
+  and letting go is not. At speed, a crew can leave someone behind.
+- **The hunter hears divers move.** Hanging still loses it. It stalks first, and always calls before it lunges.
+  Sonar shows a stalking hunter in sickly green.
 
 ## What makes it fun
 
@@ -309,7 +318,7 @@ rammed, and it never attacks without warning.
 
 `/clear`
 
-#### [ ] Stage 8: Out of the sub
+#### [x] Stage 8: Out of the sub
 
 *Goal: leaving the sub is beautiful and a terrible idea.*
 

@@ -3,7 +3,8 @@ import { after, before, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Session, type SessionOptions } from '../src/client/session.ts';
 import { type RunningServer, startServer } from '../src/server/server.ts';
-import { MID, TOP } from '../src/sim/level.ts';
+import { aboard, MOUTH, toWorld } from '../src/sim/diving.ts';
+import { LOW, MID, POT, TOP } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { mountAt } from '../src/sim/hull.ts';
 import { TUNING } from '../src/tuning.ts';
@@ -149,6 +150,58 @@ describe('two players', { concurrency: true }, () => {
       assert.ok(moved < (TUNING.craft.speed * 1.3 + 0.3) * dt + 0.02, `leapt ${moved} m in ${dt} s`);
     }
     for (const bot of [a, b]) assert.ok(bot.session.worstCorrection < 0.01, `corrected by ${bot.session.worstCorrection}`);
+    a.quit();
+    b.quit();
+  });
+
+  test('one dives from a moving sub and climbs back in, smoothly for both', async () => {
+    const a = new Bot({ lag: 40, jitter: 20 });
+    const b = new Bot({ lag: 40, jitter: 20 });
+    await b.join(await a.join());
+    const { world } = server.crews.get(a.session.crew)!;
+    world.leaking = world.prowling = false;
+    const me = world.players.get(a.session.id)!;
+    Object.assign(world.craft, { moored: false, throttle: 0.45, vx: 1.4 });
+    Object.assign(me, { x: POT.x, y: LOW, z: -1.05, suit: 0, lamp: true });
+    a.yaw = Math.PI;
+    await sleep(1500);
+    a.buttons = BUTTON.use;
+    await until(() => a.session.self(1)!.lock > 0);
+    a.buttons = 0;
+    // The rest of the wait is timed in diving.test.ts. This leaves enough for word of it to arrive.
+    me.lock = 40;
+    // Everything from here to the open sea is foreseen, so nothing jumps.
+    await sleep(300);
+    a.session.worstCorrection = 0;
+    await until(() => a.session.outside, 7000);
+    await until(() => b.sees(a.session.id)?.out);
+
+    /** Where the diver sees itself, from the sub it sees. */
+    const own = () => aboard(a.session.reckon(1)!, a.session.self(1)!);
+    a.buttons = BUTTON.forward;
+    let last = { t: performance.now(), ...own() };
+    const start = last.t;
+    while (performance.now() - start < 2200) {
+      await sleep(16);
+      const now = { t: performance.now(), ...own() };
+      const moved = Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z);
+      assert.ok(moved < 5 * ((now.t - last.t) / 1000 + 0.034), `leapt ${moved} m past the hull`);
+      last = now;
+    }
+    assert.ok(Math.abs(own().z) > 2, `swam out to ${own().z}`);
+    assert.ok(a.session.worstCorrection < 0.06, `corrected by ${a.session.worstCorrection}`);
+    const seen = b.sees(a.session.id)!;
+    assert.ok(Math.hypot(seen.x - me.x, seen.z - me.z) < 1.5, 'the other sees it there');
+
+    a.buttons = 0;
+    // Back under the hatch by hand; swimming home is tested in full in diving.test.ts.
+    Object.assign(me, toWorld(world.craft, { x: MOUTH.x, y: MOUTH.y - 1.6, z: MOUTH.z }), { vx: world.craft.vx, vz: world.craft.vz });
+    await sleep(150);
+    a.buttons = BUTTON.use;
+    await until(() => a.session.self(1)!.lock < 0);
+    a.buttons = 0;
+    me.lock = -30;
+    await until(() => [a.session.self(1)!, b.sees(a.session.id)!].every((p) => !p.out && !p.lock && Math.abs(p.y - LOW) < 0.01), 7000);
     a.quit();
     b.quit();
   });

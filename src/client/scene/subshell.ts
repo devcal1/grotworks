@@ -1,0 +1,186 @@
+import * as THREE from 'three/webgpu';
+import { cameraPosition, color, cos, exp, length, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { MOUTH } from '../../sim/diving.ts';
+import { HULL, inwardAt, type Mount, radiusAt } from '../../sim/hull.ts';
+import type { Level } from '../../sim/level.ts';
+import { noiseTexture } from './noise.ts';
+import { seaTime, through } from './sea.ts';
+import { BRASS, IRON, type Skin, Timber, WOOD } from './timber.ts';
+
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
+  new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
+/** Thickness of the hull's timbers, as in diving.ts. */
+const SKIN = 0.3;
+const ENDS = 11.25;
+const PLANKS = ['#5b4a40', '#5b4a40', '#6a5340', '#4c4a48', '#73583f', '#44504c'];
+
+/** The sub from outside, in plain shapes: planks and hoops, warm windows, and the hatch to come home by. */
+export class SubShell {
+  readonly group = new THREE.Group();
+  private readonly screw: THREE.Object3D;
+  private readonly rudder: THREE.Object3D;
+  private readonly warm = uniform(1);
+
+  constructor(level: Level, painted: THREE.Material) {
+    const t = new Timber(301);
+    const girth = 2 * Math.PI * (HULL.radius + SKIN);
+    const skin: Skin = (x, v, sunk) => {
+      const turn = (v / girth) * Math.PI * 2;
+      const r = Math.max(0.05, radiusAt(x) + SKIN - sunk);
+      return v3(x, HULL.axis - Math.cos(turn) * r, Math.sin(turn) * r);
+    };
+    // Straight down is where the boards meet, and where the hatch is.
+    const hatch = [{ u0: MOUTH.x - 0.58, u1: MOUTH.x + 0.58, v0: 0, v1: 0.58 }, { u0: MOUTH.x - 0.58, u1: MOUTH.x + 0.58, v0: girth - 0.58, v1: girth }];
+    t.curve(skin, { u0: -ENDS, u1: ENDS, v0: 0, v1: girth }, hatch, () => PLANKS[Math.floor(t.random() * PLANKS.length)]!, { wide: [0.26, 0.46], long: [0.8, 1.7] });
+
+    const mesh = (timber: Timber) => {
+      const m = new THREE.Mesh(timber.geometry(), painted);
+      this.group.add(m);
+      return m;
+    };
+    // Iron hoops, each hammered on a little crooked.
+    for (const x of [-10.2, -8.1, -5.9, -3.4, 1.0, 3.5, 5.9, 8.2, 10.3]) {
+      const r = radiusAt(x) + SKIN + 0.02;
+      t.shape(new THREE.TorusGeometry(r, 0.055, 5, 56).scale(1, 1, 2.6), place(x, HULL.axis, 0, 0, Math.PI / 2 + t.random(-0.012, 0.012)), '#34333b', IRON, 0.55);
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        t.shape(new THREE.SphereGeometry(0.05, 6, 4), place(x, HULL.axis + Math.cos(a) * (r + 0.05), Math.sin(a) * (r + 0.05)), '#4a4850', IRON, 0.8);
+      }
+    }
+    // Keel, in two lengths with the hatch between, and a skid down either side.
+    const beams = (from: number, to: number, down: number, turn: number, tall: number, wide: number, colour: string) => {
+      const steps = Math.max(1, Math.round((to - from) / 1.3));
+      for (let i = 0; i < steps; i++) {
+        const [a, b] = [i, i + 1].map((n) => {
+          const x = from + ((to - from) * n) / steps;
+          const r = radiusAt(x) + SKIN + down;
+          return v3(x, HULL.axis - Math.cos(turn) * r, Math.sin(turn) * r);
+        }) as [THREE.Vector3, THREE.Vector3];
+        t.beam(a.clone().add(b).multiplyScalar(0.5), b.clone().sub(a), v3(0, -Math.cos(turn), Math.sin(turn)), [a.distanceTo(b) + 0.05, tall, wide], colour, { crooked: 0.015 });
+      }
+    };
+    beams(-9.6, MOUTH.x - 0.95, 0.12, 0, 0.42, 0.34, '#4d3b30');
+    beams(MOUTH.x + 0.95, 9.8, 0.12, 0, 0.42, 0.34, '#4d3b30');
+    for (const side of [-1, 1]) {
+      beams(-6.5, 6.8, 0.2, side * 0.46, 0.5, 0.24, '#5a4334');
+      // Diving planes, bow and stern.
+      for (const [x, long] of [[7.4, 1.5], [-8.6, 1.9]] as const) {
+        const r = radiusAt(x) + SKIN;
+        for (let k = 0; k < 4; k++) t.beam(v3(x - 0.45 + k * 0.32, HULL.axis - 0.1, side * (r + long / 2 - 0.15)), v3(0.12, 0.05, side), v3(0, 1, 0), [long - k * 0.12, 0.08, 0.31], '#6a5340');
+        t.beam(v3(x, HULL.axis - 0.03, side * (r + long * 0.35)), v3(1, 0, 0), v3(0, 1, 0), [1.35, 0.1, 0.12], '#34333b', { finish: IRON });
+      }
+    }
+    this.topside(t);
+
+    // Both ends: iron caps, the great bow window's brass, and the screw's shaft.
+    t.shape(new THREE.CylinderGeometry(1.2, radiusAt(ENDS) + SKIN + 0.05, 0.35, 32), place(-ENDS - 0.1, HULL.axis, 0, 0, 0, Math.PI / 2), '#34333b', IRON, 0.5);
+    t.shape(new THREE.CylinderGeometry(0.16, 0.26, 0.9, 14), place(-ENDS - 0.6, HULL.axis, 0, 0, 0, Math.PI / 2), '#4a4850', IRON, 0.5);
+    t.shape(new THREE.CylinderGeometry(1.5, 1.22, 0.3, 36, 1, true), place(ENDS + 0.08, HULL.axis + 0.1, 0, 0, 0, -Math.PI / 2), '#34333b', IRON, 0.5);
+    t.shape(new THREE.TorusGeometry(1.15, 0.13, 10, 40), place(ENDS + 0.22, HULL.axis + 0.1, 0, 0, Math.PI / 2), '#a87434', BRASS, 0.6);
+    t.shape(new THREE.RingGeometry(1.05, radiusAt(ENDS) + SKIN + 0.05, 36), place(ENDS + 0.02, HULL.axis, 0, 0, Math.PI / 2), '#34333b', IRON, 0.3);
+    for (let i = 0; i < 14; i++) t.shape(new THREE.SphereGeometry(0.06, 8, 6), place(ENDS + 0.3, HULL.axis + 0.1 + Math.cos(i * 0.449) * 1.3, Math.sin(i * 0.449) * 1.3), '#a87434', BRASS, 0.8);
+
+    const glass = this.glassMaterial();
+    const pane = (m: Mount, r: number, out: number) => {
+      const group = new THREE.Group();
+      group.rotation.set(m.tilt, m.yaw + Math.PI, 0, 'YXZ');
+      const n = inwardAt(m.x, m.y, m.z);
+      group.position.set(m.x - n.x * out, m.y - n.y * out, m.z - n.z * out);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 28), glass);
+      disc.position.z = 0.02;
+      group.add(disc);
+      group.updateMatrix();
+      this.group.add(group);
+      return group.matrix;
+    };
+    for (const p of level.fittings.portholes) {
+      if (p.radius > 0.6) continue;
+      const stand = pane(p, p.radius, SKIN + 0.05);
+      t.shape(new THREE.TorusGeometry(p.radius + 0.05, 0.075, 8, 28), stand, '#a87434', BRASS, 0.6);
+      t.shape(new THREE.CylinderGeometry(p.radius + 0.17, p.radius + 0.22, 0.1, 28, 1, true).rotateX(Math.PI / 2), stand, '#34333b', IRON, 0.4);
+      t.shape(new THREE.RingGeometry(p.radius + 0.1, p.radius + 0.17, 28).translate(0, 0, 0.05), stand, '#34333b', IRON, 0.4);
+      this.halo(stand, p.radius * 5.5, 0.5);
+    }
+    const bow = new THREE.Mesh(new THREE.SphereGeometry(1.32, 32, 10, 0, Math.PI * 2, 0, 1.0).rotateZ(-Math.PI / 2), glass);
+    bow.position.set(ENDS - 0.45, HULL.axis + 0.1, 0);
+    this.group.add(bow);
+    this.halo(place(ENDS + 0.5, HULL.axis + 0.1, 0, 0, Math.PI / 2), 5.5, 0.55);
+
+    // The way home: a lit well with a ring round it and a ladder hanging down.
+    const { x, y } = MOUTH;
+    t.shape(new THREE.TorusGeometry(0.58, 0.09, 8, 32), place(x, y - 0.04, 0, Math.PI / 2), '#b9802f', BRASS, 0.7);
+    t.shape(new THREE.CylinderGeometry(0.53, 0.53, 0.8, 28, 1, true).scale(-1, 1, 1), place(x, y + 0.36, 0), '#7a5a38', IRON, 0.4);
+    for (const z of [-0.2, 0.2]) t.shape(new THREE.CylinderGeometry(0.022, 0.022, 1.9, 8), place(x - 0.42, y - 0.5, z), '#8f6330', BRASS, 0.5);
+    for (let i = 0; i < 6; i++) t.shape(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 8), place(x - 0.42, y - 1.35 + i * 0.29, 0, Math.PI / 2), '#8f6330', BRASS, 0.6);
+    const well = new THREE.Mesh(new THREE.CircleGeometry(0.53, 28).rotateX(Math.PI / 2), glass);
+    well.position.set(x, y + 0.55, 0);
+    this.group.add(well);
+    this.halo(place(x, y + 0.1, 0), 4.2, 0.6);
+
+    mesh(t);
+    const s = new Timber(330);
+    for (let i = 0; i < 4; i++) {
+      const turn = place(0, 0, 0, (i * Math.PI) / 2).multiply(place(0, 0.72, 0, 0, 0.62));
+      s.shape(new THREE.CylinderGeometry(0.36, 0.13, 1.25, 12).scale(1, 1, 0.12), turn.multiply(place(0, 0, 0, 0, Math.PI / 2)), '#94692f', BRASS, 0.6);
+    }
+    s.shape(new THREE.SphereGeometry(0.26, 14, 10).scale(1.5, 1, 1), new THREE.Matrix4(), '#94692f', BRASS, 0.5);
+    this.screw = mesh(s);
+    this.screw.position.set(-ENDS - 1.05, HULL.axis, 0);
+
+    const r = new Timber(331);
+    for (let k = 0; k < 4; k++) r.beam(v3(-0.2 - k * 0.34, 0.05 * (k % 2), 0), v3(0.04, 1, 0), v3(0, 0, 1), [2.7 - k * 0.16, 0.1, 0.33], '#6a5340');
+    for (const h of [-0.8, 0.8]) r.beam(v3(-0.7, h, 0), v3(1, 0, 0), v3(0, 0, 1), [1.5, 0.15, 0.13], '#34333b', { finish: IRON });
+    this.rudder = mesh(r);
+    this.rudder.position.set(-ENDS - 1.6, HULL.axis, 0);
+  }
+
+  /** What is nailed to her back: a stovepipe, a rail, and a mast with a lamp. */
+  private topside(t: Timber): void {
+    const top = (x: number) => HULL.axis + radiusAt(x) + SKIN;
+    t.shape(new THREE.CylinderGeometry(0.85, 1.0, 0.9, 20), place(2.0, top(2) + 0.3, 0), '#5b4a40', WOOD, 0.4);
+    t.shape(new THREE.TorusGeometry(0.88, 0.07, 6, 28), place(2.0, top(2) + 0.72, 0, Math.PI / 2), '#34333b', IRON, 0.6);
+    t.shape(new THREE.SphereGeometry(0.8, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), place(2.0, top(2) + 0.74, 0), '#8f6330', BRASS, 0.4);
+    t.shape(new THREE.TorusGeometry(0.22, 0.035, 6, 20), place(2.0, top(2) + 1.12, 0, Math.PI / 2), '#a3412c', IRON, 0.6);
+    t.shape(new THREE.CylinderGeometry(0.17, 0.19, 1.5, 12), place(-7.2, top(-7.2) + 0.5, 0.35, 0.1, 0, 0.1), '#34333b', IRON, 0.5);
+    t.shape(new THREE.CylinderGeometry(0.17, 0.17, 0.7, 12), place(-7.55, top(-7.2) + 1.25, 0.43, 0, 0, 1.15), '#34333b', IRON, 0.5);
+    for (const z of [-0.95, 0.95]) for (let x = -5; x <= 6.2; x += 1.4) {
+      const y = HULL.axis + Math.sqrt(Math.max(0, (radiusAt(x) + SKIN) ** 2 - z * z));
+      t.beam(v3(x, y + 0.3, z), v3(t.random(-0.06, 0.06), 1, t.random(-0.06, 0.06)), v3(1, 0, 0), [0.72, 0.07, 0.07], '#6a5340');
+      if (x + 1.4 < 6.3) t.beam(v3(x + 0.7, y + 0.62 + t.random(-0.02, 0.02), z), v3(1, t.random(-0.03, 0.03), 0), v3(0, 1, 0), [1.45, 0.05, 0.06], '#7a6048');
+    }
+  }
+
+  /** Old glass with a lamplit room behind it. */
+  private glassMaterial(): THREE.Material {
+    const m = new THREE.MeshBasicNodeMaterial({ fog: false });
+    const q = uv().sub(0.5).mul(2);
+    const r = length(q);
+    const grime = texture(noiseTexture(), q.mul(0.3).add(positionWorld.xz.mul(0.13)));
+    const flicker = sin(seaTime.mul(9.1).add(positionWorld.x)).mul(0.03).add(sin(seaTime.mul(3.3).add(positionWorld.x.mul(2))).mul(0.05)).add(1);
+    const lamp = exp(length(q.sub(vec2(0.18, 0.22))).mul(-2.2)).mul(4.2).add(0.75);
+    const far = length(positionWorld.sub(cameraPosition));
+    m.colorNode = mix(color('#ff8a2e'), color('#ffd08a'), smoothstep(0.7, 0.1, r)).mul(lamp).mul(grime.r.mul(0.5).add(0.6)).mul(flicker).mul(this.warm).mul(through(far, 0.55));
+    return m;
+  }
+
+  /** Lamplight caught in the water before a window. It carries further than anything else out here. */
+  private halo(at: THREE.Matrix4, size: number, strength: number): void {
+    const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const r = length(positionLocal.xy).mul(2);
+    const far = length(positionWorld.sub(cameraPosition));
+    m.colorNode = vec3(1, 0.5, 0.17).mul(exp(r.mul(-5)).sub(exp(-5)).max(0)).mul(strength).mul(this.warm).mul(exp(far.mul(-0.026))).mul(smoothstep(0.5, 3, far)).mul(cos(r).mul(0.2).add(0.8));
+    const s = new THREE.Sprite(m as unknown as THREE.SpriteMaterial);
+    s.scale.setScalar(size);
+    s.position.setFromMatrixPosition(at).add(v3(0, 0, 0.25).applyMatrix4(new THREE.Matrix4().extractRotation(at)));
+    s.renderOrder = 7;
+    this.group.add(s);
+  }
+
+  /** `flames` is how brightly the lanterns aboard are burning. */
+  update(turns: number, wheel: number, flames: number): void {
+    this.screw.rotation.x = turns * Math.PI * 2;
+    this.rudder.rotation.y = -wheel * 0.5;
+    this.warm.value = 0.35 + 0.65 * flames;
+  }
+}

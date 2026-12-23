@@ -1,6 +1,7 @@
 import { TUNING } from '../tuning.ts';
 import type { Leak } from './damage.ts';
-import type { Level } from './level.ts';
+import { MOUTH } from './diving.ts';
+import { type Level, LOW, POT } from './level.ts';
 import { type Body, eyeHeight } from './movement.ts';
 
 /** Something a goblin can do with its hands from where it stands. */
@@ -9,14 +10,19 @@ export type Target =
   | { kind: 'hatch'; index: number }
   | { kind: 'pump' }
   | { kind: 'engine' }
-  | { kind: 'post'; index: number };
+  | { kind: 'post'; index: number }
+  | { kind: 'suit'; index: number }
+  | { kind: 'pot' };
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
- * does, and the browser to say so beforehand.
+ * does, and the browser to say so beforehand. Someone outside must be given in the sub's coordinates.
  */
 export function findTarget(level: Level, leaks: Leak[], body: Body): Target | null {
   const eye = body.y + eyeHeight(body.crouched);
+  if (body.lock) return null;
+  // Nobody should have to aim well with something behind them.
+  if (body.out) return Math.hypot(MOUTH.x - body.x, MOUTH.y - eye, MOUTH.z - body.z) < TUNING.diver.reach ? { kind: 'pot' } : null;
   const flat = Math.cos(body.pitch);
   const look = { x: -Math.sin(body.yaw) * flat, y: Math.sin(body.pitch), z: -Math.cos(body.yaw) * flat };
   let best: Target | null = null;
@@ -38,5 +44,8 @@ export function findTarget(level: Level, leaks: Leak[], body: Body): Target | nu
   const { flywheel: f } = level;
   consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
   for (const [index, { at }] of level.posts.entries()) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);
+  consider({ kind: 'pot' }, POT.x, LOW + 1, POT.z, 0.98, 0.7);
+  // Dressed, only its own peg will do.
+  for (const [index, peg] of level.pegs.entries()) if (body.suit < 0 || body.suit === index) consider({ kind: 'suit', index }, peg.x, peg.y, peg.z, 1, 0.75);
   return best;
 }

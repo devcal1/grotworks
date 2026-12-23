@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stage 7 is finished: something in the canyon listens for the sub, hunts it when it is loud, and loses it when it
-goes silent. The crew steers a three-deck sub through the dark by helm and sonar, and mends what breaks.
+Stage 8 is finished: goblins can put on a suit, leave the moving sub, swim in the open sea and climb back in, if
+nothing takes them first. The crew steers a three-deck sub through the dark by helm and sonar, and mends what breaks.
 
 ## Running it
 
@@ -10,8 +10,8 @@ goes silent. The crew steers a three-deck sub through the dark by helm and sonar
 | `npm install` | Once, after cloning. Needs Node 24 or newer |
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
-| `npm run check` | Types, build and all tests at once, about 10 seconds |
-| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
+| `npm run check` | Types, build and all tests at once, about 20 seconds |
+| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
 Add to the address: `lag=80&jitter=40` for a pretend slow connection (milliseconds each way),
@@ -21,7 +21,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 - Top deck: sonar nest and crew loft. Middle: helm, hold with the pump, and a gallery over the engine room.
   Bottom: stores, diving lock and the engine room floor. Four hatches between rooms on the same deck.
-  The diving hatch is scenery until stage 8.
+- Two suits hang in the lock, with air dials. E puts one on. The copper pot beside them floods, opens under the keel,
+  and drains again on the way in. Outside: W swims where you look, Space rises, C sinks, F is the lantern.
+- Outside there is a helmet view with an air gauge, breath, bubbles and a low-air whistle; teal shallows with shafts of
+  light, blue middle water, and near-black depths with glowing jellies and plants. The sub's windows, bow and hatch glow.
+- The hunter stalks a noisy diver, calls, lunges, and carries the body off. Hanging still loses it.
 - Three ladders. Walk into one to climb: W climbs, Space goes on up, C goes down.
 - Water high up pours down the ladder holes. When a low room is full, water rises through the hole instead.
 - At the wheel: A and D steer, W and S throttle, Space and C ballast, E lets go. The sub waits at
@@ -53,7 +57,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   get through the canyon using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer about 95 to 185 fps with WebGPU, 140 or more with the WebGL 2 fallback.
+- On this computer about 95 to 185 fps inside and 145 to 195 outside, and more with the WebGL 2 fallback.
 
 ## How it fits together
 
@@ -69,6 +73,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
 - `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
+- `diving.ts` is the pot, swimming, and the change of coordinates. `Body.out` means a body is kept in world coordinates
+  and world yaw; `aboard()` gives it in the sub's. The view only ever sees the sub's. `Body.lock` counts through the
+  pot (above 0 going out), and `Body.suit` is which suit is worn, or -1.
+- `session.reckon()` is where the sub is at the moment our own diver is drawn; outside, use that and not the smoothed sub.
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
 - `stepBody` in `movement.ts` runs on server and browser alike. It takes `Surroundings`, which
@@ -78,6 +86,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `src/client/session.ts` is the netcode. `scene()` gives the crew and sub from one smoothed moment.
 - `src/client/scene/`: `quarters.ts` and `timber.ts` build the plain rooms from `level.ts`; `flood.ts`,
   `falls.ts`, `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
+- `outside.ts` is a separate scene with its own pipeline, drawn only while the camera is out. The sub stands still in it
+  and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
+  specks and jellies, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
+- With instanced meshes, a `positionNode` must start from `positionLocal`, or every copy lands on one spot.
+- `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
 - `works.ts` draws levers, dials, flywheel and the sonar's glass. `motion.ts` is all the faked tilt.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
 - `src/client/fate.ts` is everything the page says about breath, death and defeat.
@@ -87,8 +100,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 - Whether to keep these goblins or buy or commission one is Todd's open decision (see the plan).
 - Nobody has listened to the sounds. Only their level and freedom from errors were checked.
-- The hunter can only be seen through portholes; it has no model until stage 14.
-- Swimming uses the jumping pose, and station hands do not reach for the real wheel or crank.
+- The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
+- From inside, divers and their lanterns cannot be seen through the windows.
+- Outside there is nothing to do yet but look. Salvage is stage 9.
+- Swimming inside the sub uses the jumping pose, and station hands do not reach for the real wheel or crank.
 - Water in a room is one flat level that leans with the sub. Only the helm has dust in its light.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
 - Every room but the helm is sparsely furnished until the art stages.
@@ -101,4 +116,4 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 8, leaving the sub.
+Stage 9, one complete dive.

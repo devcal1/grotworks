@@ -1,0 +1,168 @@
+/**
+ * Going outside. A goblin aboard is kept in the sub's coordinates; one in the sea is kept in the
+ * world's, and `Body.out` says which. The diving pot is where one becomes the other: a chamber over
+ * the hatch in the lock that holds one suited goblin while it floods or drains.
+ */
+import { TUNING } from '../tuning.ts';
+import { clearance, driftAt } from './canyon.ts';
+import type { Craft } from './craft.ts';
+import { HULL, radiusAt } from './hull.ts';
+import { LOW, POT } from './level.ts';
+import { type Body, BUTTON, type Input, STEP, type Surroundings } from './movement.ts';
+
+const D = TUNING.diver;
+const C = TUNING.craft;
+type Place = { x: number; y: number; z: number };
+
+/** The parts of the sub's state that say where it is and how it is moving. */
+export type Pose = Pick<Craft, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'heading' | 'turning'>;
+
+/** Thickness of the hull's timbers. */
+const SKIN = 0.3;
+/** A diver bumps into things as a ball round its middle, which is this far above its feet. */
+export const WAIST = 0.62;
+const GIRTH = 0.42;
+
+export const LOCK_STEPS = Math.round(D.lockSeconds * TUNING.net.stepsPerSecond);
+/** Where the hatch opens, under the keel, in the sub's coordinates. */
+export const MOUTH = { x: POT.x, y: HULL.axis - radiusAt(POT.x) - SKIN, z: POT.z };
+
+/** Where a place in the world is in the coordinates goblins aboard use, and the other way about. */
+export function toLocal(c: Pick<Pose, 'x' | 'y' | 'z' | 'heading'>, p: Place): Place {
+  const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+  const [dx, dz] = [p.x - c.x, p.z - c.z];
+  return { x: dx * cos + dz * sin, y: p.y - c.y + HULL.axis, z: -dx * sin + dz * cos };
+}
+export function toWorld(c: Pick<Pose, 'x' | 'y' | 'z' | 'heading'>, p: Place): Place {
+  const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+  return { x: c.x + p.x * cos - p.z * sin, y: c.y + p.y - HULL.axis, z: c.z + p.x * sin + p.z * cos };
+}
+
+/** A body in the sub's coordinates, wherever it is. Those aboard are returned as they are. */
+export function aboard<T extends Body>(c: Pick<Pose, 'x' | 'y' | 'z' | 'heading'>, body: T): T {
+  if (!body.out) return body;
+  const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+  return { ...body, ...toLocal(c, body), vx: body.vx * cos + body.vz * sin, vz: -body.vx * sin + body.vz * cos, yaw: body.yaw + c.heading };
+}
+
+/** Where the sub will be in some steps if nothing changes. It is heavy, so for a moment nothing does. */
+export function ahead<T extends Pose>(c: T, steps: number): T {
+  const t = steps * STEP;
+  return { ...c, x: c.x + c.vx * t, y: c.y + c.vy * t, z: c.z + c.vz * t, heading: c.heading + c.turning * t };
+}
+
+/** How full the pot is, 0 to 1, for someone this far through it. See `Body.lock`. */
+export function potWater(lock: number): number {
+  const part = 1 - Math.abs(lock) / LOCK_STEPS;
+  const ramp = (from: number, to: number) => Math.min(1, Math.max(0, (part - from) / (to - from)));
+  return lock > 0 ? ramp(0.16, 0.86) : lock < 0 ? 1 - ramp(0.12, 0.8) : 0;
+}
+
+/** How far a place in the sub's coordinates is from the outside of the hull, and which way is out. */
+export function hullGap(p: Place, thick = 0): { gap: number; nx: number; ny: number; nz: number } {
+  const [long, wide] = [HULL.long + SKIN + thick, HULL.radius + SKIN + thick];
+  const across = Math.max(Math.hypot(p.y - HULL.axis, p.z), 1e-6);
+  const [u, v] = [Math.abs(p.x) / long, across / wide];
+  const size = (u ** HULL.blunt + v ** HULL.blunt) ** (1 / HULL.blunt);
+  // The slope of `size`, which is 1 on the hull and grows evenly outwards.
+  const gx = (Math.sign(p.x) * (u / Math.max(size, 1e-6)) ** (HULL.blunt - 1)) / long;
+  const ga = (v / Math.max(size, 1e-6)) ** (HULL.blunt - 1) / wide;
+  const steep = Math.max(Math.hypot(gx, ga), 1e-6);
+  return { gap: (size - 1) / steep, nx: gx / steep, ny: ((p.y - HULL.axis) / across) * (ga / steep), nz: (p.z / across) * (ga / steep) };
+}
+
+/** Is there water enough under the hatch to swim out into? */
+export function canLeave(c: Pose): boolean {
+  const out = toWorld(c, { ...MOUTH, y: MOUTH.y - 0.7 });
+  return clearance(out.x, out.y, out.z).gap > GIRTH + 0.15;
+}
+
+/** Everything a diver does can be heard, a little. Hanging still cannot. */
+export function splash(body: Body, c: Pose): number {
+  const w = waterRound(body, c);
+  return D.noise * Math.min(1, Math.hypot(body.vx - w.x, body.vy - w.y, body.vz - w.z) / D.speed);
+}
+
+/** How the water round a diver moves: with the canyon's current, or dragged along by the hull. */
+function waterRound(body: Place, c: Pose): Place {
+  const drift = driftAt(body.x, body.z, C.drift);
+  const { gap } = hullGap(toLocal(c, { x: body.x, y: body.y + WAIST, z: body.z }));
+  const t = Math.min(1, Math.max(0, (D.wakeTo - gap) / (D.wakeTo - D.wakeFrom)));
+  const drag = t * t * (3 - 2 * t);
+  if (!drag) return { x: drift.x, y: 0, z: drift.z };
+  const [rx, rz] = [body.x - c.x, body.z - c.z];
+  return {
+    x: drift.x + (c.vx - c.turning * rz - drift.x) * drag, y: c.vy * drag, z: drift.z + (c.vz + c.turning * rx - drift.z) * drag,
+  };
+}
+
+/** One step in the pot. Nothing it does can be hurried or stopped. */
+export function stepLock(body: Body, around: Surroundings): void {
+  const leaving = body.lock > 0;
+  body.lock -= Math.sign(body.lock);
+  body.vx = body.vy = body.vz = 0;
+  body.crouched = false;
+  if (body.lock !== 0) {
+    body.x += (POT.x - body.x) * 0.16;
+    body.z += (POT.z - body.z) * 0.16;
+    body.y += (LOW + 0.1 - body.y) * 0.1;
+    body.grounded = true;
+    return;
+  }
+  if (!leaving) {
+    Object.assign(body, { x: POT.x, y: LOW, z: POT.z - POT.radius - TUNING.goblin.radius - 0.15, grounded: true });
+    return;
+  }
+  const c = around.craft;
+  Object.assign(body, toWorld(c, { x: MOUTH.x, y: MOUTH.y - 0.75 - WAIST, z: MOUTH.z }), { vx: c.vx, vy: c.vy - 1.1, vz: c.vz, yaw: body.yaw - c.heading, out: true, grounded: false });
+}
+
+/** Swim for one step, in the world. A suit is heavy: slow to start, slow to stop, and it sinks. */
+export function stepDiver(body: Body, input: Input, around: Surroundings): void {
+  const c = around.craft;
+  const on = (bit: number) => Number(body.down === 0 && (input.buttons & bit) !== 0);
+  body.yaw = input.yaw;
+  body.pitch = input.pitch;
+  body.grounded = body.crouched = false;
+  if (body.down > 0) body.down--;
+
+  const fore = on(BUTTON.forward) - on(BUTTON.back);
+  const side = on(BUTTON.right) - on(BUTTON.left);
+  const up = on(BUTTON.jump) - on(BUTTON.crouch);
+  const [sin, cos, flat] = [Math.sin(body.yaw), Math.cos(body.yaw), Math.cos(body.pitch)];
+  const want = { x: -sin * flat * fore + cos * side, y: Math.sin(body.pitch) * fore + up, z: -cos * flat * fore - sin * side };
+  const much = Math.max(1, Math.hypot(want.x, want.y, want.z));
+  const water = waterRound(body, c);
+  const grip = 1 - Math.exp(-(body.down > 0 ? D.limp : D.grip) * STEP);
+  const sink = up > 0 ? 0 : D.sink;
+  body.vx += (water.x + (want.x / much) * D.speed - body.vx) * grip;
+  body.vy += (water.y + (want.y / much) * D.speed - sink - body.vy) * grip;
+  body.vz += (water.z + (want.z / much) * D.speed - body.vz) * grip;
+
+  const at = { x: body.x + body.vx * STEP, y: body.y + WAIST + body.vy * STEP, z: body.z + body.vz * STEP };
+  /** Move out along a slope, losing any speed into it that whatever it is does not share. */
+  const push = (nx: number, ny: number, nz: number, far: number, vx: number, vy: number, vz: number) => {
+    at.x += nx * far;
+    at.y += ny * far;
+    at.z += nz * far;
+    const into = Math.min(0, (body.vx - vx) * nx + (body.vy - vy) * ny + (body.vz - vz) * nz);
+    body.vx -= nx * into;
+    body.vy -= ny * into;
+    body.vz -= nz * into;
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    const rock = clearance(at.x, at.y, at.z);
+    if (rock.gap < GIRTH) push(rock.nx, rock.ny, rock.nz, Math.min(GIRTH - rock.gap, 1), 0, 0, 0);
+    const near = hullGap(toLocal(c, at), GIRTH);
+    if (near.gap < 0) {
+      const [hc, hs] = [Math.cos(c.heading), Math.sin(c.heading)];
+      const [rx, rz] = [at.x - c.x, at.z - c.z];
+      push(near.nx * hc - near.nz * hs, near.ny, near.nx * hs + near.nz * hc, Math.min(-near.gap, 1), c.vx - c.turning * rz, c.vy, c.vz + c.turning * rx);
+    }
+  }
+  if (at.y > -D.ceiling) {
+    at.y = -D.ceiling;
+    body.vy = Math.min(0, body.vy);
+  }
+  Object.assign(body, { x: at.x, y: at.y - WAIST, z: at.z });
+}

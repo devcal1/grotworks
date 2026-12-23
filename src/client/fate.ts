@@ -4,8 +4,12 @@ import { TUNING } from '../tuning.ts';
 
 const NAMES = ['The green one', 'The teal one', 'The yellow one', 'The purple one'];
 const PLACES: Record<string, string> = { helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft' };
-const place = (room: number) => (SUB.rooms[room] ? `the ${PLACES[SUB.rooms[room]!.name]}` : 'a doorway');
+const place = (room: number) => (room === OUTSIDE ? 'the open water' : SUB.rooms[room] ? `the ${PLACES[SUB.rooms[room]!.name]}` : 'a doorway');
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/** What `Loss` calls it when someone dies out of the sub. */
+const OUTSIDE = -2;
+const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken' };
 
 export function lasted(seconds: number): string {
   const [m, s] = [Math.floor(seconds / 60), seconds % 60];
@@ -15,7 +19,10 @@ export function lasted(seconds: number): string {
 
 /** What killed the crew, in a sentence or two. */
 export function verdict(loss: Loss): { title: string; why: string } {
-  const drowned = loss.deaths.at(-1)?.cause !== 'choked';
+  const last = loss.deaths.at(-1);
+  if (last?.cause === 'taken') return { title: 'It took the last of you', why: 'Nobody was left aboard to wake another goblin.' };
+  if (last?.room === OUTSIDE) return { title: 'Nobody came back in', why: 'The last goblin died outside, and nobody was left aboard to wake another.' };
+  const drowned = last?.cause !== 'choked';
   const { worst } = loss;
   if (!drowned) {
     const spent = Math.round(loss.woken * TUNING.spares.air * 100);
@@ -44,7 +51,7 @@ export class Fate {
     $('waiting').hidden = !dead || !!loss || gone < 1;
     if (dead && !loss) {
       const left = Math.ceil(me.back);
-      const died = me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
+      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
       const next = sub.air <= 0 ? 'No air is left to wake another goblin.' : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }
@@ -60,8 +67,7 @@ export class Fate {
       const recent = loss.deaths.slice(-6);
       $('loss-deaths').replaceChildren(...recent.map((d) => {
         const item = document.createElement('li');
-        const how = d.cause === 'drowned' ? 'drowned' : 'ran out of air';
-        item.textContent = `${NAMES[d.look]}${d.look === me.look ? ' (you)' : ''} ${how} in ${place(d.room)}`;
+        item.textContent = `${NAMES[d.look]}${d.look === me.look ? ' (you)' : ''} ${ENDS[d.cause]} in ${place(d.room)}`;
         return item;
       }));
     }

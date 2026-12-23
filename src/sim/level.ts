@@ -13,7 +13,7 @@ import { halfAt, type Mount, mountAt } from './hull.ts';
  * after changing that. The rest is drawn in plain timber by the browser, straight from this file.
  */
 export type BoxKind = 'shell' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel'
-  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever';
+  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever' | 'pot';
 
 export interface Box {
   kind: BoxKind;
@@ -85,6 +85,8 @@ export interface Level {
   spares: { x: number; y: number; z: number; foot: number; yaw: number };
   /** The dial that shows how much air is left, on a wall that faces the bow. */
   gauge: { x: number; y: number; z: number; radius: number };
+  /** Where each diving suit hangs. */
+  pegs: { x: number; y: number; z: number }[];
   loose: { kind: LooseKind; x: number; y: number; z: number }[];
   fittings: Fittings;
 }
@@ -142,6 +144,9 @@ const hatch = (rooms: [number, number], swings: -1 | 1, x0: number, x1: number, 
   ({ rooms, swings, x0, x1, y0: floor + DOOR.sill, y1: floor + DOOR.top, z0: -DOOR.half, z1: DOOR.half });
 const opening = (rooms: [number, number], at: { x: number; z: number }, y: number): Opening =>
   ({ rooms, x0: at.x - GAP, x1: at.x + GAP, z0: at.z - GAP, z1: at.z + GAP, y0: y - THICK, y1: y });
+
+/** The diving pot, standing over the hatch in the lock's floor. */
+export const POT = { x: -0.75, z: 0, radius: 0.55, height: 1.75 };
 
 const MAIN = { x: 0.9, z: 0 };
 const FORE = { x: 5.6, z: -1.1 };
@@ -224,6 +229,7 @@ export const SUB: Level = {
     standing('barrel', -1.7, MID, -3.0, 0.62, 0.85, 0.62),
 
     // Lock and stores.
+    standing('pot', POT.x, LOW, POT.z, POT.radius * 2, POT.height, POT.radius * 2),
     box('rack', -2.1, LOW, -1.6, -1.8, LOW + 1.5, 1.6),
     standing('barrel', 3.25, LOW, 1.4, 0.6, 0.8, 0.6),
     standing('barrel', 3.9, LOW, 1.5, 0.6, 0.8, 0.6),
@@ -298,6 +304,7 @@ export const SUB: Level = {
   levers: LEVERS,
   spares: SPARES,
   gauge: { x: -2.1, y: 1.6, z: 1.6, radius: 0.32 },
+  pegs: [{ x: -1.7, y: LOW + 0.95, z: -1.05 }, { x: -1.7, y: LOW + 0.95, z: 1.05 }],
   loose: [
     { kind: 'bucket', x: 6.4, y: MID, z: -2.6 }, { kind: 'bottle', x: 8.2, y: MID, z: 1.6 }, { kind: 'box', x: 4.8, y: MID, z: -1.8 },
     { kind: 'keg', x: 0.3, y: MID, z: 3.1 }, { kind: 'keg', x: -0.4, y: MID, z: -2.9 }, { kind: 'box', x: 1.9, y: MID, z: -1.9 },

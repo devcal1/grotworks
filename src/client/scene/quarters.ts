@@ -143,7 +143,6 @@ export function buildQuarters(level: Level, index: number, assets: Assets, paint
     furnish(t, group, b, assets, painted);
   }
   if (room.name === 'lock') {
-    divingHatch(t, -0.75, bottom, 0);
     // The pump's pipe comes down here and through both walls.
     t.shape(new THREE.CylinderGeometry(0.06, 0.06, MID - LOW, 12), place(-1.62, (MID + LOW) / 2, 1.95), '#6d6a50', BRASS, 0.3);
     t.shape(new THREE.CylinderGeometry(0.11, 0.13, 0.2, 12), place(-1.62, LOW + 0.1, 1.95), '#33323a', IRON, 0.5);
@@ -216,13 +215,6 @@ function windowFrame(t: Timber, m: Mount, r: number): void {
   // Inside of the tube the glass sits in, and darkness in the corners of the opening.
   on(new THREE.CylinderGeometry(r, r, 0.2, 32, 1, true).scale(-1, 1, 1), 0, 0, -0.07, Math.PI / 2, '#5d4122', BRASS, 0.1);
   on(new THREE.RingGeometry(r, r * 1.5, 32), 0, 0, -0.05, 0, '#0a0709', WOOD, 0);
-}
-
-function divingHatch(t: Timber, x: number, y: number, z: number): void {
-  t.shape(new THREE.CylinderGeometry(0.58, 0.6, 0.05, 28), place(x, y + 0.01, z), '#3a393f', IRON, 0.4);
-  t.shape(new THREE.TorusGeometry(0.58, 0.045, 8, 32), place(x, y + 0.035, z, Math.PI / 2), '#8f6330', BRASS, 0.5);
-  t.shape(new THREE.TorusGeometry(0.2, 0.02, 6, 24), place(x, y + 0.075, z, Math.PI / 2), '#a3412c', IRON, 0.6);
-  for (let i = 0; i < 4; i++) t.shape(new THREE.BoxGeometry(0.4, 0.02, 0.03), place(x, y + 0.065, z, 0, (i * Math.PI) / 4), '#a3412c', IRON, 0.5);
 }
 
 /** Pipes along both sides, following the hull. */

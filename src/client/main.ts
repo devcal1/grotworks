@@ -1,4 +1,5 @@
 import { SUB } from '../sim/level.ts';
+import { aboard } from '../sim/diving.ts';
 import { findTarget } from '../sim/use.ts';
 import { cleanCode } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
@@ -89,6 +90,14 @@ async function run(): Promise<void> {
   let frames = 0;
   let dive = 0;
   let wasDead = false;
+  let wasOut = false;
+  /** In the sub one looks round relative to it, and outside, to the world. */
+  const turnWithSub = () => {
+    if (session.outside === wasOut) return;
+    wasOut = session.outside;
+    const heading = session.reckon(1)?.heading ?? 0;
+    controls.yaw += wasOut ? -heading : heading;
+  };
   view.renderer.setAnimationLoop(() => {
     const now = performance.now();
     const elapsed = Math.min(now - last, 250);
@@ -113,17 +122,30 @@ async function run(): Promise<void> {
       wasDead = !!self.dead;
       dive = latest?.dive ?? dive;
     }
-    for (; owed >= STEP_MS; owed -= STEP_MS) session.step(controls.take(), controls.yaw, controls.pitch);
-    const me = session.self(owed / STEP_MS);
+    for (; owed >= STEP_MS; owed -= STEP_MS) {
+      session.step(controls.take(), controls.yaw, controls.pitch);
+      turnWithSub();
+    }
+    turnWithSub();
+    const part = owed / STEP_MS;
     const scene = session.scene(now);
-    view.draw(me, controls, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
+    if (scene) {
+      scene.others = scene.others.map((p) => aboard(scene.sub.craft, p));
+      // Our own diver is drawn a little ahead of everything else, so the sub it swims beside must be too.
+      if (session.outside) scene.sub = { ...scene.sub, craft: session.reckon(part) ?? scene.sub.craft };
+    }
+    const swimmer = session.self(part);
+    const me = swimmer && scene ? aboard(scene.sub.craft, swimmer) : swimmer;
+    const look = { yaw: controls.yaw + (me?.out ? scene?.sub.craft.heading ?? 0 : 0), pitch: controls.pitch };
+    view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
-    const able = me && latest && controls.captured && !me.down && !me.climbing && !latest.loss;
+    const able = me && latest && controls.captured && !me.down && !me.climbing && !me.lock && !latest.loss;
     const taken = new Set(scene?.others.map((p) => p.post));
-    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me) : null, latest, me?.work ?? 0, taken);
-    prompt.advise(able ? me.post : -1, !!able && me.ladder >= 0, !!able && latest.craft.through, now);
+    const worn = new Set(scene?.others.map((p) => p.suit));
+    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock) });
+    prompt.advise(me && !me.dead && (able || me.lock) ? me : null, !!able && latest.craft.through, now);
     fate.update(me, latest, view.watching);
-    if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view.under, elapsed / 1000);
+    if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view, elapsed / 1000);
     frames++;
   });
 

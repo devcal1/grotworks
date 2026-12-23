@@ -11,12 +11,15 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import { jellies } from '../src/client/scene/drifters.ts';
 import { Session } from '../src/client/session.ts';
 import { startServer } from '../src/server/server.ts';
 import { type Craft, launch } from '../src/sim/craft.ts';
 import { spotOn } from '../src/sim/damage.ts';
 import { type Hunter, Prowler } from '../src/sim/hunter.ts';
-import { SUB } from '../src/sim/level.ts';
+import { MARKS } from '../src/sim/canyon.ts';
+import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
+import { LOW, POT, SUB } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
 
@@ -70,7 +73,7 @@ interface Tour extends Spot {
   shut?: number[];
   leaks?: { panel: number; along: number; up: number; size: number; fixed?: number }[];
   /** Goblins standing somewhere, looking somewhere, holding buttons. */
-  crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean; hold?: object }[];
+  crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean; out?: boolean; hold?: object }[];
   /** Stand the player here, and see through its eyes instead of a fixed camera. */
   own?: [number, number, number];
   /** Fields of the player, and of the world, held as they are for the picture. */
@@ -81,9 +84,22 @@ interface Tour extends Spot {
   ping?: boolean;
   /** Where the hunter is and what it is about. */
   hunter?: Partial<Hunter>;
+  /** Seen from out in the sea. Crew marked `out` are in it. All places are still the sub's. */
+  out?: boolean;
   wait?: number;
 }
 const WEST = Math.PI / 2;
+/** The sub half way along the canyon's course, this many metres down. Slack water, dead slow. */
+const course = (part: number, depth: number, more: Partial<Craft> = {}): Partial<Craft> => {
+  const m = MARKS[Math.floor(MARKS.length * part)]!;
+  return { x: m.x, y: -depth, z: m.z, heading: Math.atan2(m.dz, m.dx), ...more };
+};
+/** A camera a few metres from one of the larger jellies this deep, with the sub well out of the way. */
+const beside = (depth: number) => {
+  const j = jellies().filter((q) => q.size > 0.9).sort((p, q) => Math.abs(p.y + depth) - Math.abs(q.y + depth))[0]!;
+  return { at: [-20, 0.9, 0] as [number, number, number], yaw: Math.PI / 2, pitch: -0.05, out: true, craft: { x: j.x + 25.5, y: j.y - 0.3, z: j.z }, wait: 1300 };
+};
+const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 const TOURS: Record<string, Tour> = {
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
   'dry-hold-bow': { at: [-1.7, 1.35, 1.1], yaw: -WEST + 0.2, pitch: -0.12 },
@@ -161,6 +177,32 @@ const TOURS: Record<string, Tour> = {
   'hunter-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 460, y: -110, z: 156, heading: -0.1 }, hunter: { x: 477, y: -109, z: 149, heading: -1.6, mood: 'hunting', act: 'circle' }, wait: 3000 },
   'hunter-fear': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 27, y: -26, z: 10, heading: 0, mood: 'hunting', act: 'pass' }, wait: 3500, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
   'hunter-sonar': { at: [-5.7, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 2600, craft: { x: 70, y: -30, z: 0, heading: -0.2, running: false }, hunter: { x: 105, y: -30, z: -12, heading: 2, mood: 'hunting', act: 'circle' } },
+  // Out of the sub: three depths, through the helmet and from beside.
+  'sea-shallow': { at: [0, 0, 0], yaw: -0.9, pitch: 0.05, out: true, own: [-7, -4.5, 9], me: swimmer, craft: course(0.02, 13), wait: 1300, crew: [{ x: -4.2, y: -3.6, z: 5.6, yaw: -1.9, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-middle': { at: [0, 0, 0], yaw: -0.8, pitch: -0.05, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.22, 44), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-deep': { at: [0, 0, 0], yaw: -0.8, pitch: 0.0, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.78, 122), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-away': { at: [0, 0, 0], yaw: 2.3, pitch: -0.15, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.22, 44), wait: 1300 },
+  'sea-up': { at: [0, 0, 0], yaw: 2.3, pitch: 0.7, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.02, 13), wait: 1300 },
+  'sea-away-deep': { at: [0, 0, 0], yaw: 2.6, pitch: -0.2, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.78, 122), wait: 1300 },
+  'sea-side': { at: [2, 0.5, 15], yaw: 0, pitch: 0, out: true, craft: course(0.02, 13), wait: 1300 },
+  'sea-side-deep': { at: [2, 0.5, 15], yaw: 0.1, pitch: 0, out: true, craft: course(0.6, 92), wait: 1300 },
+  'sea-bow': { at: [17, 2.5, 7], yaw: 0.95, pitch: -0.12, out: true, craft: course(0.22, 44), wait: 1300 },
+  'sea-stern': { at: [-19, 2.5, 7], yaw: -0.95, pitch: -0.08, out: true, craft: course(0.22, 44), wait: 1300 },
+  'sea-hatch': { at: [-3.4, -5.6, 2.2], yaw: -0.85, pitch: 0.42, out: true, craft: course(0.22, 44), wait: 1300, crew: [{ x: -0.2, y: -6.0, z: -0.9, yaw: 1.2, pitch: 0.3, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-goblin': { at: [-3.7, -4.6, 7.6], yaw: 0.35, pitch: -0.05, out: true, craft: course(0.22, 44), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.6, yaw: 2.7, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-far': { at: [0, 0, 0], yaw: -0.5, pitch: 0.02, out: true, own: [-13, -5, 25], me: swimmer, craft: course(0.6, 92), wait: 1300 },
+  'sea-hunter': { at: [0, 0, 0], yaw: 2.6, pitch: 0.05, out: true, own: [-6, -3, 8], me: swimmer, craft: { x: 20, y: -36, z: 0, heading: 0 }, hunter: { x: 6, y: -38, z: 22, heading: -0.6, mood: 'stalking', act: 'stalk' }, wait: 1300 },
+  'sea-lunge': { at: [0, 0, 0], yaw: 2.6, pitch: 0.0, out: true, own: [-6, -3, 8], me: swimmer, craft: { x: 20, y: -36, z: 0, heading: 0 }, hunter: { x: 9.6, y: -39.6, z: 17.5, heading: -1.0, mood: 'stalking', act: 'lunge' }, wait: 1300 },
+  'sea-beside': { at: [-6, -2, 8], yaw: 2.6, pitch: 0.0, out: true, craft: { x: 20, y: -30, z: 0, heading: 0 }, hunter: { x: 12, y: -32, z: 20, heading: 0.2, mood: 'stalking', act: 'stalk' }, wait: 1300 },
+  'sea-jelly': beside(45),
+  'sea-jelly-deep': beside(115),
+  'sea-face': { at: [-3.6, -4.75, 6.7], yaw: 0.75, pitch: 0.0, out: true, craft: course(0.22, 44), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.7, yaw: 2.5 + Math.PI / 2 - 1.2, out: true, hold: { suit: 1, lamp: true } }] },
+  // Getting ready to go.
+  suits: { at: [0.5, -1.4, -0.4], yaw: WEST - 0.1, pitch: -0.15 },
+  pot: { at: [0.75, -1.35, -2.0], yaw: WEST + 1.1, pitch: -0.12, crew: [{ x: -0.75, y: -2.6, z: 0, yaw: 0, hold: { suit: 0, lock: Math.round(LOCK_STEPS * 0.5) } }, { x: -1.0, y: -2.6, z: -1.5, yaw: -0.9, hold: { suit: 1 } }] },
+  'own-suit': { at: [0, 0, 0], yaw: WEST + 1.2, pitch: -0.1, own: [0.8, -2.6, -1.4], me: { suit: 0, lamp: true } },
+  'own-pot': { at: [0, 0, 0], yaw: 0.3, pitch: -0.1, own: [POT.x, LOW, POT.z], me: { suit: 0, lamp: true, lock: Math.round(LOCK_STEPS * 0.5) }, wait: 1300 },
+  'own-pot-full': { at: [0, 0, 0], yaw: 0.3, pitch: 0.1, own: [POT.x, LOW, POT.z], me: { suit: 0, lamp: true, lock: Math.round(LOCK_STEPS * 0.12) }, wait: 1300 },
   under: { at: [3.0, 0.7, 0.9], yaw: WEST - 0.1, pitch: 0.12, wet: { helm: 1.9, hold: 1.9, lock: 9, stores: 9, engine: 4.4 }, wait: 3500, crew: [{ x: 0.8, y: 0.6, z: 1.3, yaw: -1.4 }] },
 };
 
@@ -259,7 +301,7 @@ try {
       Object.assign(world.hunter, new Prowler(Math.random).is, tour.hunter);
       if (tour.hunter) held.push([world.hunter, tour.hunter]);
       if (tour.ping) world.ping();
-      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0 });
+      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, lamp: false });
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;
       for (const [i, room] of SUB.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));
@@ -269,21 +311,30 @@ try {
       }
       for (const [i, bot] of bots.entries()) {
         const place = tour.crew?.[i] ?? { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 };
-        Object.assign(world.players.get(bot.id)!, { x: place.x, y: place.y ?? 0, z: place.z, vx: 0, vy: 0, vz: 0, down: place.down ? 150 : 0 });
-        Object.assign(acts[i]!, { yaw: place.yaw, pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
+        const spot = { x: place.x, y: place.y ?? 0, z: place.z };
+        const out = 'out' in place && !!place.out;
+        const fixed = out ? { ...toWorld(world.craft, spot), out } : spot;
+        Object.assign(world.players.get(bot.id)!, { ...fixed, vx: 0, vy: 0, vz: 0, down: place.down ? 150 : 0 });
+        if (out) held.push([world.players.get(bot.id)!, { ...fixed, vx: 0, vy: 0, vz: 0 }]);
+        Object.assign(acts[i]!, { yaw: place.yaw - (out ? world.craft.heading : 0), pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
       }
       const player = await page.evaluate('window.grotworks.session.id') as number;
       if (tour.world) held.push([world, tour.world]);
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);
-      const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch };
+      const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch, out: tour.out };
       const [x, y, z] = tour.own ?? [10, 0, -0.8];
-      Object.assign(world.players.get(player)!, { x, y, z, vx: 0, vy: 0, vz: 0, down: 0 });
+      const spot = tour.own && tour.out ? { ...toWorld(world.craft, { x, y, z }), out: true } : { x, y, z };
+      Object.assign(world.players.get(player)!, { ...spot, vx: 0, vy: 0, vz: 0, down: 0 });
+      if (tour.own && tour.out) held.push([world.players.get(player)!, spot]);
+      // Going out swings the controls round to the world's directions, so let that happen first.
+      await sleep(250);
+      const swing = tour.own && tour.out ? world.craft.heading : 0;
       await page.evaluate(`{
         const { view, controls } = window.grotworks;
         view.still = ${JSON.stringify(still)};
         Object.defineProperty(controls, 'captured', { value: ${!!tour.own}, configurable: true });
-        Object.assign(controls, { yaw: ${tour.yaw}, pitch: ${tour.pitch}, take: () => ${name === 'own-hammer' ? BUTTON.use : 0} });
+        Object.assign(controls, { yaw: ${tour.yaw - swing}, pitch: ${tour.pitch}, take: () => ${name === 'own-hammer' ? BUTTON.use : 0} });
       }`);
       await sleep(tour.wait ?? 900);
       await shot(name);

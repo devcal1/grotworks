@@ -3,9 +3,10 @@ import { type Craft, type Hands, handle, launch, listen, MIDDLE, sendPing, stepC
 import { findSpot, inflow, inJet, type Leak, type Patch, spotOn } from './damage.ts';
 import { Director } from './director.ts';
 import { outOf } from './hull.ts';
-import { fromSub, type Hunter, Prowler } from './hunter.ts';
-import { type Level, SUB } from './level.ts';
+import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
+import { type Level, LOW, POT, SUB } from './level.ts';
 import { type Loose, stepLoose } from './loose.ts';
+import { aboard, canLeave, LOCK_STEPS, splash, WAIST } from './diving.ts';
 import { breathe, type Cause, headUnder, used } from './lungs.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
 import { holdToRepair, type Repair } from './repair.ts';
@@ -29,6 +30,8 @@ export interface Player extends Body {
   dead: Cause | null;
   /** Seconds until a dead goblin's player gets another. */
   back: number;
+  /** Is its diving lantern lit? */
+  lamp: boolean;
 }
 
 /** What opened a leak: old age, the weight of the sea, a rock, or the hunter. */
@@ -37,7 +40,7 @@ export type Harm = 'wear' | 'depth' | 'rock' | 'beast';
 /** How a dive ended, for the crew to argue over. */
 export interface Loss {
   seconds: number;
-  /** Every death in order. `room` is an index, or -1 in a doorway. */
+  /** Every death in order. `room` is an index, -1 in a doorway, or -2 outside. */
   deaths: { look: number; cause: Cause; room: number; at: number }[];
   mended: number;
   /** Spare goblins used. */
@@ -64,6 +67,8 @@ export interface Sub extends Flooding {
   /** Where the hull is about to give, while it creaks. */
   omen: { x: number; y: number; z: number } | null;
   hunter: Hunter;
+  /** Air in each diving suit, 0 to 1. */
+  suits: number[];
 }
 
 export interface WorldOptions {
@@ -75,6 +80,7 @@ export interface WorldOptions {
 const laidOut = (level: Level): Loose[] => level.loose.map((l, i) => ({ ...l, yaw: i * 2.1, afloat: false, vx: 0, vz: 0 }));
 const round = (n: number, places = 1000) => Math.round(n * places) / places;
 const N = TUNING.net;
+const LOCK = SUB.rooms.findIndex((r) => r.name === 'lock');
 
 interface InputQueue {
   waiting: Input[];
@@ -118,6 +124,8 @@ export class World {
   private lostAt = 0;
   private deaths: Loss['deaths'] = [];
   private woken = 0;
+  /** Air left in each diving suit. */
+  readonly suits: number[];
   /** What each leak of this dive has done so far. */
   private readonly harm = new Map<number, { room: number; born: number; ended: number; tonnes: number; by: Harm }>();
   craft = launch();
@@ -139,6 +147,8 @@ export class World {
   private readonly mercy = new Map<number, number>();
   /** Goblins that must let go of E before they start another hatch. */
   private readonly spent = new Set<number>();
+  /** Who had the lamp key down last step. */
+  private readonly lamps = new Set<number>();
 
   constructor({ level = SUB, random = Math.random, repair = holdToRepair }: WorldOptions = {}) {
     this.level = level;
@@ -147,7 +157,8 @@ export class World {
     this.prowler = new Prowler(random);
     this.open = level.hatches.map(() => true);
     this.volumes = level.rooms.map(() => 0);
-    this.around = surroundings(level, this.flooding());
+    this.suits = level.pegs.map(() => 1);
+    this.around = surroundings(level, this.flooding(), this.craft);
     this.loose = laidOut(level);
   }
 
@@ -170,6 +181,7 @@ export class World {
       craft: this.craftSent(),
       omen: this.omen && { x: round(this.omen.x), y: round(this.omen.y), z: round(this.omen.z) },
       hunter: this.hunterSent(),
+      suits: this.suits.map((s) => round(s)),
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
       loose: this.loose.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), vx: 0, vz: 0 })),
     };
@@ -195,8 +207,8 @@ export class World {
     const player: Player = {
       id: this.nextId++, look, awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
-      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1,
-      task: null, work: 0, breath: 1, dead: null, back: 0,
+      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1,
+      task: null, work: 0, breath: 1, dead: null, back: 0, lamp: false,
     };
     this.players.set(player.id, player);
     this.queues.set(player.id, freshQueue());
@@ -233,7 +245,7 @@ export class World {
 
   step(): void {
     this.tick++;
-    this.around = surroundings(this.level, this.flooding());
+    this.around = surroundings(this.level, this.flooding(), this.craft);
     this.hands = null;
     this.bustle = 0;
     for (const player of this.players.values()) this.stepPlayer(player);
@@ -246,7 +258,7 @@ export class World {
     this.stepJets();
     if (this.mortal) this.stepLungs();
     if (this.loss) this.stepLoss();
-    stepLoose(this.loose, this.players.values(), this.around, this.tick * STEP);
+    stepLoose(this.loose, [...this.players.values()].filter((p) => !p.out), this.around, this.tick * STEP);
   }
 
   /** How many are aboard, for scaling trouble. Someone whose connection is down does not count. */
@@ -260,7 +272,9 @@ export class World {
 
   private stepLungs(): void {
     const everyone = [...this.players.values()];
-    const living = everyone.filter((p) => !p.dead);
+    // Divers bring their own.
+    const living = everyone.filter((p) => !p.dead && !p.out);
+    this.fillSuits(everyone);
     if (!this.loss) this.air = Math.max(0, this.air - used(living.length, living.filter((p) => p.task && p.post < 0).length, everyone.length, STEP));
 
     for (const p of everyone) {
@@ -271,8 +285,17 @@ export class World {
         continue;
       }
       if (p.climbing > 0) continue;
-      p.breath = breathe(p.breath, headUnder(p, this.around.waterAt(p.x, p.y, p.z)), this.air, STEP);
-      if (p.breath <= 0) this.kill(p, headUnder(p, this.around.waterAt(p.x, p.y, p.z)) ? 'drowned' : 'choked');
+      const under = p.out || p.lock !== 0 || headUnder(p, this.around.waterAt(p.x, p.y, p.z));
+      const suited = this.suits[p.suit] ?? 0;
+      if (suited > 0 && (under || this.air <= 0)) {
+        // The helmet takes over wherever the sub's air will not do.
+        const work = p.out ? splash(p, this.craft) / TUNING.diver.noise : 0;
+        this.suits[p.suit] = Math.max(0, suited - (STEP / TUNING.diver.airSeconds) * (1 + work * TUNING.diver.effort));
+        p.breath = breathe(p.breath, false, 1, STEP);
+        continue;
+      }
+      p.breath = breathe(p.breath, under, p.out ? 1 : this.air, STEP);
+      if (p.breath <= 0) this.kill(p, under ? 'drowned' : 'choked');
     }
     if (this.loss) return;
     if (everyone.every((p) => p.dead || !p.awake)) return this.lose();
@@ -282,6 +305,17 @@ export class World {
     if (next) this.wake(next);
   }
 
+  /** Suits on their pegs fill from the sub's tank. */
+  private fillSuits(everyone: Player[]): void {
+    const D = TUNING.diver;
+    for (const [i, air] of this.suits.entries()) {
+      if (air >= 1 || this.air <= 0 || everyone.some((p) => p.suit === i)) continue;
+      const more = Math.min(1 - air, STEP / D.fillSeconds);
+      this.suits[i] = air + more;
+      this.air = Math.max(0, this.air - more * D.fillAir);
+    }
+  }
+
   private kill(p: Player, cause: Cause): void {
     p.dead = cause;
     p.breath = 0;
@@ -289,8 +323,10 @@ export class World {
     p.down = 60;
     p.crouched = false;
     p.post = p.ladder = -1;
+    p.lock = 0;
+    if (p.suit >= 0) this.suits[p.suit] = 0;
     this.rest(p);
-    this.deaths.push({ look: p.look, cause, room: roomAt(this.level, p.x, p.y, p.z), at: Math.round(this.seconds) });
+    this.deaths.push({ look: p.look, cause, room: p.out ? -2 : roomAt(this.level, p.x, p.y, p.z), at: Math.round(this.seconds) });
   }
 
   /** A new goblin for a dead one's player, on its way out of the barrel. */
@@ -303,6 +339,8 @@ export class World {
       x: spares.x, y: spares.y - S.climb, z: spares.z, yaw: spares.yaw, pitch: 0,
       vx: -Math.sin(spares.yaw) * S.hop, vy: 0, vz: -Math.cos(spares.yaw) * S.hop,
       crouched: false, grounded: false, down: 0, climbing: CLIMB_STEPS, breath: 1, dead: null, back: 0,
+      // The suit is back on its peg, empty.
+      out: false, lock: 0, suit: -1, lamp: false,
     });
   }
 
@@ -340,6 +378,7 @@ export class World {
     this.loss = null;
     this.air = 1;
     this.crank = 0;
+    this.suits.fill(1);
     this.dive++;
     this.diveStart = this.tick;
     this.nextLeak = TUNING.leaks.first;
@@ -354,12 +393,13 @@ export class World {
     for (const p of this.players.values()) {
       Object.assign(p, level.spawns[p.look % level.spawns.length]!, {
         pitch: 0, vx: 0, vy: 0, vz: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, breath: 1, dead: null, back: 0,
+        out: false, lock: 0, suit: -1, lamp: false,
       });
       this.rest(p);
       // E is still down from asking for this dive.
       this.spent.add(p.id);
     }
-    this.around = surroundings(level, this.flooding());
+    this.around = surroundings(level, this.flooding(), this.craft);
   }
 
   /** Spring a leak somewhere, or at a chosen panel spot. */
@@ -425,8 +465,16 @@ export class World {
     if (!this.prowling) return;
     const { craft, hunter } = this;
     const { id } = hunter.call;
-    const blow = this.prowler.step(craft, this.loss ? 0 : craft.noise, this.director.welcome && !this.loss);
+    const divers = [...this.players.values()].filter((p) => p.out && !p.dead)
+      .map((p): Quarry => ({ id: p.id, x: p.x, y: p.y + WAIST, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, noise: splash(p, craft) }));
+    const blow = this.prowler.step(craft, this.loss ? 0 : craft.noise, this.director.welcome && !this.loss, divers);
     if (blow) this.knock(blow, 'beast');
+    const caught = this.prowler.caught !== null && this.players.get(this.prowler.caught);
+    if (caught && this.mortal) this.kill(caught, 'taken');
+    // It keeps what it takes.
+    for (const p of this.players.values()) {
+      if (p.dead === 'taken' && p.out && hunter.mood !== 'away') Object.assign(p, { x: hunter.x, y: hunter.y - WAIST, z: hunter.z, vx: hunter.vx, vy: hunter.vy, vz: hunter.vz });
+    }
     if (hunter.call.id === id || hunter.call.kind !== 'scrape') return;
     // It leans on the hull in passing. Nothing breaks.
     const { ahead, aside } = fromSub(craft, hunter);
@@ -453,7 +501,7 @@ export class World {
     }
     if (hard < C.floorAt) return;
     for (const p of this.players.values()) {
-      if (p.dead || p.climbing > 0) continue;
+      if (p.dead || p.climbing > 0 || p.out || p.lock) continue;
       p.down = Math.round(1.1 / STEP);
       p.post = -1;
       const away = x > MIDDLE.x ? -1 : 1;
@@ -490,7 +538,7 @@ export class World {
   private stepJets(): void {
     const L = TUNING.leaks;
     for (const player of this.players.values()) {
-      if (player.dead || player.climbing > 0) continue;
+      if (player.dead || player.climbing > 0 || player.out || player.lock) continue;
       const mercy = this.mercy.get(player.id) ?? 0;
       if (mercy > 0) {
         this.mercy.set(player.id, mercy - 1);
@@ -523,8 +571,15 @@ export class World {
       if (asked && !this.loss.ready.includes(player.id)) this.loss = { ...this.loss, ready: [...this.loss.ready, player.id] };
       return;
     }
+    const lamp = (buttons & BUTTON.lamp) !== 0;
+    if (lamp && !this.lamps.has(player.id) && player.suit >= 0 && !player.dead) player.lamp = !player.lamp;
+    this.lamps[lamp ? 'add' : 'delete'](player.id);
+    if (player.lock) {
+      this.bustle += TUNING.diver.pot;
+      return this.rest(player);
+    }
     if (player.post >= 0) return this.manPost(player, buttons, using);
-    const target = using && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, player) : null;
+    const target = using && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player)) : null;
     if (!target) return this.rest(player);
 
     if (target.kind === 'post') {
@@ -535,6 +590,26 @@ export class World {
       player.task = 'station';
       this.spent.add(player.id);
       return;
+    }
+    if (target.kind === 'pot') {
+      this.rest(player);
+      if (player.suit < 0 || this.potTaken || (!player.out && !canLeave(this.craft))) return;
+      this.spent.add(player.id);
+      if (player.out) {
+        // Drawn up through the hatch, and part of the sub again.
+        Object.assign(player, { out: false, lock: -LOCK_STEPS, x: POT.x, y: LOW - 0.7, z: POT.z, yaw: player.yaw + this.craft.heading });
+      } else player.lock = LOCK_STEPS;
+      return;
+    }
+    if (target.kind === 'suit') {
+      if ([...this.players.values()].some((p) => p !== player && p.suit === target.index)) return this.rest(player);
+      player.task = 'station';
+      player.work += STEP / TUNING.diver.dressSeconds;
+      if (player.work < 1) return;
+      player.suit = player.suit < 0 ? target.index : -1;
+      player.lamp = player.suit >= 0;
+      this.spent.add(player.id);
+      return this.rest(player);
     }
     if (target.kind === 'leak') {
       this.bustle += TUNING.noise.hammer;
@@ -572,6 +647,11 @@ export class World {
     this.rest(player);
   }
 
+  /** One at a time. */
+  get potTaken(): boolean {
+    return [...this.players.values()].some((p) => p.lock !== 0);
+  }
+
   /** At the helm or the sonar. E again lets go, and so does deep water. */
   private manPost(player: Player, buttons: number, using: boolean): void {
     const afloat = this.around.waterAt(player.x, player.y, player.z) - player.y > TUNING.goblin.swimDepth;
@@ -602,7 +682,7 @@ export class World {
     const box = shutBox(this.level.hatches[index]!);
     const near = (x: number, z: number, radius: number) =>
       x > box.x0 - radius && x < box.x1 + radius && z > box.z0 - radius && z < box.z1 + radius;
-    return [...this.players.values()].some((p) => !p.dead && near(p.x, p.z, TUNING.goblin.radius) && p.y > box.y0 - 1 && p.y < box.y1);
+    return [...this.players.values()].some((p) => !p.dead && !p.out && near(p.x, p.z, TUNING.goblin.radius) && p.y > box.y0 - 1 && p.y < box.y1);
   }
 
   private stepPlayer(player: Player): void {
@@ -628,7 +708,9 @@ export class World {
     if (++queue.steady % N.steadySteps === 0) queue.cushion = Math.max(queue.cushion - 1, N.inputCushion);
     const count = queue.waiting.length > queue.cushion + N.inputBacklog ? 2 : 1;
     for (const input of queue.waiting.splice(0, count)) {
+      const { lock } = player;
       stepBody(player, input, this.around);
+      if (lock < 0 && !player.lock) this.volumes[LOCK]! += TUNING.diver.bilge;
       this.useHands(player, input.buttons);
       player.seq = input.seq;
     }

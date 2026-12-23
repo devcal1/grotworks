@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { densityFogFactor, fog, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { HELM, type Level } from '../../sim/level.ts';
+import { HELM, type Level, POT } from '../../sim/level.ts';
 import { type Body, eyeHeight, groundBelow } from '../../sim/movement.ts';
 import { launch } from '../../sim/craft.ts';
 import { fromSub, menace, Prowler } from '../../sim/hunter.ts';
@@ -9,6 +9,7 @@ import type { Patch } from '../../sim/damage.ts';
 import { roomAt, waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { BLACKOUT } from '../fate.ts';
+import { type Breath, Breathing } from '../breathing.ts';
 import { Afloat } from './afloat.ts';
 import { type Assets, loadAssets } from './assets.ts';
 import { Bubbles } from './bubbles.ts';
@@ -16,27 +17,40 @@ import { Dust } from './dust.ts';
 import { Flood, type Lamp } from './flood.ts';
 import { ease, Goblin, type Mood } from './goblin.ts';
 import { Hands } from './hands.ts';
+import { Pegs } from './gear.ts';
+import { helmet, throughGlass, wearHelmet } from './helmet.ts';
 import { Lantern } from './lantern.ts';
 import { grade, submerged } from './grade.ts';
 import { Leaks } from './leaks.ts';
 import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
 import { Motion } from './motion.ts';
+import { Outside } from './outside.ts';
+import { Pot } from './pot.ts';
 import { Porthole, setSea } from './porthole.ts';
 import { buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
+import { daylight, seaTime } from './sea.ts';
 import { Works } from './works.ts';
 import { headUnder } from '../../sim/lungs.ts';
 import { TUNING } from '../../tuning.ts';
 
 const GLOOM = new THREE.Color('#120b12');
 const MURK = new THREE.Color('#07282c');
+/** How far the camera draws, in the sub and out of it. */
+const SEALIGHT = new THREE.Color('#5fb5ac');
+const FAR = { in: 60, out: 150 };
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is,
+  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, suits: level.pegs.map(() => 1),
 });
 
-/** Draws the game. Reads state, never changes it. */
+const nobody: Omit<Player, 'id'> = {
+  look: 0, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1,
+  task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false,
+};
+
+/** Draws the game. Everyone is given in the sub's coordinates, in it or not. Reads state, never changes it. */
 export class View {
   readonly renderer: THREE.WebGPURenderer;
   private readonly scene = new THREE.Scene();
@@ -54,10 +68,18 @@ export class View {
   private readonly spares: Spares;
   private readonly works: Works;
   private readonly motion = new Motion();
+  private readonly outside: Outside;
+  private readonly pot: Pot;
+  private readonly pegs: Pegs;
+  readonly breathing = new Breathing();
+  /** Breaths that began this frame, for the sound to follow. */
+  breaths: Breath[] = [];
+  /** Is the camera out in the sea? */
+  abroad = false;
   private readonly tilt = new THREE.Quaternion();
   private readonly bubbles = new Bubbles();
   /** Who was dead last frame, and when each goblin next lets out a breath. */
-  private readonly gasps = new Map<number, { dead: boolean; next: number }>();
+  private readonly gasps = new Map<number, { dead: boolean; next: number; out?: boolean }>();
   /** The water height each room's things are wet to, and its lamps for the water to reflect. */
   private readonly wet: { y: number }[];
   private readonly lamps: Lamp[][];
@@ -72,7 +94,7 @@ export class View {
   /** Overrides what a goblin is seen doing, by player, for screenshots. */
   readonly moods = new Map<number, Mood>();
   /** Fixes the camera somewhere, for screenshots. */
-  still: { at: [number, number, number]; yaw: number; pitch: number } | null = null;
+  still: { at: [number, number, number]; yaw: number; pitch: number; out?: boolean } | null = null;
   /** Stand-ins drawn instead of the crew, for screenshots. */
   cast: Player[] | null = null;
   private eye = eyeHeight(false);
@@ -128,15 +150,19 @@ export class View {
     const ladders = buildLadders(level, painted);
     this.afloat = new Afloat(assets, painted);
     this.works = new Works(level, assets, painted);
+    this.pot = new Pot(painted);
+    this.pegs = new Pegs(level, assets, painted);
+    for (const o of [this.pot.group, this.pegs.group]) soak(o, inside(level.pegs[0]!));
     const portholes = level.fittings.portholes.map((p) => new Porthole(p));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust(HELM);
-    this.scene.add(ladders, this.crank, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    this.scene.add(ladders, this.crank, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     const picture = pass(this.scene, this.camera).getTextureNode();
-    this.pipeline.outputNode = grade(picture.add(bloom(picture, 0.4, 0.7, 1)).rgb);
+    this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.4, 0.7, 1)).rgb));
+    this.outside = new Outside(this.renderer, this.camera, level, painted);
 
     const fit = () => {
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -151,7 +177,23 @@ export class View {
   static async create(canvas: HTMLCanvasElement, level: Level, forceWebGL = false): Promise<View> {
     const view = new View(canvas, level, await loadAssets(), forceWebGL);
     await view.renderer.init();
+    view.warm();
     return view;
+  }
+
+  /** Draw the sea once, crew and all, so that going out for the first time does not stall the game. */
+  private warm(): void {
+    const sub = calm(this.level);
+    const diver: Player = { ...nobody, id: -1, out: true, suit: 0, lamp: true };
+    const goblin = new Goblin(0, this.assets, this.flesh, this.painted, 1);
+    const hands = new Hands(0, this.assets, this.flesh, this.painted);
+    goblin.update(diver, 0, 0.01);
+    this.outside.scene.add(goblin.group, hands.group);
+    this.outside.update({ ...sub, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], this.camera, () => goblin.flame, 1, 0, 0.01);
+    this.outside.render();
+    this.outside.scene.remove(goblin.group, hands.group);
+    goblin.dispose();
+    hands.dispose();
   }
 
   /** WebGPU, or the WebGL 2 fallback? */
@@ -193,12 +235,17 @@ export class View {
     else if (self && this.watching) others = [...others, self];
     const everyone = self && !this.watching ? [...others, self] : others;
     this.spares.update(sub, everyone, time, dt);
+    this.abroad = this.still ? !!this.still.out : !!self?.out && !this.watching;
+    seaTime.value = time;
+    this.pot.update(everyone.find((p) => p.lock)?.lock ?? 0, flames, dt);
+    this.pegs.update(sub.suits, everyone);
+    this.breaths = this.breathing.step(everyone, sub.suits, (p) => Math.max(this.dread, Math.min(1, Math.hypot(p.vx, p.vy, p.vz) / 4) * 0.5), dt);
     for (const p of everyone) this.breathe(p, sub, time);
     this.bubbles.update(time, dt);
     const present = new Set(others.map((p) => p.id));
     for (const [id, goblin] of this.goblins) {
       if (present.has(id)) continue;
-      this.scene.remove(goblin.group);
+      goblin.group.removeFromParent();
       goblin.dispose();
       this.goblins.delete(id);
     }
@@ -207,10 +254,11 @@ export class View {
       if (!goblin) {
         goblin = new Goblin(player.look, this.assets, this.flesh, this.painted, player.id);
         this.goblins.set(player.id, goblin);
-        this.scene.add(goblin.group);
       }
+      const home = player.out ? this.outside.scene : this.scene;
+      if (goblin.group.parent !== home) home.add(goblin.group);
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, sub);
-      goblin.wet.y = waterAt(this.level, sub.levels, player.x, player.y, player.z);
+      goblin.wet.y = player.out ? -100 : waterAt(this.level, sub.levels, player.x, player.y, player.z);
       goblin.update(player, time, dt);
       if (!goblin.landed) continue;
       // Everyone but the one who landed.
@@ -227,11 +275,57 @@ export class View {
       this.camera.rotation.set(-0.08, -1.22 + Math.sin(time * 0.15) * 0.06, 0);
       this.floor = null;
     }
-    this.sway(time);
+    if (!this.abroad) this.sway(time);
     this.showHands(self, sub, time, dt);
-    this.plunge(sub, time);
-    this.pipeline.render();
+    this.wear(self, sub, time, dt);
+    const far = this.abroad ? FAR.out : FAR.in;
+    if (this.camera.far !== far) {
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
+    if (!this.abroad) {
+      this.plunge(self, sub, time);
+      this.pipeline.render();
+      return;
+    }
+    this.under = false;
+    submerged.value = 0;
+    this.camera.updateMatrixWorld();
+    this.outside.update(sub, everyone, this.camera, (p) => (p === self ? this.ownFlame() : this.goblins.get(p.id)?.flame ?? new THREE.Vector3(p.x, p.y, p.z)), flames, time, dt);
+    this.outside.render();
   }
+
+  /** Where our own lantern lights things from: held out low on the left. */
+  private ownFlame(): THREE.Vector3 {
+    return new THREE.Vector3(-0.8, -0.15, -1.3).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+  }
+
+  /** The helmet round our own view: lagging behind the head, steaming up, lit by whatever is near. */
+  private wear(self: Player | null, sub: Sub, time: number, dt: number): void {
+    const on = !!self && self.suit >= 0 && !this.still && !this.watching;
+    helmet.worn.value = on ? 1 : 0;
+    helmet.time.value = time;
+    if (!on) return void (this.head = null);
+    const { x: pitch, y: yaw } = this.camera.rotation;
+    const lag = helmet.lag.value;
+    if (this.head && dt > 0) {
+      const turn = Math.atan2(Math.sin(yaw - this.head.yaw), Math.cos(yaw - this.head.yaw));
+      const aim = (v: number) => THREE.MathUtils.clamp((v / dt) * 0.012, -0.045, 0.045);
+      lag.x = ease(lag.x, aim(-turn), 7, dt);
+      lag.y = ease(lag.y, aim(pitch - this.head.pitch), 7, dt);
+    }
+    this.head = { yaw, pitch };
+    const air = sub.suits[self.suit] ?? 0;
+    helmet.air.value = ease(helmet.air.value, air, 4, dt);
+    // Each breath out clouds the glass, more as the air goes bad.
+    const part = this.breathing.at(self.id);
+    const out = part > 0.45 ? Math.sin(((part - 0.45) / 0.55) * Math.PI) : 0;
+    helmet.steam.value = ease(helmet.steam.value, 0.14 + out * 0.3 + Math.max(0, 0.3 - air) * 1.6 + this.dread * 0.25, 2.5, dt);
+    helmet.lamp.value = ease(helmet.lamp.value, self.lamp ? 1 : 0, 6, dt);
+    if (this.abroad) helmet.glow.value.set('#0a1230').lerp(SEALIGHT, daylight.value);
+    else helmet.glow.value.set('#2a1a12');
+  }
+  private head: { yaw: number; pitch: number } | null = null;
 
   /** Lean the camera a little with the sub, and rattle it after a knock. */
   private sway(time: number): void {
@@ -260,6 +354,7 @@ export class View {
 
   /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
   private moodOf(p: Player, sub: Sub): Mood {
+    if (p.out) return { down: p.down > 0, dead: !!p.dead, afloat: true, fear: Math.max(1 - p.breath, this.dread) };
     const depth = waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
     const gasping = !p.dead && p.breath < 0.6;
     return {
@@ -271,6 +366,18 @@ export class View {
 
   /** Bubbles from anyone under water: a trickle, then faster, then the last of it all at once. */
   private breathe(p: Player, sub: Sub, time: number): void {
+    if (p.suit >= 0 || p.out) {
+      // Out of the valve at the side of the helmet, a roaring handful with each breath.
+      const valve = { x: p.x + Math.cos(p.yaw) * 0.24, y: p.y + 1.02, z: p.z - Math.sin(p.yaw) * 0.24 };
+      const was = this.gasps.get(p.id);
+      this.gasps.set(p.id, { dead: !!p.dead, next: time, out: p.out });
+      const burst = p.out && was && (!was.out ? 60 : p.dead && !was.dead ? 70 : 0);
+      if (burst) this.outside.breathe(sub, valve, burst, 0.35);
+      if (!this.breaths.some((b) => b.id === p.id && b.way === 'out')) return;
+      if (p.out) this.outside.breathe(sub, valve, 11, 0.07);
+      else if (this.pot.surface !== null && p.lock && valve.y < this.pot.surface) this.bubbles.blow(valve, this.pot.surface, 9);
+      return;
+    }
     const top = waterAt(this.level, sub.levels, p.x, p.y, p.z);
     let gasp = this.gasps.get(p.id);
     if (!gasp) this.gasps.set(p.id, gasp = { dead: !!p.dead, next: time });
@@ -301,9 +408,11 @@ export class View {
   }
 
   /** Under water everything close is teal and everything far is gone. */
-  private plunge(sub: Sub, time: number): void {
+  private plunge(self: Player | null, sub: Sub, time: number): void {
     const { x, y, z } = this.camera.position;
-    const depth = waterAt(this.level, sub.levels, x, y, z) - y;
+    // In the pot there is only the pot's own water.
+    const potted = !!self?.lock && !this.still && Math.hypot(x - POT.x, z - POT.z) < POT.radius;
+    const depth = (potted ? this.pot.surface ?? -10 : waterAt(this.level, sub.levels, x, y, z)) - y;
     this.under = depth > 0.01;
     submerged.value = this.under ? 1 : 0;
     this.fogColour.value.copy(this.under ? MURK : GLOOM);
@@ -320,19 +429,21 @@ export class View {
 
   private showHands(self: Player | null, sub: Sub, time: number, dt: number): void {
     if (this.hands && this.hands.look !== self?.look) {
-      this.scene.remove(this.hands.group);
+      this.hands.group.removeFromParent();
       this.hands.dispose();
       this.hands = null;
     }
     if (!self) return;
     if (!this.hands) {
       this.hands = new Hands(self.look, this.assets, this.flesh, this.painted);
-      this.scene.add(this.hands.group);
     }
+    const home = this.abroad ? this.outside.scene : this.scene;
+    if (this.hands.group.parent !== home) home.add(this.hands.group);
     this.hands.group.visible = !this.still && !self.dead;
     this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), time, dt);
   }
 
+  private adrift = 0;
   private placeEyes(self: Body, look: { yaw: number; pitch: number }, dt: number): void {
     const follow = 1 - Math.exp(-16 * dt);
     // Flat on one's back, the world lies on its side.
@@ -341,10 +452,15 @@ export class View {
     // Glide over stairs, but track jumps and falls exactly.
     if (this.floor === null || self.climbing > 0 || !self.grounded || Math.abs(self.y - this.floor) > 0.5) this.floor = self.y;
     else this.floor += (self.y - this.floor) * follow;
-    const speed = self.grounded ? Math.hypot(self.vx, self.vz) : 0;
+    const speed = self.grounded && !self.lock ? Math.hypot(self.vx, self.vz) : 0;
     this.bob += speed * dt * 4.2;
     const sway = Math.min(speed / 3.3, 1);
     this.camera.position.set(self.x, this.floor + this.eye - Math.abs(Math.sin(this.bob)) * 0.022 * sway, self.z);
     this.camera.rotation.set(look.pitch, look.yaw, Math.cos(this.bob) * 0.003 * sway + this.roll);
+    if (!self.out) return;
+    // Hung in the swell, never quite level.
+    this.adrift += dt;
+    this.camera.position.y += Math.sin(this.adrift * 0.9) * 0.03;
+    this.camera.rotation.z += Math.sin(this.adrift * 0.63) * 0.022;
   }
 }

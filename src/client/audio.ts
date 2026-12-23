@@ -1,9 +1,12 @@
 import { outOf } from '../sim/hull.ts';
 import { type Call, fromSub, menace } from '../sim/hunter.ts';
 import { type Level } from '../sim/level.ts';
+import { potWater } from '../sim/diving.ts';
 import { headUnder } from '../sim/lungs.ts';
 import { brimming, roomAt, waterAt } from '../sim/water.ts';
+import { POT, LOW } from '../sim/level.ts';
 import type { Player, Sub } from '../sim/world.ts';
+import type { Breath } from './breathing.ts';
 import { TUNING } from '../tuning.ts';
 
 type Spot = { x: number; y: number; z: number };
@@ -45,7 +48,13 @@ export class Sound {
   private toll = 0;
   private called: number | null = null;
   private levers = [0, 0, 0];
-  private under = false;
+  private muffled = '';
+  /** Past the filter that dulls everything under water: what is inside one's own helmet. */
+  private close!: GainNode;
+  private rush!: { gain: GainNode; tone: BiquadFilterNode };
+  /** Who was in the pot last, and which way. */
+  private lock = 0;
+  private readonly abroad = new Map<number, boolean>();
 
   constructor(level: Level) {
     this.level = level;
@@ -62,6 +71,8 @@ export class Sound {
     const volume = c.createGain();
     volume.gain.value = 0.8;
     this.out.connect(volume).connect(squash).connect(c.destination);
+    this.close = c.createGain();
+    this.close.connect(volume);
 
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -70,6 +81,7 @@ export class Sound {
     // The sea leaning on the hull, and water moving about inside it.
     this.rumble = this.hum(90, 0.16);
     this.slosh = this.hum(420, 0);
+    this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
 
     // The engine's drone. Its beat is struck separately, turn by turn.
     const drone = c.createOscillator();
@@ -104,15 +116,34 @@ export class Sound {
     return gain;
   }
 
+  /** Water forced through a pipe, silent until wanted. */
+  private torrent(spot: Spot): { gain: GainNode; tone: BiquadFilterNode } {
+    const c = this.context!;
+    const source = c.createBufferSource();
+    source.buffer = this.noise;
+    source.loop = true;
+    const tone = c.createBiquadFilter();
+    tone.type = 'bandpass';
+    tone.Q.value = 0.7;
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    source.connect(tone).connect(gain).connect(this.at(spot, 1.6));
+    source.start();
+    return { gain, tone };
+  }
+
   private at(spot: Spot, reach = 2.2): PannerNode {
     const c = this.context!;
     const p = new PannerNode(c, {
       panningModel: 'equalpower', distanceModel: 'inverse', refDistance: reach, rolloffFactor: 1.4,
       positionX: spot.x, positionY: spot.y, positionZ: spot.z,
     });
-    p.connect(this.out);
+    p.connect(this.inHelmet ? this.close : this.out);
     return p;
   }
+
+  /** While set, sounds are made inside one's own helmet. */
+  private inHelmet = false;
 
   /** A burst of filtered noise. */
   private puff(spot: Spot, o: { pitch: number; to?: number; q?: number; loud: number; long: number; type?: BiquadFilterType; after?: number }): void {
@@ -151,20 +182,23 @@ export class Sound {
   }
 
   /** `ears` is where the player hears from, which after death is not where its goblin lies. */
-  update(self: Player, ears: Spot, others: Player[], sub: Sub, patches: number, under: boolean, dt: number): void {
+  update(self: Player, ears: Spot, others: Player[], sub: Sub, patches: number, seen: { under: boolean; abroad: boolean; breaths: Breath[] }, dt: number): void {
     const c = this.context;
     if (!c || c.state !== 'running') return;
     this.listen(self, ears);
     const now = c.currentTime;
-    if (under !== this.under) {
-      this.under = under;
-      this.out.frequency.setTargetAtTime(under ? 420 : 18_000, now, 0.05);
+    const { under, abroad } = seen;
+    // A helmet dulls the sea less than water in one's ears.
+    const muffled = abroad ? 'sea' : under ? 'water' : 'no';
+    if (muffled !== this.muffled) {
+      this.muffled = muffled;
+      this.out.frequency.setTargetAtTime(abroad ? 950 : under ? 420 : 18_000, now, 0.05);
       this.puff(self, { pitch: 700, to: 180, loud: 0.5, long: 0.5, type: 'lowpass' });
     }
     const way = Math.hypot(sub.craft.vx, sub.craft.vz) / TUNING.craft.speed;
-    this.rumble.gain.setTargetAtTime(under ? 0.5 : (0.14 + way * 0.1 + sub.craft.strain * 0.08) * (1 - 0.6 * menace(sub.hunter, sub.craft)), now, 0.4);
+    this.rumble.gain.setTargetAtTime(abroad ? 0.34 : under ? 0.5 : (0.14 + way * 0.1 + sub.craft.strain * 0.08) * (1 - 0.6 * menace(sub.hunter, sub.craft)), now, 0.4);
     const room = Math.max(0, roomAt(this.level, self.x, self.y, self.z));
-    const deep = sub.levels[room]! - this.level.rooms[room]!.floor;
+    const deep = self.out ? 0 : sub.levels[room]! - this.level.rooms[room]!.floor;
     this.slosh.gain.setTargetAtTime(Math.min(0.12, Math.max(0, deep) * 0.12) * (0.7 + 0.3 * Math.sin(now * 1.3)), now, 0.3);
 
     this.craft(self, sub, dt);
@@ -174,7 +208,54 @@ export class Sound {
     this.pouring(sub);
     this.fittings(sub, patches, self);
     this.lungs(self, others, sub, dt);
+    this.pot([self, ...others], now);
+    for (const { id, way } of seen.breaths) {
+      const p = id === self.id ? self : others.find((o) => o.id === id);
+      if (p) this.breath(p, way, p === self && !self.dead, sub.suits[p.suit] ?? 1);
+    }
     for (const p of [self, ...others]) this.goblin(p, sub, dt);
+  }
+
+  /** Valves, a rush of water climbing in pitch as the pot fills, and the clang of the hatch. */
+  private pot(crew: Player[], now: number): void {
+    const lock = crew.find((p) => p.lock)?.lock ?? 0;
+    const spot = { x: POT.x, y: LOW + 1, z: POT.z };
+    const clang = (after = 0) => {
+      this.puff(spot, { pitch: 190, to: 60, loud: 1.7, long: 0.35, type: 'lowpass', after });
+      for (const [pitch, loud] of [[310, 0.3], [743, 0.16], [1190, 0.08]] as const) this.ring(spot, { pitch, to: pitch * 0.985, loud, long: 1.5, after }, 4);
+    };
+    if (lock && !this.lock) {
+      clang();
+      this.ring(spot, { pitch: 480, to: 910, loud: 0.07, long: 0.6, type: 'sawtooth', attack: 0.2, after: 0.35 });
+    } else if (!lock && this.lock) clang();
+    this.lock = lock;
+    const fill = potWater(lock);
+    const busy = fill > 0 && fill < 1 ? 1 : 0;
+    this.rush.gain.gain.setTargetAtTime(busy * 0.8, now, 0.12);
+    this.rush.tone.frequency.setTargetAtTime(380 + fill * 1100, now, 0.1);
+  }
+
+  /** Air in through a valve, and out in a roar of bubbles. Our own fills the helmet. */
+  private breath(p: Player, way: 'in' | 'out', own: boolean, air: number): void {
+    const wet = p.out || p.lock !== 0;
+    const mouth = { x: p.x, y: p.y + 1, z: p.z };
+    this.inHelmet = own;
+    const loud = own ? 1 : 0.35;
+    if (way === 'in') {
+      this.puff(mouth, { pitch: 1500, to: 2600, q: 1.6, loud: 0.13 * loud, long: 1.1 });
+      this.puff(mouth, { pitch: 620, to: 900, q: 2.5, loud: 0.12 * loud, long: 1.0 });
+      this.ring(mouth, { pitch: 190, to: 170, loud: 0.05 * loud, long: 0.05, type: 'square' });
+      // The whistle that says to turn back.
+      if (air < TUNING.diver.low) {
+        const pitch = 1750 + (1 - air / TUNING.diver.low) * 700;
+        this.ring(mouth, { pitch, to: pitch * 1.12, loud: 0.07 * loud, long: 0.7, attack: 0.1 });
+        this.ring(mouth, { pitch: pitch * 1.013, to: pitch * 1.14, loud: 0.05 * loud, long: 0.7, attack: 0.1 });
+      }
+    } else {
+      this.puff(mouth, { pitch: 480, to: 260, q: 1.2, loud: 0.3 * loud, long: 1.2 });
+      if (wet) for (let i = 0; i < 9; i++) this.blip(mouth, 0.05 + i * 0.11 + Math.random() * 0.08, 0.13 * loud);
+    }
+    this.inHelmet = false;
   }
 
   private listen(self: Player, ears: Spot): void {
@@ -322,6 +403,15 @@ export class Sound {
       say(164, 640, 0.35, 2.4, 0.1);
       this.puff(spot, { pitch: 260, to: 1500, q: 1.5, loud: 1.3 * loud, long: 2.5 });
       say(96, 41, 0.8, 1.8, 2.3, 'sawtooth');
+    } else if (kind === 'stalking') {
+      // Low, close, and almost a purr. It has seen something small.
+      for (let i = 0, t = 0; i < 9; i++, t += 0.19 + i * 0.012) this.puff(spot, { pitch: 420, to: 260, q: 9, loud: loud * 1.8, long: 0.06, after: t });
+      say(58, 88, 0.6, 2.6, 0.4);
+      say(171, 158, 0.16, 2.2, 0.9);
+    } else if (kind === 'lunge') {
+      say(130, 540, 0.8, 0.9, 0, 'sawtooth');
+      say(70, 34, 0.9, 1.5, 0.7, 'sawtooth');
+      this.puff(spot, { pitch: 300, to: 2200, q: 1.1, loud: 1.8 * loud, long: 1.1 });
     } else {
       // Its side dragging down the planks.
       for (let i = 0; i < 9; i++) this.puff(spot, { pitch: 240 + Math.random() * 260, to: 130, q: 5, loud: 1.1, long: 0.35, after: i * 0.24 + Math.random() * 0.1 });
@@ -449,12 +539,13 @@ export class Sound {
   }
 
   private goblin(p: Player, sub: Sub, dt: number): void {
-    const depth = waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
+    const depth = p.out ? 3 : waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
     let w = this.walkers.get(p.id);
     if (!w) this.walkers.set(p.id, w = { travelled: 0, grounded: true, wet: false, swing: 0, down: false, dead: !!p.dead, climbing: false, gasp: 0.5 });
     const feet = { x: p.x, y: p.y, z: p.z };
     const speed = Math.hypot(p.vx, p.vz);
-    const soft = p.crouched ? 0.3 : 1;
+    // Iron boots.
+    const soft = p.crouched ? 0.3 : p.suit >= 0 ? 1.5 : 1;
 
     const head = { x: p.x, y: p.y + 0.9, z: p.z };
     const under = headUnder(p, p.y + depth);
@@ -465,7 +556,18 @@ export class Sound {
       if (under) for (let i = 0; i < 14; i++) this.blip(head, i * 0.07 + Math.random() * 0.05, 0.35);
       else this.puff(head, { pitch: 1600, to: 400, loud: 0.6, long: 0.9, q: 3 });
     }
+    if (p.dead === 'taken' && !w.dead) {
+      // The helmet goes first.
+      this.puff(head, { pitch: 2600, to: 500, loud: 1.6, long: 0.3, q: 1.5 });
+      this.puff(head, { pitch: 140, to: 40, loud: 2.6, long: 0.7, type: 'lowpass' });
+    }
     w.dead = !!p.dead;
+    // Out through the hatch, or back up into the pot.
+    if (this.abroad.has(p.id) && this.abroad.get(p.id) !== p.out) {
+      this.puff(head, { pitch: 900, to: 160, loud: 1.1, long: 0.9, type: 'lowpass' });
+      for (let i = 0; i < 16; i++) this.blip(head, i * 0.05 + Math.random() * 0.06, 0.3);
+    }
+    this.abroad.set(p.id, p.out);
     if (p.climbing > 0 && !w.climbing) {
       this.ring(head, { pitch: 150, to: 290, loud: 0.16, long: 0.45, type: 'sawtooth', attack: 0.1 });
       this.puff(head, { pitch: 200, to: 80, loud: 1.4, long: 0.2, type: 'lowpass', after: 0.35 });
@@ -474,6 +576,7 @@ export class Sound {
     }
     w.climbing = p.climbing > 0;
     if (p.dead || p.climbing > 0) return;
+    if (p.out || p.lock) return void Object.assign(w, { grounded: true, wet: true, travelled: 0 });
     if (p.breath < 0.97 && (w.gasp -= dt) <= 0) {
       w.gasp = 0.3 + p.breath * 0.9;
       if (under) for (let i = 0; i < 3; i++) this.blip(head, i * 0.06, 0.16 + (1 - p.breath) * 0.2);

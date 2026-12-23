@@ -1,5 +1,6 @@
 import { TUNING } from '../tuning.ts';
 import { halfAt } from './hull.ts';
+import type { Pose } from './diving.ts';
 import { type Box, type Hatch, type Level, type Opening, type Room, THICK } from './level.ts';
 import type { Surroundings } from './movement.ts';
 
@@ -155,8 +156,10 @@ export function waterAt(level: Level, levels: number[], x: number, y: number, z:
   return surface > h.y0 + 1e-3 ? surface : -Infinity;
 }
 
+const NOWHERE: Pose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0 };
+
 /** The server and every browser build this from the same state, so predictions agree. */
-export function surroundings(level: Level, state: Flooding): Surroundings {
+export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Surroundings {
   const { levels, open } = state;
   const boxes = level.boxes.concat(level.hatches.filter((_, i) => !open[i]).map(shutBox));
 
@@ -182,6 +185,7 @@ export function surroundings(level: Level, state: Flooding): Surroundings {
     boxes,
     posts: level.posts,
     ladders: level.ladders,
+    craft,
     waterAt: (x, y, z) => waterAt(level, levels, x, y, z),
     currentAt(x, y, z) {
       const total = { x: 0, z: 0 };

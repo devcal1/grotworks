@@ -3,7 +3,7 @@ import type { Patch } from '../sim/damage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -78,7 +78,7 @@ export function readClientMessage(text: string): ClientMessage | null {
       if (!Number.isFinite(i.yaw) || !Number.isFinite(i.pitch)) return null;
       inputs.push({
         seq: i.seq,
-        buttons: i.buttons & 127,
+        buttons: i.buttons & 255,
         yaw: i.yaw % (Math.PI * 2),
         pitch: Math.max(-1.55, Math.min(1.55, i.pitch)),
       });

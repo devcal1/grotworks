@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import type { Body } from '../../sim/movement.ts';
+import type { Player } from '../../sim/world.ts';
 import { Animator } from './animator.ts';
 import type { Assets } from './assets.ts';
+import { type HandLantern, makeLantern } from './gear.ts';
 import { ease, type Mood, type Task } from './goblin.ts';
 
 /** Where the `hands-` clips in art/moves.py put the player's eyes, in the model. */
@@ -19,6 +20,8 @@ export class Hands {
   readonly group = new THREE.Group();
   private readonly rig: Animator;
   private readonly held: { hammer: THREE.Object3D; bundle: THREE.Object3D };
+  private readonly lantern: HandLantern;
+  private lit = 0;
   private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0, choke: 0 };
   private readonly inner = new THREE.Group();
   private stride = 0;
@@ -55,15 +58,20 @@ export class Hands {
     };
     this.held = { hammer: hold('hammer', this.rig.bone('grip_r')), bundle: hold('bundle', model) };
     this.held.bundle.position.set(0, 0.655, -0.42);
+    this.lantern = makeLantern(assets);
+    this.lantern.group.scale.setScalar(0.44);
+    this.rig.bone('grip_l').add(this.lantern.group);
   }
 
-  update(self: Body, camera: THREE.Camera, mood: Mood, time: number, dt: number): void {
+  update(self: Player, camera: THREE.Camera, mood: Mood, time: number, dt: number): void {
     const { rig } = this;
     const speed = self.grounded ? Math.hypot(self.vx, self.vz) : 0;
     this.moving = ease(this.moving, Math.min(speed / 3, 1), 10, dt);
     this.squat = ease(this.squat, self.crouched ? 1 : 0, 12, dt);
+    this.lit = ease(this.lit, self.suit >= 0 && self.lamp ? 1 : 0, 6, dt);
+    this.lantern.group.visible = this.lit > 0.3;
     this.ladder = ease(this.ladder, self.ladder >= 0 ? 1 : 0, 10, dt);
-    this.air = ease(this.air, self.grounded || self.ladder >= 0 ? 0 : 1, 10, dt);
+    this.air = ease(this.air, self.grounded || self.ladder >= 0 || self.out ? 0 : 1, 10, dt);
     this.stride += (speed * dt) / (self.crouched ? 0.567 : 1.278) + (self.ladder >= 0 ? (self.vy * dt) / 0.9 : 0);
 
     rig.reset();
@@ -77,6 +85,9 @@ export class Hands {
       this.weight[task] = ease(this.weight[task], mood.task === task ? 1 : 0, 12, dt);
       rig.lay(`hands-${task}`, time / rig.seconds(task), this.weight[task]);
     }
+    // The lantern is held up and out to the side.
+    rig.bone('arm_l').rotateX(0.4 * this.lit);
+    rig.bone('arm_l').rotateY(-0.12 * this.lit);
     this.held.hammer.visible = this.weight.hammer > 0.4;
     this.held.bundle.visible = this.weight.carry > 0.4;
 
@@ -91,6 +102,9 @@ export class Hands {
     this.inner.rotation.set(this.sway.pitch, this.sway.yaw, 0);
     this.group.position.copy(camera.position);
     this.group.quaternion.copy(camera.quaternion);
+    if (!this.lantern.group.visible) return;
+    this.group.updateWorldMatrix(true, true);
+    this.lantern.hang(self.lamp, time * 1.7);
   }
 
   dispose(): void {

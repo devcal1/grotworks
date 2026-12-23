@@ -1,5 +1,6 @@
 import { type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
 import type { Patch } from '../sim/damage.ts';
+import { ahead } from '../sim/diving.ts';
 import { SUB } from '../sim/level.ts';
 import { type Body, type Input, stepBody, type Surroundings } from '../sim/movement.ts';
 import { surroundings } from '../sim/water.ts';
@@ -56,13 +57,15 @@ export class Session {
   private before: Body | null = null;
   /** What is left of past prediction errors, faded out so corrections never jerk the view. */
   private slip = { x: 0, y: 0, z: 0 };
+  /** The same for where the sub is reckoned to be, which matters only from outside it. */
+  private stray = { x: 0, y: 0, z: 0, heading: 0 };
   /** Largest correction so far, in metres. Should stay near zero until something shoves us. */
   worstCorrection = 0;
 
   /** Every mended leak so far. Replaced, never changed, when there are more. */
   patches: Patch[] = [];
   /** What our own goblin is up to beyond moving, by the server's latest word. */
-  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { task: null, work: 0, awake: true, breath: 1, dead: null, back: 0 };
+  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false };
   /** The latest state of the sub, for predicting our own movement in it. */
   private around: Surroundings | null = null;
 
@@ -185,9 +188,15 @@ export class Session {
       this.snapshots.push(message);
       if (this.snapshots.length > TIMING_SAMPLES) this.snapshots.shift();
       if (message.patches) this.patches = message.patches;
+      const was = this.outside ? this.reckon(1) : null;
+      const dive = this.snapshots.at(-2)?.sub.dive;
       this.around = surroundings(SUB, message.sub);
       const me = message.players.find((p) => p.id === this.id);
       if (me) this.settle(me);
+      if (was && dive === message.sub.dive) {
+        const now = this.reckon(1)!;
+        for (const k of ['x', 'y', 'z', 'heading'] as const) this.stray[k] += was[k] - now[k];
+      } else this.stray = { x: 0, y: 0, z: 0, heading: 0 };
       this.setStatus('playing');
     }
   }
@@ -196,10 +205,10 @@ export class Session {
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
     this.look = me.look;
-    this.own = { task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back };
+    this.own = { task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp };
     const body = bodyOf(me);
-    for (const input of this.pending) stepBody(body, input, this.around!);
-    if (this.body && this.before) {
+    for (const [i, input] of this.pending.entries()) this.advance(body, input, i);
+    if (this.body && this.before && this.body.out === body.out && this.before.out === body.out) {
       const dx = body.x - this.body.x;
       const dy = body.y - this.body.y;
       const dz = body.z - this.body.z;
@@ -212,9 +221,34 @@ export class Session {
         ? { x: 0, y: 0, z: 0 }
         : { x: this.slip.x - dx, y: this.slip.y - dy, z: this.slip.z - dz };
     } else {
+      // Nothing to compare: it is new, or has just gone in or out of the sub.
       this.before = { ...body };
+      this.slip = { x: 0, y: 0, z: 0 };
     }
     this.body = body;
+  }
+
+  /** Step a body as the server will, with the sub as far on as it will be by then. */
+  private advance(body: Body, input: Input, later: number): void {
+    const around = this.around!;
+    if (body.out || body.lock) around.craft = ahead(this.latest!.craft, later);
+    stepBody(body, input, around);
+  }
+
+  /** Is our goblin outside the sub? */
+  get outside(): boolean {
+    return !!this.body?.out;
+  }
+
+  /**
+   * Where the sub is at the moment `self(part)` shows. Our own goblin is drawn a little ahead of
+   * everything else, so from outside, the sub it swims beside must be too.
+   */
+  reckon(part: number): Sub['craft'] | null {
+    if (!this.latest) return null;
+    const craft = ahead(this.latest.craft, this.pending.length - 1 + part);
+    for (const k of ['x', 'y', 'z', 'heading'] as const) craft[k] += this.stray[k];
+    return craft;
   }
 
   /** Call exactly once per simulation step with what the player is pressing. */
@@ -226,7 +260,13 @@ export class Session {
     if (this.pending.length > 90) this.pending.shift();
     this.send({ t: 'input', inputs: [input] });
     this.before = { ...this.body };
-    stepBody(this.body, input, this.around);
+    this.advance(this.body, input, this.pending.length - 1);
+    // Going out changes what every coordinate means, so there is nothing to blend from.
+    if (this.body.out !== this.before.out) {
+      this.before = { ...this.body };
+      this.slip = { x: 0, y: 0, z: 0 };
+    }
+    for (const k of ['x', 'y', 'z', 'heading'] as const) this.stray[k] *= 0.8;
     for (const axis of ['x', 'y', 'z'] as const) this.slip[axis] *= 0.8;
   }
 
@@ -275,7 +315,7 @@ export class Session {
     for (const b of to.players) {
       if (b.id === this.id) continue;
       const a = from.players.find((p) => p.id === b.id) ?? b;
-      const jumped = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2;
+      const jumped = a.out !== b.out || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2;
       others.push({ ...b, ...blend(jumped ? b : a, b, part) });
     }
     return { others, sub: blendSub(from.sub, to.sub, part) };
@@ -283,8 +323,8 @@ export class Session {
 }
 
 function bodyOf(p: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder } = p;
-  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder };
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit };
 }
 
 function blend(a: Body, b: Body, t: number): Body {
@@ -294,7 +334,7 @@ function blend(a: Body, b: Body, t: number): Body {
     x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
     vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
     yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
-    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post, ladder: b.ladder,
+    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post, ladder: b.ladder, out: b.out, lock: b.lock, suit: b.suit,
   };
 }
 

@@ -91,7 +91,7 @@ export class Lantern {
  * The cage is so close to the flame that real lighting burns it out to white. Instead its
  * inside glows warmly and its outside stays dark iron.
  */
-function cageMaterial(glow: THREE.UniformNode<'float', number>, tint?: string): THREE.MeshBasicNodeMaterial {
+export function cageMaterial(glow: THREE.UniformNode<'float', number>, tint?: string): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial();
   const paint = attribute<'vec4'>('_tint', 'vec4');
   const inward = normalLocal.dot(positionLocal.normalize().negate());

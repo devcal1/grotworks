@@ -1,8 +1,9 @@
 import { TUNING } from '../tuning.ts';
+import { type Pose, stepDiver, stepLock } from './diving.ts';
 import { confine, holds } from './hull.ts';
 import type { Box, Ladder } from './level.ts';
 
-export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64 } as const;
+export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64, lamp: 128 } as const;
 
 /** One step's worth of intent. The browser and server run the same inputs through `stepBody`. */
 export interface Input {
@@ -27,6 +28,12 @@ export interface Body {
   post: number;
   /** Which of the level's ladders it is hanging on, or -1. */
   ladder: number;
+  /** In the open sea? Then its place, speed and yaw are the world's, not the sub's. See diving.ts. */
+  out: boolean;
+  /** Steps left in the diving pot: above 0 on the way out, below 0 on the way in. */
+  lock: number;
+  /** Which of the sub's diving suits it wears, or -1. */
+  suit: number;
 }
 
 /** What a goblin moves through. See water.ts for how it follows from the state of the sub. */
@@ -35,6 +42,8 @@ export interface Surroundings {
   /** Where to stand at each post. */
   posts: { x: number; z: number }[];
   ladders: Ladder[];
+  /** Where the sub itself is, for those outside it. */
+  craft: Pose;
   /** Height of the water's surface over a place; -Infinity where there is none. */
   waterAt(x: number, y: number, z: number): number;
   /** How fast the water there is moving. */
@@ -115,6 +124,12 @@ export function isSwimming(body: Body, water: number): boolean {
 
 /** Advance a body by exactly one step. Pure and deterministic: no clock, no randomness. */
 export function stepBody(body: Body, input: Input, around: Surroundings): void {
+  if (body.lock) {
+    body.yaw = input.yaw;
+    body.pitch = input.pitch;
+    return stepLock(body, around);
+  }
+  if (body.out) return stepDiver(body, input, around);
   const { boxes } = around;
   const on = (bit: number) => body.down === 0 && (input.buttons & bit) !== 0;
   body.yaw = input.yaw;
@@ -156,7 +171,9 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
   const swimming = isSwimming(body, water);
   if (swimming) body.grounded = false;
   const wading = Math.min(Math.max((depth - G.wadeDepth) / (G.swimDepth - G.wadeDepth), 0), 1);
-  const speed = swimming ? G.swimSpeed : (body.crouched ? G.crouchSpeed : G.walkSpeed) * (1 - (1 - G.wadeSlow) * wading);
+  // Lead boots and a brass hat.
+  const laden = body.suit >= 0 ? TUNING.diver.laden : 1;
+  const speed = laden * (swimming ? G.swimSpeed : (body.crouched ? G.crouchSpeed : G.walkSpeed) * (1 - (1 - G.wadeSlow) * wading));
   const sin = Math.sin(body.yaw);
   const cos = Math.cos(body.yaw);
   const hold = body.down > 0 ? G.downGrip : swimming ? G.airGrip * 1.6 : body.grounded ? G.groundGrip : G.airGrip;

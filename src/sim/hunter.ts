@@ -1,7 +1,8 @@
 /**
  * The thing that listens. It cannot see: it goes by the noise the sub makes. It comes to a noise
  * curious, hunts if the noise goes on, and loses interest in silence. Everything it does is
- * announced by a call, and it never rams without a call of its own first.
+ * announced by a call, and it never rams without a call of its own first. A goblin swimming outside
+ * makes noise too, and is a good deal easier to swallow: it stalks, calls, and lunges.
  */
 import { TUNING } from '../tuning.ts';
 import { clearance, groundAt, MARKS, nearest } from './canyon.ts';
@@ -10,10 +11,11 @@ import { HULL } from './hull.ts';
 import { STEP } from './movement.ts';
 
 const H = TUNING.hunter;
+const S = TUNING.stalker;
 
-export type Temper = 'away' | 'curious' | 'hunting' | 'losing';
-export type Call = Exclude<Temper, 'away'> | 'charge' | 'scrape';
-type Act = 'come' | 'circle' | 'pass' | 'brush' | 'windup' | 'charge' | 'recover' | 'leave';
+export type Temper = 'away' | 'curious' | 'hunting' | 'losing' | 'stalking';
+export type Call = Exclude<Temper, 'away'> | 'charge' | 'scrape' | 'lunge';
+type Act = 'come' | 'circle' | 'pass' | 'brush' | 'windup' | 'charge' | 'recover' | 'leave' | 'stalk' | 'poise' | 'lunge';
 
 /** Plain data, sent to browsers as it is. */
 export interface Hunter {
@@ -28,7 +30,12 @@ export interface Hunter {
   interest: number;
   /** The last sound it made. `id` counts up. */
   call: { id: number; kind: Call };
+  /** The player it is after, or -1. */
+  prey: number;
 }
+
+/** A goblin outside, as the hunter hears it: the middle of its body, and how loud it is. */
+export interface Quarry { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; noise: number }
 
 type Local = { ahead: number; up: number; aside: number };
 type Place = { x: number; y: number; z: number };
@@ -50,7 +57,7 @@ export const awayFrom = (h: Place, c: Place) => Math.hypot(h.x - c.x, h.y - c.y,
 export function menace(h: Hunter, c: Craft): number {
   if (h.mood === 'away') return 0;
   const t = Math.max(0, Math.min(1, (H.feltFrom - awayFrom(h, c)) / (H.feltFrom - H.feltFully)));
-  return t * t * (3 - 2 * t) * { curious: 0.55, hunting: 1, losing: 0.4 }[h.mood];
+  return t * t * (3 - 2 * t) * { curious: 0.55, hunting: 1, losing: 0.4, stalking: 0.75 }[h.mood];
 }
 
 /** Is there only water between two places? */
@@ -79,7 +86,11 @@ const HUNT: Act[] = ['circle', 'brush', 'circle', 'pass', 'windup'];
 const CURIOUS: Act[] = ['circle', 'pass'];
 
 export class Prowler {
-  readonly is: Hunter = { x: 0, y: -500, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, mood: 'away', act: 'leave', interest: 0, call: { id: 0, kind: 'losing' } };
+  readonly is: Hunter = { x: 0, y: -500, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, mood: 'away', act: 'leave', interest: 0, call: { id: 0, kind: 'losing' }, prey: -1 };
+  /** Who it has just caught, for this step only. */
+  caught: number | null = null;
+  /** How sure it is of each diver, 0 to 1. */
+  private readonly scent = new Map<number, number>();
   private readonly random: () => number;
   /** Seconds at the present act, and how long it is meant to last. */
   private spent = 0;
@@ -104,9 +115,10 @@ export class Prowler {
   }
 
   /** One step. `welcome` is whether the director will have it now. Returns the blow if it rams. */
-  step(c: Craft, noise: number, welcome: boolean): Strike | null {
+  step(c: Craft, noise: number, welcome: boolean, divers: Quarry[] = []): Strike | null {
     const h = this.is;
-    this.listen(c, noise);
+    this.caught = null;
+    this.listen(c, noise + divers.reduce((sum, d) => sum + d.noise, 0) * S.draw);
     if (h.mood === 'away') {
       if (!welcome) h.interest = Math.min(h.interest, H.comeAt * 0.8);
       else if (h.interest >= H.comeAt) this.arrive(c);
@@ -114,6 +126,16 @@ export class Prowler {
     }
     this.spent += STEP;
     const far = awayFrom(h, c);
+    this.sniff(divers);
+    const prey = divers.find((d) => d.id === h.prey);
+    if (h.mood === 'stalking') {
+      if (!prey || this.scent.get(prey.id)! < S.loseAt) this.giveUp();
+      else {
+        if (h.act === 'stalk' && (this.callIn -= STEP) <= 0) this.call('stalking');
+        this.stalk(c, prey);
+        return null;
+      }
+    }
     if (h.mood !== 'hunting' && h.interest >= H.huntAt && far < H.closeBy * 1.6) this.feel('hunting');
     else if (h.mood === 'hunting' && h.interest < H.loseAt) this.feel('losing');
     else if (h.mood === 'curious' && h.interest < H.boredAt) this.feel('losing');
@@ -138,6 +160,64 @@ export class Prowler {
     h.interest = Math.max(0, Math.min(1, h.interest + (over > 0 ? over * H.rouse : (over / H.quiet) * H.forget) * STEP));
     // Having come this far, it will at least have a look.
     if (h.act === 'come' && h.mood === 'curious') h.interest = Math.max(h.interest, H.comeAt);
+  }
+
+  /** Listen for divers, and turn on one it is sure of. */
+  private sniff(divers: Quarry[]): void {
+    const h = this.is;
+    for (const id of this.scent.keys()) if (!divers.some((d) => d.id === id)) this.scent.delete(id);
+    let best: Quarry | null = null;
+    for (const d of divers) {
+      const heard = d.noise / (1 + (awayFrom(h, d) / S.hearing) ** 2) * (openWater(h, d) ? 1 : S.muffled);
+      const over = heard - S.quiet;
+      const scent = Math.max(0, Math.min(1, (this.scent.get(d.id) ?? 0) + (over > 0 ? over * S.rouse : -S.forget) * STEP));
+      this.scent.set(d.id, scent);
+      if (scent > (best ? this.scent.get(best.id)! : S.noticeAt)) best = d;
+    }
+    // Once it has drawn back to ram the sub, nothing small distracts it.
+    if (!best || h.mood === 'stalking' || h.act === 'windup' || h.act === 'charge' || h.act === 'recover') return;
+    h.prey = best.id;
+    this.feel('stalking');
+    this.begin('stalk');
+  }
+
+  private giveUp(): void {
+    this.is.prey = -1;
+    this.scent.clear();
+    this.feel('losing');
+  }
+
+  /** After one diver: round and round, nearer each time, then a call, then all at once. */
+  private stalk(c: Craft, d: Quarry): void {
+    const h = this.is;
+    const far = awayFrom(h, d);
+    if (h.act === 'stalk') {
+      const [wide, near] = S.circle as [number, number];
+      const reach = wide + (near - wide) * Math.min(1, this.spent / this.long);
+      this.angle += (this.spin * S.speed.stalk * STEP) / reach;
+      this.swim({ x: d.x + Math.cos(this.angle) * reach, y: d.y + Math.sin(this.angle * 1.3) * 2.5, z: d.z + Math.sin(this.angle) * reach }, S.speed.stalk * 1.2, 1.5, c, 'free');
+      if (this.spent > this.long && far < wide * 1.4 && openWater(h, d)) {
+        this.begin('poise');
+        this.call('lunge');
+      }
+    } else if (h.act === 'poise') {
+      // Hangs off at a distance, facing its meal.
+      const [x, z] = [(h.x - d.x) / far, (h.z - d.z) / far];
+      this.swim({ x: d.x + x * S.poiseAt, y: d.y, z: d.z + z * S.poiseAt }, S.speed.stalk, 1.8, c, 'free');
+      if (this.spent > S.warnSeconds) this.begin(openWater(h, d) ? 'lunge' : 'stalk');
+    } else {
+      this.swim({ x: d.x + d.vx * 0.3, y: d.y + d.vy * 0.3, z: d.z + d.vz * 0.3 }, S.speed.lunge, 2, c, 'lunge');
+      if (far < S.bite) {
+        this.caught = d.id;
+        h.interest = Math.min(h.interest, H.boredAt);
+        this.giveUp();
+        // Straight off into the dark with it.
+        this.spent = H.lingerSeconds;
+      } else if (this.spent > S.lungeSeconds) {
+        this.scent.set(d.id, Math.max(0, this.scent.get(d.id)! - S.missed));
+        this.begin('stalk');
+      }
+    }
   }
 
   private call(kind: Call): void {
@@ -172,6 +252,11 @@ export class Prowler {
     h.act = act;
     this.spent = 0;
     this.crossing = this.touched = false;
+    if (act === 'stalk') {
+      this.long = between(S.circleSeconds, this.random);
+      this.angle = this.random() * Math.PI * 2;
+      this.spin = this.random() < 0.5 ? 1 : -1;
+    }
     if (!c) return;
     const at = fromSub(c, h);
     if (act === 'circle' || act === 'recover') {
@@ -266,10 +351,12 @@ export class Prowler {
         return null;
       }
       case 'charge': {
-        this.swim(c, H.speed.charge, 2.2, c, true);
+        this.swim(c, H.speed.charge, 2.2, c, 'headlong');
         if (this.spent > 12) this.next(c);
         return this.hit(c);
       }
+      // Those are for divers. See `stalk`.
+      default: return null;
     }
   }
 
@@ -313,15 +400,17 @@ export class Prowler {
   }
 
   /** Swim towards a place, which may be moving with the sub, without going into rock or through the hull. */
-  private swim(to: Place, speed: number, grip: number, c?: Craft, headlong = false): void {
+  private swim(to: Place, speed: number, grip: number, c?: Craft, how: 'beside' | 'headlong' | 'free' | 'lunge' = 'beside'): void {
     const h = this.is;
     const [dx, dy, dz] = [to.x - h.x, to.y - h.y, to.z - h.z];
     const far = Math.hypot(dx, dy, dz) || 1;
-    const go = headlong ? speed : Math.min(speed, far * 1.5);
+    const go = how === 'headlong' || how === 'lunge' ? speed : Math.min(speed, far * 1.5);
     const turn = 1 - Math.exp(-grip * STEP);
-    h.vx += ((dx / far) * go + (c?.vx ?? 0) - h.vx) * turn;
-    h.vy += ((dy / far) * go + (c?.vy ?? 0) - h.vy) * turn;
-    h.vz += ((dz / far) * go + (c?.vz ?? 0) - h.vz) * turn;
+    // Near the sub it keeps pace with it. After a diver it does not care what the sub does.
+    const pace = how === 'beside' || how === 'headlong' ? c : undefined;
+    h.vx += ((dx / far) * go + (pace?.vx ?? 0) - h.vx) * turn;
+    h.vy += ((dy / far) * go + (pace?.vy ?? 0) - h.vy) * turn;
+    h.vz += ((dz / far) * go + (pace?.vz ?? 0) - h.vz) * turn;
     h.x += h.vx * STEP;
     h.y = Math.min(-3, h.y + h.vy * STEP);
     h.z += h.vz * STEP;
@@ -332,7 +421,7 @@ export class Prowler {
       h.y += ny * out;
       h.z += nz * out;
     }
-    if (c && !headlong) {
+    if (c && how !== 'headlong') {
       // Slide round the hull rather than through it.
       const at = fromSub(c, h);
       const near = Math.hypot(at.ahead / (HULL.long + H.girth), at.up / (HULL.radius + H.girth), at.aside / (HULL.radius + H.girth));

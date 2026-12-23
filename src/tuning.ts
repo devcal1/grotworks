@@ -186,7 +186,7 @@ export const TUNING = {
     deafAt: 0.75,
     faintest: 0.02,
     /** How loud the hunter is in each mood, where the bell is 1. */
-    hunter: { curious: 0.6, hunting: 0.95, losing: 0.5 },
+    hunter: { curious: 0.6, hunting: 0.95, losing: 0.5, stalking: 0.7 },
   },
   /** How loud each thing is. The sea hears the sum. */
   noise: {
@@ -234,7 +234,7 @@ export const TUNING = {
     recoverSeconds: 14,
     lingerSeconds: 6,
     /** Seconds between calls in each mood. */
-    calls: { curious: 9, hunting: 6.5, losing: 8 },
+    calls: { curious: 9, hunting: 6.5, losing: 8, stalking: 5 },
     /** Seconds from the call before a charge to the charge itself. */
     warnSeconds: 7,
     /** Longest run it takes at the sub, and the shortest worth taking. */
@@ -247,6 +247,65 @@ export const TUNING = {
     feltFrom: 42,
     feltFully: 13,
   },
+  /** Suits, the diving pot, and the open sea. */
+  diver: {
+    /** Seconds to get into or out of a suit, and to pass through the pot. */
+    dressSeconds: 1.6,
+    lockSeconds: 4.8,
+    /** Tonnes of sea each diver brings back into the lock. */
+    bilge: 1.1,
+    /** Metres a second flat out, and how fast an idle diver sinks. */
+    speed: 2.5,
+    sink: 0.28,
+    /** How briskly it answers, and how loosely a limp body does. */
+    grip: 1.5,
+    limp: 0.5,
+    /** Share of a goblin's usual pace left when walking about in a suit. */
+    laden: 0.7,
+    /** Water this close to the hull is dragged along with it, less and less out to the second. */
+    wakeFrom: 0.9,
+    wakeTo: 3.6,
+    /** How near the hatch to climb back in, and how near the surface a diver can come. */
+    reach: 2.3,
+    ceiling: 0.8,
+    /** Seconds of air in a suit at rest, and how much faster hard swimming uses it. */
+    airSeconds: 210,
+    effort: 0.6,
+    /** Seconds to refill one on its peg, and the share of the sub's tank a whole filling takes. */
+    fillSeconds: 45,
+    fillAir: 0.03,
+    /** Share of the suit's air left when its whistle starts. */
+    low: 0.25,
+    /** How loud a diver swimming flat out is, and the pot as it floods. */
+    noise: 0.3,
+    pot: 0.08,
+  },
+  /** How the hunter goes after a diver. */
+  stalker: {
+    /** Distance at which a diver is half as loud to it, and the noise it ignores. */
+    hearing: 26,
+    quiet: 0.05,
+    /** Scent gained a second for each unit of noise over that, and lost a second otherwise. */
+    rouse: 1,
+    forget: 0.13,
+    /** Scent at which it turns on a diver, and at which it gives up. */
+    noticeAt: 0.6,
+    loseAt: 0.12,
+    /** Share of a diver's noise that gets past rock, and that reaches it before it has come. */
+    muffled: 0.3,
+    draw: 0.7,
+    /** Seconds spent circling, closing from the first distance to the second. */
+    circleSeconds: [9, 14],
+    circle: [19, 10],
+    /** Seconds from the call before a lunge to the lunge itself, from this far off. */
+    warnSeconds: 2.6,
+    poiseAt: 13,
+    speed: { stalk: 5.5, lunge: 8 },
+    /** Seconds a lunge lasts, how near its mouth must come, and scent lost by a miss. */
+    lungeSeconds: 3.5,
+    bite: 1.5,
+    missed: 0.3,
+  },
   /** What spaces trouble out. */
   director: {
     firstVisit: 70,
@@ -254,7 +313,7 @@ export const TUNING = {
     /** What adds to tension: each leak, each tonne aboard, and the hunter. */
     perLeak: 0.22,
     perTonne: 0.003,
-    hunter: { away: 0, curious: 0.25, hunting: 0.6, losing: 0.3 },
+    hunter: { away: 0, curious: 0.25, hunting: 0.6, losing: 0.3, stalking: 0.35 },
     /** Seconds for tension to rise and to settle most of the way. */
     tighten: 3,
     settle: 25,
