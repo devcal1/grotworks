@@ -67,7 +67,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Simulated crews of two and four finish the whole dive, and lose it when they are careless or noisy. They take 10 to 16 minutes.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   get through the canyon using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer about 75 to 185 fps inside, 100 to 185 at the dock and 90 to 280 outside, and more with the WebGL 2 fallback.
+- On this computer about 150 to 260 fps everywhere measured, uncapped. A first visit downloads about 8 MB and later ones almost
+  nothing; loading takes 3 to 4 seconds here besides the download.
   Everything is drawn once while loading, so no place stalls the first time it is seen.
 
 ## How it fits together
@@ -106,6 +107,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   specks and jellies, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
   anything written on. The dock borrows two of the sub's lights, because every light costs the same wherever it is.
+- Lantern shadows are the dearest thing to draw. `shade` in `view.ts` lets one lantern at a time redraw its own, 30 times a second at most.
+- `npm run build` also leaves `.br` and `.gz` copies of files, which the server sends. Browsers keep files and ask if they are current.
+- Models store positions as 16-bit steps: `art/grot/pack.py` packs them and `assets.ts` unpacks them.
 - A canvas that is redrawn during play needs `willReadFrequently`, or sending it to the graphics card stalls the game.
 - With instanced meshes, a `positionNode` must start from `positionLocal`, or every copy lands on one spot.
 - `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
@@ -117,7 +121,6 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
-- Whether to keep these goblins or buy or commission one is Todd's open decision (see the plan).
 - Nobody has listened to the sounds. Only their level and freedom from errors were checked.
 - The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
 - From inside, divers and their lanterns cannot be seen through the windows.
@@ -129,8 +132,6 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
 - Every room but the helm is sparsely furnished until the art stages.
 - Goblins walk through each other, and small clutter does not block them.
-- The models are about 29 MB and are downloaded again on each visit, because the server does not
-  compress files or let browsers keep them. Fix before the stage 10 playtest.
 - Rooms live in memory. After a server restart, a returning crew gets a fresh, dry sub.
 - `shots` needs its Chrome flags on this computer; the reasons are beside each flag. Do not run
   it while Blender is baking: they share the graphics card, and frame rates mean nothing.

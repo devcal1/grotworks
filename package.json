@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node --watch-path=src/server --watch-path=src/sim --watch-path=src/net --watch-path=src/tuning.ts src/server/main.ts --dev",
-    "build": "vite build",
+    "build": "vite build && node scripts/compress.ts",
     "start": "node src/server/main.ts",
     "check": "node scripts/check.ts",
     "shots": "node scripts/shots.ts",

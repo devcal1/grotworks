@@ -15,6 +15,8 @@ export class Lantern {
   readonly flame = new THREE.Vector3();
   /** Current brightness, around 1. */
   flicker = 1;
+  /** When its shadows were last redrawn. */
+  shaded = -Infinity;
   private readonly glow = uniform(1);
   private readonly power: number;
   private readonly rope: number;
@@ -54,12 +56,14 @@ export class Lantern {
     this.light.position.y = -at.rope;
     if (at.live) {
       this.light.castShadow = true;
-      this.light.shadow.mapSize.set(2048, 2048);
+      this.light.shadow.mapSize.set(1024, 1024);
       this.light.shadow.camera.near = 0.04;
       this.light.shadow.camera.far = 12;
       this.light.shadow.bias = -0.002;
       this.light.shadow.normalBias = 0.02;
-      this.light.shadow.radius = 5;
+      this.light.shadow.radius = 2.5;
+      // The view decides when; see `shade` there.
+      this.light.shadow.autoUpdate = false;
     }
     this.group.add(hang, cage, flame, this.light);
     this.phase = at.x * 3.7;

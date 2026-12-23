@@ -8,6 +8,7 @@ Right is +X. Any replacement goblin needs these bone names and these clip names.
 import json
 import struct
 import numpy as np
+from .pack import pack_positions
 
 # Right-side joints; the left is mirrored. Rest pose: standing, arms out about 30 degrees.
 SHOULDER, ELBOW, WRIST = np.array([.185, .765, .01]), np.array([.292, .60, .03]), np.array([.375, .42, -.02])
@@ -218,8 +219,9 @@ def write_rig(path, meshes=None, clips=None):
         out['meshes'] = []
         byte = lambda a: np.clip(np.asarray(a) * 255 + .5, 0, 255).astype('u1')
         for name, m in meshes.items():
+            steps, unpack = pack_positions(m['co'].astype('<f4'))
             attributes = {
-                'POSITION': add(m['co'].astype('<f4'), 5126, 'VEC3', target=34962, bounds=True),
+                'POSITION': add(steps, 5123, 'VEC3', target=34962, bounds=True),
                 'NORMAL': add(np.pad(np.round(m['normal'] * 127).astype('i1'), ((0, 0), (0, 1))), 5120, 'VEC3', True, 34962),
                 '_TINT': add(byte(np.column_stack([np.sqrt(np.clip(m['tint'], 0, 1)), m['wear']])), 5121, 'VEC4', True, 34962),
                 '_MAT': add(byte(m['mat']), 5121, 'VEC4', True, 34962),
@@ -227,8 +229,11 @@ def write_rig(path, meshes=None, clips=None):
                 'WEIGHTS_0': add(m['weights'].astype('u1'), 5121, 'VEC4', True, 34962),
             }
             views[accessors[attributes['NORMAL']]['bufferView']]['byteStride'] = 4
+            place = accessors[attributes['POSITION']]
+            views[place['bufferView']]['byteStride'] = 8
+            place.update(min=place['min'][:3], max=place['max'][:3])
             index = add(m['tris'].astype('<u4').ravel(), 5125, 'SCALAR', target=34963)
-            out['meshes'].append({'name': name, 'primitives': [{'attributes': attributes, 'indices': index}]})
+            out['meshes'].append({'name': name, 'primitives': [{'attributes': attributes, 'indices': index, 'extras': unpack}]})
             nodes.append({'name': name, 'mesh': len(out['meshes']) - 1, 'skin': 0})
             top.append(len(nodes) - 1)
             said.append(f"{len(m['tris']):,} triangles")

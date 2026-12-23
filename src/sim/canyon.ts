@@ -61,9 +61,14 @@ for (const [i, m] of MARKS.entries()) {
 export function nearest(x: number, z: number): { index: number; away: number } {
   let index = 0;
   let least = Infinity;
-  for (const [i, m] of MARKS.entries()) {
+  // Asked a hundred thousand times while loading, so kept plain.
+  for (let i = 0; i < MARKS.length; i++) {
+    const m = MARKS[i]!;
     const d = (m.x - x) ** 2 + (m.z - z) ** 2;
-    if (d < least) [index, least] = [i, d];
+    if (d < least) {
+      index = i;
+      least = d;
+    }
   }
   return { index, away: Math.sqrt(least) };
 }

@@ -40,7 +40,7 @@ stage says so.
 | Players' computers | Gaming PCs, 60 fps. Ordinary laptops are not a target |
 | Crew | Winnable with two, up to four. Solo starts, for development only |
 | Art | Original models built in Blender from scripts, with our own painted shader |
-| Goblin fallback | Scripted goblins built at stage 3. Todd is deciding whether to keep them or buy or commission a model; the build does not wait |
+| Goblins | The scripted goblins built at stage 3 stay. Todd accepted them on 2026-12-24 |
 | Order | Prove the look, make it fun, then do the full art pass |
 | Testing | One playtest session |
 | Hosting | Todd's PC through a temporary link for the playtest, a small rented server later |
@@ -426,7 +426,7 @@ art is made. A second playtest would be offered only then, and only if Todd want
 
 #### [ ] Stage 13: The crew, finished
 
-- Final goblins (scripted or bought), diving suit, faces and expressions.
+- Final goblins, finished from the scripted ones, diving suit, faces and expressions.
 - Choosing a goblin at the dock: skin, hair, ears and clothing.
 - Better animation for stations, carrying, panic, death and the spare-crew barrel, plus a few
   gestures.
@@ -495,7 +495,7 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 
 | Risk | What we do about it |
 |---|---|
-| Scripted goblins look crude | Decide at stage 3, with a bought or commissioned fallback |
+| Scripted goblins look crude | Settled: Todd accepted them |
 | One playtest may miss problems | Simulated dives first, live tuning and recordings during it |
 | Players drift out of sync | Multiplayer from stage 1, with a two-player check at every stage |
 | Going in and out of the sub is fiddly | It has its own stage before the full dive |

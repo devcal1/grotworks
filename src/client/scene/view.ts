@@ -33,6 +33,7 @@ import { buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
 import { daylight, seaTime } from './sea.ts';
+import { Seabed } from './seabed.ts';
 import { Works } from './works.ts';
 import { headUnder } from '../../sim/lungs.ts';
 import { Voyage } from '../../sim/voyage.ts';
@@ -106,7 +107,7 @@ export class View {
   private floor: number | null = null;
   private bob = 0;
 
-  private constructor(canvas: HTMLCanvasElement, level: Level, assets: Assets, forceWebGL: boolean) {
+  private constructor(canvas: HTMLCanvasElement, level: Level, assets: Assets, seabed: Seabed, forceWebGL: boolean) {
     this.renderer = new THREE.WebGPURenderer({ canvas, forceWebGL, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -171,7 +172,7 @@ export class View {
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     const picture = pass(this.scene, this.camera).getTextureNode();
     this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.4, 0.7, 1)).rgb));
-    this.outside = new Outside(this.renderer, this.camera, level, painted);
+    this.outside = new Outside(this.renderer, this.camera, level, painted, seabed);
     this.dock = new Dock(level, assets, painted, air, this.outside.twin(), [this.lanterns[0]!.light, this.lanterns[1]!.light]);
     this.scene.add(this.dock.group);
 
@@ -186,7 +187,10 @@ export class View {
   }
 
   static async create(canvas: HTMLCanvasElement, level: Level, forceWebGL = false): Promise<View> {
-    const view = new View(canvas, level, await loadAssets(), forceWebGL);
+    const loading = loadAssets();
+    // The canyon needs nothing that has to be fetched, so it is built meanwhile.
+    const seabed = new Seabed();
+    const view = new View(canvas, level, await loading, seabed, forceWebGL);
     await view.renderer.init();
     view.warm();
     return view;
@@ -438,10 +442,24 @@ export class View {
     this.fogDensity.value = this.under ? 0.34 : 0.025;
     (this.scene.background as THREE.Color).copy(this.fogColour.value);
     this.flood.update(time, sub, this.under ? this.camera.position : null, this.motion.slosh);
-    // Only the lanterns near the camera redraw their shadows; the rest would cost as much unseen.
-    for (const { light } of this.lanterns) {
-      if (light.castShadow) light.shadow.autoUpdate = light.getWorldPosition(new THREE.Vector3()).distanceTo(this.camera.position) < 7.5;
+    this.shade(time);
+  }
+
+  /**
+   * Redraw one lantern's shadows at most, whichever near the camera has waited longest. They are the dearest
+   * thing in the sub to draw, so they take turns, and none is redrawn more than 30 times a second.
+   */
+  private shade(time: number): void {
+    let next: Lantern | undefined;
+    // Not `flame`: the dock borrows the light.
+    const at = new THREE.Vector3();
+    for (const lantern of this.lanterns) {
+      if (!lantern.light.castShadow || lantern.light.getWorldPosition(at).distanceTo(this.camera.position) > 7.5) continue;
+      if (!next || lantern.shaded < next.shaded) next = lantern;
     }
+    if (!next || time - next.shaded < 0.03) return;
+    next.shaded = time;
+    next.light.shadow.needsUpdate = true;
   }
   /** Is the camera under water? */
   under = false;

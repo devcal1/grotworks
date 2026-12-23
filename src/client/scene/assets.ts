@@ -19,7 +19,29 @@ export interface Assets {
   dabs: THREE.Texture;
 }
 
-const model = (name: string): Promise<GLTF> => new GLTFLoader().loadAsync(`/models/${name}.glb`);
+async function model(name: string): Promise<GLTF> {
+  const gltf = await new GLTFLoader().loadAsync(`/models/${name}.glb`);
+  gltf.scene.traverse((o) => {
+    if (o instanceof THREE.Mesh) unpack(o.geometry);
+  });
+  return gltf;
+}
+
+/** Models store positions as whole steps across their longest side. See art/grot/pack.py. */
+function unpack(g: THREE.BufferGeometry): void {
+  const { low, size } = g.userData as { low: [number, number, number]; size: number };
+  const packed = g.getAttribute('position');
+  const position = new Float32Array(packed.count * 3);
+  const step = size / 65535;
+  for (let i = 0; i < packed.count; i++) {
+    position[i * 3] = low[0] + packed.getX(i) * step;
+    position[i * 3 + 1] = low[1] + packed.getY(i) * step;
+    position[i * 3 + 2] = low[2] + packed.getZ(i) * step;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+}
 
 async function geometries(name: string): Promise<Map<string, THREE.BufferGeometry>> {
   const { scene } = await model(name);
@@ -31,9 +53,14 @@ async function geometries(name: string): Promise<Map<string, THREE.BufferGeometr
 }
 
 async function picture(name: string, set: (t: THREE.Texture) => void): Promise<THREE.Texture> {
-  const texture = await new THREE.TextureLoader().loadAsync(`/textures/${name}.webp`);
-  texture.colorSpace = THREE.NoColorSpace;
+  const texture = new THREE.Texture();
   set(texture);
+  // Decoded away from the main thread, already the right way up: doing it on first use held up the first frame.
+  const loader = new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', imageOrientation: texture.flipY ? 'flipY' : 'from-image' });
+  texture.image = await loader.loadAsync(`/textures/${name}.webp`);
+  texture.flipY = false;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.needsUpdate = true;
   return texture;
 }
 

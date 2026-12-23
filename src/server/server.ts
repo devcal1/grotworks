@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -133,16 +133,36 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, docked?: boolean): voi
   }
 }
 
+/** The most squeezed copy of a file that a browser says it can read. See scripts/compress.ts. */
+async function smallest(file: string, accepts: string): Promise<{ body: Buffer; encoding?: string }> {
+  for (const [encoding, end] of [['br', '.br'], ['gzip', '.gz']] as const) {
+    if (!new RegExp(`\\b${encoding}\\b(?!\\s*;\\s*q=0(\\.0*)?\\s*(,|$))`).test(accepts)) continue;
+    try {
+      return { body: await readFile(file + end), encoding };
+    } catch { /* Not worth squeezing, or not squeezed yet. */ }
+  }
+  return { body: await readFile(file) };
+}
+
 async function serveBuilt(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]!);
     const file = normalize(join(DIST, path === '/' ? 'index.html' : path));
     if (!file.startsWith(DIST + sep)) throw new Error('outside dist');
-    const body = await readFile(file);
+    const { size, mtimeMs } = await stat(file);
+    // Built code has a new name whenever it changes. Browsers keep the rest too, but ask first if it is still current.
     const forever = path.startsWith('/assets/');
+    const etag = `W/"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`;
+    const headers = { etag, vary: 'accept-encoding', 'cache-control': forever ? 'public, max-age=31536000, immutable' : 'no-cache' };
+    if (req.headers['if-none-match']?.includes(etag)) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    const { body, encoding } = await smallest(file, String(req.headers['accept-encoding'] ?? ''));
     res.writeHead(200, {
-      'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-      'cache-control': forever ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...headers, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': body.length,
+      ...(encoding && { 'content-encoding': encoding }),
     });
     res.end(body);
   } catch {

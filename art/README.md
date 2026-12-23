@@ -22,6 +22,7 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 | `grot/rig.py` | The goblin skeleton, posing by hand and foot position, and rigged model files |
 | `grot/bake.py` | Packs the light map and bakes it in Cycles |
 | `grot/glb.py` | Writes compact model files |
+| `grot/pack.py` | Stores positions in half the space |
 | `grot/stage.py` | `picture()` renders a model on its own, to judge it by |
 
 - Scripts use game coordinates: metres, Y up. Room sizes come from `src/sim/level.ts`, so a

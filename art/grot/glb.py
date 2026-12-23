@@ -2,6 +2,7 @@
 import json
 import struct
 import numpy as np
+from .pack import pack_positions
 
 
 def _arrays(shape, light_uv):
@@ -61,11 +62,14 @@ def write_glb(path, shapes, light_uv=None):
         fields, index = _arrays(shape, (light_uv or {}).get(name))
         attributes = {}
         for field, data, component, kind, normalised in fields:
+            if field == 'POSITION':
+                data, unpack = pack_positions(data)
+                component = 5123
             accessor, attributes[field] = add(data, component, kind, normalised)
             if field == 'POSITION':
-                accessor['min'], accessor['max'] = data.min(0).tolist(), data.max(0).tolist()
+                accessor['min'], accessor['max'] = data[:, :3].min(0).tolist(), data[:, :3].max(0).tolist()
         _, indices = add(index, 5125, 'SCALAR', target=34963)
-        meshes.append({'name': name, 'primitives': [{'attributes': attributes, 'indices': indices}]})
+        meshes.append({'name': name, 'primitives': [{'attributes': attributes, 'indices': indices, 'extras': unpack}]})
         nodes.append({'name': name, 'mesh': len(meshes) - 1})
         total += len(index) // 3
     blob.extend(b'\0' * (-len(blob) % 4))

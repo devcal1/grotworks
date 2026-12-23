@@ -55,8 +55,8 @@ export class Timber {
     this.position.push(p.x, p.y, p.z);
     this.normal.push(n.x, n.y, n.z);
     this.uv.push(u, v);
-    this.tint.push(...tint, wear);
-    this.mat.push(...finish, luck);
+    this.tint.push(tint[0], tint[1], tint[2], wear);
+    this.mat.push(finish[0], finish[1], finish[2], luck);
     return this.position.length / 3 - 1;
   }
 
@@ -73,16 +73,21 @@ export class Timber {
     const tint = this.paint(colour, vary);
     const luck = this.random();
     const [du, dv] = [this.random(0, 9), this.random(0, 9)];
-    const nudge = new Map<string, Vec>();
+    const nudge: Vec[] = [];
+    const which = (s: Vec) => (s[0] > 0 ? 4 : 0) + (s[1] > 0 ? 2 : 0) + (s[2] > 0 ? 1 : 0);
     const signs: Vec[] = [];
     for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) {
       signs.push([a, b, c]);
-      nudge.set(`${a}${b}${c}`, [0, this.random(-crooked, crooked), this.random(-crooked, crooked)]);
+      nudge.push([0, this.random(-crooked, crooked), this.random(-crooked, crooked)]);
     }
     /** The corner `s` as it lies on face `k`. */
     const local = (k: number, s: Vec): Vec => {
-      const n = nudge.get(s.join(''))!;
-      return [0, 1, 2].map((i) => s[i]! * (half[i]! - (i === k ? 0 : bevel)) + n[i]!) as Vec;
+      const n = nudge[which(s)]!;
+      return [
+        s[0] * (half[0] - (k === 0 ? 0 : bevel)) + n[0],
+        s[1] * (half[1] - (k === 1 ? 0 : bevel)) + n[1],
+        s[2] * (half[2] - (k === 2 ? 0 : bevel)) + n[2],
+      ];
     };
     const facet = (corners: { k: number; s: Vec }[], edge: boolean) => {
       const flat = corners.map(({ k, s }) => local(k, s));

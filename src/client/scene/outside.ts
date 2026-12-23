@@ -26,7 +26,7 @@ export class Outside {
   readonly scene = new THREE.Scene();
   readonly bubbles = new Bubbles();
   private readonly world = new THREE.Group();
-  private readonly seabed = new Seabed();
+  private readonly seabed: Seabed;
   private readonly specks = new Specks();
   private readonly beast = new Beast();
   private readonly shell: SubShell;
@@ -43,7 +43,8 @@ export class Outside {
   private readonly eye = new THREE.Vector3();
   private readonly from = uniform(this.eye);
 
-  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: Level, painted: THREE.Material) {
+  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: Level, painted: THREE.Material, seabed: Seabed) {
+    this.seabed = seabed;
     this.shell = new SubShell(level, painted);
     this.hulk = new Hulk(painted);
     this.treasures = new Treasures(painted);
