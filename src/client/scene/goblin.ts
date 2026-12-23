@@ -7,7 +7,7 @@ import type { Assets } from './assets.ts';
 /** What a goblin is doing with its hands. Each is a clip laid over its legs. */
 export type Task = 'carry' | 'hammer' | 'station';
 
-/** What a goblin shows beyond where it is. Nothing in the simulation sets these before stage 4. */
+/** What a goblin shows beyond where it is. */
 export interface Mood {
   task?: Task;
   /** Knocked flat. Turning it off makes the goblin get up. */
@@ -43,6 +43,8 @@ class Spring {
 export class Goblin {
   readonly group = new THREE.Group();
   mood: Mood = {};
+  /** Height of the water it stands in. */
+  readonly wet = { y: -10 };
   /** Did it hit the floor since the last frame, and how fast? Others hear it. */
   landed = 0;
   private readonly rig: Animator;
@@ -78,6 +80,7 @@ export class Goblin {
       o.castShadow = o.receiveShadow = true;
       // Its bounds are those of the rest pose, which a flying goblin leaves.
       o.frustumCulled = false;
+      o.userData = { wet: this.wet };
     });
     this.group.add(model);
     this.rig = new Animator(model, assets.moves);

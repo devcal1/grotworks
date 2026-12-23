@@ -1,21 +1,31 @@
 import * as THREE from 'three/webgpu';
-import { color, densityFogFactor, fog, pass } from 'three/tsl';
+import { densityFogFactor, fog, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { type Level, ROOM } from '../../sim/level.ts';
+import { HELM, type Level, ROOM } from '../../sim/level.ts';
 import { type Body, eyeHeight } from '../../sim/movement.ts';
-import type { Player } from '../../sim/world.ts';
+import type { Patch } from '../../sim/damage.ts';
+import { roomAt, waterAt } from '../../sim/water.ts';
+import type { Player, Sub } from '../../sim/world.ts';
+import { Afloat } from './afloat.ts';
 import { type Assets, loadAssets } from './assets.ts';
 import { Dust } from './dust.ts';
-import { Flood } from './flood.ts';
-import { Goblin, type Mood } from './goblin.ts';
+import { Flood, type Lamp } from './flood.ts';
+import { ease, Goblin, type Mood } from './goblin.ts';
 import { Hands } from './hands.ts';
 import { Lantern } from './lantern.ts';
-import { grade } from './grade.ts';
+import { grade, submerged } from './grade.ts';
+import { Leaks } from './leaks.ts';
 import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
 import { Porthole } from './porthole.ts';
-import { buildRoom } from './room.ts';
+import { buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
+import { buildHelm } from './room.ts';
 
-const GLOOM = '#120b12';
+const GLOOM = new THREE.Color('#120b12');
+const MURK = new THREE.Color('#07282c');
+/** How a shut-up sub looks before the first word from the server. */
+const calm = (level: Level): Sub => ({
+  levels: level.rooms.map((r) => r.rest), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0,
+});
 
 /** Draws the game. Reads state, never changes it. */
 export class View {
@@ -28,12 +38,23 @@ export class View {
   private readonly flood: Flood;
   private readonly dust: Dust;
   private readonly wheel: THREE.Object3D;
+  private readonly level: Level;
+  private readonly leaks: Leaks;
+  private readonly afloat: Afloat;
+  private readonly hatches: HatchDoor[];
+  private readonly crank: THREE.Mesh;
+  /** The water height each room's things are wet to, and its lamps for the water to reflect. */
+  private readonly wet: { y: number }[];
+  private readonly lamps: Lamp[][];
+  private readonly fogColour = uniform(GLOOM.clone());
+  private readonly fogDensity = uniform(0.025);
+  private roll = 0;
   private readonly goblins = new Map<number, Goblin>();
   private hands: Hands | null = null;
   private readonly painted: THREE.Material;
   private readonly flesh: THREE.Material;
   private readonly assets: Assets;
-  /** What each goblin is up to, by player. Later stages fill this in from the simulation. */
+  /** Overrides what a goblin is seen doing, by player, for screenshots. */
   readonly moods = new Map<number, Mood>();
   /** Fixes the camera somewhere, for screenshots. */
   still: { at: [number, number, number]; yaw: number; pitch: number } | null = null;
@@ -50,20 +71,49 @@ export class View {
     // The grade does its own tone mapping.
     this.renderer.toneMapping = THREE.NoToneMapping;
 
-    this.scene.background = new THREE.Color(GLOOM);
-    this.scene.fogNode = fog(color(GLOOM), densityFogFactor(0.025));
+    this.level = level;
+    this.scene.background = GLOOM.clone();
+    this.scene.fogNode = fog(this.fogColour, densityFogFactor(this.fogDensity));
     // For goblins and moving props. The room has its soft light baked in and ignores this.
-    this.scene.add(new THREE.HemisphereLight('#7d74b8', '#4a3440', 0.9));
+    const air = new THREE.HemisphereLight('#7d74b8', '#4a3440', 0.9);
+    this.scene.add(air);
     this.assets = assets;
     this.flesh = fleshMaterial(assets);
     const painted = this.painted = paintedMaterial(assets);
     this.lanterns = level.fittings.lanterns.map((at, i) => new Lantern(at, i, assets, painted));
-    const room = buildRoom(level, assets, this.lanterns.filter((l) => l.light.castShadow).map((l) => l.light));
+    this.wet = level.rooms.map((r) => ({ y: r.rest }));
+    const soak = (o: THREE.Object3D, room: number) => o.traverse((c) => { c.userData.wet = this.wet[room]; });
+    const inRoom = (room: number) => this.lanterns.filter((_, i) => roomAt(level, level.fittings.lanterns[i]!.x, level.fittings.lanterns[i]!.z) === room);
+    this.lamps = level.rooms.map((_, i) => inRoom(i).slice(0, 2).map((l) => ({ at: l.flame, strength: 1 })));
+    // The helm's third lantern hangs over its bilge.
+    this.lamps[0]![1] = { at: this.lanterns[2]!.flame, strength: 0.6 };
+
+    const room = buildHelm(HELM, assets, inRoom(0).filter((l) => l.light.castShadow).map((l) => l.light));
+    soak(room.group, 0);
+    this.scene.add(room.group);
     this.wheel = room.wheel;
+    for (let i = 1; i < level.rooms.length; i++) {
+      const quarters = buildQuarters(level, i, assets, paintedMaterial(assets, { only: [...inRoom(i).map((l) => l.light), air] }));
+      soak(quarters, i);
+      this.scene.add(quarters);
+    }
+    this.hatches = level.hatches.map((h, i) => {
+      const door = new HatchDoor(h, i, assets, painted);
+      soak(door.group, h.rooms[h.swings > 0 ? 1 : 0]);
+      this.scene.add(door.group);
+      return door;
+    });
+    this.crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
+    this.crank.scale.setScalar(2);
+    this.crank.position.set(level.pump.x, level.pump.y - 0.1, level.pump.z + 0.12);
+    this.crank.rotation.y = Math.PI;
+    soak(this.crank, level.rooms.length - 1);
+    this.leaks = new Leaks(assets, painted);
+    this.afloat = new Afloat(assets, painted);
     this.portholes = level.fittings.portholes.map((p) => new Porthole(p));
-    this.flood = new Flood(level.fittings.water);
+    this.flood = new Flood(level, this.lamps);
     this.dust = new Dust(ROOM);
-    this.scene.add(room.group, this.flood.mesh, this.dust.object, ...this.portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    this.scene.add(this.crank, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, ...this.portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -96,16 +146,21 @@ export class View {
     for (const goblin of this.goblins.values()) goblin.hear(at, loudness);
   }
 
-  draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number): void {
+  draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number, sub: Sub = calm(this.level), patches: Patch[] = []): void {
     for (const lantern of this.lanterns) lantern.update(time);
     const main = this.lanterns[0]!;
     bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
     flameAt.value.copy(main.flame);
-    this.flood.setLamp(main.flame, main.flicker);
-    // The lantern hanging over the bilge, for its reflection.
-    const bilge = this.lanterns[2]!;
-    this.flood.setLamp(bilge.flame, 0.6 * bilge.flicker, 1);
-    this.flood.update(time);
+    setGlowTime(time);
+    const surface = (x: number, z: number) => {
+      const room = Math.max(0, roomAt(this.level, x, z));
+      return Math.max(sub.levels[room]!, this.level.rooms[room]!.floors.at(-1)!.y);
+    };
+    for (const [i, wet] of this.wet.entries()) wet.y = sub.levels[i]! + 0.01;
+    for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt);
+    this.crank.rotation.z = sub.crank * Math.PI * 2;
+    this.leaks.update(sub.leaks, patches, surface, time, dt);
+    this.afloat.update(sub.loose, (x, z) => this.wet[Math.max(0, roomAt(this.level, x, z))]!, time, dt);
     this.dust.update(time, main.flame, main.flicker);
     for (const porthole of this.portholes) porthole.update(time);
     // Nobody steers yet: the wheel just worries at its rope.
@@ -126,7 +181,8 @@ export class View {
         this.goblins.set(player.id, goblin);
         this.scene.add(goblin.group);
       }
-      goblin.mood = this.moods.get(player.id) ?? {};
+      goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, sub);
+      goblin.wet.y = waterAt(this.level, sub.levels, player.x, player.z);
       goblin.update(player, time, dt);
       if (!goblin.landed) continue;
       // Everyone but the one who landed.
@@ -142,11 +198,37 @@ export class View {
       this.camera.rotation.set(-0.08, -0.95 + Math.sin(time * 0.15) * 0.06, 0);
       this.floor = null;
     }
-    this.showHands(self, time, dt);
+    this.showHands(self, sub, time, dt);
+    this.plunge(sub, time);
     this.pipeline.render();
   }
 
-  private showHands(self: Player | null, time: number, dt: number): void {
+  /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
+  private moodOf(p: Player, sub: Sub): Mood {
+    const depth = waterAt(this.level, sub.levels, p.x, p.z) - p.y;
+    return { task: p.task ?? undefined, down: p.down > 0, fear: THREE.MathUtils.smoothstep(depth, 0.45, 1.1) };
+  }
+
+  /** Under water everything close is teal and everything far is gone. */
+  private plunge(sub: Sub, time: number): void {
+    const { x, y, z } = this.camera.position;
+    const depth = waterAt(this.level, sub.levels, x, z) - y;
+    this.under = depth > 0.01;
+    submerged.value = this.under ? 1 : 0;
+    this.fogColour.value.copy(this.under ? MURK : GLOOM);
+    this.fogDensity.value = this.under ? 0.34 : 0.025;
+    (this.scene.background as THREE.Color).copy(this.fogColour.value);
+    const room = roomAt(this.level, x, z);
+    this.flood.update(time, sub, this.under ? Math.max(0, room) : -1);
+    // Only the lanterns near the camera redraw their shadows; the rest would cost as much unseen.
+    for (const { light, group } of this.lanterns) {
+      if (light.castShadow) light.shadow.autoUpdate = Math.abs(group.position.x - x) < 7.5;
+    }
+  }
+  /** Is the camera under water? */
+  under = false;
+
+  private showHands(self: Player | null, sub: Sub, time: number, dt: number): void {
     if (this.hands && this.hands.look !== self?.look) {
       this.scene.remove(this.hands.group);
       this.hands.dispose();
@@ -158,12 +240,14 @@ export class View {
       this.scene.add(this.hands.group);
     }
     this.hands.group.visible = !this.still;
-    this.hands.update(self, this.camera, this.moods.get(self.id) ?? {}, time, dt);
+    this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), time, dt);
   }
 
   private placeEyes(self: Body, look: { yaw: number; pitch: number }, dt: number): void {
     const follow = 1 - Math.exp(-16 * dt);
-    this.eye += (eyeHeight(self.crouched) - this.eye) * follow;
+    // Flat on one's back, the world lies on its side.
+    this.eye += ((self.down > 0 ? 0.3 : eyeHeight(self.crouched)) - this.eye) * follow;
+    this.roll = ease(this.roll, self.down > 0 ? 0.55 : 0, self.down > 0 ? 11 : 5, dt);
     // Glide over stairs, but track jumps and falls exactly.
     if (this.floor === null || !self.grounded || Math.abs(self.y - this.floor) > 0.5) this.floor = self.y;
     else this.floor += (self.y - this.floor) * follow;
@@ -171,6 +255,6 @@ export class View {
     this.bob += speed * dt * 4.2;
     const sway = Math.min(speed / 3.3, 1);
     this.camera.position.set(self.x, this.floor + this.eye - Math.abs(Math.sin(this.bob)) * 0.022 * sway, self.z);
-    this.camera.rotation.set(look.pitch, look.yaw, Math.cos(this.bob) * 0.003 * sway);
+    this.camera.rotation.set(look.pitch, look.yaw, Math.cos(this.bob) * 0.003 * sway + this.roll);
   }
 }

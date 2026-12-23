@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 4**
+**Next stage: 5**
 
 ## How we work
 
@@ -58,6 +58,8 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Tilting sub:** the floor stays level in the simulation. Tilt is faked with camera sway,
   swinging props, sloshing water and sound, so walking never jitters.
 - **Goblins pass through each other** for now, which keeps movement smooth over the network.
+- **Bilge pump:** water leaves only through a hand-cranked pump in the engine room, so a flooded
+  compartment must be drained aft through open hatches. Added at stage 4.
 - **Voice** is Discord.
 - **Name:** "Grotworks" is a working title. Claude asks before the game goes online.
 
@@ -105,6 +107,7 @@ Models, symbols and interface are original. The references set the style and are
   but is not tuned for it.
 - **Lighting:** a few baked lights for mood, with live shadows from one or two lanterns only.
   Fixed scenery takes its soft light from a light map; moving things are lit live.
+  Until stage 12, rooms aft of the helm are lit live too, each by its own lanterns only.
 - **Models** store colour, wear and metal at each corner instead of using textures. One painted
   material draws them all.
 - **Networking:** WebSockets. The server owns the sub, water, oxygen, monsters and players,
@@ -203,7 +206,7 @@ animation names.
 These stages use quick, plain shapes under the lighting and materials from part A. They will
 look moody, not finished.
 
-#### [ ] Stage 4: The sub floods
+#### [x] Stage 4: The sub floods
 
 *Goal: the first real game: water is coming in and there are not enough hands.*
 

@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ROOM, TEST_ROOM } from '../src/sim/level.ts';
+import { SUB } from '../src/sim/level.ts';
+import { surroundings } from '../src/sim/water.ts';
 import { type Body, BUTTON, hasRoom, bodyHeight, stepBody } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
 
-const { boxes } = TEST_ROOM;
+const { boxes } = SUB;
+const open = SUB.hatches.map(() => true);
+const dry = surroundings(SUB, { open, levels: SUB.rooms.map((r) => r.rest) });
 const at = (x: number, y: number, z: number, yaw = 0): Body => ({
-  x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, crouched: false, grounded: true,
+  x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, crouched: false, grounded: true, down: 0,
 });
-function hold(body: Body, buttons: number, steps: number, yaw = body.yaw) {
-  for (let i = 0; i < steps; i++) stepBody(body, { seq: i, buttons, yaw, pitch: 0 }, boxes);
+function hold(body: Body, buttons: number, steps: number, yaw = body.yaw, around = dry) {
+  for (let i = 0; i < steps; i++) stepBody(body, { seq: i, buttons, yaw, pitch: 0 }, around);
   return body;
 }
 const EAST = -Math.PI / 2;
@@ -49,13 +52,24 @@ test('fits under the table only when crouching, and cannot stand up there', () =
   assert.ok(low.crouched);
 });
 
-test('random play never leaves the room or ends up inside anything', () => {
+test('walks the length of the sub through every hatch', () => {
+  const b = hold(at(-3, 0, 0, Math.PI / 2), BUTTON.forward, 160);
+  assert.ok(b.x < -20 && b.y === SUB.rooms.at(-1)!.floors[0]!.y, `stopped at ${b.x},${b.y}`);
+});
+
+test('random play never leaves the sub or ends up inside anything, dry or flooded', () => {
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const b = at(0, 0, 0);
-  for (let i = 0; i < 4000; i++) {
-    hold(b, Math.floor(random() * 64), 1 + Math.floor(random() * 12), random() * 6.28);
-    assert.ok(Math.abs(b.x) < ROOM.halfX && Math.abs(b.z) < ROOM.halfZ && b.y >= ROOM.low, `escaped at ${b.x},${b.y},${b.z}`);
-    assert.ok(hasRoom(boxes, b.x, b.y, b.z, bodyHeight(b.crouched) - 0.01), `stuck at ${b.x},${b.y},${b.z}`);
+  for (const depth of [-1, 0.6, 1.3, 2.05, 2.6]) {
+    const around = surroundings(SUB, { open, levels: SUB.rooms.map((r, i) => Math.min(r.ceiling, Math.max(r.rest, depth - i * 0.1))) });
+    for (const x of [0, -10, -17, -20.7]) {
+      const b = at(x, 0, x === -20.7 ? 1.5 : 0);
+      for (let i = 0; i < 700; i++) {
+        hold(b, Math.floor(random() * 64), 1 + Math.floor(random() * 12), random() * 6.28, around);
+        const where = `${b.x},${b.y},${b.z} at depth ${depth}`;
+        assert.ok(b.x > -26.5 && b.x < 5 && Math.abs(b.z) < 3.5 && b.y >= -0.44 && b.y < 2.6, `escaped at ${where}`);
+        assert.ok(hasRoom(boxes, b.x, b.y, b.z, bodyHeight(b.crouched) - 0.01), `stuck at ${where}`);
+      }
+    }
   }
 });

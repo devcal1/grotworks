@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ROOM, TEST_ROOM } from '../src/sim/level.ts';
+import { HELM, ROOM } from '../src/sim/level.ts';
 
 const BLENDER = process.env.BLENDER ?? join(homedir(), '.local/opt/blender-5.2.6/blender');
 /** What can be built, and how. The two brushes are separate so they can be painted at once. */
@@ -34,7 +34,7 @@ if (unknown.length) {
 const root = resolve(import.meta.dirname, '..');
 for (const folder of ['public/models', 'public/textures']) mkdirSync(join(root, folder), { recursive: true });
 const level = join(tmpdir(), `grotworks-level-${process.pid}.json`);
-writeFileSync(level, JSON.stringify({ room: ROOM, ...TEST_ROOM }));
+writeFileSync(level, JSON.stringify({ room: ROOM, ...HELM }));
 
 const results = await Promise.all((wanted.length ? wanted : names).map((name) => new Promise<boolean>((done) => {
   const started = performance.now();

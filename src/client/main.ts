@@ -1,7 +1,10 @@
-import { TEST_ROOM } from '../sim/level.ts';
+import { SUB } from '../sim/level.ts';
+import { findTarget } from '../sim/use.ts';
 import { cleanCode } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
+import { Sound } from './audio.ts';
 import { Controls } from './input.ts';
+import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
 import { View } from './scene/view.ts';
 import { Session, type TokenStore } from './session.ts';
@@ -55,18 +58,24 @@ const session = new Session({
   },
 });
 const controls = new Controls(canvas, (captured) => menu.setPlaying(captured));
+const sound = new Sound(SUB);
+const prompt = new Prompt();
 const menu: Menu = new Menu({
   start: () => session.join(),
   join: (code) => session.join(cleanCode(code)),
-  play: () => void controls.capture(),
+  play: () => {
+    sound.start();
+    void controls.capture();
+  },
   leave: () => {
+    sound.stop();
     session.leave();
     setLink('');
   },
 });
 
 async function run(): Promise<void> {
-  const view = await View.create(canvas, TEST_ROOM, query.has('webgl'));
+  const view = await View.create(canvas, SUB, query.has('webgl'));
   console.info(`Drawing with ${view.backend}`);
 
   const linked = cleanCode(query.get('crew') ?? '');
@@ -88,12 +97,17 @@ async function run(): Promise<void> {
       oriented = true;
     }
     for (; owed >= STEP_MS; owed -= STEP_MS) session.step(controls.take(), controls.yaw, controls.pitch);
-    view.draw(session.self(owed / STEP_MS), controls, session.others(now), now / 1000, elapsed / 1000);
+    const me = session.self(owed / STEP_MS);
+    const scene = session.scene(now);
+    view.draw(me, controls, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
+    const { latest } = session;
+    prompt.show(me && latest && controls.captured && !me.down ? findTarget(SUB, latest.leaks, me) : null, latest, me?.work ?? 0);
+    if (me && scene) sound.update(me, scene.others, scene.sub, session.patches.length, view.under, elapsed / 1000);
     frames++;
   });
 
   // Lets the screenshot script look around and measure. Not used by the game.
-  if (query.has('debug')) Object.assign(window, { grotworks: { session, controls, view, frames: () => frames } });
+  if (query.has('debug')) Object.assign(window, { grotworks: { session, controls, view, sound, frames: () => frames } });
 }
 
 run().catch((error) => {

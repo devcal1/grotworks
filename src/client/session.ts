@@ -1,7 +1,9 @@
 import { type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
-import { TEST_ROOM } from '../sim/level.ts';
-import { type Body, type Input, stepBody } from '../sim/movement.ts';
-import type { Player } from '../sim/world.ts';
+import type { Patch } from '../sim/damage.ts';
+import { SUB } from '../sim/level.ts';
+import { type Body, type Input, stepBody, type Surroundings } from '../sim/movement.ts';
+import { surroundings } from '../sim/water.ts';
+import type { Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 
 /**
@@ -26,14 +28,13 @@ export interface SessionOptions {
   onStatus?(status: Status, why?: Refusal): void;
 }
 
-interface Snapshot { tick: number; players: Player[] }
+interface Snapshot { tick: number; players: Player[]; sub: Sub }
 
 const STEP_MS = 1000 / TUNING.net.stepsPerSecond;
 /** The longest wait between snapshots when none are late. */
 const SNAPSHOT_GAP_MS = Math.ceil(TUNING.net.stepsPerSecond / TUNING.net.snapshotsPerSecond) * STEP_MS;
 const SILENCE_MS = 6000;
 const TIMING_SAMPLES = 40;
-const boxes = TEST_ROOM.boxes;
 
 export class Session {
   status: Status = 'idle';
@@ -57,6 +58,13 @@ export class Session {
   private slip = { x: 0, y: 0, z: 0 };
   /** Largest correction so far, in metres. Should stay near zero until something shoves us. */
   worstCorrection = 0;
+
+  /** Every mended leak so far. Replaced, never changed, when there are more. */
+  patches: Patch[] = [];
+  /** What our own goblin's hands are doing, by the server's latest word. */
+  private hands: Pick<Player, 'task' | 'work'> = { task: null, work: 0 };
+  /** The latest state of the sub, for predicting our own movement in it. */
+  private around: Surroundings | null = null;
 
   private snapshots: Snapshot[] = [];
   private timing: number[] = [];
@@ -128,6 +136,8 @@ export class Session {
     this.body = this.before = null;
     this.slip = { x: 0, y: 0, z: 0 };
     this.snapshots = [];
+    this.patches = [];
+    this.around = null;
     this.timing = [];
     this.playback = null;
     const { socket } = this;
@@ -174,6 +184,8 @@ export class Session {
       if (this.timing.length > TIMING_SAMPLES) this.timing.shift();
       this.snapshots.push(message);
       if (this.snapshots.length > TIMING_SAMPLES) this.snapshots.shift();
+      if (message.patches) this.patches = message.patches;
+      this.around = surroundings(SUB, message.sub);
       const me = message.players.find((p) => p.id === this.id);
       if (me) this.settle(me);
       this.setStatus('playing');
@@ -184,8 +196,9 @@ export class Session {
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
     this.look = me.look;
+    this.hands = { task: me.task, work: me.work };
     const body = bodyOf(me);
-    for (const input of this.pending) stepBody(body, input, boxes);
+    for (const input of this.pending) stepBody(body, input, this.around!);
     if (this.body && this.before) {
       const dx = body.x - this.body.x;
       const dy = body.y - this.body.y;
@@ -207,13 +220,13 @@ export class Session {
   /** Call exactly once per simulation step with what the player is pressing. */
   step(buttons: number, yaw: number, pitch: number): void {
     if (this.socket && performance.now() - this.lastHeard > SILENCE_MS) this.socket.close();
-    if (this.status !== 'playing' || !this.body) return;
+    if (this.status !== 'playing' || !this.body || !this.around) return;
     const input: Input = { seq: ++this.seq, buttons, yaw: yaw % (Math.PI * 2), pitch };
     this.pending.push(input);
     if (this.pending.length > 90) this.pending.shift();
     this.send({ t: 'input', inputs: [input] });
     this.before = { ...this.body };
-    stepBody(this.body, input, boxes);
+    stepBody(this.body, input, this.around);
     for (const axis of ['x', 'y', 'z'] as const) this.slip[axis] *= 0.8;
   }
 
@@ -224,13 +237,22 @@ export class Session {
     mix.x += this.slip.x;
     mix.y += this.slip.y;
     mix.z += this.slip.z;
-    return { ...mix, id: this.id, look: this.look, awake: true, seq: this.seq };
+    return { ...mix, id: this.id, look: this.look, awake: true, seq: this.seq, ...this.hands };
   }
 
   /** Everyone else, slightly in the past so there is always a next position to move towards. */
   others(now: number): Player[] {
-    const last = this.snapshots.at(-1);
-    if (!last) return [];
+    return this.scene(now)?.others ?? [];
+  }
+
+  /** The sub's latest known state, for deciding what our own hands can reach. */
+  get latest(): Sub | null {
+    return this.snapshots.at(-1)?.sub ?? null;
+  }
+
+  /** Everyone else and the sub, all from the same moment slightly in the past. */
+  scene(now: number): { others: Player[]; sub: Sub } | null {
+    if (!this.snapshots.length) return null;
 
     // Show things late enough to cover the slowest recent snapshot, easing towards that point.
     const target = Math.max(...this.timing) + SNAPSHOT_GAP_MS + 10;
@@ -249,20 +271,20 @@ export class Session {
     const to = this.snapshots[i + 1] ?? from;
     const part = to === from ? 0 : Math.max(0, Math.min(1, (tick - from.tick) / (to.tick - from.tick)));
 
-    const result: Player[] = [];
+    const others: Player[] = [];
     for (const b of to.players) {
       if (b.id === this.id) continue;
       const a = from.players.find((p) => p.id === b.id) ?? b;
       const jumped = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2;
-      result.push({ ...b, ...blend(jumped ? b : a, b, part) });
+      others.push({ ...b, ...blend(jumped ? b : a, b, part) });
     }
-    return result;
+    return { others, sub: blendSub(from.sub, to.sub, part) };
   }
 }
 
 function bodyOf(p: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded } = p;
-  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded };
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down };
 }
 
 function blend(a: Body, b: Body, t: number): Body {
@@ -272,6 +294,19 @@ function blend(a: Body, b: Body, t: number): Body {
     x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
     vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
     yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
-    crouched: b.crouched, grounded: b.grounded,
+    crouched: b.crouched, grounded: b.grounded, down: b.down,
+  };
+}
+
+function blendSub(a: Sub, b: Sub, t: number): Sub {
+  const mix = (from: number, to: number) => from + (to - from) * t;
+  return {
+    ...b,
+    levels: b.levels.map((level, i) => mix(a.levels[i]!, level)),
+    crank: mix(a.crank, b.crank),
+    loose: b.loose.map((item, i) => {
+      const was = a.loose[i]!;
+      return { ...item, x: mix(was.x, item.x), y: mix(was.y, item.y), z: mix(was.z, item.z), yaw: mix(was.yaw, item.yaw) };
+    }),
   };
 }

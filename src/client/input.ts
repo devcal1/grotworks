@@ -7,6 +7,7 @@ const KEYS: Record<string, number> = {
   KeyD: BUTTON.right, ArrowRight: BUTTON.right,
   Space: BUTTON.jump,
   // Not Ctrl: Ctrl+W would close the tab mid-dive.
+  KeyE: BUTTON.use,
   KeyC: BUTTON.crouch, ShiftLeft: BUTTON.crouch, ShiftRight: BUTTON.crouch,
 };
 const RADIANS_PER_PIXEL = 0.0022;

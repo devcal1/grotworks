@@ -1,7 +1,7 @@
 import { TUNING } from '../tuning.ts';
 import type { Box } from './level.ts';
 
-export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32 } as const;
+export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64 } as const;
 
 /** One step's worth of intent. The browser and server run the same inputs through `stepBody`. */
 export interface Input {
@@ -18,6 +18,17 @@ export interface Body {
   pitch: number;
   crouched: boolean;
   grounded: boolean;
+  /** Steps left lying on the floor. */
+  down: number;
+}
+
+/** What a goblin moves through. See water.ts for how it follows from the state of the sub. */
+export interface Surroundings {
+  boxes: Box[];
+  /** Height of the water's surface at a place; -Infinity where there is none. */
+  waterAt(x: number, z: number): number;
+  /** How fast the water there is moving. */
+  currentAt(x: number, z: number): { x: number; z: number };
 }
 
 export const STEP = 1 / TUNING.net.stepsPerSecond;
@@ -49,9 +60,50 @@ function groundBelow(boxes: Box[], x: number, z: number, limit: number): number 
   return top;
 }
 
+/**
+ * Push an upright cylinder at (x, z) out of every box it overlaps between two heights.
+ * Returns where it ends up.
+ */
+export function pushOut(boxes: Box[], x: number, z: number, radius: number, low: number, high: number): { x: number; z: number } {
+  // A few passes settle corners where one push leads into another box.
+  for (let pass = 0; pass < 3; pass++) {
+    let pushed = false;
+    for (const b of boxes) {
+      if (b.y1 <= low + EPS || b.y0 >= high - EPS) continue;
+      const nearX = Math.min(Math.max(x, b.x0), b.x1);
+      const nearZ = Math.min(Math.max(z, b.z0), b.z1);
+      const dx = x - nearX;
+      const dz = z - nearZ;
+      const gap = Math.hypot(dx, dz);
+      if (gap >= radius - 1e-9) continue;
+      pushed = true;
+      if (gap > 1e-6) {
+        x = nearX + (dx / gap) * radius;
+        z = nearZ + (dz / gap) * radius;
+      } else {
+        // Centre is inside the box: leave by the nearest side.
+        const exits = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z];
+        const nearest = exits.indexOf(Math.min(...exits));
+        if (nearest === 0) x = b.x0 - radius;
+        else if (nearest === 1) x = b.x1 + radius;
+        else if (nearest === 2) z = b.z0 - radius;
+        else z = b.z1 + radius;
+      }
+    }
+    if (!pushed) break;
+  }
+  return { x, z };
+}
+
+/** Is this body off its feet in deep water? A little stickiness stops it bobbing in and out. */
+export function isSwimming(body: Body, water: number): boolean {
+  return water - body.y > (body.grounded ? G.swimDepth : G.swimDepth * 0.75);
+}
+
 /** Advance a body by exactly one step. Pure and deterministic: no clock, no randomness. */
-export function stepBody(body: Body, input: Input, boxes: Box[]): void {
-  const on = (bit: number) => (input.buttons & bit) !== 0;
+export function stepBody(body: Body, input: Input, around: Surroundings): void {
+  const { boxes } = around;
+  const on = (bit: number) => body.down === 0 && (input.buttons & bit) !== 0;
   body.yaw = input.yaw;
   body.pitch = input.pitch;
 
@@ -65,55 +117,59 @@ export function stepBody(body: Body, input: Input, boxes: Box[]): void {
     ahead *= Math.SQRT1_2;
     side *= Math.SQRT1_2;
   }
-  const speed = body.crouched ? G.crouchSpeed : G.walkSpeed;
+  const water = around.waterAt(body.x, body.z);
+  const depth = water - body.y;
+  const swimming = isSwimming(body, water);
+  if (swimming) body.grounded = false;
+  const wading = Math.min(Math.max((depth - G.wadeDepth) / (G.swimDepth - G.wadeDepth), 0), 1);
+  const speed = swimming ? G.swimSpeed : (body.crouched ? G.crouchSpeed : G.walkSpeed) * (1 - (1 - G.wadeSlow) * wading);
   const sin = Math.sin(body.yaw);
   const cos = Math.cos(body.yaw);
-  const grip = 1 - Math.exp(-(body.grounded ? G.groundGrip : G.airGrip) * STEP);
-  body.vx += ((-sin * ahead + cos * side) * speed - body.vx) * grip;
-  body.vz += ((-cos * ahead - sin * side) * speed - body.vz) * grip;
+  const hold = body.down > 0 ? G.downGrip : swimming ? G.airGrip * 1.6 : body.grounded ? G.groundGrip : G.airGrip;
+  const grip = 1 - Math.exp(-hold * STEP);
+  let wantX = (-sin * ahead + cos * side) * speed;
+  let wantZ = (-cos * ahead - sin * side) * speed;
+  if (depth > G.wadeDepth) {
+    // Moving water carries swimmers whole, and tugs at anyone standing in it.
+    const current = around.currentAt(body.x, body.z);
+    const carried = swimming || body.down > 0 ? 1 : 0.6 * wading;
+    wantX += current.x * carried;
+    wantZ += current.z * carried;
+  }
+  body.vx += (wantX - body.vx) * grip;
+  body.vz += (wantZ - body.vz) * grip;
+  if (body.down > 0) body.down--;
 
   if (body.grounded && on(BUTTON.jump)) {
-    body.vy = G.jumpSpeed;
+    body.vy = G.jumpSpeed * (1 - 0.45 * wading);
     body.grounded = false;
   }
 
-  moveAcross(body, height, boxes);
-  moveVertically(body, height, boxes);
+  moveAcross(body, height, boxes, swimming);
+  if (swimming) {
+    let rise = Math.max(-1.6, Math.min(1.6, (water - G.floatDepth - body.y) * 4));
+    if (on(BUTTON.crouch)) rise = -G.diveSpeed;
+    else if (on(BUTTON.jump)) rise = Math.min(rise * 2, G.diveSpeed * 1.4);
+    body.vy += (rise - body.vy) * (1 - Math.exp(-6 * STEP));
+    moveVertically(body, height, boxes, false);
+    // Feet on the bottom in deep water still count as swimming.
+    if (body.grounded && water - body.y > G.swimDepth * 0.9) body.grounded = false;
+  } else moveVertically(body, height, boxes, true);
 }
 
-function moveAcross(body: Body, height: number, boxes: Box[]): void {
+function moveAcross(body: Body, height: number, boxes: Box[], swimming: boolean): void {
   const fromX = body.x;
   const fromZ = body.z;
-  const climb = body.grounded ? G.stepHeight : 0;
-  let x = fromX + body.vx * STEP;
-  let z = fromZ + body.vz * STEP;
+  const climb = swimming ? G.swimClimb : body.grounded ? G.stepHeight : 0;
+  let { x, z } = pushOut(boxes, fromX + body.vx * STEP, fromZ + body.vz * STEP, G.radius, body.y + climb, body.y + height);
 
-  // A few passes settle corners where one push leads into another box.
-  for (let pass = 0; pass < 3; pass++) {
-    let pushed = false;
-    for (const b of boxes) {
-      if (b.y1 <= body.y + climb + EPS || b.y0 >= body.y + height - EPS) continue;
-      const nearX = Math.min(Math.max(x, b.x0), b.x1);
-      const nearZ = Math.min(Math.max(z, b.z0), b.z1);
-      const dx = x - nearX;
-      const dz = z - nearZ;
-      const gap = Math.hypot(dx, dz);
-      if (gap >= G.radius - 1e-9) continue;
-      pushed = true;
-      if (gap > 1e-6) {
-        x = nearX + (dx / gap) * G.radius;
-        z = nearZ + (dz / gap) * G.radius;
-      } else {
-        // Centre is inside the box: leave by the nearest side.
-        const exits = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z];
-        const nearest = exits.indexOf(Math.min(...exits));
-        if (nearest === 0) x = b.x0 - G.radius;
-        else if (nearest === 1) x = b.x1 + G.radius;
-        else if (nearest === 2) z = b.z0 - G.radius;
-        else z = b.z1 + G.radius;
-      }
+  if (swimming) {
+    // Clamber over sills and steps.
+    const ledge = groundBelow(boxes, x, z, body.y + climb);
+    if (ledge > body.y + EPS) {
+      if (hasRoom(boxes, x, ledge, z, height)) body.y = ledge;
+      else [x, z] = [fromX, fromZ];
     }
-    if (!pushed) break;
   }
 
   // Follow small ledges up and down while walking.
@@ -135,12 +191,12 @@ function moveAcross(body: Body, height: number, boxes: Box[]): void {
   body.z = z;
 }
 
-function moveVertically(body: Body, height: number, boxes: Box[]): void {
+function moveVertically(body: Body, height: number, boxes: Box[], falls: boolean): void {
   if (body.grounded) {
     body.vy = 0;
     return;
   }
-  body.vy = Math.max(body.vy - G.gravity * STEP, -G.maxFall);
+  if (falls) body.vy = Math.max(body.vy - G.gravity * STEP, -G.maxFall);
   const fromY = body.y;
   let y = fromY + body.vy * STEP;
   if (body.vy <= 0) {

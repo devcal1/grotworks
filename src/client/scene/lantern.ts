@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, normalLocal, normalView, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, color, float, normalLocal, normalView, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
 import type { Level } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
 
 const WARM = '#ffc083';
+/** Length of the rope `hang_0` was made for. */
+const HANG_0_ROPE = 0.72;
 
 /** A hanging lantern that sways and flickers. Live ones cast moving shadows; they are costly. */
 export class Lantern {
@@ -19,12 +21,20 @@ export class Lantern {
   private readonly live: boolean;
 
   constructor(at: Level['fittings']['lanterns'][number], index: number, assets: Assets, painted: THREE.Material) {
-    this.power = at.live ? 15 : 5;
+    this.power = at.live ? 15 : index < 3 ? 5 : 6;
     this.live = at.live;
     this.rope = at.rope;
     this.group.position.set(at.x, at.y, at.z);
-    const hang = new THREE.Mesh(assets.props.get(`hang_${index}`)!, painted);
-    const cage = new THREE.Mesh(assets.props.get('lantern')!, cageMaterial(this.glow));
+    // The helm's have chains made to measure; the others stretch one of those.
+    const made = assets.props.get(`hang_${index}`);
+    const chain = made ?? assets.props.get('hang_0')!;
+    const hang = new THREE.Mesh(chain, painted);
+    if (!made) {
+      chain.computeBoundingBox();
+      const long = -chain.boundingBox!.min.y;
+      hang.scale.y = (long - (HANG_0_ROPE - at.rope)) / long;
+    }
+    const cage = new THREE.Mesh(assets.props.get('lantern')!, cageMaterial(this.glow, at.tint));
     cage.position.y = -at.rope;
     cage.rotation.y = index * 2.1;
     cage.castShadow = hang.castShadow = at.live;
@@ -34,12 +44,13 @@ export class Lantern {
     const height = smoothstep(-0.03, 0.075, positionLocal.y);
     const core = normalView.z.clamp(0, 1);
     material.colorNode = vec3(1, float(0.72).sub(height.mul(0.42)), float(0.34).sub(height.mul(0.3))).mul(core.mul(14).add(8)).mul(this.glow);
+    if (at.tint) material.colorNode = color(at.tint).mul(core.mul(9).add(5)).mul(this.glow);
     const profile = [[0, -0.035], [0.017, -0.03], [0.026, -0.012], [0.024, 0.01], [0.013, 0.042], [0.004, 0.07], [0, 0.082]];
     const flame = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 12), material);
     flame.position.y = -at.rope;
     this.flameShape = flame;
 
-    this.light = new THREE.PointLight(WARM, this.power, 0, 2);
+    this.light = new THREE.PointLight(at.tint ?? WARM, this.power, index < 3 ? 0 : 11, 2);
     this.light.position.y = -at.rope;
     if (at.live) {
       this.light.castShadow = true;
@@ -74,12 +85,12 @@ export class Lantern {
  * The cage is so close to the flame that real lighting burns it out to white. Instead its
  * inside glows warmly and its outside stays dark iron.
  */
-function cageMaterial(glow: THREE.UniformNode<'float', number>): THREE.MeshBasicNodeMaterial {
+function cageMaterial(glow: THREE.UniformNode<'float', number>, tint?: string): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial();
   const paint = attribute<'vec4'>('_tint', 'vec4');
   const inward = normalLocal.dot(positionLocal.normalize().negate());
   const lit = smoothstep(-0.35, 0.9, inward).mul(2.6).add(0.12).mul(glow);
   const edge = paint.w.mul(0.05);
-  material.colorNode = paint.xyz.mul(paint.xyz).add(edge).mul(vec3(1, 0.6, 0.3)).mul(lit);
+  material.colorNode = paint.xyz.mul(paint.xyz).add(edge).mul(vec3(...(tint ? new THREE.Color(tint).toArray() : [1, 0.6, 0.3] as const))).mul(lit);
   return material;
 }

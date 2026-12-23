@@ -1,9 +1,10 @@
 /**
  * Pictures of the running game in a real Chrome window, with walking goblins in shot, plus the
  * frame rate and any browser errors.
- * Usage: npm run shots -- [output folder] [--webgl] [--room] [--goblins[=name,name]]
+ * Usage: npm run shots -- [output folder] [--webgl] [--room] [--sub[=name,name]] [--goblins[=name,name]]
  * --room takes only the empty room from fixed spots, for judging the art. --goblins poses the crew
  * for portraits, every movement, and the player's own hands; name some to take only those.
+ * --sub tours every room dry, then leaking, flooded and under water, with goblins at work.
  * Headless Chrome does not reach the graphics card here, so a window appears briefly.
  */
 import { mkdirSync } from 'node:fs';
@@ -12,7 +13,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { Session } from '../src/client/session.ts';
 import { startServer } from '../src/server/server.ts';
+import { SUB } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
+import { volumeAt } from '../src/sim/water.ts';
 
 /** Where to stand and look to judge the room. Yaw 0 faces -Z, positive turns left. */
 const SPOTS: Record<string, { at: [number, number, number]; yaw: number; pitch: number }> = {
@@ -56,6 +59,54 @@ const HANDS: Record<string, { yaw: number; pitch: number; mood?: object; buttons
   'hands-station': { yaw: -1.45, pitch: -0.1, mood: { task: 'station' } },
 };
 
+type Spot = { at: [number, number, number]; yaw: number; pitch: number };
+/** Tours of the whole sub: how full each room is, which leaks are open, and what the goblins do. */
+interface Tour extends Spot {
+  levels?: number[];
+  shut?: number[];
+  leaks?: { panel: number; along: number; y: number; size: number; fixed?: number }[];
+  /** Goblins standing somewhere, looking somewhere, holding buttons. */
+  crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean }[];
+  /** Stand the player here, and see through its eyes instead of a fixed camera. */
+  own?: [number, number, number];
+  wait?: number;
+}
+const WEST = Math.PI / 2;
+const TOURS: Record<string, Tour> = {
+  'dry-doorway': { at: [-1.2, 1.2, -0.2], yaw: WEST, pitch: -0.05 },
+  'dry-hold': { at: [-6.2, 1.3, 0.4], yaw: WEST - 0.1, pitch: -0.08, crew: [{ x: -11, z: -0.6, yaw: -1.2 }, { x: -9, z: 1.6, yaw: 1 }] },
+  'dry-hold-bow': { at: [-13.9, 1.3, 0.9], yaw: -WEST + 0.1, pitch: -0.06 },
+  'dry-gangway': { at: [-14.2, 1.2, 0], yaw: WEST, pitch: -0.05 },
+  'dry-sonar': { at: [-15.5, 1.25, -1.6], yaw: WEST - 0.25, pitch: -0.1 },
+  'dry-lock': { at: [-15.4, 1.3, 1.5], yaw: WEST + 0.35, pitch: -0.25 },
+  'dry-engine': { at: [-20.1, 1.2, -1.6], yaw: WEST + 0.35, pitch: -0.08 },
+  'dry-pump': { at: [-23.2, 1.1, 1.3], yaw: -WEST - 0.6, pitch: -0.12, crew: [{ x: -20.5, y: -0.34, z: 2.1, yaw: Math.PI, buttons: BUTTON.use }] },
+  shut: { at: [-8.2, 1.2, -0.6], yaw: -WEST - 0.05, pitch: -0.05, shut: [0] },
+  drip: { at: [-9.3, 1.1, 1.6], yaw: 2.7, pitch: -0.08, leaks: [{ panel: 6, along: 0.5, y: 1.2, size: 0.15 }] },
+  jets: {
+    at: [-7.6, 1.2, 0.9], yaw: 1.95, pitch: -0.1, levels: [0.05, 0.25, 0, 0.2, 0, 0], wait: 1400,
+    leaks: [{ panel: 6, along: 0.3, y: 1.2, size: 0.95 }, { panel: 6, along: 0.9, y: 0.9, size: 0.6, fixed: 0.45 }, { panel: 4, along: 0.6, y: 1.3, size: 0.75 }],
+    crew: [{ x: -9.6, z: 2.8, yaw: 2.65, pitch: -0.1, buttons: BUTTON.use }, { x: -10.45, z: 1.4, yaw: 0.6 }],
+  },
+  'helm-jet': {
+    at: [0.6, 1.2, 0.2], yaw: 3.7, pitch: -0.12, levels: [0.12, 0.05, 0, 0, 0, 0],
+    leaks: [{ panel: 2, along: 0.5, y: 0.95, size: 0.9 }], crew: [{ x: 3.0, z: 2.75, yaw: 2.6, buttons: BUTTON.use }],
+  },
+  pouring: { at: [-8.6, 1.35, 1.2], yaw: -WEST + 0.25, pitch: -0.22, levels: [1.0, 0.1, 0, 0, 0, 0] },
+  flooded: { at: [-6.4, 1.75, 0.6], yaw: WEST, pitch: -0.16, levels: [1.15, 1.15, 1.1, 1.1, 1.1, 1.0], wait: 3500, crew: [{ x: -10.5, y: 0.2, z: -0.6, yaw: -1.4 }, { x: -9, y: 0.2, z: 1.5, yaw: 1 }] },
+  'flooded-helm': { at: [-3.9, 1.7, 1.9], yaw: -0.95, pitch: -0.12, levels: [0.9, 0.9, 0.8, 0.8, 0.8, 0.8], wait: 2500 },
+  floored: {
+    at: [-7.8, 1.1, 0.6], yaw: 2.1, pitch: -0.25, wait: 1100, leaks: [{ panel: 6, along: 0.4, y: 1.1, size: 0.95 }],
+    // Held down, because taking the picture is slower than getting up.
+    crew: [{ x: -9.5, z: 1.7, yaw: 0.4, down: true }],
+  },
+  // Through the player's own eyes.
+  'own-hammer': { at: [0, 0, 0], yaw: 2.75, pitch: -0.05, own: [-9.75, 0, 2.75], wait: 1500, leaks: [{ panel: 6, along: 0.45, y: 1.1, size: 0.85 }] },
+  'own-hatch': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [-13.5, 0, 0], shut: [1] },
+  under: { at: [-6.4, 0.9, 0.6], yaw: WEST - 0.1, pitch: 0.12, levels: [1.9, 1.9, 1.9, 1.9, 1.9, 1.9], wait: 3500, crew: [{ x: -9.2, y: 0.8, z: -0.2, yaw: -1.4 }] },
+};
+
+const tours = process.argv.find((a) => a.startsWith('--sub'));
 const portraits = process.argv.find((a) => a.startsWith('--goblins'));
 const webgl = process.argv.includes('--webgl');
 const out = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'shots');
@@ -74,6 +125,7 @@ const chrome = await puppeteer.launch({
     '--enable-features=Vulkan',
     // The desktop holds covered windows to one frame a second; this also shows the true speed.
     '--disable-gpu-vsync', '--disable-frame-rate-limit',
+    '--mute-audio', '--autoplay-policy=no-user-gesture-required',
     '--window-size=1600,1000', '--no-first-run', '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion',
   ],
@@ -110,6 +162,63 @@ try {
       await sleep(400);
       await shot(name);
       console.log(`  ${(await speed(0.8)).toFixed(0)} frames a second`);
+    }
+  } else if (tours) {
+    const chosen = tours.split('=')[1]?.split(',');
+    await page.evaluate('document.getElementById("start").click()');
+    await page.waitForFunction('window.grotworks.session.status === "playing"');
+    const crew = await page.evaluate('window.grotworks.session.crew') as string;
+    await page.evaluate('document.getElementById("menu").style.display = "none"');
+    const { world } = server.crews.get(crew)!;
+    world.leaking = false;
+    // Play the sound, muted by Chrome, to be sure it runs and is neither silent nor clipping.
+    await page.evaluate(`{
+      const { sound } = window.grotworks;
+      sound.start();
+      const meter = sound.context.createAnalyser();
+      sound.out.connect(meter);
+      const wave = new Float32Array(meter.fftSize);
+      window.loudest = 0;
+      setInterval(() => { meter.getFloatTimeDomainData(wave); for (const v of wave) window.loudest = Math.max(window.loudest, Math.abs(v)); }, 40);
+    }`);
+    const acts = [{ buttons: 0, yaw: 0, pitch: 0 }, { buttons: 0, yaw: 0, pitch: 0 }];
+    for (const act of acts) {
+      const bot = new Session({ url: `ws://127.0.0.1:${server.port}` });
+      bots.push(bot);
+      bot.join(crew);
+      while (bot.status !== 'playing') await sleep(10);
+      timers.push(setInterval(() => bot.step(act.buttons, act.yaw, act.pitch), 1000 / 30));
+    }
+    // The player's own goblin waits out of shot.
+    for (const [name, tour] of Object.entries(TOURS).filter(([name]) => !chosen || chosen.includes(name))) {
+      world.leaks.length = 0;
+      world.open.fill(true);
+      for (const i of tour.shut ?? []) world.open[i] = false;
+      for (const [i, room] of SUB.rooms.entries()) world.volumes[i] = volumeAt(room, Math.max(room.rest, tour.levels?.[i] ?? -9));
+      for (const l of tour.leaks ?? []) {
+        const p = SUB.panels[l.panel]!;
+        const u = p.u0 + (p.u1 - p.u0) * l.along;
+        const [x, z] = p.faces[1] === 'z' ? [u, p.at] : [p.at, u];
+        Object.assign(world.addLeak({ x, z, y: l.y, faces: p.faces, room: p.room })!, { size: l.size, fixed: l.fixed ?? 0 });
+      }
+      for (const [i, bot] of bots.entries()) {
+        const place = tour.crew?.[i] ?? { x: 4, y: 0.6, z: -2.4, yaw: 0 };
+        Object.assign(world.players.get(bot.id)!, { x: place.x, y: place.y ?? 0, z: place.z, vx: 0, vy: 0, vz: 0, down: place.down ? 150 : 0 });
+        Object.assign(acts[i]!, { yaw: place.yaw, pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
+      }
+      const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch };
+      const [x, y, z] = tour.own ?? [3.6, 0.6, -3];
+      Object.assign(world.players.get(await page.evaluate('window.grotworks.session.id') as number)!, { x, y, z, vx: 0, vy: 0, vz: 0, down: 0 });
+      await page.evaluate(`{
+        const { view, controls } = window.grotworks;
+        view.still = ${JSON.stringify(still)};
+        Object.defineProperty(controls, 'captured', { value: ${!!tour.own}, configurable: true });
+        Object.assign(controls, { yaw: ${tour.yaw}, pitch: ${tour.pitch}, take: () => ${name === 'own-hammer' ? BUTTON.use : 0} });
+      }`);
+      await sleep(tour.wait ?? 900);
+      await shot(name);
+      console.log(`  loudest sound ${(await page.evaluate('(() => { const l = window.loudest; window.loudest = 0; return l; })()') as number).toFixed(2)}`);
+      console.log(`  ${(await speed(0.5)).toFixed(0)} frames a second`);
     }
   } else if (portraits) {
     const chosen = portraits.split('=')[1]?.split(',');

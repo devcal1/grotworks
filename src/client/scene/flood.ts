@@ -1,143 +1,237 @@
 import * as THREE from 'three/webgpu';
 import {
-  cameraFar, cameraNear, cameraPosition, color, exp, float, Fn, fract, length, max, mix, perspectiveDepthToViewZ,
+  cameraFar, cameraNear, cameraPosition, color, exp, float, floor, Fn, fract, length, max, mix, perspectiveDepthToViewZ,
   positionView, positionWorld, screenUV, sin, smoothstep, texture, uniform, vec2, vec3, viewportDepthTexture, viewportSharedTexture,
 } from 'three/tsl';
+import type { Hatch, Level } from '../../sim/level.ts';
+import { type Flooding, shutAt } from '../../sim/water.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
 type Pair = THREE.Node<'vec2'>;
 
-/** Where drips land, as fractions of the pool, with their own rhythm (seconds). */
-const DRIPS = [[0.3, 0.32, 2.7], [0.72, 0.6, 3.9]] as const;
+/** Metres between drips. */
+const DRIP_EVERY = 2.4;
+
+/** A flame that glints on the water. `strength` is 1 at normal brightness. */
+export interface Lamp { at: THREE.Vector3; strength: number }
+
+const time = uniform(0);
+const DARK: Lamp = { at: new THREE.Vector3(0, 9, 0), strength: 0 };
+const lampOf = (object: THREE.Object3D | null | undefined, which: number): Lamp => (object?.userData.lamps as Lamp[] | undefined)?.[which] ?? DARK;
+/** The two lamps nearest whichever stretch of water is being drawn. */
+const lamps = [0, 1].map((which) => ({
+  at: uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => lampOf(object, which).at),
+  strength: uniform(0).onObjectUpdate(({ object }) => lampOf(object, which).strength),
+}));
+
+/** How deep the water being drawn is over the floor it last covered. Films get little foam. */
+const standing = uniform(1).onObjectUpdate(({ object }) => (object?.userData.standing as number | undefined) ?? 1);
+
+/** All the water inside the sub: a surface in every room, one in every doorway, and its underside. */
+export class Flood {
+  readonly group = new THREE.Group();
+  private readonly level: Level;
+  private readonly surfaces: THREE.Mesh[];
+  private readonly doorways: THREE.Mesh[];
+  private readonly under: THREE.Mesh;
+
+  /** `lamps` lists the lamps in each room. */
+  constructor(level: Level, lamps: Lamp[][]) {
+    this.level = level;
+    const material = waterMaterial();
+    this.surfaces = level.rooms.map((room, i) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, room.z1 - room.z0).rotateX(-Math.PI / 2), material);
+      mesh.position.set((room.x0 + room.x1) / 2, room.rest, (room.z0 + room.z1) / 2);
+      mesh.userData.lamps = lamps[i];
+      return mesh;
+    });
+    this.doorways = level.hatches.map((h) => {
+      const mesh = new THREE.Mesh(sheetGeometry(), material);
+      mesh.frustumCulled = false;
+      mesh.userData.lamps = [lamps[h.rooms[0]]![0], lamps[h.rooms[1]]![0]].filter(Boolean);
+      return mesh;
+    });
+    this.under = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), undersideMaterial());
+    this.under.visible = false;
+    for (const mesh of [...this.surfaces, ...this.doorways, this.under]) {
+      mesh.renderOrder = 5;
+      this.group.add(mesh);
+    }
+  }
+
+  /** `diver` is the room whose water the camera is under, or -1. */
+  update(now: number, state: Flooding, diver: number): void {
+    time.value = now;
+    const { rooms, hatches } = this.level;
+    for (const [i, mesh] of this.surfaces.entries()) {
+      const y = state.levels[i]!;
+      mesh.position.y = y;
+      mesh.userData.standing = Math.min(...rooms[i]!.floors.map((f) => (y > f.y ? y - f.y : 9)));
+      // A film on the boards would only flicker; and from below, the underside is drawn instead.
+      mesh.visible = diver < 0 && y > rooms[i]!.floors[0]!.y + 0.012 && y < rooms[i]!.ceiling - 0.01;
+    }
+    this.under.visible = diver >= 0;
+    if (diver >= 0) {
+      const r = rooms[diver]!;
+      this.under.position.set((r.x0 + r.x1) / 2, state.levels[diver]!, (r.z0 + r.z1) / 2);
+      this.under.scale.set(r.x1 - r.x0, 1, r.z1 - r.z0);
+    }
+    for (const [i, hatch] of hatches.entries()) {
+      const levels = hatch.rooms.map((r) => state.levels[r]!) as [number, number];
+      const mesh = this.doorways[i]!;
+      mesh.visible = diver < 0 && Math.max(...levels) > hatch.y0 + 0.004;
+      if (mesh.visible) shapeSheet(mesh.geometry, hatch, levels, state.open[i]!, hatch.rooms.map((r) => rooms[r]!.floors.at(-1)!.y) as [number, number]);
+    }
+  }
+}
+
+/** Two joined strips, one from each side of a doorway to where the hatch shuts. */
+function sheetGeometry(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(8 * 3).map((_, i) => Number(i % 3 === 1)), 3));
+  g.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]);
+  return g;
+}
+
+function shapeSheet(g: THREE.BufferGeometry, h: Hatch, [low, high]: [number, number], open: boolean, floors: [number, number]): void {
+  const across = h.axis === 'x';
+  const middle = shutAt(h);
+  const [a0, a1] = across ? [h.x0, h.x1] : [h.z0, h.z1];
+  const [d0, d1] = across ? [h.z0, h.z1] : [h.x0, h.x1];
+  const [wetLow, wetHigh] = [low > h.y0, high > h.y0];
+  const hidden = -5;
+  let rows: [number, number][];
+  if (open) {
+    // Water bends over the sill, then drops in a curtain to whatever is on the emptier side.
+    const drop = Math.abs(low - high);
+    const bottom = Math.max(Math.min(low, high), low < high ? floors[0] : floors[1]);
+    const brink = Math.max(Math.min(low, high), h.y0);
+    const lip = brink + (Math.max(low, high) - brink) * 0.72;
+    const spill = Math.min(0.55, Math.max(0, lip - bottom) * 0.5) * Math.min(1, drop / 0.1);
+    rows = low < high
+      ? [[a0 - spill, bottom], [a0, lip], [a0, lip], [a1, high]]
+      : [[a0, low], [a1, lip], [a1, lip], [a1 + spill, bottom]];
+  } else {
+    rows = [[a0, wetLow ? low : hidden], [middle, wetLow ? low : hidden], [middle, wetHigh ? high : hidden], [a1, wetHigh ? high : hidden]];
+  }
+  const position = g.getAttribute('position') as THREE.BufferAttribute;
+  for (const [i, [a, y]] of rows.entries()) {
+    const [first, second] = across ? [d1, d0] : [d0, d1];
+    position.setXYZ(i * 2, across ? a : first, y, across ? first : a);
+    position.setXYZ(i * 2 + 1, across ? a : second, y, across ? second : a);
+  }
+  position.needsUpdate = true;
+}
+
+/** The surface seen by someone beneath it: a dim, shifting mirror. */
+function undersideMaterial(): THREE.Material {
+  const material = new THREE.MeshBasicNodeMaterial();
+  const flat = positionWorld.xz;
+  const slow = texture(noiseTexture(), flat.mul(0.13).add(vec2(time.mul(0.013), time.mul(0.009))));
+  const quick = texture(noiseTexture(), flat.mul(0.4).add(slow.rg.mul(0.2)).sub(vec2(time.mul(0.017), 0)));
+  const veins = smoothstep(0.62, 0.95, quick.g).mul(slow.r);
+  material.colorNode = mix(color('#06262b'), color('#3f9a90'), veins.mul(0.7).add(slow.b.mul(0.15)));
+  return material;
+}
 
 /** Standing floodwater: murky teal, with painted ripples and torn foam wherever it meets something. */
-export class Flood {
-  readonly mesh: THREE.Mesh;
-  private readonly time = uniform(0);
-  private readonly lamps = [0, 1].map(() => ({ at: uniform(new THREE.Vector3(0, 9, 0)), strength: uniform(0) }));
+function waterMaterial(): THREE.Material {
+  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const noise = noiseTexture();
+  const flat = positionWorld.xz;
 
-  constructor(area: { x0: number; z0: number; x1: number; z1: number; y: number }) {
-    const wide = area.x1 - area.x0;
-    const deep = area.z1 - area.z0;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, deep).rotateX(-Math.PI / 2), this.water(area));
-    this.mesh.position.set((area.x0 + area.x1) / 2, area.y, (area.z0 + area.z1) / 2);
-    this.mesh.renderOrder = 5;
-  }
+  const height = (p: Pair): Scalar => {
+    const slow = texture(noise, p.mul(vec2(0.11, 0.13)).add(vec2(time.mul(0.011), time.mul(0.007)))).r;
+    const ripple = texture(noise, p.mul(vec2(0.24, 0.2)).add(slow.mul(0.1)).add(vec2(time.mul(-0.011), time.mul(0.013)))).r;
+    // Drips from the ceiling: one place in each stretch of water, each with its own rhythm.
+    const cell = p.div(DRIP_EVERY).toVar();
+    const luck = fract(sin(vec2(floor(cell).dot(vec2(127.1, 311.7)), floor(cell).dot(vec2(269.5, 183.3)))).mul(43758.5)).toVar();
+    const every = luck.x.mul(2).add(2.4);
+    const age = fract(time.div(every).add(luck.y));
+    const away = length(fract(cell).sub(luck.mul(0.3).add(0.35)).mul(DRIP_EVERY)).sub(age.mul(every).mul(0.34));
+    const ring = sin(away.mul(52)).mul(exp(away.mul(away).mul(-160)));
+    return slow.mul(0.7).add(ripple.mul(0.24)).add(ring.mul(age.oneMinus().pow(1.6)).mul(0.05));
+  };
 
-  /** Height of the surface, so rising water only has to set this. */
-  set level(y: number) {
-    this.mesh.position.y = y;
-  }
+  const surface = Fn(() => {
+    const view = positionWorld.sub(cameraPosition).normalize().toVar();
+    const stretch = positionWorld.distance(cameraPosition).div(positionView.z.negate()).toVar();
+    const here = height(flat).toVar();
+    const slope = vec2(height(flat.add(vec2(0.018, 0))).sub(here), height(flat.add(vec2(0, 0.018))).sub(here)).div(0.018).toVar();
+    const normal = vec3(slope.x.mul(-0.11), 1, slope.y.mul(-0.11)).normalize().toVar();
 
-  update(time: number): void {
-    this.time.value = time;
-  }
+    // How much water the eye looks through, straight ahead and then bent by the ripples.
+    // One node sampled twice: each separate depth node would copy the whole depth buffer again.
+    const depth = viewportDepthTexture();
+    const reach = (uv: Pair): Scalar =>
+      positionView.z.sub(perspectiveDepthToViewZ(depth.sample(uv).r, cameraNear, cameraFar)).mul(stretch);
+    const straight = reach(screenUV).toVar();
+    const bend = normal.xz.mul(smoothstep(0, 0.5, straight)).mul(0.13).div(max(positionView.z.negate(), 1));
+    const bentUV = screenUV.add(bend).toVar();
+    const bent = reach(bentUV).toVar();
+    const inFront = bent.lessThan(0.01);
+    const through = inFront.select(straight, bent).max(0).toVar();
+    const below = viewportSharedTexture(inFront.select(screenUV, bentUV)).rgb;
 
-  /** A nearby flame that glints on the water. `strength` is 1 at normal brightness. Two lamps at most. */
-  setLamp(position: THREE.Vector3, strength: number, which: 0 | 1 = 0): void {
-    this.lamps[which]!.at.value.copy(position);
-    this.lamps[which]!.strength.value = strength;
-  }
+    const steep = view.y.negate().max(0.05).toVar();
+    const murk = exp(through.mul(steep.mul(1.9).add(0.7)).negate()).oneMinus().toVar();
 
-  private water(area: { x0: number; z0: number; x1: number; z1: number }): THREE.Material {
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-    const noise = noiseTexture();
-    const time = this.time;
-    const flat = positionWorld.xz;
+    // Body colour, in a few loose tones as if laid down with a wide brush.
+    const patch = texture(noise, flat.mul(vec2(0.07, 0.11)).add(slope.mul(0.01)).add(vec2(time.mul(0.003), 0))).r;
+    const tone = smoothstep(0.38, 0.62, patch);
+    let lit: THREE.Node<'vec3'> = vec3(0.16, 0.15, 0.24);
+    let glint: THREE.Node<'vec3'> = vec3(0);
+    const mirror = view.reflect(normal).toVar();
+    const facing = vec2(view.x, view.z).normalize().toVar();
+    const strokes = vec2(flat.dot(vec2(facing.y.negate(), facing.x)), flat.dot(facing));
+    const broken = texture(noise, strokes.mul(vec2(0.42, 0.8)).add(slope.mul(0.05)).add(vec2(time.mul(0.009), time.mul(-0.012)))).a.toVar();
+    for (const { at, strength } of lamps) {
+      const to = at.sub(positionWorld);
+      const far = length(to);
+      const glow = strength.div(far.mul(far).mul(0.35).add(1));
+      lit = lit.add(vec3(1.0, 0.72, 0.46).mul(glow));
+      // The flame's reflection: long towards the eye, narrow across it, broken into loose strokes.
+      const way = to.normalize().toVar();
+      const miss = mirror.sub(way).toVar();
+      const across = miss.dot(vec3(way.z.negate(), 0, way.x).normalize());
+      const along = max(miss.dot(miss).sub(across.mul(across)), 0);
+      const near = exp(across.mul(across).mul(90).add(along.mul(2.6)).negate());
+      const streak = smoothstep(0.5, 0.62, near.mul(0.62).add(broken.mul(0.55)).sub(0.2)).mul(near);
+      glint = glint.add(color('#ff9d4d').mul(streak.mul(0.75).add(near.mul(0.05))).mul(glow));
+    }
+    const deep = mix(color('#052a31'), color('#0e4c49'), tone).mul(lit);
+    const thin = below.mul(mix(vec3(0.62, 0.95, 0.9), vec3(0.12, 0.5, 0.5), murk));
+    let paint: THREE.Node<'vec3'> = mix(thin, deep, murk);
 
-    const height = (p: Pair): Scalar => {
-      const slow = texture(noise, p.mul(vec2(0.11, 0.13)).add(vec2(time.mul(0.011), time.mul(0.007)))).r;
-      const ripple = texture(noise, p.mul(vec2(0.24, 0.2)).add(slow.mul(0.1)).add(vec2(time.mul(-0.011), time.mul(0.013)))).r;
-      let h: Scalar = slow.mul(0.7).add(ripple.mul(0.24));
-      for (const [fx, fz, every] of DRIPS) {
-        const at = vec2(area.x0 + (area.x1 - area.x0) * fx, area.z0 + (area.z1 - area.z0) * fz);
-        const age = fract(time.div(every).add(fx));
-        const away = length(p.sub(at)).sub(age.mul(every * 0.34));
-        const ring = sin(away.mul(52)).mul(exp(away.mul(away).mul(-160)));
-        h = h.add(ring.mul(age.oneMinus().pow(1.6)).mul(0.05));
-      }
-      return h;
-    };
+    // Dim air reflected at shallow angles: purple gloom, teal in the troughs.
+    const graze = view.dot(normal).add(1).clamp(0, 1).pow(3);
+    const sky = mix(color('#0e2b31'), color('#2c2842'), smoothstep(-0.5, 0.6, slope.x.add(slope.y)));
+    paint = mix(paint, sky.mul(lit.add(0.12)), graze.mul(0.6)).add(glint);
 
-    const surface = Fn(() => {
-      const view = positionWorld.sub(cameraPosition).normalize().toVar();
-      const stretch = positionWorld.distance(cameraPosition).div(positionView.z.negate()).toVar();
-      const here = height(flat).toVar();
-      const slope = vec2(height(flat.add(vec2(0.018, 0))).sub(here), height(flat.add(vec2(0, 0.018))).sub(here)).div(0.018).toVar();
-      const normal = vec3(slope.x.mul(-0.11), 1, slope.y.mul(-0.11)).normalize().toVar();
+    // A few loose strokes of paler teal, only where the swell lifts.
+    const dab = texture(noise, flat.mul(vec2(0.16, 0.2)).add(slope.mul(0.03)).add(vec2(time.mul(0.006), time.mul(0.002)))).a;
+    const stroke = smoothstep(0.7, 0.75, dab).mul(smoothstep(0.9, 0.8, dab)).mul(smoothstep(0.35, 0.6, patch));
+    paint = paint.add(lit.mul(color('#2a7f7a')).mul(stroke).mul(0.3));
 
-      // How much water the eye looks through, straight ahead and then bent by the ripples.
-      // One node sampled twice: each separate depth node would copy the whole depth buffer again.
-      const depth = viewportDepthTexture();
-      const reach = (uv: Pair): Scalar =>
-        positionView.z.sub(perspectiveDepthToViewZ(depth.sample(uv).r, cameraNear, cameraFar)).mul(stretch);
-      const straight = reach(screenUV).toVar();
-      const bend = normal.xz.mul(smoothstep(0, 0.5, straight)).mul(0.13).div(max(positionView.z.negate(), 1));
-      const bentUV = screenUV.add(bend).toVar();
-      const bent = reach(bentUV).toVar();
-      const inFront = bent.lessThan(0.01);
-      const through = inFront.select(straight, bent).max(0).toVar();
-      const below = viewportSharedTexture(inFront.select(screenUV, bentUV)).rgb;
-
-      const steep = view.y.negate().max(0.05).toVar();
-      const murk = exp(through.mul(steep.mul(1.9).add(0.7)).negate()).oneMinus().toVar();
-
-      // Body colour, in a few loose tones as if laid down with a wide brush.
-      const patch = texture(noise, flat.mul(vec2(0.07, 0.11)).add(slope.mul(0.01)).add(vec2(time.mul(0.003), 0))).r;
-      const tone = smoothstep(0.38, 0.62, patch);
-      let lit: THREE.Node<'vec3'> = vec3(0.16, 0.15, 0.24);
-      let glint: THREE.Node<'vec3'> = vec3(0);
-      const mirror = view.reflect(normal).toVar();
-      const facing = vec2(view.x, view.z).normalize().toVar();
-      const strokes = vec2(flat.dot(vec2(facing.y.negate(), facing.x)), flat.dot(facing));
-      const broken = texture(noise, strokes.mul(vec2(0.42, 0.8)).add(slope.mul(0.05)).add(vec2(time.mul(0.009), time.mul(-0.012)))).a.toVar();
-      for (const { at, strength } of this.lamps) {
-        const to = at.sub(positionWorld);
-        const far = length(to);
-        const glow = strength.div(far.mul(far).mul(0.35).add(1));
-        lit = lit.add(vec3(1.0, 0.72, 0.46).mul(glow));
-        // The flame's reflection: long towards the eye, narrow across it, broken into loose strokes.
-        const way = to.normalize().toVar();
-        const miss = mirror.sub(way).toVar();
-        const across = miss.dot(vec3(way.z.negate(), 0, way.x).normalize());
-        const along = max(miss.dot(miss).sub(across.mul(across)), 0);
-        const near = exp(across.mul(across).mul(90).add(along.mul(2.6)).negate());
-        const streak = smoothstep(0.5, 0.62, near.mul(0.62).add(broken.mul(0.55)).sub(0.2)).mul(near);
-        glint = glint.add(color('#ff9d4d').mul(streak.mul(0.75).add(near.mul(0.05))).mul(glow));
-      }
-      const deep = mix(color('#052a31'), color('#0e4c49'), tone).mul(lit);
-      const thin = below.mul(mix(vec3(0.62, 0.95, 0.9), vec3(0.12, 0.5, 0.5), murk));
-      let paint: THREE.Node<'vec3'> = mix(thin, deep, murk);
-
-      // Dim air reflected at shallow angles: purple gloom, teal in the troughs.
-      const graze = view.dot(normal).add(1).clamp(0, 1).pow(3);
-      const sky = mix(color('#0e2b31'), color('#2c2842'), smoothstep(-0.5, 0.6, slope.x.add(slope.y)));
-      paint = mix(paint, sky.mul(lit.add(0.12)), graze.mul(0.6)).add(glint);
-
-      // A few loose strokes of paler teal, only where the swell lifts.
-      const dab = texture(noise, flat.mul(vec2(0.16, 0.2)).add(slope.mul(0.03)).add(vec2(time.mul(0.006), time.mul(0.002)))).a;
-      const stroke = smoothstep(0.7, 0.75, dab).mul(smoothstep(0.9, 0.8, dab)).mul(smoothstep(0.35, 0.6, patch));
-      paint = paint.add(lit.mul(color('#2a7f7a')).mul(stroke).mul(0.3));
-
-      // Foam: a torn line against anything solid, a fainter one further out, and drifting scraps.
-      const lace = texture(noise, flat.mul(0.55).add(slope.mul(0.01)).add(vec2(time.mul(0.006), time.mul(-0.004))));
-      const ragged = lace.b.mul(0.6).add(lace.g.mul(0.4)).toVar();
-      const lap = sin(time.mul(1.1).add(lace.r.mul(9))).mul(0.012);
-      // Measured downwards as well as ahead, so a step lying just under the surface stays clear.
-      const edge = max(straight.mul(0.55), straight.mul(steep).mul(1.9)).add(lap).toVar();
-      const hug = smoothstep(0.0, 0.01, ragged.sub(0.3).mul(0.055).sub(edge));
-      const fine = texture(noise, flat.mul(0.42).add(slope.mul(0.015)).add(vec2(time.mul(-0.003), time.mul(0.004)))).b;
-      // Contour lines of drifting clouds: thin, curling and never closed for long.
-      const curl = smoothstep(0.045, 0.012, fine.sub(0.5).abs());
-      const threads = curl.mul(smoothstep(0.24, 0.05, edge)).mul(smoothstep(0.35, 0.6, lace.b));
-      const drift = texture(noise, flat.mul(0.16).add(vec2(time.mul(0.005), time.mul(0.003)))).r;
-      const scraps = curl.mul(smoothstep(0.5, 0.7, lace.b)).mul(smoothstep(0.6, 0.78, drift));
-      const foam = max(hug.mul(0.7), max(threads.mul(0.5), scraps.mul(0.25))).mul(ragged.mul(0.5).add(0.6));
-      return mix(paint, lit.mul(0.85).add(vec3(0.03, 0.05, 0.06)).mul(color('#a9cfc4')), foam.clamp(0, 1));
-    });
-    material.colorNode = surface();
-    material.opacityNode = float(1);
-    return material;
-  }
+    // Foam: a torn line against anything solid, a fainter one further out, and drifting scraps.
+    const lace = texture(noise, flat.mul(0.55).add(slope.mul(0.01)).add(vec2(time.mul(0.006), time.mul(-0.004))));
+    const ragged = lace.b.mul(0.6).add(lace.g.mul(0.4)).toVar();
+    const lap = sin(time.mul(1.1).add(lace.r.mul(9))).mul(0.012);
+    // Measured downwards as well as ahead, so a step lying just under the surface stays clear.
+    const edge = max(straight.mul(0.55), straight.mul(steep).mul(1.9)).add(lap).toVar();
+    const hug = smoothstep(0.0, 0.01, ragged.sub(0.3).mul(0.055).sub(edge));
+    const fine = texture(noise, flat.mul(0.42).add(slope.mul(0.015)).add(vec2(time.mul(-0.003), time.mul(0.004)))).b;
+    // Contour lines of drifting clouds: thin, curling and never closed for long.
+    const curl = smoothstep(0.045, 0.012, fine.sub(0.5).abs());
+    const threads = curl.mul(smoothstep(0.24, 0.05, edge)).mul(smoothstep(0.35, 0.6, lace.b));
+    const drift = texture(noise, flat.mul(0.16).add(vec2(time.mul(0.005), time.mul(0.003)))).r;
+    const scraps = curl.mul(smoothstep(0.5, 0.7, lace.b)).mul(smoothstep(0.6, 0.78, drift));
+    const foam = max(hug.mul(0.7), max(threads.mul(0.5), scraps.mul(0.25))).mul(ragged.mul(0.5).add(0.6)).mul(smoothstep(0.02, 0.28, standing).mul(0.88).add(0.12));
+    return mix(paint, lit.mul(0.85).add(vec3(0.03, 0.05, 0.06)).mul(color('#a9cfc4')), foam.clamp(0, 1));
+  });
+  material.colorNode = surface();
+  material.opacityNode = float(1);
+  return material;
 }

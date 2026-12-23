@@ -34,3 +34,9 @@ input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
   position: fixed; left: 50%; top: 1.5rem; transform: translateX(-50%);
   padding: 0.5rem 1rem; background: #2b1b16d9; border-radius: 4px; font-size: 1.1rem;
 }
+#prompt {
+  position: fixed; left: 50%; top: calc(50% + 2.2rem); transform: translateX(-50%);
+  padding: 0.25rem 0.7rem; font-size: 1rem; white-space: nowrap; text-shadow: 0 1px 3px #000;
+}
+#prompt kbd { font: inherit; padding: 0 0.4rem; border: 1px solid #d9a96a; border-radius: 3px; background: #2b1b16b3; }
+#prompt i { position: absolute; left: 0; bottom: -0.2rem; height: 3px; background: #ffb45e; border-radius: 2px; }

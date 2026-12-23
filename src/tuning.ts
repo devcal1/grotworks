@@ -36,5 +36,59 @@ export const TUNING = {
     maxFall: 20,
     /** Tallest ledge walked up without jumping. */
     stepHeight: 0.25,
+
+    /** Water this deep starts to slow a goblin, and this deep lifts it off its feet. */
+    wadeDepth: 0.15,
+    swimDepth: 0.95,
+    /** Speed left when wading at chest height. */
+    wadeSlow: 0.42,
+    swimSpeed: 1.9,
+    /** How deep the feet hang when afloat, and how fast it dives and rises. */
+    floatDepth: 0.92,
+    diveSpeed: 1.5,
+    /** Ledge a swimmer can clamber over. */
+    swimClimb: 0.4,
+    /** Sliding to a stop on one's back. */
+    downGrip: 2.2,
+  },
+  leaks: {
+    /** Seconds before the first, then between them, at random within the range. */
+    first: 14,
+    every: [16, 30],
+    /** Chance that a second opens somewhere else moments later. */
+    pairChance: 0.4,
+    mostOpen: 6,
+    /** Seconds from the first drip to a full breach. */
+    growSeconds: 60,
+    /** Cubic metres a second through a full breach. The whole sub holds about 520. */
+    fullRate: 0.55,
+    /** Size (0 to 1) at which the water comes as a jet. */
+    jetAt: 0.5,
+    jetReach: 3,
+    jetWidth: 0.3,
+    /** How hard a jet throws a goblin, how long it lies there, and how long before it can be hit again. */
+    jetPush: 5.5,
+    downSeconds: 1.7,
+    mercySeconds: 2.5,
+  },
+  repair: {
+    reach: 1.6,
+    /** Seconds of hammering for the smallest and the largest leak. */
+    seconds: [3, 9],
+  },
+  hatch: {
+    /** Seconds of heaving, plus more for each metre the water stands higher on one side. */
+    seconds: 0.55,
+    perMetre: 1.6,
+  },
+  water: {
+    /** How freely water pours through a doorway; 1 is real water. */
+    flow: 0.45,
+    /** Cubic metres a second that trickle out of each room unaided, and that a crewed pump lifts. */
+    seep: 0.012,
+    pump: 0.7,
+    /** Fastest a doorway's current carries anyone, and how far from it the pull is felt. */
+    pull: 3.2,
+    pullReach: 1.6,
   },
 };

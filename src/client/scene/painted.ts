@@ -2,8 +2,11 @@ import * as THREE from 'three/webgpu';
 import { attribute, bumpMap, float, lights, cameraPosition, mix, normalGeometry, normalWorld, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import type { Assets } from './assets.ts';
 
-/** Height below which timber is dark and shiny with bilge water. Shared by every painted thing. */
-export const wetLine = uniform(-10);
+/**
+ * Height below which a thing is dark and shiny with water: the `y` of its `userData.wet`, which
+ * everything in one room can share.
+ */
+const wetLine = uniform(-10).onObjectUpdate(({ object }) => (object?.userData.wet as { y: number } | undefined)?.y ?? -10);
 /** Where the main lantern's flame is, so thin ears can glow when it is behind them. */
 export const flameAt = uniform(new THREE.Vector3());
 /** Brightness of the baked light, so it can breathe with the lanterns. */
@@ -14,9 +17,10 @@ export const bakedLevel = uniform(1);
  * brushwork comes from two stroke textures laid over it in real-world size.
  *
  * With `baked`, the surface takes its ambient and fixed light from the light map, and only
- * `live` lights are added on top. Without, it is lit by every light in the scene.
+ * `live` lights are added on top. With `only`, those are all the lights it sees, which keeps other
+ * rooms' lanterns from shining through walls. With neither, every light in the scene falls on it.
  */
-export function paintedMaterial(assets: Assets, baked?: { live: THREE.Light[] }): THREE.MeshStandardNodeMaterial {
+export function paintedMaterial(assets: Assets, { baked, only }: { baked?: { live: THREE.Light[] }; only?: THREE.Light[] } = {}): THREE.MeshStandardNodeMaterial {
   const material = new THREE.MeshStandardNodeMaterial();
   const tintWear = attribute<'vec4'>('_tint', 'vec4');
   const kind = attribute<'vec4'>('_mat', 'vec4');
@@ -55,6 +59,7 @@ export function paintedMaterial(assets: Assets, baked?: { live: THREE.Light[] })
   material.metalnessNode = metal.mul(0.55);
   material.normalNode = bumpMap(mix(broad.g.sub(broad.b.mul(0.6)), dabs.g, round), mix(float(0.7), float(0.5), round));
 
+  if (only) material.lightsNode = lights(only);
   if (baked) {
     const stored = texture(assets.light, uv(1)).rgb;
     const light = stored.mul(stored).mul(2);

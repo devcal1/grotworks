@@ -22,6 +22,9 @@ ROOM, BOXES, FIT = LEVEL['room'], LEVEL['boxes'], LEVEL['fittings']
 X, Z, H, LOW = ROOM['halfX'], ROOM['halfZ'], ROOM['height'], ROOM['low']
 WATER = FIT['water']
 BX, BZ = WATER['x1'], WATER['z0']  # Where the floor stops and the bilge begins.
+# The way aft, through the west wall. Along that wall, u runs towards -Z.
+DOOR = LEVEL['doorway']
+D0, D1 = -DOOR['z1'], -DOOR['z0']
 parts = []
 # How far each kind of prop's wood greys, to sit with the hull around it.
 MUTE = {'table': 0.45, 'wheel_stand': 0.45, 'barrel': 0.25}
@@ -50,7 +53,7 @@ OLD, NEW, GREEN = '#413638', '#7d6c5c', '#4c5048'
 SPANS = {
     '-z': ((-X, -1.7, OLD, False), (-1.7, 1.7, WALL, False), (1.7, X, '#6a5a55', False)),
     '+z': ((-X, -1.7, '#6a5a55', False), (-1.7, 1.7, NEW, True), (1.7, X, GREEN, False)),
-    '-x': ((-Z, -0.35 + 0.7, WALL, False), (0.35, Z, '#54474a', True)),
+    '-x': ((-Z, D0, WALL, False), (D1, Z, '#54474a', True)),
     '+x': ((-Z, 0.55, WALL, False), (0.55, Z, '#66574f', False)),
 }
 
@@ -67,12 +70,18 @@ def walls():
         out = Z if side[1] == 'z' else X
         h = holes.get(side, [])
         put(facing(bays(rng, SPANS[side], 0, H, h), side, out))
-        put(facing(backing(-half - 0.1, half + 0.1, LOW - 0.1, H + 0.1, h), side, out))
+        if side == '-x':  # Over the doorway, and nothing in it. The game draws its frame and hatch.
+            put(facing(planking(rng, D0, D1, DOOR['top'], H, colour=WALL), side, out))
+            for u0, u1, y0, y1 in ((-half - 0.1, D0, LOW - 0.1, H + 0.1), (D1, half + 0.1, LOW - 0.1, H + 0.1),
+                                   (D0, D1, LOW - 0.1, DOOR['sill']), (D0, D1, DOOR['top'], H + 0.1)):
+                put(facing(backing(u0, u1, y0, y1), side, out))
+        else:
+            put(facing(backing(-half - 0.1, half + 0.1, LOW - 0.1, H + 0.1, h), side, out))
         if low:
             put(facing(planking(rng, *low, LOW, 0, colour='#4c4648'), side, out))
     # Heavy timbers where walls meet floor and ceiling.
     put(facing(rail(rng, -X, 2.8, 0.07), '-z', Z), facing(rail(rng, -X, -BX, 0.07), '+z', Z))
-    put(facing(rail(rng, -BZ, Z, 0.07), '-x', X), facing(rail(rng, 0.4, Z, 0.07), '+x', X))
+    put(facing(rail(rng, -BZ, D0, 0.07), '-x', X), facing(rail(rng, D1, Z, 0.07), '-x', X), facing(rail(rng, 0.4, Z, 0.07), '+x', X))
     put(facing(rail(rng, 2.8, X, 0.66), '-z', Z), facing(rail(rng, -Z, 0.4, 0.66), '+x', X))
     for side, half, out in (('-z', X, Z), ('+z', X, Z), ('-x', Z, X), ('+x', Z, X)):
         put(facing(rail(rng, -half, half, H - 0.08, 0.15, 0.05), side, out))
@@ -83,7 +92,6 @@ def frames():
     for x in (-X + 0.14, -1.7, 1.7, X - 0.14):
         bottoms = [0.6 if x > 2.8 else 0, LOW if x < BX else 0]
         put(frame_rib(rng, ROOM, bottoms).move(x, 0, 0))
-    put(facing(wall_post(rng, ROOM, 0).move(0.35, 0, 0), '-x', X))
     put(facing(wall_post(rng, ROOM, 0).move(0.55, 0, 0), '+x', X))
     # Lighter beams the length of the room, passing over the frames.
     for z in (-1.5, 1.4):
@@ -161,7 +169,7 @@ def repairs():
     rng = np.random.default_rng(25)
     put(facing(patch(rng, 1.15, 0.24, 0.42).move(3.05, 1.12, 0), '+z', Z))
     put(facing(patch(rng, 0.95, 0.2, -0.3, 2).move(0.55, 1.05, 0), '-z', Z))
-    put(facing(patch(rng, 1.0, 0.22, -0.5).move(-0.35, 1.3, 0), '-x', X))
+    put(facing(patch(rng, 1.0, 0.22, -0.5).move(-1.75, 1.3, 0), '-x', X))
 
 
 def plumbing():
@@ -233,7 +241,6 @@ def fixtures():
     on(shelf(rng, 1.0), '-x', 1.45, 1.52)
     for i, (name, off) in enumerate((('bottle', -0.36), ('bottle', -0.2), ('mug', 0.02), ('candle', 0.2), ('bottle', 0.38))):
         prop(name, 60 + i, at=ledge('-x', 1.45 + off, 1.52), turn=i * 1.3)
-    on(hung_coil(rng, 0.55, 0.3), '-x', 0.62, 1.62)
     put(pole(rng, (-4.72, 0, -2.42), (-4.93, 2.25, -2.2)), pole(rng, (-4.78, 0, -2.3), (-4.93, 2.05, -2.42), False))
     # Middle of the long wall, beside the pipes.
     on(shelf(rng, 0.85), '-z', -0.95, 1.36)

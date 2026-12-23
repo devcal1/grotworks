@@ -10,6 +10,8 @@ interface Seat {
   socket: WebSocket | null;
   /** When the connection dropped, in server milliseconds. */
   droppedAt: number;
+  /** How many patches this player's browser has been told of. */
+  patches: number;
 }
 
 const N = TUNING.net;
@@ -31,6 +33,7 @@ export class Crew {
     if (seat) {
       const old = seat.socket;
       seat.socket = socket;
+      seat.patches = -1;
       if (old) {
         send(old, { t: 'refused', why: 'replaced' });
         old.close();
@@ -38,7 +41,7 @@ export class Crew {
       this.world.setAwake(seat.playerId, true);
     } else {
       if (this.seats.length >= TUNING.crew.max) return 'full';
-      seat = { token: randomUUID(), playerId: this.world.addPlayer().id, socket, droppedAt: 0 };
+      seat = { token: randomUUID(), playerId: this.world.addPlayer().id, socket, droppedAt: 0, patches: -1 };
       this.seats.push(seat);
     }
     send(socket, { t: 'welcome', id: seat.playerId, token: seat.token, crew: this.code });
@@ -72,12 +75,15 @@ export class Crew {
   }
 
   private broadcast(): void {
-    const text = JSON.stringify({
-      t: 'snapshot', tick: this.world.tick, players: [...this.world.players.values()],
-    } satisfies ServerMessage);
-    for (const { socket } of this.seats) {
+    const { tick, players, patches } = this.world;
+    const snapshot: ServerMessage = { t: 'snapshot', tick, players: [...players.values()], sub: this.world.sub() };
+    const text = JSON.stringify(snapshot);
+    for (const seat of this.seats) {
+      const { socket } = seat;
       // Skip anyone whose connection is badly backed up; the next snapshot replaces this one.
-      if (socket?.readyState === socket?.OPEN && socket && socket.bufferedAmount < 64_000) socket.send(text);
+      if (!socket || socket.readyState !== socket.OPEN || socket.bufferedAmount >= 64_000) continue;
+      socket.send(seat.patches === patches.length ? text : JSON.stringify({ ...snapshot, patches } satisfies ServerMessage));
+      seat.patches = patches.length;
     }
   }
 }

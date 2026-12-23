@@ -1,8 +1,9 @@
 import { type Input } from '../sim/movement.ts';
-import type { Player } from '../sim/world.ts';
+import type { Patch } from '../sim/damage.ts';
+import type { Player, Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -31,7 +32,8 @@ export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version';
 export type ServerMessage =
   | { t: 'welcome'; id: number; token: string; crew: string }
   | { t: 'refused'; why: Refusal }
-  | { t: 'snapshot'; tick: number; players: Player[] };
+  /** `patches` comes only when it has changed since this player was last told. */
+  | { t: 'snapshot'; tick: number; players: Player[]; sub: Sub; patches?: Patch[] };
 
 /** No vowels, so no accidental words; no characters that are misheard or misread. */
 const CODE_LETTERS = 'BCDFGHJKLMNPQRTVWXZ';
@@ -76,7 +78,7 @@ export function readClientMessage(text: string): ClientMessage | null {
       if (!Number.isFinite(i.yaw) || !Number.isFinite(i.pitch)) return null;
       inputs.push({
         seq: i.seq,
-        buttons: i.buttons & 63,
+        buttons: i.buttons & 127,
         yaw: i.yaw % (Math.PI * 2),
         pitch: Math.max(-1.55, Math.min(1.55, i.pitch)),
       });

@@ -136,6 +136,40 @@ describe('two players', { concurrency: true }, () => {
     b.quit();
   });
 
+  test('both see the same leak and water, and either can mend it', async () => {
+    const a = new Bot({ lag: 40, jitter: 20 });
+    const b = new Bot();
+    await b.join(await a.join());
+    const { world } = server.crews.get(a.session.crew)!;
+    world.leaking = false;
+    for (const mender of [a, b]) {
+      const leak = world.addLeak({ x: 2.6, y: 0.9, z: 3.5, faces: '-z', room: 0 })!;
+      const other = mender === a ? b : a;
+      await until(() => [a, b].every((s) => s.session.latest?.leaks[0]?.id === leak.id));
+      Object.assign(world.players.get(mender.session.id)!, { x: 2.3, y: 0, z: 2.8, vx: 0, vz: 0 });
+      mender.yaw = Math.PI;
+      mender.buttons = BUTTON.use;
+      await until(() => other.sees(mender.session.id)?.task === 'hammer');
+      await until(() => [a, b].every((s) => s.session.patches.some((p) => p.id === leak.id) && !s.session.latest!.leaks.length));
+      mender.buttons = 0;
+    }
+
+    // Afloat in a flooded helm, prediction still agrees with the server.
+    world.open.fill(false);
+    world.volumes[0] = 100;
+    await sleep(1500);
+    a.session.worstCorrection = 0;
+    a.yaw = Math.PI / 2;
+    a.buttons = BUTTON.forward;
+    await sleep(1000);
+    assert.ok(a.session.self(1)!.y > 0.2, 'swimming');
+    assert.ok(a.session.worstCorrection < 0.02, `corrected by ${a.session.worstCorrection}`);
+    const levels = [a, b].map((s) => s.session.latest!.levels[0]!);
+    assert.ok(Math.abs(levels[0]! - levels[1]!) < 0.01, levels.join());
+    a.quit();
+    b.quit();
+  });
+
   test('full crews and wrong codes are turned away; leaving does not disturb the rest', async () => {
     const five = Array.from({ length: 5 }, () => new Bot());
     const crew = await five[0]!.join();
