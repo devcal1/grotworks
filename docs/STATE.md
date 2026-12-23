@@ -11,7 +11,7 @@ down a dark canyon to a wreck, dives for salvage while mending what breaks, and 
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
 | `npm run check` | Types, build and all tests at once, about 30 seconds |
-| `npm run playtest` | The built game with a temporary public link. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
+| `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in under a minute, as a table. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck and the dock; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |

@@ -21,5 +21,7 @@ const sizes = await Promise.all(files.map(async (file) => {
   writeFileSync(`${file}.gz`, gz);
   return [body.length, br.length] as const;
 }));
+// Only now is the build whole. `npm run playtest` looks for this.
+writeFileSync(join(dist, '.built'), '');
 const total = (i: 0 | 1) => (sizes.reduce((sum, s) => sum + s[i], 0) / 1e6).toFixed(1);
 console.log(`Compressed ${files.length} files from ${total(0)} MB to ${total(1)} MB`);

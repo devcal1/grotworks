@@ -5,8 +5,9 @@ Chrome or Edge.
 
 **Starting**
 
-1. Run `npm run build`, then `npm run playtest`. It prints your own link. Leave that window open.
-2. Open your link, press **Start a crew**, then **Copy invite link**, and send that to the others.
+1. Open **Grotworks Playtest** from the app menu, or run `npm run playtest`. Leave its window open; closing it
+   ends the session. Your own page opens by itself in a few seconds, or a minute if the game has changed.
+2. Press **Start a crew**, then **Copy invite link**, and send that to the others.
    Their first visit can take up to a minute to load, because it all comes from your PC.
 3. Everyone gets on Discord and presses **Go aboard**.
 
