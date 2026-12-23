@@ -5,6 +5,7 @@ import {
 import { GRID, heights } from '../../sim/canyon.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
 import type { Mount } from '../../sim/hull.ts';
+import type { Hunter } from '../../sim/hunter.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -25,9 +26,18 @@ const sight = uniform(16);
 /** How far the sub has slid past the water: along its length, up, and sideways. */
 const slid = uniform(new THREE.Vector3());
 
+/** The hunter: its head in the world, which way it points, how sharply it is turning, and whether it is there at all. */
+const beastAt = uniform(new THREE.Vector3(0, -500, 0));
+const beastWay = uniform(new THREE.Vector2(1, 0));
+const beastBend = uniform(0);
+const beastHere = uniform(0);
+/** Head to tail, in metres. */
+const LONG = 17;
+let faced: { heading: number; at: number } | null = null;
+
 let last: { x: number; y: number; z: number; heading: number } | null = null;
 /** Move the sea past every window. */
-export function setSea(c: Craft, now: number): void {
+export function setSea(c: Craft, h: Hunter, now: number): void {
   time.value = now;
   where.value.set(c.x, c.y, c.z);
   const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
@@ -42,6 +52,16 @@ export function setSea(c: Craft, now: number): void {
     slid.value.z += -dx * sin + dz * cos + (c.heading - last.heading) * 9;
   }
   last = { x: c.x, y: c.y, z: c.z, heading: c.heading };
+
+  beastHere.value = h.mood === 'away' ? 0 : 1;
+  beastAt.value.set(h.x, h.y, h.z);
+  beastWay.value.set(Math.cos(h.heading), Math.sin(h.heading));
+  // Its tail swings out behind it in a turn.
+  if (faced && now > faced.at) {
+    const rate = Math.max(-1, Math.min(1, (h.heading - faced.heading) / (now - faced.at)));
+    beastBend.value += (rate - beastBend.value) * Math.min(1, (now - faced.at) * 2);
+  }
+  faced = { heading: h.heading, at: now };
 }
 
 let ground: THREE.DataTexture | undefined;
@@ -103,14 +123,6 @@ function sea(p: Mount & { radius: number }): THREE.Material {
       .add(smoothstep(0.55, 0.8, texture(noise, vec2(slant.mul(0.13).sub(time.mul(0.004)), 0.37)).r).mul(0.5));
     paint = paint.add(color('#3b867e').mul(shaft).mul(smoothstep(-0.2, 0.65, up)).mul(0.36).mul(day.mul(day)));
 
-    // Something large, far off, now and then. Never close enough to be sure.
-    const cycle = fract(time.div(83).add(0.12));
-    const far = at(24).sub(vec2(cycle.mul(150).sub(40), sin(time.mul(0.11)).mul(1.5).sub(0.5)));
-    const swim = far.y.add(sin(far.x.mul(0.32).add(time.mul(0.9))).mul(smoothstep(3, -11, far.x)).mul(0.9));
-    const girth = smoothstep(-13, 1, far.x).mul(smoothstep(6.5, 3, far.x)).mul(2.1).add(smoothstep(-10.5, -13, far.x).mul(smoothstep(-15.5, -13, far.x)).mul(1.8));
-    const beast = smoothstep(0.35, -0.5, abs(swim).sub(girth)).mul(smoothstep(-15.5, -12, far.x)).mul(smoothstep(6.6, 4, far.x));
-    paint = mix(paint, haze.mul(0.42), beast.mul(0.75));
-
     // The canyon itself, found by walking along the line of sight until it goes into the ground.
     const swing = (v: Colour): Colour => vec3(v.x.mul(facing.x).sub(v.z.mul(facing.y)), v.y, v.x.mul(facing.y).add(v.z.mul(facing.x)));
     const from = swing(positionWorld.sub(vec3(MIDDLE.x, MIDDLE.y, MIDDLE.z))).add(where).toVar();
@@ -140,6 +152,40 @@ function sea(p: Mount & { radius: number }): THREE.Material {
     const light = color('#4d9c98').mul(normal.y.mul(0.6).add(0.4)).mul(day).mul(1.5).add(color('#ffcf94').mul(lamp).mul(0.6));
     const seen = exp(reach.div(sight).pow(1.5).negate()).mul(smoothstep(0.9, 0.3, gap));
     paint = mix(paint, stone.mul(light).mul(1.7), seen).toVar();
+
+    // The hunter: a long shape between us and what light there is. Never lit enough to be sure of.
+    const back = vec3(beastWay.x.negate(), 0, beastWay.y.negate());
+    const flank = vec3(beastWay.y.negate(), 0, beastWay.x);
+    const toHead = beastAt.sub(from).toVar();
+    // Where the line of sight passes nearest its spine, then again once the spine is bent there.
+    const skew = ray.dot(back).toVar();
+    const along0 = skew.mul(ray.dot(toHead)).sub(back.dot(toHead)).div(max(skew.mul(skew).oneMinus(), 0.02)).clamp(0, LONG).toVar();
+    const part = along0.div(LONG).toVar();
+    const wave = sin(along0.mul(0.42).sub(time.mul(2.1))).mul(part.mul(part)).mul(1.5).sub(beastBend.mul(part.mul(part)).mul(5));
+    const spine = toHead.add(back.mul(along0)).add(flank.mul(wave)).toVar();
+    const away = max(spine.dot(ray), 0.05).toVar();
+    const off = ray.mul(away).sub(spine).toVar();
+    // Blunt head, heavy shoulders, a long taper, and a ragged fin at the end.
+    const girth = smoothstep(-0.06, 0.13, part).mul(smoothstep(1.02, 0.12, part)).mul(1.45)
+      .add(smoothstep(0.84, 0.95, part).mul(smoothstep(1.0, 0.96, part)).mul(abs(off.y).mul(0.3).add(0.7)))
+      .add(smoothstep(0.2, 0.3, part).mul(smoothstep(0.5, 0.32, part)).mul(smoothstep(0, 1.6, off.y)).mul(0.9));
+    const ragged = texture(noise, vec2(along0.mul(0.09), off.y.mul(0.12))).level(float(0)).r.sub(0.5).mul(0.5);
+    const edge = away.mul(0.02).add(0.12);
+    const body = smoothstep(edge, edge.negate(), length(off).sub(girth).add(ragged.mul(girth))).mul(beastHere)
+      .mul(smoothstep(0.3, 1.2, away)).mul(smoothstep(reach.add(1.5), reach, away)).toVar();
+    // It shows against the water further off than rock does, being darker than any water.
+    const loom = exp(away.div(sight.mul(1.25)).pow(2).negate()).toVar();
+    const hide = color('#1a1622').mul(texture(noise, vec2(along0.mul(0.16), off.y.mul(0.3))).level(float(0)).a.add(0.3)).mul(float(1.5).div(away.mul(away).mul(0.05).add(1)));
+    // Disturbed water glows faintly round it, which is most of what gives its outline away.
+    const stir = exp(max(length(off).sub(girth), 0).mul(-0.75)).mul(beastHere).mul(smoothstep(0.3, 1.2, away)).mul(smoothstep(reach.add(1.5), reach, away))
+      .mul(smoothstep(-0.12, 0.06, part)).mul(smoothstep(1.05, 0.7, part));
+    paint = paint.add(color('#2c7f86').mul(stir).mul(loom).mul(day.mul(0.35).add(0.2)));
+    paint = mix(paint, hide.mul(0.5).add(haze.mul(0.06)), body.mul(loom.mul(0.5).add(0.5)).mul(0.97)).toVar();
+    // A row of sickly lights down its side, and one pale eye.
+    const beads = exp(length(vec2(fract(along0.mul(0.75)).sub(0.5).div(0.75), off.y.add(0.15))).mul(-13)).mul(smoothstep(0.16, 0.22, part)).mul(smoothstep(0.85, 0.6, part));
+    const pulse = sin(along0.mul(0.9).add(time.mul(1.7))).mul(0.5).add(0.5).pow(2).mul(0.8).add(0.2);
+    const eye = exp(length(vec2(along0.sub(1.7), off.y.sub(0.3))).mul(-15));
+    paint = paint.add(color('#8fe0a8').mul(beads.mul(pulse).mul(0.5)).add(color('#e8e2a0').mul(eye).mul(1.3)).mul(body).mul(exp(away.div(sight).negate()))).toVar();
 
     // Drifting specks near and far, and the odd living light.
     const specks = (metres: number, cell: number, size: number, bright: number): Colour => {

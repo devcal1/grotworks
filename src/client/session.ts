@@ -305,11 +305,21 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     levels: b.levels.map((level, i) => mix(a.levels[i]!, level)),
     crank: mix(a.crank, b.crank),
     craft: blendCraft(a, b, t),
+    hunter: blendHunter(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;
       return { ...item, x: mix(was.x, item.x), y: mix(was.y, item.y), z: mix(was.z, item.z), yaw: mix(was.yaw, item.yaw) };
     }),
   };
+}
+
+function blendHunter(a: Sub, b: Sub, t: number): Sub['hunter'] {
+  const [from, to] = [a.hunter, b.hunter];
+  // It comes out of nowhere, and goes back there.
+  if (a.dive !== b.dive || from.mood === 'away' || to.mood === 'away') return to;
+  const mixed = { ...to };
+  for (const k of ['x', 'y', 'z', 'heading'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  return mixed;
 }
 
 function blendCraft(a: Sub, b: Sub, t: number): Sub['craft'] {

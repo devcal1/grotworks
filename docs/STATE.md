@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stage 6b is finished: the sub is a round hull with three decks, and water falls through the ladder holes to
-fill it from the bottom. The crew steers it through a dark canyon by helm and sonar.
+Stage 7 is finished: something in the canyon listens for the sub, hunts it when it is loud, and loses it when it
+goes silent. The crew steers a three-deck sub through the dark by helm and sonar, and mends what breaks.
 
 ## Running it
 
@@ -29,6 +29,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - At the sonar: Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
   smears round the rim are sounds. The gold one is the bell at the canyon's end. Our own noise hides them.
 - E at the flywheel stops or starts the engine.
+- The hunter comes to steady noise. Curious: a rising call, asked twice, and slow violet on the sonar's rim. Hunting:
+  clicks closing into a growl, stuttering red. Losing interest: a long falling moan, fading blue. It circles,
+  scrapes along the hull, passes the windows as a dark shape, then roars and rams seven seconds or more later.
+- Stopping the engine and the hammers sends it away in about half a minute, while the sub drifts. The noise dial
+  has a green band for quiet enough. Rock between or close around hides the sub, and it needs a clear run to ram.
+- A ping shows it as a pale smear, and is loud. Near it, lanterns gutter, ears flatten and the sea goes quiet.
 - Leaks come faster with depth, and the hull creaks at the spot for five seconds first. Hitting rock
   springs leaks near the blow, and a hard hit floors everyone.
 - The portholes show the real canyon. The camera, lanterns and water sway with the sub.
@@ -46,7 +52,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
-  get through the canyon using only sonar. Pairs must stop the sub to mend.
+  get through the canyon using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
 - On this computer about 95 to 185 fps with WebGPU, 140 or more with the WebGL 2 fallback.
 
 ## How it fits together
@@ -61,6 +67,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   in `world.ts`; `leaking` and `mortal` there switch off trouble for tests and pictures.
 - `src/sim/canyon.ts` is the canyon as a grid of heights, shared by collision, sonar and portholes.
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
+- `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
+  and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
 - `stepBody` in `movement.ts` runs on server and browser alike. It takes `Surroundings`, which
@@ -79,6 +87,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 - Whether to keep these goblins or buy or commission one is Todd's open decision (see the plan).
 - Nobody has listened to the sounds. Only their level and freedom from errors were checked.
+- The hunter can only be seen through portholes; it has no model until stage 14.
 - Swimming uses the jumping pose, and station hands do not reach for the real wheel or crank.
 - Water in a room is one flat level that leans with the sub. Only the helm has dust in its light.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
@@ -92,4 +101,4 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 7, the monster that listens.
+Stage 8, leaving the sub.

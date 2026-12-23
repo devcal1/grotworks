@@ -4,6 +4,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { HELM, type Level } from '../../sim/level.ts';
 import { type Body, eyeHeight, groundBelow } from '../../sim/movement.ts';
 import { launch } from '../../sim/craft.ts';
+import { fromSub, menace, Prowler } from '../../sim/hunter.ts';
 import type { Patch } from '../../sim/damage.ts';
 import { roomAt, waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
@@ -32,7 +33,7 @@ const GLOOM = new THREE.Color('#120b12');
 const MURK = new THREE.Color('#07282c');
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null,
+  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is,
 });
 
 /** Draws the game. Reads state, never changes it. */
@@ -165,7 +166,10 @@ export class View {
 
   draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number, sub: Sub = calm(this.level), patches: Patch[] = []): void {
     this.motion.update(sub.craft, time, dt);
-    const flames = THREE.MathUtils.smoothstep(sub.air, 0, 0.22);
+    // Flames sink and gutter when it is close, much as they do for want of air.
+    this.dread = ease(this.dread, menace(sub.hunter, sub.craft), 1.5, dt);
+    const flames = THREE.MathUtils.smoothstep(sub.air, 0, 0.22) * (1 - this.dread * 0.62);
+    this.prick(sub);
     for (const lantern of this.lanterns) lantern.update(time, flames, this.motion.swing);
     const main = this.lanterns[0]!;
     bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
@@ -178,7 +182,7 @@ export class View {
     this.leaks.update(sub.leaks, patches, surface, time, dt);
     this.afloat.update(sub.loose, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt);
     this.dust.update(time, main.flame, main.flicker);
-    setSea(sub.craft, time);
+    setSea(sub.craft, sub.hunter, time);
     this.works.update(sub, this.camera.position, time, dt);
     // Three quarters of a turn each way, and it never quite rests.
     this.wheel.rotation.x = sub.craft.wheel * 4.7 + Math.sin(time * 0.83) * 0.02;
@@ -240,6 +244,20 @@ export class View {
     this.camera.position.z += Math.sin(time * 67 + 2) * shake * 0.5;
   }
 
+  /** Every ear turns to the side a call came from. */
+  private prick(sub: Sub): void {
+    const { hunter } = sub;
+    if (this.called !== null && hunter.call.id !== this.called && hunter.mood !== 'away') {
+      const at = fromSub(sub.craft, hunter);
+      const near = 6 / Math.max(6, Math.hypot(at.ahead, at.aside));
+      this.hear({ x: at.ahead * near, y: 1, z: at.aside * near }, 2);
+    }
+    this.called = hunter.call.id;
+  }
+  private called: number | null = null;
+  /** How near the hunter feels, 0 to 1. */
+  private dread = 0;
+
   /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
   private moodOf(p: Player, sub: Sub): Mood {
     const depth = waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
@@ -247,7 +265,7 @@ export class View {
     return {
       task: gasping && !p.task ? 'choke' : p.task ?? undefined,
       down: p.down > 0, dead: !!p.dead, afloat: depth > 0.6,
-      fear: Math.max(THREE.MathUtils.smoothstep(depth, 0.45, 1.1), 1 - p.breath),
+      fear: Math.max(THREE.MathUtils.smoothstep(depth, 0.45, 1.1), 1 - p.breath, this.dread * 0.95),
     };
   }
 

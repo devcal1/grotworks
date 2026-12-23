@@ -1,7 +1,9 @@
 import { TUNING } from '../tuning.ts';
 import { type Craft, type Hands, handle, launch, listen, MIDDLE, sendPing, stepCraft, type Strike } from './craft.ts';
 import { findSpot, inflow, inJet, type Leak, type Patch, spotOn } from './damage.ts';
+import { Director } from './director.ts';
 import { outOf } from './hull.ts';
+import { fromSub, type Hunter, Prowler } from './hunter.ts';
 import { type Level, SUB } from './level.ts';
 import { type Loose, stepLoose } from './loose.ts';
 import { breathe, type Cause, headUnder, used } from './lungs.ts';
@@ -29,8 +31,8 @@ export interface Player extends Body {
   back: number;
 }
 
-/** What opened a leak: old age, the weight of the sea, or a rock. */
-export type Harm = 'wear' | 'depth' | 'rock';
+/** What opened a leak: old age, the weight of the sea, a rock, or the hunter. */
+export type Harm = 'wear' | 'depth' | 'rock' | 'beast';
 
 /** How a dive ended, for the crew to argue over. */
 export interface Loss {
@@ -61,6 +63,7 @@ export interface Sub extends Flooding {
   craft: Craft;
   /** Where the hull is about to give, while it creaks. */
   omen: { x: number; y: number; z: number } | null;
+  hunter: Hunter;
 }
 
 export interface WorldOptions {
@@ -106,6 +109,8 @@ export class World {
   leaking = true;
   /** Turn off to keep goblins from running out of breath. For tests and pictures. */
   mortal = true;
+  /** Turn off to keep the hunter where it is. For tests and pictures. */
+  prowling = true;
   air = 1;
   dive = 1;
   loss: Loss | null = null;
@@ -117,6 +122,8 @@ export class World {
   private readonly harm = new Map<number, { room: number; born: number; ended: number; tonnes: number; by: Harm }>();
   craft = launch();
   private omen: ReturnType<typeof findSpot> = null;
+  private prowler: Prowler;
+  director = new Director();
   /** Noise that is dying away, and noise made this step. */
   private racket = 0;
   private bustle = 0;
@@ -137,10 +144,15 @@ export class World {
     this.level = level;
     this.random = random;
     this.repair = repair;
+    this.prowler = new Prowler(random);
     this.open = level.hatches.map(() => true);
     this.volumes = level.rooms.map(() => 0);
     this.around = surroundings(level, this.flooding());
     this.loose = laidOut(level);
+  }
+
+  get hunter(): Hunter {
+    return this.prowler.is;
   }
 
   flooding(): Flooding {
@@ -157,9 +169,15 @@ export class World {
       loss: this.loss,
       craft: this.craftSent(),
       omen: this.omen && { x: round(this.omen.x), y: round(this.omen.y), z: round(this.omen.z) },
+      hunter: this.hunterSent(),
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
       loose: this.loose.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), vx: 0, vz: 0 })),
     };
+  }
+
+  private hunterSent(): Hunter {
+    const h = this.hunter;
+    return { ...h, x: round(h.x), y: round(h.y), z: round(h.z), vx: round(h.vx, 100), vy: round(h.vy, 100), vz: round(h.vz, 100), heading: round(h.heading), interest: round(h.interest, 100) };
   }
 
   private craftSent(): Craft {
@@ -222,6 +240,7 @@ export class World {
     // With everyone's connection down, the sea waits for them.
     if (![...this.players.values()].some((p) => p.awake)) return;
     this.stepSub();
+    this.stepHunter();
     this.stepLeaks();
     this.stepWater();
     this.stepJets();
@@ -326,6 +345,8 @@ export class World {
     this.nextLeak = TUNING.leaks.first;
     this.craft = launch();
     this.omen = null;
+    this.prowler = new Prowler(this.random);
+    this.director = new Director();
     this.racket = this.knockRest = 0;
     this.open.fill(true);
     this.volumes.fill(0);
@@ -353,7 +374,7 @@ export class World {
   private stepLeaks(): void {
     const L = TUNING.leaks;
     const { strain } = this.craft;
-    if (this.leaking && !this.loss) this.nextLeak -= STEP * TUNING.crewed.pace[this.crew() - 1]! * (1 + strain * L.strained);
+    if (this.leaking && !this.loss) this.nextLeak -= STEP * TUNING.crewed.pace[this.crew() - 1]! * (1 + strain * L.strained) * this.director.pace;
     // The hull is heard giving way before it does.
     if (this.leaking && !this.loss && !this.omen && this.nextLeak < L.omen && this.leaks.length < L.mostOpen) {
       this.omen = findSpot(this.level, this.leaks, this.patches, this.random);
@@ -395,10 +416,24 @@ export class World {
     const engine = c.running ? N.idle + N.engine * Math.abs(c.throttle) : 0;
     const now = engine + this.bustle + this.racket;
     c.noise += (now - c.noise) * (1 - Math.exp(-4 * STEP));
-    if (this.tick % 10 === 0) c.heard = listen(c);
+    if (this.tick % 10 === 0) c.heard = listen(c, this.hunter);
   }
 
-  private knock(strike: Strike): void {
+  /** The hunter, and the pacing of trouble as a whole. */
+  private stepHunter(): void {
+    this.director.step(this.leaks, this.volumes.reduce((sum, v) => sum + v, 0), this.hunter.mood, this.random);
+    if (!this.prowling) return;
+    const { craft, hunter } = this;
+    const { id } = hunter.call;
+    const blow = this.prowler.step(craft, this.loss ? 0 : craft.noise, this.director.welcome && !this.loss);
+    if (blow) this.knock(blow, 'beast');
+    if (hunter.call.id === id || hunter.call.kind !== 'scrape') return;
+    // It leans on the hull in passing. Nothing breaks.
+    const { ahead, aside } = fromSub(craft, hunter);
+    craft.jolt = { id: craft.jolt.id + 1, x: round(ahead), y: MIDDLE.y, z: round(Math.sign(aside) * 4), hard: 0.35 };
+  }
+
+  private knock(strike: Strike, by: Harm = 'rock'): void {
     const C = TUNING.craft;
     const { hard, x, y, z } = strike;
     this.racket += hard * TUNING.noise.knock;
@@ -412,7 +447,7 @@ export class World {
       }).sort((a, b) => a.away - b.away).slice(0, hard > C.floorAt ? 2 : 1);
       for (const { p } of panels) {
         const spot = findSpot({ ...this.level, panels: [p] }, this.leaks, this.patches, this.random);
-        const leak = spot && this.addLeak(spot, 'rock');
+        const leak = spot && this.addLeak(spot, by);
         if (leak) leak.size = Math.min(0.6, 0.12 + hard * 0.16);
       }
     }
@@ -558,7 +593,7 @@ export class World {
   ping(): boolean {
     const { craft } = this;
     if (craft.ping && craft.ping.age < TUNING.sonar.restSeconds) return false;
-    craft.ping = sendPing(craft);
+    craft.ping = sendPing(craft, this.hunter);
     this.racket += TUNING.noise.ping;
     return true;
   }

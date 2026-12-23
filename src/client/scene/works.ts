@@ -3,6 +3,7 @@ import { positionLocal, smoothstep, texture, vec3 } from 'three/tsl';
 import type { Craft } from '../../sim/craft.ts';
 import { depthOf } from '../../sim/craft.ts';
 import { HULL } from '../../sim/hull.ts';
+import { fromSub } from '../../sim/hunter.ts';
 import type { Level } from '../../sim/level.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
@@ -80,9 +81,9 @@ export class Works {
     this.scope = new Scope();
     this.scope.mesh.position.set(console.x0 + 0.41, console.y1 + 0.42, z);
     this.keel = new Dial(assets, painted, 0.16, { title: 'UNDER KEEL', marks: [0, 10, 20, 30, 40], most: 40 });
-    this.keel.group.position.set(console.x0 + 0.07, console.y1 + 0.45, z + 0.68);
-    this.noise = new Dial(assets, painted, 0.16, { title: 'OUR NOISE', marks: [], most: 1, red: 0.65 });
-    this.noise.group.position.set(console.x0 + 0.07, console.y1 + 0.45, z - 0.68);
+    this.keel.group.position.set(console.x0 + 0.07, console.y1 + 0.45, z + 0.8);
+    this.noise = new Dial(assets, painted, 0.16, { title: 'OUR NOISE', marks: [], most: 1, red: 0.65, green: TUNING.hunter.quiet });
+    this.noise.group.position.set(console.x0 + 0.07, console.y1 + 0.45, z - 0.8);
     for (const o of [this.scope.mesh, this.keel.group, this.noise.group]) o.rotation.y = Math.PI / 2;
     this.group.add(this.depth.group, this.compass.group, this.scope.mesh, this.keel.group, this.noise.group);
   }
@@ -104,7 +105,7 @@ export class Works {
   }
 }
 
-interface Face { title: string; marks: number[]; most: number; /** From here on is painted red. */ red?: number; compass?: boolean }
+interface Face { title: string; marks: number[]; most: number; /** From here on is painted red. */ red?: number; /** Up to here is painted green. */ green?: number; compass?: boolean }
 
 /** A brass dial with a painted face. */
 class Dial {
@@ -177,15 +178,17 @@ function drawFace(face: Face): HTMLCanvasElement {
     c.fill();
     return canvas;
   }
-  if (face.red !== undefined) {
-    c.strokeStyle = '#a3301c';
+  const band = (from: number, to: number, paint: string) => {
+    c.strokeStyle = paint;
     c.lineWidth = 26;
     c.lineCap = 'butt';
     c.beginPath();
-    c.arc(0, 0, 160, angle(face.red / face.most) - Math.PI / 2, angle(1) - Math.PI / 2);
+    c.arc(0, 0, 160, angle(from / face.most) - Math.PI / 2, angle(to / face.most) - Math.PI / 2);
     c.stroke();
     c.strokeStyle = '#2b1a10';
-  }
+  };
+  if (face.red !== undefined) band(face.red, face.most, '#a3301c');
+  if (face.green !== undefined) band(0, face.green, '#4d7a3a');
   for (let i = 0; i <= 20; i++) tick(angle(i / 20), i % 5 ? 14 : 30, i % 5 ? 5 : 9);
   c.font = '700 48px Georgia, serif';
   for (const m of face.marks) {
@@ -196,6 +199,13 @@ function drawFace(face: Face): HTMLCanvasElement {
   c.fillText(face.title, 0, 128);
   return canvas;
 }
+
+/** How the hunter looks on the rim in each mood: slow violet, stuttering red, long fading blue. */
+const BEAST: Partial<Record<Craft['heard'][number]['kind'], { tint: string; pulse(time: number): number }>> = {
+  curious: { tint: '190,130,255', pulse: (t) => 0.25 + 0.75 * Math.max(0, Math.sin(t * 2)) },
+  hunting: { tint: '255,32,20', pulse: (t) => (Math.sin(t * 19) > -0.2 ? 1 : 0.35) },
+  losing: { tint: '90,130,255', pulse: (t) => 1 - ((t * 0.3) % 1) * 0.85 },
+};
 
 const SIZE = 512;
 /** Seconds an echo glows on the glass. */
@@ -250,11 +260,12 @@ class Scope {
     // Voices: smears round the rim, wide when faint. Only roughly where they are.
     for (const [i, voice] of craft.heard.entries()) {
       const bell = voice.kind === 'bell';
-      const pulse = bell ? Math.max(0, Math.sin(time * 2.2)) ** 3 : 0.55 + 0.25 * Math.sin(time * 7 + i);
+      const beast = BEAST[voice.kind];
+      const pulse = bell ? Math.max(0, Math.sin(time * 2.2)) ** 3 : beast ? beast.pulse(time) : 0.55 + 0.25 * Math.sin(time * 7 + i);
       const spread = 0.34 - Math.min(0.2, voice.loud * 0.4);
       const middle = voice.bearing + Math.sin(time * 0.7 + i * 2) * 0.07 - Math.PI / 2;
       for (let layer = 1; layer <= 4; layer++) {
-        c.strokeStyle = bell ? `rgba(255,214,120,${(0.1 + Math.min(0.3, voice.loud)) * pulse})` : `rgba(90,200,190,${(0.06 + voice.loud * 0.5) * pulse})`;
+        c.strokeStyle = beast ? `rgba(${beast.tint},${(0.09 + Math.min(0.16, voice.loud * 0.25)) * pulse})` : bell ? `rgba(255,214,120,${(0.1 + Math.min(0.3, voice.loud)) * pulse})` : `rgba(90,200,190,${(0.06 + voice.loud * 0.5) * pulse})`;
         c.lineWidth = 17;
         c.beginPath();
         c.arc(0, 0, R + 14, middle - (spread * layer) / 4, middle + (spread * layer) / 4);
@@ -298,6 +309,21 @@ class Scope {
           c.beginPath();
           c.arc(px, py, size * 0.62, 0, Math.PI * 2);
           c.stroke();
+        }
+      }
+    }
+    // Something that is not rock: one long pale smear, where it was when the ping reached it.
+    if (ping?.shape) {
+      const { shape } = ping;
+      const glow = 1 - (ping.age - Math.hypot(shape.x - ping.x, shape.z - ping.z) / speed) / 7;
+      if (glow > 0 && glow <= 1) {
+        const at = fromSub(craft, { ...shape, y: craft.y });
+        const [px, py] = [(at.aside / range) * R, (-at.ahead / range) * R];
+        for (const [size, bright] of [[26, 0.25], [15, 0.5], [7, 1]] as const) {
+          c.fillStyle = `rgba(235,205,255,${glow * bright})`;
+          c.beginPath();
+          c.ellipse(px, py, size, size * 0.55, Math.atan2(py, px) + Math.PI / 2, 0, Math.PI * 2);
+          c.fill();
         }
       }
     }

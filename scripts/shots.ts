@@ -15,6 +15,7 @@ import { Session } from '../src/client/session.ts';
 import { startServer } from '../src/server/server.ts';
 import { type Craft, launch } from '../src/sim/craft.ts';
 import { spotOn } from '../src/sim/damage.ts';
+import { type Hunter, Prowler } from '../src/sim/hunter.ts';
 import { SUB } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
@@ -78,6 +79,8 @@ interface Tour extends Spot {
   /** Where the sub is and what it is doing, and whether it has just pinged. */
   craft?: Partial<Craft>;
   ping?: boolean;
+  /** Where the hunter is and what it is about. */
+  hunter?: Partial<Hunter>;
   wait?: number;
 }
 const WEST = Math.PI / 2;
@@ -152,6 +155,12 @@ const TOURS: Record<string, Tour> = {
   'own-sonar': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },
   flywheel: { at: [-3.4, -1.5, -1.0], yaw: WEST + 0.35, pitch: -0.2, craft: { turns: 0.1 } },
   leaning: { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, wait: 2500, wet: { hold: 0.6, helm: 0.5, lock: 9, stores: 9 }, craft: { turning: 0.13, vy: 1.4 } },
+  // The thing that listens. The sub points along +X here, so its places are easy to work out.
+  'hunter-window': { at: [2.3, 1.3, -2.7], yaw: 0, pitch: -0.05, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 27, y: -26, z: -9.6, heading: 0, mood: 'hunting', act: 'pass' }, wait: 3000 },
+  'hunter-bow': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 40, y: -25, z: -7, heading: -1.5, mood: 'curious', act: 'circle' }, wait: 3000 },
+  'hunter-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 460, y: -110, z: 156, heading: -0.1 }, hunter: { x: 477, y: -109, z: 149, heading: -1.6, mood: 'hunting', act: 'circle' }, wait: 3000 },
+  'hunter-fear': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 27, y: -26, z: 10, heading: 0, mood: 'hunting', act: 'pass' }, wait: 3500, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
+  'hunter-sonar': { at: [-5.7, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 2600, craft: { x: 70, y: -30, z: 0, heading: -0.2, running: false }, hunter: { x: 105, y: -30, z: -12, heading: 2, mood: 'hunting', act: 'circle' } },
   under: { at: [3.0, 0.7, 0.9], yaw: WEST - 0.1, pitch: 0.12, wet: { helm: 1.9, hold: 1.9, lock: 9, stores: 9, engine: 4.4 }, wait: 3500, crew: [{ x: 0.8, y: 0.6, z: 1.3, yaw: -1.4 }] },
 };
 
@@ -219,7 +228,7 @@ try {
     const crew = await page.evaluate('window.grotworks.session.crew') as string;
     await page.evaluate('document.getElementById("menu").style.display = "none"');
     const { world } = server.crews.get(crew)!;
-    world.leaking = world.mortal = false;
+    world.leaking = world.mortal = world.prowling = false;
     let held: [object, object][] = [];
     timers.push(setInterval(() => { for (const [to, fields] of held) Object.assign(to, fields); }, 10));
     // Play the sound, muted by Chrome, to be sure it runs and is neither silent nor clipping.
@@ -247,6 +256,8 @@ try {
       Object.assign(world, { air: 1, loss: null });
       Object.assign(world.craft, launch(), tour.craft);
       if (tour.craft) held.push([world.craft, tour.craft]);
+      Object.assign(world.hunter, new Prowler(Math.random).is, tour.hunter);
+      if (tour.hunter) held.push([world.hunter, tour.hunter]);
       if (tour.ping) world.ping();
       for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0 });
       world.open.fill(true);

@@ -24,5 +24,13 @@ for (const size of [2, 3, 4]) {
     crew.play(12 * 60);
     assert.equal(crew.world.loss, null);
     assert.ok(crew.world.craft.through, `stopped at ${crew.world.craft.x},${crew.world.craft.z}`);
+    assert.ok(crew.visits > 0, 'the hunter came');
+    assert.equal(crew.rams.length, 0, 'and silence sent it away');
+  });
+
+  test(`${size} goblins who stay loud get rammed`, () => {
+    const crew = new Crew(size, 'loud', 33);
+    crew.play(12 * 60);
+    assert.ok(crew.rams.length > 0);
   });
 }

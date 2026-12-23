@@ -9,7 +9,7 @@ import { TUNING } from '../src/tuning.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { seeded } from './crew.ts';
 
-const quiet = () => Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false });
+const quiet = () => Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false, prowling: false });
 let seq = 0;
 const run = (w: World, seconds: number, buttons: (p: Player) => number = () => 0) => {
   for (let i = 0; i < seconds / STEP; i++) {

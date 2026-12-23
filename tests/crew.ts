@@ -100,8 +100,11 @@ export function besides(leak: Leak): { x: number; y: number; z: number }[] {
 /** A place to stand, and what to look at from there. */
 interface Job { key: string; x: number; y: number; z: number; look: { x: number; y: number; z: number }; post?: number }
 
-/** Sailing crews mend leaks like careful ones, and also work the helm and the sonar. */
-export type Habit = 'careful' | 'idle' | 'sailing';
+/**
+ * Sailing crews mend leaks like careful ones, work the helm and the sonar, and go silent when they
+ * hear the hunter. Loud ones do all of that but the last.
+ */
+export type Habit = 'careful' | 'idle' | 'sailing' | 'loud';
 
 export class Crew {
   readonly world: World;
@@ -109,6 +112,13 @@ export class Crew {
   private seq = 0;
   /** What the pilot last decided. People do not think thirty times a second. */
   private stopping = false;
+  /** Lying silent, going only by the calls heard. */
+  private hush = false;
+  private call = { id: 0, at: 0 };
+  /** Blows from the hunter, by time in seconds. */
+  readonly rams: number[] = [];
+  /** Times the hunter has come. */
+  visits = 0;
   private helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
   private readonly jobs = new Map<number, Job | null>();
 
@@ -126,7 +136,10 @@ export class Crew {
       if (this.habit !== 'idle' && tick % 20 === 0) this.share();
       this.seq++;
       for (const p of players.values()) this.world.queueInput(p.id, { seq: this.seq, ...this.act(p) });
+      const { act: was, mood } = this.world.hunter;
       this.world.step();
+      if (mood === 'away' && this.world.hunter.mood !== 'away') this.visits++;
+      if (was === 'charge' && this.world.hunter.act === 'recover') this.rams.push(this.world.tick * STEP);
     }
   }
 
@@ -137,16 +150,27 @@ export class Crew {
     const hands = [...world.players.values()].filter((p) => !p.dead);
     // Someone always steers. The sonar is left when there is mending to do and nobody spare.
     const c = world.craft;
+    const { call } = world.hunter;
+    if (call.id !== this.call.id) this.call = { id: call.id, at: world.tick * STEP };
+    // Nothing heard for a while means it has gone.
+    this.hush = this.habit === 'sailing' && this.call.id > 0 && world.tick * STEP - this.call.at < 14;
     // A pair in real trouble stops the engine's pull, lets the sub hang there, and both go mending.
     const wet = world.volumes.reduce((a, b) => a + b, 0);
     this.stopping = hands.length < 3 && (world.leaks.some((l) => l.size > 0.45) || world.leaks.length > 1 || wet > (this.stopping ? 8 : 25));
     const still = this.stopping && Math.abs(c.throttle) < 0.08 && Math.hypot(c.vx, c.vz) < 0.9;
-    const pilot = this.habit === 'sailing' && !still ? hands[0] : undefined;
+    const sails = this.habit === 'sailing' || this.habit === 'loud';
+    const pilot = sails && !still ? hands[0] : undefined;
     const busy = world.leaks.some((l) => l.size > 0.15) || world.volumes.reduce((a, b) => a + b, 0) > 12;
     // A pair shares: whoever mends runs back for a ping before the last one is too old to steer by.
     const blind = (world.craft.ping?.age ?? 99) > 12 && !world.leaks.some((l) => l.size > 0.7);
-    const ears = pilot && (hands.length > 2 || !busy || blind) ? hands[1] : undefined;
+    // One goes below to stop the engine, and later to start it again.
+    const stoker = sails && c.running === this.hush ? hands.at(-1) : undefined;
+    const ears = pilot && !this.hush && (hands.length > 2 || !busy || blind) ? hands[1] : undefined;
     for (const p of world.players.values()) {
+      if (p === stoker && p !== pilot) {
+        this.jobs.set(p.id, { key: 'engine', x: SUB.flywheel.x + 0.9, y: LOW, z: SUB.flywheel.z, look: SUB.flywheel });
+        continue;
+      }
       if (p === pilot || p === ears) {
         const index = p === pilot ? 0 : 1;
         const { x, y, z, at: look } = SUB.posts[index]!;
@@ -157,6 +181,8 @@ export class Crew {
       let bestCost = Infinity;
       if (!p.dead) {
         for (const leak of world.leaks) {
+          // While hiding, one hammer at most, and only for a leak that cannot wait.
+          if (this.hush && (leak.size < 0.4 || taken.size)) continue;
           const key = `leak ${leak.id}`;
           for (const spot of besides(leak)) {
             const far = stepsFrom(mapTo(cellOf(spot.x, spot.y, spot.z)), p);
@@ -182,7 +208,7 @@ export class Crew {
       const tap = this.world.tick % 6 < 3 ? BUTTON.use : 0;
       if (job.post !== p.post) return { ...still, buttons: tap };
       if (job.post === 1) return { ...still, buttons: (this.world.craft.ping?.age ?? 99) > 7 ? BUTTON.jump : 0 };
-      if (this.world.tick % 6 === 0) this.helm = steer(this.world.craft, this.stopping);
+      if (this.world.tick % 6 === 0) this.helm = this.hush ? drift(this.world.craft) : steer(this.world.craft, this.stopping);
       const { wheel, throttle, ballast } = this.helm;
       const buttons = (wheel > 0 ? BUTTON.right : wheel < 0 ? BUTTON.left : 0) | (throttle > 0 ? BUTTON.forward : throttle < 0 ? BUTTON.back : 0)
         | (ballast > 0 ? BUTTON.jump : ballast < 0 ? BUTTON.crouch : 0);
@@ -229,6 +255,10 @@ export class Crew {
     return { buttons, yaw: face(next), pitch: 0 };
   }
 }
+
+const nudge = (now: number, want: number) => (Math.abs(want - now) < 0.06 ? 0 : Math.sign(want - now));
+/** Hands off: no thrust, and ballast to hang where it is. */
+const drift = (c: Craft): Hands => ({ wheel: 0, throttle: nudge(c.throttle, 0), ballast: nudge(c.ballast, Math.max(-0.5, Math.min(0.6, -c.vy * 1.5))) });
 
 /**
  * A pilot being told what is on the sonar. Knows only the last ping, the bell's bearing, its own

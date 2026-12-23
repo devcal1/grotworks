@@ -3,7 +3,7 @@ import type { Patch } from '../sim/damage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {

@@ -1,4 +1,5 @@
 import { outOf } from '../sim/hull.ts';
+import { type Call, fromSub, menace } from '../sim/hunter.ts';
 import { type Level } from '../sim/level.ts';
 import { headUnder } from '../sim/lungs.ts';
 import { brimming, roomAt, waterAt } from '../sim/water.ts';
@@ -42,6 +43,7 @@ export class Sound {
   private omen = '';
   private creakIn = 0;
   private toll = 0;
+  private called: number | null = null;
   private levers = [0, 0, 0];
   private under = false;
 
@@ -160,12 +162,13 @@ export class Sound {
       this.puff(self, { pitch: 700, to: 180, loud: 0.5, long: 0.5, type: 'lowpass' });
     }
     const way = Math.hypot(sub.craft.vx, sub.craft.vz) / TUNING.craft.speed;
-    this.rumble.gain.setTargetAtTime(under ? 0.5 : 0.14 + way * 0.1 + sub.craft.strain * 0.08, now, 0.4);
+    this.rumble.gain.setTargetAtTime(under ? 0.5 : (0.14 + way * 0.1 + sub.craft.strain * 0.08) * (1 - 0.6 * menace(sub.hunter, sub.craft)), now, 0.4);
     const room = Math.max(0, roomAt(this.level, self.x, self.y, self.z));
     const deep = sub.levels[room]! - this.level.rooms[room]!.floor;
     this.slosh.gain.setTargetAtTime(Math.min(0.12, Math.max(0, deep) * 0.12) * (0.7 + 0.3 * Math.sin(now * 1.3)), now, 0.3);
 
     this.craft(self, sub, dt);
+    this.hunter(self, sub);
     this.groan(self, sub, dt);
     this.water(sub, dt);
     this.pouring(sub);
@@ -240,6 +243,11 @@ export class Sound {
         if (far) this.ring(sonar, { pitch: 1225, to: 1190, loud: 0.13 * (1 - part * 0.6), long: 0.9, attack: 0.06, after: far / TUNING.sonar.speed }, 3);
       }
     }
+    if (c.ping?.shape && c.ping.id !== this.pinged && c.ping.age < 1) {
+      // Rock rings back clean. This does not.
+      const after = Math.hypot(c.ping.shape.x - c.ping.x, c.ping.shape.z - c.ping.z) / TUNING.sonar.speed;
+      this.ring(sonar, { pitch: 930, to: 610, loud: 0.28, long: 0.8, attack: 0.05, type: 'triangle', after }, 4);
+    }
     this.pinged = c.ping?.id ?? 0;
     // In the operator's ears: the bell, far away.
     const bell = c.heard.find((h) => h.kind === 'bell');
@@ -274,6 +282,50 @@ export class Sound {
       const tooth = Math.round(value * 5);
       if (tooth !== this.levers[i]) this.puff({ ...spot, y: spot.y + 0.8 }, { pitch: i === 2 ? 420 : 1700, loud: i === 2 ? 0.25 : 0.4, long: 0.04, q: 3 });
       this.levers[i] = tooth;
+    }
+  }
+
+  /** What the hunter says, through the hull, from the side it is on. The sonar operator hears it best. */
+  private hunter(self: Player, sub: Sub): void {
+    const { call, mood } = sub.hunter;
+    const fresh = this.called !== null && call.id !== this.called;
+    this.called = call.id;
+    if (!fresh || mood === 'away') return;
+    const at = fromSub(sub.craft, sub.hunter);
+    const far = Math.hypot(at.ahead, at.up, at.aside);
+    const near = Math.min(1, 7 / Math.max(far, 1));
+    const spot = { x: at.ahead * near, y: 1 + at.up * near, z: at.aside * near };
+    const listening = self.post >= 0 && this.level.posts[self.post]!.kind === 'sonar';
+    const loud = Math.min(1, (listening ? 0.55 : 0.2) + 0.8 / (1 + (far / 30) ** 2));
+    this.voice(call.kind, spot, loud);
+  }
+
+  private voice(kind: Call, spot: Spot, loud: number): void {
+    const say = (pitch: number, to: number, l: number, long: number, after = 0, type: OscillatorType = 'triangle') => {
+      // Two throats, not quite in tune.
+      this.ring(spot, { pitch, to, loud: l * loud, long, attack: long * 0.3, after, type }, 9);
+      this.ring(spot, { pitch: pitch * 1.03, to: to * 1.045, loud: l * loud * 0.6, long, attack: long * 0.35, after }, 9);
+    };
+    if (kind === 'curious') {
+      // A question, asked twice.
+      say(105, 225, 0.5, 1.3);
+      say(120, 290, 0.5, 1.5, 1.5);
+    } else if (kind === 'hunting') {
+      // Clicks closing up into a growl.
+      for (let i = 0, t = 0; i < 12; i++, t += 0.27 * 0.84 ** i) this.puff(spot, { pitch: 1150, to: 700, q: 7, loud: loud * 2.2, long: 0.05, after: t });
+      say(74, 49, 0.55, 1.6, 1.45, 'sawtooth');
+    } else if (kind === 'losing') {
+      // A long way down.
+      say(250, 72, 0.5, 3.6);
+    } else if (kind === 'charge') {
+      say(82, 330, 0.75, 2.4, 0, 'sawtooth');
+      say(164, 640, 0.35, 2.4, 0.1);
+      this.puff(spot, { pitch: 260, to: 1500, q: 1.5, loud: 1.3 * loud, long: 2.5 });
+      say(96, 41, 0.8, 1.8, 2.3, 'sawtooth');
+    } else {
+      // Its side dragging down the planks.
+      for (let i = 0; i < 9; i++) this.puff(spot, { pitch: 240 + Math.random() * 260, to: 130, q: 5, loud: 1.1, long: 0.35, after: i * 0.24 + Math.random() * 0.1 });
+      this.creak(spot, 0.4);
     }
   }
 

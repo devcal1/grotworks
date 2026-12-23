@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 7**
+**Next stage: 8**
 
 ## How we work
 
@@ -71,6 +71,11 @@ Todd has not ruled on these. They stand unless he says otherwise.
   room is deepest, so water higher up must first be let down there. Changed at stage 6b.
 - **Ladders:** walk into one to climb. W climbs, Space goes on up, C goes down. Ladder holes have no
   hatches, so a deck cannot be sealed from the one below. Added at stage 6b.
+- **The hunter** goes by noise alone. An idling engine is just under what it ignores, and one hammer beside it is
+  over. It always calls at least seven seconds before it rams, and a ram floors everyone and opens up to two
+  leaks. It first comes after about 70 seconds at the soonest. Added at stage 7.
+- **Trouble is paced:** leaks slow while the crew is stretched and hurry after a calm, and the hunter stays
+  away while the crew has too much on. Added at stage 7.
 - **Voice** is Discord.
 - **Name:** "Grotworks" is a working title. Claude asks before the game goes online.
 
@@ -288,7 +293,7 @@ decks without jitter, and the stage 5 and 6 crews still pass.
 
 `/clear`
 
-#### [ ] Stage 7: The thing that listens
+#### [x] Stage 7: The thing that listens
 
 *Goal: one monster that makes a room of people go quiet.*
 

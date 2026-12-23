@@ -23,7 +23,7 @@ export function verdict(loss: Loss): { title: string; why: string } {
   }
   if (!worst || worst.tonnes < 1) return { title: 'The sub flooded', why: 'There was more water inside than goblins could breathe.' };
   const open = worst.mended ? `before it was mended, after ${lasted(worst.seconds)}` : `and was open for ${lasted(worst.seconds)}`;
-  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.' }[worst.by];
+  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.' }[worst.by];
   return { title: 'The sub flooded', why: `The worst leak was in ${place(worst.room)}. It let in ${count(worst.tonnes, 'tonne')} of water ${open}.${cause}` };
 }
 

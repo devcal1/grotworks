@@ -185,6 +185,8 @@ export const TUNING = {
     hearing: 260,
     deafAt: 0.75,
     faintest: 0.02,
+    /** How loud the hunter is in each mood, where the bell is 1. */
+    hunter: { curious: 0.6, hunting: 0.95, losing: 0.5 },
   },
   /** How loud each thing is. The sea hears the sum. */
   noise: {
@@ -197,5 +199,70 @@ export const TUNING = {
     knock: 0.4,
     /** Seconds for a sudden noise to die away to a third. */
     fade: 2.5,
+  },
+  /** The thing that listens. */
+  hunter: {
+    /** Noise it can stand to ignore. An engine ticking over with one hammer going is well over it. */
+    quiet: 0.15,
+    /** Interest gained a second for each unit of noise over that, and lost a second in total silence. */
+    rouse: 0.045,
+    forget: 0.024,
+    /** Distance at which noise is half as loud to it, and how far off it counts as being while away. */
+    hearing: 90,
+    farEar: 60,
+    /** Share of the noise hidden by rock in between, or by rock close all round; and how close that is. */
+    muffled: 0.6,
+    snug: 15,
+    /** Interest at which it comes, hunts, stops hunting, and stops being curious. */
+    comeAt: 0.3,
+    huntAt: 0.65,
+    loseAt: 0.4,
+    boredAt: 0.15,
+    /** Left after a blow. */
+    afterwards: 0.55,
+    arriveFrom: 120,
+    closeBy: 38,
+    goneAt: 75,
+    speed: { come: 7, curious: 4, hunting: 6, charge: 11 },
+    /** Half the length and width of its circles, and how thick it is. */
+    circle: [32, 16],
+    girth: 1.4,
+    /** Metres from the hull when it goes past the windows. */
+    passAt: 5.5,
+    circleSeconds: [7, 11],
+    wonderSeconds: [14, 22],
+    recoverSeconds: 14,
+    lingerSeconds: 6,
+    /** Seconds between calls in each mood. */
+    calls: { curious: 9, hunting: 6.5, losing: 8 },
+    /** Seconds from the call before a charge to the charge itself. */
+    warnSeconds: 7,
+    /** Longest run it takes at the sub, and the shortest worth taking. */
+    runUp: 38,
+    leastRun: 20,
+    /** How hard it hits and how fast it leaves the sub moving, metres a second. */
+    blow: 1.9,
+    shove: 1.3,
+    /** Metres at which it begins to be felt aboard, and at which that is worst. */
+    feltFrom: 42,
+    feltFully: 13,
+  },
+  /** What spaces trouble out. */
+  director: {
+    firstVisit: 70,
+    betweenVisits: [80, 150],
+    /** What adds to tension: each leak, each tonne aboard, and the hunter. */
+    perLeak: 0.22,
+    perTonne: 0.003,
+    hunter: { away: 0, curious: 0.25, hunting: 0.6, losing: 0.3 },
+    /** Seconds for tension to rise and to settle most of the way. */
+    tighten: 3,
+    settle: 25,
+    /** Leaks come at this share of their pace when tension is full, and this one after a long calm. */
+    stretchedPace: 0.45,
+    boredAfter: 45,
+    boredPace: 1.3,
+    /** Tension that keeps the hunter from coming. */
+    tooMuch: 0.5,
   },
 };
