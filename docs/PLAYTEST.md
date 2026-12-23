@@ -7,6 +7,7 @@ Chrome or Edge.
 
 1. Run `npm run build`, then `npm run playtest`. It prints your own link. Leave that window open.
 2. Open your link, press **Start a crew**, then **Copy invite link**, and send that to the others.
+   Their first visit can take up to a minute to load, because it all comes from your PC.
 3. Everyone gets on Discord and presses **Go aboard**.
 
 **First dive.** Explain nothing. Do not help, even when they are stuck; what they get stuck on is what

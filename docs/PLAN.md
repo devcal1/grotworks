@@ -373,7 +373,7 @@ three depths hold up beside the diving references, but darker and scarier.
 
 #### [ ] Stage 10: The playtest
 
-*Ready except for the public link, which waits for Todd to approve and install `cloudflared`. Then: the session.*
+*Ready for the session: `docs/PLAYTEST.md`. Todd approved `cloudflared` on 2026-12-24; it is unpacked in `~/.local/opt`.*
 
 *Goal: make the one test session count.*
 
@@ -387,7 +387,7 @@ Before the session, Claude:
 - Sets up the temporary link, after confirming the tool and download with Todd, and writes a
   half-page guide for the session.
 
-*Clear point: ready for the playtest.*
+*Clear point: ready for the playtest. Reached.*
 
 **The session:** Todd and one to three friends, about 90 minutes on Discord. A first dive with
 no help, a short break to adjust numbers, and a second dive. Afterwards Todd answers these:
