@@ -7,6 +7,7 @@ Chrome or Edge.
 
 1. Open **Grotworks Playtest** from the app menu, or run `npm run playtest`. Leave its window open; closing it
    ends the session. Your own page opens by itself in a few seconds, or a minute if the game has changed.
+   Start it once and leave it running: asking for many links in a short time makes Cloudflare refuse for a while.
 2. Press **Start a crew**, then **Copy invite link**, and send that to the others.
    Their first visit can take up to a minute to load, because it all comes from your PC.
 3. Everyone gets on Discord and presses **Go aboard**.

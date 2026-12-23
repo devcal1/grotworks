@@ -4,7 +4,7 @@
  * `npm run playtest -- --icon` adds to the app menu. Ctrl+C or closing the window ends it all. The link
  * is different every time. `--no-open` leaves the browser alone.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { resolve4, resolveNs, Resolver } from 'node:dns/promises';
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -59,16 +59,16 @@ const { port, hostKey, close } = await serve(Number(process.env.PORT ?? 5173)).c
   if (e.code !== 'EADDRINUSE') throw e;
   return serve(0);
 });
-const tunnel = spawn(cloudflared(), ['tunnel', '--no-autoupdate', '--grace-period', '1s', '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+let tunnel: ChildProcess | undefined;
 
 let ending = false;
 async function end(code: number): Promise<void> {
   if (ending) return;
   ending = true;
   // The link must be gone before this says it is.
-  const gone = new Promise((resolve) => (tunnel.pid && tunnel.exitCode === null ? tunnel.once('exit', resolve) : resolve(null)));
-  tunnel.kill();
-  const stubborn = setTimeout(() => tunnel.kill('SIGKILL'), 4000);
+  const gone = new Promise((resolve) => (tunnel?.pid && tunnel.exitCode === null ? tunnel.once('exit', resolve) : resolve(null)));
+  tunnel?.kill();
+  const stubborn = setTimeout(() => tunnel?.kill('SIGKILL'), 4000);
   await Promise.all([gone, close()]);
   clearTimeout(stubborn);
   process.exit(code);
@@ -82,7 +82,7 @@ let heard = '';
 let shown = false;
 console.log('Asking Cloudflare for a link...');
 setTimeout(() => {
-  if (!shown) console.log('Still waiting. If there is nothing in another minute, press Ctrl+C and try again.');
+  if (!shown && !refusals) console.log('Still waiting. If there is nothing in another minute, press Ctrl+C and try again.');
 }, 20_000).unref();
 function listen(data: Buffer): void {
   if (shown) return;
@@ -127,14 +127,38 @@ async function welcome(link: string): Promise<void> {
   browser.on('error', () => console.log('Open that link in Chrome.'));
   browser.unref();
 }
-tunnel.stdout.on('data', listen);
-tunnel.stderr.on('data', listen);
-tunnel.on('error', (e) => {
-  console.error(`The link could not be made: ${(e as NodeJS.ErrnoException).code === 'ENOENT' ? 'cloudflared is not installed.' : e.message}`);
-  void end(1);
-});
-tunnel.on('exit', () => {
-  if (ending) return;
-  console.error(`The link has closed.${shown ? '' : `\n${heard}`}`);
-  void end(1);
-});
+/** Seconds between tries when Cloudflare says there have been too many. Asking more often only makes it longer. */
+const WAITS = (process.env.LINK_WAITS ?? '60,120,300,600').split(',').map(Number);
+let refusals = 0;
+
+function connect(): void {
+  heard = '';
+  const child = spawn(cloudflared(), ['tunnel', '--no-autoupdate', '--grace-period', '1s', '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+  tunnel = child;
+  child.stdout.on('data', listen);
+  child.stderr.on('data', listen);
+  child.on('error', (e: NodeJS.ErrnoException) => {
+    console.error(`The link could not be made: ${e.code === 'ENOENT' ? 'cloudflared is not installed.' : e.message}`);
+    void end(1);
+  });
+  // Not until everything it said has been read.
+  child.on('close', () => {
+    if (ending) return;
+    if (!shown && /\b429\b/.test(heard)) return refused();
+    console.error(`The link has closed.${shown ? '' : `\n${heard}`}`);
+    void end(1);
+  });
+}
+
+function refused(): void {
+  const wait = WAITS[Math.min(refusals, WAITS.length - 1)]!;
+  if (!refusals++) {
+    console.log('\nCloudflare is refusing new links for now, because too many were asked for from this connection. It passes.');
+    console.log(`Leave this window open and it will keep trying. Meanwhile you can play alone on this computer:\n  http://localhost:${port}/?host=${hostKey}\n`);
+  }
+  const at = new Date(Date.now() + wait * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  console.log(`Trying again at ${at}.`);
+  setTimeout(() => !ending && connect(), wait * 1000);
+}
+
+connect();
