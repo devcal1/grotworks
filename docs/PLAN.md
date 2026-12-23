@@ -1,0 +1,444 @@
+# Grotworks development plan
+
+A first-person co-op game for two to four players, in the browser. A crew of goblins takes a
+rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
+they can barely see. It has to look incredible and be fun.
+
+**Next stage: 1**
+
+## How we work
+
+Each stage is one working session, with a `/clear` after it. Longer stages also have a marked
+clear point in the middle.
+
+**To start a stage**, type: `Start the next stage of docs/PLAN.md`
+
+Claude then reads this file, `docs/STATE.md` (from stage 1 on) and, on this computer,
+`reference/` for the design document and art references. It builds only that stage.
+
+**To end a stage or reach a clear point**, Claude:
+
+1. Runs `npm run check` and fixes what fails.
+2. Updates "Next stage" above, ticks the stage, and records any changed decision here.
+3. Rewrites `docs/STATE.md`: what works, how to run it, known problems, what comes next.
+   It describes the present only and stays under a page.
+4. Commits and pushes to `main`.
+5. Says "safe to /clear".
+
+**Questions** come one at a time, each with a recommendation.
+
+**Testing.** There is one playtest session, at stage 10. No other stage asks Todd to test
+anything. Claude checks its own work with one short automated command and its own
+screenshots. Todd may be shown pictures, but the build does not wait on a reply unless a
+stage says so.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Platform | Browser, joined by link, nothing to install |
+| Players' computers | Gaming PCs, 60 fps. Ordinary laptops are not a target |
+| Crew | Winnable with two, up to four. Solo starts, for development only |
+| Art | Original models built in Blender from scripts, with our own painted shader |
+| Goblin fallback | If scripted goblins fall short at stage 3, buy or commission a model |
+| Order | Prove the look, make it fun, then do the full art pass |
+| Testing | One playtest session |
+| Hosting | Todd's PC through a temporary link for the playtest, a small rented server later |
+| Saving work | Commit and push to the public repo at the end of every stage |
+| Never in the repo | `reference/`, which holds the design document and other games' screenshots |
+
+### Defaults Claude chose
+
+Todd has not ruled on these. They stand unless he says otherwise.
+
+- **After a wipe** the crew can retry the same mission, with its salvage reset.
+- **A respawn** takes 20 seconds and uses shared oxygen.
+- **Dive sites** are handmade first. Later sites rearrange handmade pieces.
+- **Progress** is saved under a crew code. There are no player accounts.
+- **Tilting sub:** the floor stays level in the simulation. Tilt is faked with camera sway,
+  swinging props, sloshing water and sound, so walking never jitters.
+- **Voice** is Discord.
+- **Name:** "Grotworks" is a working title. Claude asks before the game goes online.
+
+## What makes it fun
+
+Every gameplay stage is judged against these.
+
+1. **Nobody has the full picture.** The pilot cannot see the sonar, the sonar operator cannot
+   steer, and the engine room can see neither. Talking is the main control.
+2. **Everything is done by hand.** Wheels, levers, valves, planks and a crank, not menus.
+   Every action has weight, sound and a visible result others can see.
+3. **Trouble arrives in pairs.** One problem is a chore; two at once is a decision. Quiet
+   stretches are deliberate, so the next noise matters.
+4. **Funny crew, serious ocean.** Goblins get blasted by leaks, bonked by swinging pots and
+   carried off by floodwater. Nothing outside the hull is ever a joke.
+5. **Fear comes from not seeing.** A sound, a blip or a shape across a porthole comes well
+   before a creature does. Large things stay silhouettes.
+6. **Greed is the players' own fault.** There is always visibly better salvage a bit deeper.
+7. **Failure makes a story.** Players can always tell what killed them, and are back in
+   another dive within a minute.
+
+## The look
+
+- **Inside:** chunky, crooked, hand-built timber and black iron, with rope, canvas and brass.
+  Painted surfaces with visible brushwork and worn edges. Warm lantern pools in brown and
+  purple shadow; dark teal floodwater. Crooked patches stay where players nailed them.
+- **Goblins:** short and hunched, with big ears, noses, hands and feet. Each is recognisable
+  by silhouette and colour. Ears droop, flatten and swivel with fear and sound.
+- **Outside:** teal shallows falling to blue-violet and then near-black. Glowing life is both
+  light and threat. The view is through a brass and glass helmet. The sub's portholes are the
+  only warm colour in the water.
+- **Interface:** almost none. Gauges are objects in the room; prompts are small.
+
+Models, symbols and interface are original. The references set the style and are not copied.
+
+## Technical approach
+
+- **Language:** TypeScript everywhere. Node runs the server; Vite builds the browser side.
+- **Rendering:** Three.js, pinned to an exact version (0.188.0 when this was written), using
+  `WebGPURenderer` and its node materials (TSL). The older `ShaderMaterial` and
+  `EffectComposer` do not work with it. Bloom, ambient occlusion, god rays and volumetric
+  materials ship with the package. Read its source in `node_modules` before using an
+  unfamiliar part; online examples are often for the older renderer.
+- **Fallback:** browsers without WebGPU drop to WebGL 2 automatically. It should run there,
+  but is not tuned for it.
+- **Lighting:** a few baked lights for mood, with live shadows from one or two lanterns only.
+- **Networking:** WebSockets. The server owns the sub, water, oxygen, monsters and players,
+  and browsers send inputs. Your own movement is predicted locally and corrected; other
+  players are smoothed. Starting rates: 30 simulation steps and 20 updates a second.
+- **Moving sub:** players inside are stored relative to the sub, so walking is the same
+  whether or not it moves.
+- **Simulation** has no rendering code and can run far faster than real time without a
+  browser. The test bots at stage 10 depend on this.
+- **Collision:** simple boxes, capsules and terrain heights written for this game. No physics
+  engine unless a stage proves one is needed.
+- **Tuning:** every balance number lives in one file.
+- **Repair** sits behind its own interface, so fetched parts can replace holding E later
+  without touching the damage system.
+
+```
+src/sim/       rules and simulation, no rendering
+src/net/       messages shared by server and browser
+src/server/    rooms, connections, simulation loop
+src/client/    rendering, input, audio, interface
+src/tuning.ts  every balance number
+art/           Blender scripts, the source of all models
+public/        exported models, textures and sounds
+tests/         simulation tests and the two-player check
+docs/          this plan and STATE.md
+```
+
+### Checks
+
+`npm run check` runs type checking, the simulation tests and one automated two-player
+connection, in parallel. Aim to keep it under a minute. Tests cover rules that would quietly
+ruin a dive (water, oxygen, respawn, monster states, sync), not every function.
+
+Screenshots need a real Chrome window. On this computer, WebGPU reached the graphics card in
+normal Chrome with no special settings, but not in headless Chrome (checked 2026-12-23).
+
+## Stages
+
+### Part A: prove the look
+
+#### [ ] Stage 1: Two goblins in a room
+
+*Goal: a solid multiplayer base that everything else stands on.*
+
+- Project setup, server, rooms, and a join link with a short crew code.
+- First-person walking, crouching and jumping at goblin height (eyes at about 1.1 m).
+- A plain timber room and simple stand-in goblins, each a different colour.
+- Joining, leaving and reconnecting without breaking the room.
+- The renderer running on WebGPU with basic fog, a warm lantern and bloom.
+
+**Done when** two automated players see each other move smoothly, including with added
+network delay, and one can drop and rejoin.
+
+`/clear`
+
+#### [ ] Stage 2: The finished room
+
+*Goal: one corner of the sub at final quality. This sets the standard for the whole game.*
+
+First step: confirm with Todd the exact Blender file and size, then download it. The plan is
+the 5.2 long-term release, run from a folder, with no sudo needed.
+
+- Blender scripts for planks, beams, iron straps, rivets, rope, barrels, a lantern, a pipe
+  run, a porthole and the ship's wheel. Edges are bevelled and worn; nothing is straight.
+- One command that rebuilds every model from its script.
+
+*Clear point: the models are built and exported.*
+
+- The painted shader: brushed colour, worn edges, warm light and purple shadow.
+- Baked light, a swinging lantern with live shadows, dust in the light, and colour grading.
+- Murky water beyond the porthole, and a patch of teal floodwater with ripples and foam.
+
+**Done when** Claude's screenshots hold up beside the three interior references, and the room
+runs at 60 fps on this computer.
+
+`/clear`
+
+#### [ ] Stage 3: The goblin, and the look decision
+
+*Goal: settle the riskiest piece of art early.*
+
+- One rigged goblin: body, face, ears, hands, boots and overalls.
+- Idle, walk, run, crouch, jump, carry, hammer, use-a-station and knocked-over animations.
+- Ears that react to sound and danger. Colour, hair and ear variations for four players.
+- First-person hands and arms.
+
+**Done when** the goblin stands in the finished room beside the references. Claude sends Todd
+pictures and one question: keep this goblin, or buy or commission one? Later stages can go
+ahead with this goblin while a replacement is found, since they rely only on its skeleton and
+animation names.
+
+`/clear`
+
+### Part B: make it fun
+
+These stages use quick, plain shapes under the lighting and materials from part A. They will
+look moody, not finished.
+
+#### [ ] Stage 4: The sub floods
+
+*Goal: the first real game: water is coming in and there are not enough hands.*
+
+- The whole sub in plain shapes: helm, sonar nook, engine room, hold, and diving hatch.
+  Stations are far enough apart that crew must shout. Space is reserved for the power board
+  and parts store that come later.
+- Leaks that start as drips and grow. Water rises by compartment and flows through doorways;
+  hatches can be shut. Deep water slows, floats and finally submerges you.
+- Hold E to nail a crooked plank over a leak. The patch stays for the rest of the dive.
+- Jets that knock goblins over, and props that float.
+- First sounds: hull groans, drips, rushing water, hammering, footsteps on wood and in water.
+
+**Done when** both players see the same leak and water level, either can fix it, and an
+ignored leak floods the sub.
+
+`/clear`
+
+#### [ ] Stage 5: Air, death and coming back
+
+*Goal: mistakes compound, but nobody sits out for long.*
+
+- Shared oxygen, read from a big brass gauge in the room.
+- Drowning and suffocation. A dead goblin's teammates see and hear it happen.
+- Respawn after a delay, at a cost in oxygen. Proposed: the replacement goblin climbs, cross,
+  out of a barrel marked as spare crew.
+- Whole-crew failure, a short "what killed you" summary, and a fast restart.
+- Leak rate and oxygen scaled for two, three and four players.
+
+**Done when** simulated crews that ignore leaks die, and crews that repair survive, at every
+crew size.
+
+`/clear`
+
+#### [ ] Stage 6: Helm, depth and sonar
+
+*Goal: the crew needs each other to get anywhere.*
+
+- The sub moves through a dark test canyon while people walk around inside it.
+- Helm: wheel, throttle and ballast lever. The pilot has a depth gauge and a small, murky
+  window.
+- Sonar: passive listening shows rough directions, and an active ping shows shapes but is
+  loud. Seen only at the sonar station.
+- Hull strain that grows with depth, heard before it breaks. Collisions cause leaks.
+- One noise level for the whole sub, fed by engine, pings, impacts and hammering. Shutting
+  the engine down lets the sub drift.
+- Faked tilt: sway, swinging lanterns, sloshing water.
+
+**Done when** an automated pilot steers a route while another player walks inside without
+jitter, and a scripted crew with sonar gets through the canyon.
+
+`/clear`
+
+#### [ ] Stage 7: The thing that listens
+
+*Goal: one monster that makes a room of people go quiet.*
+
+- The sound hunter: curious, hunting, losing interest. It is drawn by the noise level.
+- A distinct call for each state, so a sonar operator can read it and be right.
+- It circles, brushes the hull, passes a porthole as a shape, and then rams.
+- Going silent works, but costs drift and time. Terrain also blocks it.
+- Lanterns gutter and ears flatten when it is close.
+- A director that spaces out leaks and monster pressure, so tension rises and falls.
+
+**Done when** simulated crews that go silent shake it off reliably, crews that stay loud get
+rammed, and it never attacks without warning.
+
+`/clear`
+
+#### [ ] Stage 8: Out of the sub
+
+*Goal: leaving the sub is beautiful and a terrible idea.*
+
+- The diving hatch: suit up, flood the lock, swim out, and come back in. This is where a
+  player's position changes from sub-relative to world.
+- Swimming with weight, suit air, a hand lantern, and a brass and glass helmet view with
+  breath sounds.
+
+*Clear point: a player can leave a moving sub, swim and return.*
+
+- Underwater atmosphere by depth: colour, thickening murk, drifting specks, light shafts near
+  the surface, and glowing life in the dark.
+- The hunter can notice, stalk and take a diver.
+- The sub's warm portholes stay visible from outside as the way home.
+
+**Done when** automated players leave and re-enter a moving sub cleanly, and screenshots at
+three depths hold up beside the diving references, but darker and scarier.
+
+`/clear`
+
+#### [ ] Stage 9: One complete dive
+
+*Goal: the whole game, once through, in 30 to 40 minutes.*
+
+- A dock where the crew gathers, takes a job and launches.
+- One handmade site: a wreck on a shelf, with a trench beside it. Better salvage is visible
+  further down.
+- Salvage that is carried by hand, heavy pieces that need two goblins or a slow winch, and a
+  hold that everyone can see filling.
+
+*Clear point: salvage can be collected and brought aboard.*
+
+- Returning to the surface, banking the haul, and a result screen worth laughing at.
+- Emergency ascent: dump most of the salvage to save the crew.
+- Wipe, retry and next-dive flow.
+- Short prompts on a first dive, so new players need no explanation.
+
+**Done when** automated crews of two and four can finish the dive, and can fail it.
+
+`/clear`
+
+#### [ ] Stage 10: The playtest
+
+*Goal: make the one test session count.*
+
+Before the session, Claude:
+
+- Runs many simulated dives at high speed with careful, careless and greedy crews. It fixes
+  dead ends and impossible or trivial difficulty first, so people's time goes on whether the
+  game is fun.
+- Adds a tuning panel for changing leak rate, oxygen and monster pressure during a dive.
+- Records each dive (events, deaths, positions, noise) so problems can be traced later.
+- Sets up the temporary link, after confirming the tool and download with Todd, and writes a
+  half-page guide for the session.
+
+*Clear point: ready for the playtest.*
+
+**The session:** Todd and one to three friends, about 90 minutes on Discord. A first dive with
+no help, a short break to adjust numbers, and a second dive. Afterwards Todd answers these:
+
+1. When did you laugh, and when were you scared?
+2. When were you bored, or waiting for something to do?
+3. Did you need each other, or could one person run the sub?
+4. Did you know why you died?
+5. Did anyone ask for another dive?
+
+`/clear`
+
+### Part C: make it beautiful
+
+#### [ ] Stage 11: Act on the playtest
+
+- Turn the answers and recordings into a short ranked list, then fix the top items.
+- Check the changes with simulated dives.
+- Freeze the sub's layout and the dive site, so art can be built on them.
+
+**Decision for Todd:** is a dive fun enough to dress up? If not, this stage repeats before any
+art is made. A second playtest would be offered only then, and only if Todd wants it.
+
+`/clear`
+
+#### [ ] Stage 12: The sub, finished
+
+- Every compartment at the standard of stage 2, each with its own character: cramped helm,
+  glowing sonar nook, filthy engine room, cluttered hold, dripping lock.
+
+*Clear point: helm, sonar and engine room finished.*
+
+- Final floodwater, leak sprays, broken planks, patches and wet surfaces.
+- The outside of the sub: a crooked timber-and-iron contraption with lit portholes.
+
+**Done when** screenshots of every compartment, dry and flooded, match the stage 2 standard at
+60 fps.
+
+`/clear`
+
+#### [ ] Stage 13: The crew, finished
+
+- Final goblins (scripted or bought), diving suit, faces and expressions.
+- Choosing a goblin at the dock: skin, hair, ears and clothing.
+- Better animation for stations, carrying, panic, death and the spare-crew barrel, plus a few
+  gestures.
+
+**Done when** four goblins are told apart at a glance in lantern light, and every action reads
+clearly from across the sub.
+
+`/clear`
+
+#### [ ] Stage 14: The deep, finished
+
+- The wreck, shelf and trench, with plants, glowing life and small harmless creatures.
+
+*Clear point: the site is finished.*
+
+- The final hunter, built to be seen in pieces and silhouette.
+- Something enormous, far off in the trench, that does nothing at all.
+- Final helmet view: droplets, scratches, breath fog.
+
+**Done when** the descent from surface to trench floor looks beautiful, then wrong, at 60 fps.
+
+`/clear`
+
+#### [ ] Stage 15: Sound, feel and speed
+
+- A full sound pass: hull, machinery, sonar, monster, muffled water and goblin gibberish.
+  Sounds are generated by script, or are recordings licensed for this use and credited in the
+  repo.
+- Sparse music that mostly stays out of the way.
+- Weight on every action: camera, hands, particles, sound.
+- Settings for volume, mouse, keys, field of view and reduced camera sway.
+- Loading time, steady frame rate and long-session stability.
+
+**Done when** a full four-player simulated dive holds 60 fps and leaves no errors.
+
+`/clear`
+
+#### [ ] Stage 16: Online
+
+- Ask Todd for the final name.
+- Compare small servers near the players, with current prices, and let Todd choose. Todd
+  creates the account and enters any payment details.
+- Deploy, add restart on failure and basic abuse limits, and give Todd one permanent link.
+
+**Done when** two computers on different networks complete a dive through that link.
+
+`/clear`
+
+### Part D: make it deeper
+
+Each is its own stage, built with finished art and checked by simulated dives. The order will
+be revisited after the playtest; each gets a detailed plan when it starts.
+
+- [ ] **17. Power and fire.** A power board that cannot run everything; flooding shorts it,
+  shorts start fires, fires eat oxygen.
+- [ ] **18. Fetched parts.** Find the damage, fetch the right part, fit it. Parts are finite.
+- [ ] **19. Crew codes, earnings and the sub's upgrades.** A small repair bill after a wipe.
+- [ ] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers.
+- [ ] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
+  by hand, outside.
+- [ ] **22. More dive sites and jobs.**
+- [ ] **23. The giant.** It cannot be hurt.
+- [ ] **24. Decoys, flares and the hull pulse.**
+
+## Main risks
+
+| Risk | What we do about it |
+|---|---|
+| Scripted goblins look crude | Decide at stage 3, with a bought or commissioned fallback |
+| One playtest may miss problems | Simulated dives first, live tuning and recordings during it |
+| Players drift out of sync | Multiplayer from stage 1, with a two-player check at every stage |
+| Going in and out of the sub is fiddly | It has its own stage before the full dive |
+| Three.js's newer renderer changes | Exact version pinned; upgraded only on purpose |
+| Art is wasted on a layout that changes | Layout frozen at stage 11, before the full art pass |
