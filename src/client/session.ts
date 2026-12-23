@@ -1,0 +1,274 @@
+import { type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
+import { TEST_ROOM } from '../sim/level.ts';
+import { type Body, type Input, stepBody } from '../sim/movement.ts';
+import type { Player } from '../sim/world.ts';
+import { TUNING } from '../tuning.ts';
+
+/**
+ * One browser's side of the game: the connection, prediction of our own goblin, and smoothing
+ * of everyone else's. Uses no DOM or rendering, so tests drive exactly the code players run.
+ */
+
+export type Status = 'idle' | 'connecting' | 'playing' | 'reconnecting' | 'refused';
+
+export interface TokenStore {
+  load(crew: string): Pick<Hello, 'token' | 'claim'>;
+  save(crew: string, token: string): void;
+}
+
+export interface SessionOptions {
+  /** Such as ws://localhost:5173 */
+  url: string;
+  tokens?: TokenStore;
+  /** Pretend network: one-way delay, and up to this much more at random. Milliseconds. */
+  lag?: number;
+  jitter?: number;
+  onStatus?(status: Status, why?: Refusal): void;
+}
+
+interface Snapshot { tick: number; players: Player[] }
+
+const STEP_MS = 1000 / TUNING.net.stepsPerSecond;
+/** The longest wait between snapshots when none are late. */
+const SNAPSHOT_GAP_MS = Math.ceil(TUNING.net.stepsPerSecond / TUNING.net.snapshotsPerSecond) * STEP_MS;
+const SILENCE_MS = 6000;
+const TIMING_SAMPLES = 40;
+const boxes = TEST_ROOM.boxes;
+
+export class Session {
+  status: Status = 'idle';
+  crew = '';
+  id = 0;
+
+  private readonly options: SessionOptions;
+  private socket: WebSocket | null = null;
+  private token = '';
+  private retries = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastHeard = 0;
+
+  private seq = 0;
+  private pending: Input[] = [];
+  private body: Body | null = null;
+  private before: Body | null = null;
+  /** What is left of past prediction errors, faded out so corrections never jerk the view. */
+  private slip = { x: 0, y: 0, z: 0 };
+  /** Largest correction so far, in metres. Should stay near zero until something shoves us. */
+  worstCorrection = 0;
+
+  private snapshots: Snapshot[] = [];
+  private timing: number[] = [];
+  /** Add to a server step's time to get when we should be showing it. */
+  private playback: number | null = null;
+  private lastView = 0;
+
+  constructor(options: SessionOptions) {
+    this.options = options;
+  }
+
+  /** Join a crew by code, or start one if no code is given. */
+  join(crew?: string): void {
+    this.leave();
+    this.crew = crew ?? '';
+    this.token = '';
+    this.connect('connecting');
+  }
+
+  leave(): void {
+    clearTimeout(this.retryTimer);
+    const old = this.socket;
+    this.socket = null;
+    old?.close();
+    this.retries = 0;
+    this.setStatus('idle');
+  }
+
+  /** Cut the connection as if the network had failed. For tests. */
+  breakConnection(): void {
+    this.socket?.close();
+  }
+
+  private setStatus(status: Status, why?: Refusal): void {
+    if (status === this.status && !why) return;
+    this.status = status;
+    this.options.onStatus?.(status, why);
+  }
+
+  private connect(status: Status): void {
+    this.setStatus(status);
+    const socket = new WebSocket(this.options.url + SOCKET_PATH);
+    this.socket = socket;
+    this.lastHeard = performance.now();
+    this.reset();
+
+    socket.onopen = () => {
+      const proof = this.token
+        ? { token: this.token, claim: 'tab' as const }
+        : this.crew ? this.options.tokens?.load(this.crew) : undefined;
+      this.send({ t: 'hello', v: PROTOCOL, crew: this.crew || undefined, ...proof });
+    };
+    const receive = this.delayed((text: string) => {
+      if (socket === this.socket) this.receive(JSON.parse(text));
+    });
+    socket.onmessage = (event) => receive(String(event.data));
+    socket.onclose = () => {
+      if (socket !== this.socket || this.status === 'refused') return;
+      this.socket = null;
+      this.setStatus(this.token ? 'reconnecting' : 'connecting');
+      const wait = Math.min(250 * 2 ** this.retries++, 4000);
+      this.retryTimer = setTimeout(() => this.connect(this.status), wait);
+    };
+  }
+
+  private reset(): void {
+    this.seq = 0;
+    this.pending = [];
+    this.body = this.before = null;
+    this.slip = { x: 0, y: 0, z: 0 };
+    this.snapshots = [];
+    this.timing = [];
+    this.playback = null;
+    const { socket } = this;
+    this.transmit = this.delayed((text: string) => {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(text);
+    });
+  }
+
+  private transmit: (text: string) => void = () => {};
+
+  private send(message: Hello | { t: 'input'; inputs: Input[] }): void {
+    this.transmit(JSON.stringify(message));
+  }
+
+  /** Wrap a function so calls arrive late but in order, as they would over a slow connection. */
+  private delayed(deliver: (text: string) => void): (text: string) => void {
+    const { lag = 0, jitter = 0 } = this.options;
+    if (!lag && !jitter) return deliver;
+    let earliest = 0;
+    // Timers due in the same millisecond can fire in either order, so each just takes the oldest.
+    const waiting: string[] = [];
+    return (text) => {
+      waiting.push(text);
+      const now = performance.now();
+      earliest = Math.max(earliest, now + lag + Math.random() * jitter);
+      setTimeout(() => deliver(waiting.shift()!), earliest - now);
+    };
+  }
+
+  private receive(message: ServerMessage): void {
+    this.lastHeard = performance.now();
+    if (message.t === 'welcome') {
+      this.id = message.id;
+      this.token = message.token;
+      this.crew = message.crew;
+      this.retries = 0;
+      this.options.tokens?.save(message.crew, message.token);
+    } else if (message.t === 'refused') {
+      this.setStatus('refused', message.why);
+      this.socket?.close();
+      this.socket = null;
+    } else {
+      this.timing.push(this.lastHeard - message.tick * STEP_MS);
+      if (this.timing.length > TIMING_SAMPLES) this.timing.shift();
+      this.snapshots.push(message);
+      if (this.snapshots.length > TIMING_SAMPLES) this.snapshots.shift();
+      const me = message.players.find((p) => p.id === this.id);
+      if (me) this.settle(me);
+      this.setStatus('playing');
+    }
+  }
+
+  /** Accept the server's word on our goblin, then replay the inputs it has not seen yet. */
+  private settle(me: Player): void {
+    this.pending = this.pending.filter((i) => i.seq > me.seq);
+    const body = bodyOf(me);
+    for (const input of this.pending) stepBody(body, input, boxes);
+    if (this.body && this.before) {
+      const dx = body.x - this.body.x;
+      const dy = body.y - this.body.y;
+      const dz = body.z - this.body.z;
+      const size = Math.hypot(dx, dy, dz);
+      this.worstCorrection = Math.max(this.worstCorrection, size);
+      this.before.x += dx;
+      this.before.y += dy;
+      this.before.z += dz;
+      this.slip = size > 1.5
+        ? { x: 0, y: 0, z: 0 }
+        : { x: this.slip.x - dx, y: this.slip.y - dy, z: this.slip.z - dz };
+    } else {
+      this.before = { ...body };
+    }
+    this.body = body;
+  }
+
+  /** Call exactly once per simulation step with what the player is pressing. */
+  step(buttons: number, yaw: number, pitch: number): void {
+    if (this.socket && performance.now() - this.lastHeard > SILENCE_MS) this.socket.close();
+    if (this.status !== 'playing' || !this.body) return;
+    const input: Input = { seq: ++this.seq, buttons, yaw: yaw % (Math.PI * 2), pitch };
+    this.pending.push(input);
+    if (this.pending.length > 90) this.pending.shift();
+    this.send({ t: 'input', inputs: [input] });
+    this.before = { ...this.body };
+    stepBody(this.body, input, boxes);
+    for (const axis of ['x', 'y', 'z'] as const) this.slip[axis] *= 0.8;
+  }
+
+  /** Our own goblin, `part` of the way (0 to 1) from the previous step to the latest. */
+  self(part: number): Body | null {
+    if (!this.body || !this.before) return null;
+    const mix = blend(this.before, this.body, part);
+    mix.x += this.slip.x;
+    mix.y += this.slip.y;
+    mix.z += this.slip.z;
+    return mix;
+  }
+
+  /** Everyone else, slightly in the past so there is always a next position to move towards. */
+  others(now: number): Player[] {
+    const last = this.snapshots.at(-1);
+    if (!last) return [];
+
+    // Show things late enough to cover the slowest recent snapshot, easing towards that point.
+    const target = Math.max(...this.timing) + SNAPSHOT_GAP_MS + 10;
+    const elapsed = now - this.lastView;
+    this.lastView = now;
+    if (this.playback === null || Math.abs(target - this.playback) > 400) this.playback = target;
+    else {
+      const most = elapsed * 0.08;
+      this.playback += Math.max(-most, Math.min(most, target - this.playback));
+    }
+
+    const tick = (now - this.playback) / STEP_MS;
+    let i = this.snapshots.length - 1;
+    while (i > 0 && this.snapshots[i]!.tick > tick) i--;
+    const from = this.snapshots[i]!;
+    const to = this.snapshots[i + 1] ?? from;
+    const part = to === from ? 0 : Math.max(0, Math.min(1, (tick - from.tick) / (to.tick - from.tick)));
+
+    const result: Player[] = [];
+    for (const b of to.players) {
+      if (b.id === this.id) continue;
+      const a = from.players.find((p) => p.id === b.id) ?? b;
+      const jumped = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2;
+      result.push({ ...b, ...blend(jumped ? b : a, b, part) });
+    }
+    return result;
+  }
+}
+
+function bodyOf(p: Body): Body {
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded };
+}
+
+function blend(a: Body, b: Body, t: number): Body {
+  const mix = (from: number, to: number) => from + (to - from) * t;
+  const turn = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
+  return {
+    x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
+    vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
+    yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
+    crouched: b.crouched, grounded: b.grounded,
+  };
+}

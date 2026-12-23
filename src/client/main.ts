@@ -1,0 +1,102 @@
+import { TEST_ROOM } from '../sim/level.ts';
+import { cleanCode } from '../net/protocol.ts';
+import { TUNING } from '../tuning.ts';
+import { Controls } from './input.ts';
+import { Menu } from './menu.ts';
+import { View } from './scene/view.ts';
+import { Session, type TokenStore } from './session.ts';
+
+const query = new URLSearchParams(location.search);
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+
+/**
+ * This tab's own token survives a refresh. The browser-wide copy lets someone who closed the
+ * tab and reopened the link get their goblin back, without two open tabs fighting over it.
+ */
+const tokens: TokenStore = {
+  load(crew) {
+    try {
+      const key = `grotworks:${crew}`;
+      const own = sessionStorage.getItem(key);
+      if (own) return { token: own, claim: 'tab' };
+      return { token: localStorage.getItem(key) ?? undefined, claim: 'browser' };
+    } catch {
+      return {};
+    }
+  },
+  save(crew, token) {
+    try {
+      sessionStorage.setItem(`grotworks:${crew}`, token);
+      localStorage.setItem(`grotworks:${crew}`, token);
+    } catch { /* Storage is blocked; only rejoining after a refresh is lost. */ }
+  },
+};
+
+function setLink(crew: string): void {
+  const url = new URL(location.href);
+  if (crew) url.searchParams.set('crew', crew);
+  else url.searchParams.delete('crew');
+  if (url.href !== location.href) history.replaceState(null, '', url);
+}
+
+let oriented = false;
+const session = new Session({
+  url: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`,
+  tokens,
+  lag: Number(query.get('lag')) || 0,
+  jitter: Number(query.get('jitter')) || 0,
+  onStatus(status, why) {
+    if (status === 'playing') setLink(session.crew);
+    if (status === 'idle' || status === 'refused') {
+      oriented = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+    menu.setStatus(status, session.crew, why);
+  },
+});
+const controls = new Controls(canvas, (captured) => menu.setPlaying(captured));
+const menu: Menu = new Menu({
+  start: () => session.join(),
+  join: (code) => session.join(cleanCode(code)),
+  play: () => void controls.capture(),
+  leave: () => {
+    session.leave();
+    setLink('');
+  },
+});
+
+async function run(): Promise<void> {
+  const view = await View.create(canvas, TEST_ROOM, query.has('webgl'));
+  console.info(`Drawing with ${view.backend}`);
+
+  const linked = cleanCode(query.get('crew') ?? '');
+  if (linked) session.join(linked);
+
+  const STEP_MS = 1000 / TUNING.net.stepsPerSecond;
+  let last = performance.now();
+  let owed = 0;
+  let frames = 0;
+  view.renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const elapsed = Math.min(now - last, 250);
+    last = now;
+    owed += elapsed;
+    const self = session.self(1);
+    if (self && !oriented) {
+      controls.yaw = self.yaw;
+      controls.pitch = self.pitch;
+      oriented = true;
+    }
+    for (; owed >= STEP_MS; owed -= STEP_MS) session.step(controls.take(), controls.yaw, controls.pitch);
+    view.draw(session.self(owed / STEP_MS), controls, session.others(now), now / 1000, elapsed / 1000);
+    frames++;
+  });
+
+  // Lets the screenshot script look around and measure. Not used by the game.
+  if (query.has('debug')) Object.assign(window, { grotworks: { session, controls, view, frames: () => frames } });
+}
+
+run().catch((error) => {
+  console.error(error);
+  menu.fail('This browser could not start 3D graphics. A current version of Chrome, Edge or Firefox should work.');
+});

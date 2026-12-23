@@ -1,0 +1,152 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { isCode, makeCode, PROTOCOL, readClientMessage, type Refusal, SOCKET_PATH } from '../net/protocol.ts';
+import { TUNING } from '../tuning.ts';
+import { Crew, send } from './crew.ts';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const DIST = join(ROOT, 'dist');
+const HEARTBEAT_MS = 5000;
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary',
+  '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm', '.woff2': 'font/woff2',
+};
+
+export interface RunningServer {
+  port: number;
+  crews: Map<string, Crew>;
+  close(): Promise<void>;
+}
+
+export async function startServer(options: { port: number; host?: string; dev?: boolean }): Promise<RunningServer> {
+  const crews = new Map<string, Crew>();
+  let handle: (req: IncomingMessage, res: ServerResponse) => void = serveBuilt;
+  const http = createServer((req, res) => handle(req, res));
+
+  let closeVite = async () => {};
+  if (options.dev) {
+    const { createServer: createVite } = await import('vite');
+    const vite = await createVite({
+      root: ROOT, appType: 'spa', server: { middlewareMode: true, hmr: { server: http } },
+    });
+    handle = vite.middlewares;
+    closeVite = () => vite.close();
+  }
+
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 8192 });
+  http.on('upgrade', (req, socket, head) => {
+    if (req.url?.split('?')[0] === SOCKET_PATH) {
+      sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, crews));
+    } else if (!options.dev) {
+      socket.destroy();
+    }
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const ws of sockets.clients) {
+      if (silent.has(ws)) ws.terminate();
+      silent.add(ws);
+      ws.ping();
+    }
+  }, HEARTBEAT_MS);
+
+  // Fixed steps driven by real time, catching up after a hiccup but not after a long stall.
+  const stepMs = 1000 / TUNING.net.stepsPerSecond;
+  let next = performance.now();
+  const loop = setInterval(() => {
+    const now = performance.now();
+    if (now - next > 500) next = now;
+    for (; next <= now; next += stepMs) for (const crew of crews.values()) crew.step(now);
+    for (const crew of crews.values()) if (crew.expired(now)) crews.delete(crew.code);
+  }, 5);
+
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject);
+    http.listen(options.port, options.host ?? '127.0.0.1', resolve);
+  });
+
+  return {
+    port: (http.address() as { port: number }).port,
+    crews,
+    async close() {
+      clearInterval(loop);
+      clearInterval(heartbeat);
+      for (const ws of sockets.clients) ws.terminate();
+      await closeVite();
+      http.closeAllConnections();
+      await new Promise((resolve) => http.close(resolve));
+    },
+  };
+}
+
+/** Connections that have not answered since the last heartbeat. */
+const silent = new WeakSet<WebSocket>();
+
+function welcome(ws: WebSocket, crews: Map<string, Crew>): void {
+  let crew: Crew | undefined;
+  let seat: Exclude<ReturnType<Crew['join']>, string> | undefined;
+
+  ws.on('pong', () => silent.delete(ws));
+  ws.on('error', () => ws.terminate());
+  ws.on('close', () => {
+    if (crew && seat) crew.drop(seat, ws, performance.now());
+  });
+  ws.on('message', (data) => {
+    silent.delete(ws);
+    const message = readClientMessage(String(data));
+    if (!message) return;
+
+    if (message.t === 'input') {
+      if (crew && seat) for (const input of message.inputs) crew.world.queueInput(seat.playerId, input);
+      return;
+    }
+    if (seat) return;
+    if (message.v !== PROTOCOL) return refuse('version');
+
+    if (message.crew === undefined) {
+      let code = makeCode();
+      while (crews.has(code)) code = makeCode();
+      crew = new Crew(code, performance.now());
+      crews.set(code, crew);
+    } else {
+      crew = crews.get(message.crew);
+      // A returning crew outlives a server restart: the first one back reopens the room.
+      if (!crew && message.token && isCode(message.crew)) {
+        crew = new Crew(message.crew, performance.now());
+        crews.set(message.crew, crew);
+      }
+      if (!crew) return refuse('no-crew');
+    }
+    const result = crew.join(ws, message);
+    if (typeof result === 'string') return refuse(result);
+    seat = result;
+  });
+
+  function refuse(why: Refusal) {
+    send(ws, { t: 'refused', why });
+    ws.close();
+  }
+}
+
+async function serveBuilt(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    const path = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+    const file = normalize(join(DIST, path === '/' ? 'index.html' : path));
+    if (!file.startsWith(DIST + sep)) throw new Error('outside dist');
+    const body = await readFile(file);
+    const forever = path.startsWith('/assets/');
+    res.writeHead(200, {
+      'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+      'cache-control': forever ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    res.end(body);
+  } catch {
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('Not found. If this is the front page, run "npm run build" first.');
+  }
+}

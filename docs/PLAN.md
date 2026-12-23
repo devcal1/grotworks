@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 1**
+**Next stage: 2**
 
 ## How we work
 
@@ -57,6 +57,7 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Progress** is saved under a crew code. There are no player accounts.
 - **Tilting sub:** the floor stays level in the simulation. Tilt is faked with camera sway,
   swinging props, sloshing water and sound, so walking never jitters.
+- **Goblins pass through each other** for now, which keeps movement smooth over the network.
 - **Voice** is Discord.
 - **Name:** "Grotworks" is a working title. Claude asks before the game goes online.
 
@@ -134,14 +135,14 @@ docs/          this plan and STATE.md
 connection, in parallel. Aim to keep it under a minute. Tests cover rules that would quietly
 ruin a dive (water, oxygen, respawn, monster states, sync), not every function.
 
-Screenshots need a real Chrome window. On this computer, WebGPU reached the graphics card in
-normal Chrome with no special settings, but not in headless Chrome (checked 2026-12-23).
+Screenshots need a real Chrome window: `npm run shots`. Headless Chrome does not reach WebGPU on
+this computer, and a controlled window needs the flags in `scripts/shots.ts`.
 
 ## Stages
 
 ### Part A: prove the look
 
-#### [ ] Stage 1: Two goblins in a room
+#### [x] Stage 1: Two goblins in a room
 
 *Goal: a solid multiplayer base that everything else stands on.*
 

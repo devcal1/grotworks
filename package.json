@@ -1,0 +1,28 @@
+{
+  "name": "grotworks",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch-path=src/server --watch-path=src/sim --watch-path=src/net --watch-path=src/tuning.ts src/server/main.ts --dev",
+    "build": "vite build",
+    "start": "node src/server/main.ts",
+    "check": "node scripts/check.ts",
+    "shots": "node scripts/shots.ts"
+  },
+  "dependencies": {
+    "three": "0.188.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "@types/ws": "8.18.2",
+    "puppeteer-core": "26.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}

@@ -1,0 +1,87 @@
+import { randomUUID } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import type { Hello, Refusal, ServerMessage } from '../net/protocol.ts';
+import { World } from '../sim/world.ts';
+import { TUNING } from '../tuning.ts';
+
+interface Seat {
+  token: string;
+  playerId: number;
+  socket: WebSocket | null;
+  /** When the connection dropped, in server milliseconds. */
+  droppedAt: number;
+}
+
+const N = TUNING.net;
+
+/** One room: a world, and the connections of the players in it. */
+export class Crew {
+  readonly code: string;
+  readonly world = new World();
+  private seats: Seat[] = [];
+  private emptySince: number;
+
+  constructor(code: string, now: number) {
+    this.code = code;
+    this.emptySince = now;
+  }
+
+  join(socket: WebSocket, hello: Hello): Seat | Refusal {
+    let seat = this.seats.find((s) => s.token === hello.token && (hello.claim === 'tab' || !s.socket));
+    if (seat) {
+      const old = seat.socket;
+      seat.socket = socket;
+      if (old) {
+        send(old, { t: 'refused', why: 'replaced' });
+        old.close();
+      }
+      this.world.setAwake(seat.playerId, true);
+    } else {
+      if (this.seats.length >= TUNING.crew.max) return 'full';
+      seat = { token: randomUUID(), playerId: this.world.addPlayer().id, socket, droppedAt: 0 };
+      this.seats.push(seat);
+    }
+    send(socket, { t: 'welcome', id: seat.playerId, token: seat.token, crew: this.code });
+    return seat;
+  }
+
+  /** A connection closed. Ignored if the seat has already moved to a newer connection. */
+  drop(seat: Seat, socket: WebSocket, now: number): void {
+    if (seat.socket !== socket) return;
+    seat.socket = null;
+    seat.droppedAt = now;
+    this.world.setAwake(seat.playerId, false);
+  }
+
+  step(now: number): void {
+    for (const seat of this.seats) {
+      if (!seat.socket && now - seat.droppedAt > N.rejoinSeconds * 1000) this.world.removePlayer(seat.playerId);
+    }
+    this.seats = this.seats.filter((s) => this.world.players.has(s.playerId));
+    if (this.seats.length) this.emptySince = now;
+    else return;
+
+    this.world.step();
+    const ratio = N.snapshotsPerSecond / N.stepsPerSecond;
+    const { tick } = this.world;
+    if (Math.floor(tick * ratio) !== Math.floor((tick - 1) * ratio)) this.broadcast();
+  }
+
+  expired(now: number): boolean {
+    return this.seats.length === 0 && now - this.emptySince > N.emptyRoomSeconds * 1000;
+  }
+
+  private broadcast(): void {
+    const text = JSON.stringify({
+      t: 'snapshot', tick: this.world.tick, players: [...this.world.players.values()],
+    } satisfies ServerMessage);
+    for (const { socket } of this.seats) {
+      // Skip anyone whose connection is badly backed up; the next snapshot replaces this one.
+      if (socket?.readyState === socket?.OPEN && socket && socket.bufferedAmount < 64_000) socket.send(text);
+    }
+  }
+}
+
+export function send(socket: WebSocket, message: ServerMessage): void {
+  if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+}

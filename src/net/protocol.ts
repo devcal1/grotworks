@@ -1,0 +1,87 @@
+import { type Input } from '../sim/movement.ts';
+import type { Player } from '../sim/world.ts';
+
+/** Raised whenever messages change, so an old tab is told to refresh. */
+export const PROTOCOL = 1;
+export const SOCKET_PATH = '/ws';
+
+export interface Hello {
+  t: 'hello';
+  v: number;
+  /** Absent to start a new crew. */
+  crew?: string;
+  /** Proves which goblin was ours. */
+  token?: string;
+  /**
+   * `tab`: this very tab held the goblin, so take it back even if the old connection has not
+   * been noticed as dead. `browser`: only take it if its player is away.
+   */
+  claim?: 'tab' | 'browser';
+}
+
+export interface InputMessage {
+  t: 'input';
+  inputs: Input[];
+}
+
+export type ClientMessage = Hello | InputMessage;
+
+export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version';
+
+export type ServerMessage =
+  | { t: 'welcome'; id: number; token: string; crew: string }
+  | { t: 'refused'; why: Refusal }
+  | { t: 'snapshot'; tick: number; players: Player[] };
+
+/** No vowels, so no accidental words; no characters that are misheard or misread. */
+const CODE_LETTERS = 'BCDFGHJKLMNPQRTVWXZ';
+export const CODE_LENGTH = 5;
+
+export function makeCode(random: () => number = Math.random): string {
+  let code = '';
+  for (let i = 0; i < CODE_LENGTH; i++) code += CODE_LETTERS[Math.floor(random() * CODE_LETTERS.length)];
+  return code;
+}
+
+export function cleanCode(text: string): string {
+  return text.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
+}
+
+export const isCode = (code: string) =>
+  code.length === CODE_LENGTH && [...code].every((c) => CODE_LETTERS.includes(c));
+
+/** Parse a message from a browser. Anything malformed returns null; nothing here is trusted. */
+export function readClientMessage(text: string): ClientMessage | null {
+  let m: any;
+  try {
+    m = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof m !== 'object' || m === null) return null;
+  if (m.t === 'hello') {
+    if (typeof m.v !== 'number') return null;
+    return {
+      t: 'hello',
+      v: m.v,
+      crew: typeof m.crew === 'string' ? cleanCode(m.crew) : undefined,
+      token: typeof m.token === 'string' ? m.token.slice(0, 64) : undefined,
+      claim: m.claim === 'tab' ? 'tab' : 'browser',
+    };
+  }
+  if (m.t === 'input' && Array.isArray(m.inputs) && m.inputs.length <= 10) {
+    const inputs: Input[] = [];
+    for (const i of m.inputs) {
+      if (!Number.isSafeInteger(i?.seq) || !Number.isInteger(i.buttons)) return null;
+      if (!Number.isFinite(i.yaw) || !Number.isFinite(i.pitch)) return null;
+      inputs.push({
+        seq: i.seq,
+        buttons: i.buttons & 63,
+        yaw: i.yaw % (Math.PI * 2),
+        pitch: Math.max(-1.55, Math.min(1.55, i.pitch)),
+      });
+    }
+    return { t: 'input', inputs };
+  }
+  return null;
+}
