@@ -1,9 +1,9 @@
-/** Whole simulated dives: ignoring leaks is fatal and mending them works, at every crew size. */
+/** Whole simulated dives: ignoring leaks is fatal and mending them works. One test file for each crew size runs these, so they run side by side. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Crew } from './crew.ts';
 
-for (const size of [2, 3, 4]) {
+export function crewTests(size: number): void {
   test(`${size} goblins who ignore leaks die`, () => {
     const crew = new Crew(size, 'idle', 11);
     crew.play(10 * 60);

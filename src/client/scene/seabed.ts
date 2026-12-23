@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, float, Fn, mix, normalLocal, normalView, positionGeometry, positionLocal, sin, smoothstep, texture, transformNormalToView, vec2, vec3, varying } from 'three/tsl';
 import { clearance, GRID, groundAt, heights, nearest } from '../../sim/canyon.ts';
+import { wreckGap } from '../../sim/wreck.ts';
 import { noiseTexture } from './noise.ts';
 import { caustics, daylight, seaTime } from './sea.ts';
 
@@ -10,6 +11,8 @@ type Scalar = THREE.Node<'float'>;
 /** How far from the eye things growing on the rock are drawn, and how far it moves before they are chosen afresh. */
 const NEAR = 40;
 const MOVED = 5;
+/** East of here is the wreck. */
+const SITE = 562;
 
 /** The canyon and what grows in it, in the world's coordinates. */
 export class Seabed {
@@ -152,11 +155,15 @@ function sow([rocks, weeds, tubes, lights]: Bed[]): void {
         const [px, pz] = [x + random() * 3, z + random() * 3];
         const y = groundAt(px, pz);
         const { nx, ny, nz } = clearance(px, y, pz);
-        if (y < 1) put({ x: px, y, z: pz }, new THREE.Vector3(nx, ny, nz));
+        // Nothing grows up through the wreck.
+        const under = wreckGap(px, y + 0.6, pz);
+        if (y < 1 && (!under || under.gap > 0.4)) put({ x: px, y, z: pz }, new THREE.Vector3(nx, ny, nz));
       }
     };
     const stand = (n: THREE.Vector3, lean: number) => new THREE.Quaternion().setFromUnitVectors(up, up.clone().lerp(n, lean).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(up, random() * 7));
-    drop(patch * patch * 0.5 + 0.25, (at, n) => rocks!.plant({ ...at, y: at.y - 0.12, turn: stand(n, 1), size: 0.25 + random() ** 4 * 2.6, luck: random() }));
+    // Round the wreck they are kept small, or they would bury what people come for.
+    const most = x > SITE ? 0.55 : 2.6;
+    drop(patch * patch * 0.5 + 0.25, (at, n) => rocks!.plant({ ...at, y: at.y - 0.12, turn: stand(n, 1), size: 0.25 + random() ** 4 * most, luck: random() }));
     drop(patch > 0 ? 4.2 : 0.8, (at, n) => {
       if (n.y < 0.4 || at.y < -96) return;
       const tall = at.y > -50 && random() < 0.16 ? 2.2 + random() * 2 : 1;

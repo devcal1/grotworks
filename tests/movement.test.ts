@@ -10,7 +10,7 @@ const { boxes } = SUB;
 const open = SUB.hatches.map(() => true);
 const dry = surroundings(SUB, { open, levels: SUB.rooms.map((r) => r.floor) });
 const at = (x: number, y: number, z: number, yaw = 0): Body => ({
-  x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1,
+  x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
 });
 function hold(body: Body, buttons: number, steps: number, yaw = body.yaw, around = dry, pitch = 0) {
   for (let i = 0; i < steps; i++) stepBody(body, { seq: i, buttons, yaw, pitch }, around);

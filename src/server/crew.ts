@@ -21,11 +21,12 @@ const N = TUNING.net;
 /** One room: a world, and the connections of the players in it. */
 export class Crew {
   readonly code: string;
-  readonly world = new World();
+  readonly world: World;
   private seats: Seat[] = [];
   private emptySince: number;
 
-  constructor(code: string, now: number) {
+  constructor(code: string, now: number, docked = true) {
+    this.world = new World({ docked });
     this.code = code;
     this.emptySince = now;
   }

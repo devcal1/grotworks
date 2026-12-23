@@ -323,8 +323,8 @@ export class Session {
 }
 
 function bodyOf(p: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit } = p;
-  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit };
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit, load } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit, load };
 }
 
 function blend(a: Body, b: Body, t: number): Body {
@@ -334,7 +334,7 @@ function blend(a: Body, b: Body, t: number): Body {
     x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
     vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
     yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
-    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post, ladder: b.ladder, out: b.out, lock: b.lock, suit: b.suit,
+    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post, ladder: b.ladder, out: b.out, lock: b.lock, suit: b.suit, load: b.load,
   };
 }
 
@@ -346,9 +346,22 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     crank: mix(a.crank, b.crank),
     craft: blendCraft(a, b, t),
     hunter: blendHunter(a, b, t),
+    trip: blendTrip(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;
       return { ...item, x: mix(was.x, item.x), y: mix(was.y, item.y), z: mix(was.z, item.z), yaw: mix(was.yaw, item.yaw) };
+    }),
+  };
+}
+
+function blendTrip(a: Sub, b: Sub, t: number): Sub['trip'] {
+  if (a.dive !== b.dive) return b.trip;
+  const mix = (from: number, to: number) => from + (to - from) * t;
+  return {
+    ...b.trip, wound: mix(a.trip.wound, b.trip.wound),
+    pieces: b.trip.pieces.map((p, i) => {
+      const was = a.trip.pieces[i]!;
+      return was.at === p.at ? { ...p, x: mix(was.x, p.x), y: mix(was.y, p.y), z: mix(was.z, p.z) } : p;
     }),
   };
 }

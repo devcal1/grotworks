@@ -12,7 +12,8 @@ import { type Body, BUTTON, type Input, STEP, type Surroundings } from './moveme
 
 const D = TUNING.diver;
 const C = TUNING.craft;
-type Place = { x: number; y: number; z: number };
+const S = TUNING.salvage;
+export type Place = { x: number; y: number; z: number };
 
 /** The parts of the sub's state that say where it is and how it is moving. */
 export type Pose = Pick<Craft, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'heading' | 'turning'>;
@@ -132,12 +133,15 @@ export function stepDiver(body: Body, input: Input, around: Surroundings): void 
   const [sin, cos, flat] = [Math.sin(body.yaw), Math.cos(body.yaw), Math.cos(body.pitch)];
   const want = { x: -sin * flat * fore + cos * side, y: Math.sin(body.pitch) * fore + up, z: -cos * flat * fore - sin * side };
   const much = Math.max(1, Math.hypot(want.x, want.y, want.z));
-  const water = waterRound(body, c);
+  // Holding on to something too heavy to lift is as good as an anchor.
+  const held = body.load === 3 && body.down === 0;
+  const water = held ? { x: 0, y: 0, z: 0 } : waterRound(body, c);
+  const speed = D.speed * (held ? 0 : body.load === 2 ? S.slow.shared : body.load === 1 ? S.slow.light : 1);
   const grip = 1 - Math.exp(-(body.down > 0 ? D.limp : D.grip) * STEP);
-  const sink = up > 0 ? 0 : D.sink;
-  body.vx += (water.x + (want.x / much) * D.speed - body.vx) * grip;
-  body.vy += (water.y + (want.y / much) * D.speed - sink - body.vy) * grip;
-  body.vz += (water.z + (want.z / much) * D.speed - body.vz) * grip;
+  const sink = held || up > 0 ? 0 : D.sink;
+  body.vx += (water.x + (want.x / much) * speed - body.vx) * grip;
+  body.vy += (water.y + (want.y / much) * speed - sink - body.vy) * grip;
+  body.vz += (water.z + (want.z / much) * speed - body.vz) * grip;
 
   const at = { x: body.x + body.vx * STEP, y: body.y + WAIST + body.vy * STEP, z: body.z + body.vz * STEP };
   /** Move out along a slope, losing any speed into it that whatever it is does not share. */

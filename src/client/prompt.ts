@@ -1,6 +1,9 @@
 import { SUB } from '../sim/level.ts';
+import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
 import { canLeave } from '../sim/diving.ts';
+import { JOBS, SALVAGE } from '../sim/salvage.ts';
+import { inReach } from '../sim/voyage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 
 const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
@@ -12,7 +15,6 @@ const HELP: Record<string, string> = {
   pot: 'The hatch opens when the pot is full.',
   drain: 'Pumping out.',
   out: [key('W', 'swim where you look'), key('Space', 'rise'), key('C', 'sink'), key('F', 'lantern')].join(' &ensp; '),
-  through: 'You have reached the bell. The canyon is behind you.',
 };
 
 /** The one line of help on screen: what E would do to the thing in front of you. */
@@ -27,13 +29,14 @@ export class Prompt {
   private helpFor = '';
   private helpUntil = 0;
 
-  /** Which keys do what at a post, on a ladder or in a suit, for a few seconds after taking it. And once, that the canyon is behind. */
-  advise(me: Player | null, through: boolean, now: number): void {
-    const what = through ? 'through' : !me ? '' : me.out ? 'out' : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? SUB.posts[me.post]!.kind : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
+  /** Which keys do what at a post, on a ladder or in a suit, for a few seconds after taking it. What `news` there is comes before any of that. */
+  advise(me: Player | null, news: string, now: number): void {
+    const what = news ? `news ${news}` : !me ? '' : me.out ? 'out' : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? SUB.posts[me.post]!.kind : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
-      this.helpUntil = now + (through ? 14_000 : 12_000);
-      this.help.innerHTML = HELP[what] ?? '';
+      this.helpUntil = news ? Infinity : now + 12_000;
+      if (news) this.help.textContent = news;
+      else this.help.innerHTML = HELP[what] ?? '';
     }
     this.help.hidden = !what || now > this.helpUntil;
   }
@@ -65,6 +68,30 @@ export class Prompt {
       const why = taken.pot ? 'Someone is in the pot' : !me || me.suit < 0 ? 'You need a suit to go out' : !me.out && sub && !canLeave(sub.craft) ? 'Rock is blocking the hatch' : '';
       words = why || (me?.out ? 'Climb back in' : 'Go outside');
       use = !why;
+    } else if (target?.kind === 'winch') {
+      const { line } = sub!.trip;
+      words = line ? `Wind in the ${SALVAGE[line.piece]!.name}, ${Math.ceil(line.long)} metres out` : 'Winch. Nothing is on the cable';
+      use = !!line;
+    } else if (target?.kind === 'dump') {
+      const { stowed } = sub!.trip;
+      const kept = Math.ceil(stowed.length * TUNING.salvage.keep);
+      words = sub!.craft.blown ? '' : stowed.length > 1 ? `Hold to dump ${stowed.length - kept} of ${stowed.length} pieces and shoot to the surface` : 'Hold to blow every tank and shoot to the surface';
+      done = work;
+    } else if (target?.kind === 'piece') {
+      const kind = SALVAGE[target.index]!;
+      words = `${sub!.trip.pieces[target.index]!.by.length ? 'Help with' : 'Take'} the ${kind.name}, ${kind.worth} brass`;
+    } else if (target?.kind === 'stow') words = `Send up the ${SALVAGE[target.index]!.name}`;
+    else if (target?.kind === 'hook') words = `Too heavy alone. Hook the cable to the ${SALVAGE[target.index]!.name}`;
+    else if (target?.kind === 'drop') {
+      const { line, pieces } = sub!.trip;
+      const why = me?.load !== 3 ? '' : line ? 'Too heavy alone, and the cable is in use. ' : !inReach(sub!.craft, pieces[target.index]!) ? 'Too heavy alone, and too far for the cable. ' : '';
+      words = `${why}Let go`;
+    } else if (target?.kind === 'note') {
+      words = sub!.trip.job === target.index ? 'This is the job you took' : `Take the job: ${JOBS[target.index]!.title}`;
+      use = sub!.trip.job !== target.index;
+    } else if (target?.kind === 'plank') {
+      use = sub!.trip.job >= 0;
+      words = use ? 'Go aboard' : 'Take a job from the board first';
     } else if (target) words = 'Pump';
     if (words !== this.said) {
       this.said = words;

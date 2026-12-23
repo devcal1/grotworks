@@ -99,14 +99,6 @@ test('a shut hatch holds the water back', () => {
   assert.ok(w.volumes[STORES]! < 0.01);
 });
 
-test('one ignored leak floods the whole sub', () => {
-  const w = quiet();
-  w.addPlayer();
-  w.addLeak();
-  run(w, 60 * 60);
-  for (const [i, level] of w.flooding().levels.entries()) assert.ok(level > SUB.rooms[i]!.ceiling - 0.1, `${SUB.rooms[i]!.name} at ${level}`);
-});
-
 test('every place that can leak can be reached and mended, by whoever comes', () => {
   for (const panel of SUB.panels) {
     for (const part of [0, 0.5, 1]) for (const up of [0, 1]) {

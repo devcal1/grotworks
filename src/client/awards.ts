@@ -1,0 +1,40 @@
+import type { Result, Tally } from '../sim/voyage.ts';
+
+/** What each kind of behaviour earns: how much of it counts as a lot, and what is said of it. */
+const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: Tally) => string }[] = [
+  { of: (t) => t.deaths, lot: 1.5, title: 'Most replaceable', why: (t) => `died ${times(t.deaths)} and was not missed` },
+  { of: (t) => t.hauled, lot: 4, title: 'Strongest back', why: (t) => `hauled in ${t.hauled} ${t.hauled === 1 ? 'thing' : 'things'} and will be mentioning it` },
+  { of: (t) => t.floored, lot: 3, title: 'Best acquainted with the floor', why: (t) => `was knocked flat ${times(t.floored)}` },
+  { of: (t) => t.hammered, lot: 120, title: 'Hammer first, think later', why: (t) => `spent ${long(t.hammered)} hitting the hull` },
+  { of: (t) => t.pumped, lot: 90, title: 'Chief bilge', why: (t) => `pumped for ${long(t.pumped)} and smells of it` },
+  { of: (t) => t.pings, lot: 40, title: 'Told everything where we were', why: (t) => `pinged ${times(t.pings)}` },
+  { of: (t) => t.steered, lot: 400, title: 'Blames the current', why: (t) => `had the wheel for ${long(t.steered)}` },
+  { of: (t) => t.outside, lot: 200, title: 'Prefers it out there', why: (t) => `spent ${long(t.outside)} in the sea` },
+];
+
+const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+const long = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
+
+/** One title for each goblin, no two the same, going to whoever deserves it most. */
+export function awards(result: Pick<Result, 'tally' | 'left'>): { look: number; title: string; why: string }[] {
+  const given = new Map<number, { look: number; title: string; why: string }>();
+  const { tally, left } = result;
+  for (const [i, t] of tally.entries()) if (left.includes(t.look)) given.set(i, { look: t.look, title: 'Still out there', why: 'was outside when the sub went up, and says it is fine' });
+  const claims = tally.flatMap((t, i) => TITLES.map((title, k) => ({ i, k, score: title.of(t) / title.lot }))).filter((c) => c.score > 0.12).sort((a, b) => b.score - a.score);
+  const used = new Set<number>();
+  for (const { i, k } of claims) {
+    if (given.has(i) || used.has(k)) continue;
+    used.add(k);
+    given.set(i, { look: tally[i]!.look, title: TITLES[k]!.title, why: TITLES[k]!.why(tally[i]!) });
+  }
+  return tally.map((t, i) => given.get(i) ?? { look: t.look, title: 'Ballast', why: 'was aboard, by all accounts' });
+}
+
+/** What the harbour makes of it. */
+export function headline(r: Result): string {
+  if (!r.stowed.length) return r.dumped ? 'Alive, and poor' : 'You went down there for nothing';
+  if (r.dumped) return 'Most of it is still down there';
+  if (r.pay && r.worth >= 250) return 'Drinks are on you';
+  if (r.pay) return 'The job is done';
+  return r.worth >= 150 ? 'Wrong things, but nice ones' : 'It is a living';
+}

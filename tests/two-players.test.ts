@@ -11,7 +11,7 @@ import { TUNING } from '../src/tuning.ts';
 import { besides } from './crew.ts';
 
 let server: RunningServer;
-before(async () => { server = await startServer({ port: 0 }); });
+before(async () => { server = await startServer({ port: 0, docked: false }); });
 after(async () => {
   for (const bot of bots) bot.quit(); // Including those of a failed test, or the process never ends.
   await server.close();

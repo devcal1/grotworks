@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 9**
+**Next stage: 10**
 
 ## How we work
 
@@ -87,6 +87,15 @@ Todd has not ruled on these. They stand unless he says otherwise.
   and letting go is not. At speed, a crew can leave someone behind.
 - **The hunter hears divers move.** Hanging still loses it. It stalks first, and always calls before it lunges.
   Sonar shows a stalking hunter in sickly green.
+- **A dive ends at the surface**, anywhere along the canyon, once the sub has been below 40 metres. Whatever is in the
+  hold is banked. The bank is kept only while the server runs, until stage 19. Added at stage 9.
+- **Leaving the dock:** the sub goes 3 seconds after everyone is aboard, or 45 seconds after the first. There are three
+  jobs, paying 50, 90 and 160 brass on top of what the salvage is worth. Taking none is allowed.
+- **Light salvage** takes one diver, who sends it up a chute from the hatch. **Heavy salvage** takes two divers, or one
+  who hooks on the winch cable (38 metres) while somebody aboard winds. Air flasks refill the sub's tank a little.
+- **A full hold** slows the climb. The **red lever** in the hold drops all but a quarter of it and blows the ballast for good.
+- **After a wipe** the crew chooses the same job in a new sub, or the dock. Salvage starts afresh on every dive.
+- **Hints** show only until a crew has come home once.
 
 ## What makes it fun
 
@@ -339,7 +348,7 @@ three depths hold up beside the diving references, but darker and scarier.
 
 `/clear`
 
-#### [ ] Stage 9: One complete dive
+#### [x] Stage 9: One complete dive
 
 *Goal: the whole game, once through, in 30 to 40 minutes.*
 

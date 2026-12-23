@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
-import { GRID, heights } from '../../sim/canyon.ts';
+import { GRID, tops } from '../../sim/canyon.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
 import type { Mount } from '../../sim/hull.ts';
 import type { Hunter } from '../../sim/hunter.ts';
@@ -65,10 +65,10 @@ export function setSea(c: Craft, h: Hunter, now: number): void {
 }
 
 let ground: THREE.DataTexture | undefined;
-/** The very heights the simulation collides with. */
+/** The very heights the simulation collides with, and the outline of the wreck. */
 function groundTexture(): THREE.DataTexture {
   if (ground) return ground;
-  const half = Uint16Array.from(heights(), (h) => THREE.DataUtils.toHalfFloat(h));
+  const half = Uint16Array.from(tops(), (h) => THREE.DataUtils.toHalfFloat(h));
   ground = new THREE.DataTexture(half, GRID.wide, GRID.deep, THREE.RedFormat, THREE.HalfFloatType);
   ground.minFilter = ground.magFilter = THREE.LinearFilter;
   ground.needsUpdate = true;

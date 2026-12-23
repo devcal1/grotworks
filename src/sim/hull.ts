@@ -5,6 +5,9 @@
  */
 export const HULL = { long: 11.5, radius: 4.1, axis: 0.9, blunt: 2.6 };
 
+/** East of here is not the sub at all, but the dock, which has no hull round it. */
+export const ASHORE = 100;
+
 /** Radius of the hull at a place along it; 0 beyond the ends. */
 export function radiusAt(x: number): number {
   const part = Math.abs(x) / HULL.long;
@@ -44,6 +47,7 @@ export const outOf = (m: { yaw: number }) => ({ x: Math.sin(m.yaw), z: Math.cos(
 /** Push an upright cylinder inside the hull. The hull is convex, so only its two ends can touch. */
 export function confine(x: number, z: number, radius: number, low: number, high: number): { x: number; z: number; moved: boolean } {
   let moved = false;
+  if (x > ASHORE) return { x, z, moved };
   for (let pass = 0; pass < 6; pass++) {
     let worst = -1e-5;
     let push = { x: 0, z: 0 };
@@ -69,6 +73,7 @@ export function confine(x: number, z: number, radius: number, low: number, high:
 
 /** Is an upright cylinder inside the hull? */
 export function holds(x: number, z: number, radius: number, low: number, high: number): boolean {
+  if (x > ASHORE) return true;
   for (const y of [low, high]) {
     const across = Math.max(Math.hypot(y - HULL.axis, z), 1e-6);
     const [gx, gz] = [taper(x), -z / across];

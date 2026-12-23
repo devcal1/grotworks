@@ -1,11 +1,12 @@
 import { TUNING } from '../tuning.ts';
-import { BELL, clearance, driftAt, groundAt, START, VOICES } from './canyon.ts';
+import { BELL, clearance, driftAt, groundAt, START, tops, VOICES } from './canyon.ts';
 import { HULL, radiusAt } from './hull.ts';
 import { awayFrom, type Hunter, openWater, type Temper } from './hunter.ts';
 import { STEP } from './movement.ts';
 
 const C = TUNING.craft;
 const S = TUNING.sonar;
+const V = TUNING.salvage;
 
 /** The last active ping: where it was sent from, and what came back. */
 export interface Ping {
@@ -55,6 +56,8 @@ export interface Craft {
   heard: { kind: 'bell' | 'vent' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
   /** Has the sub reached the bell? */
   through: boolean;
+  /** Its ballast blown for good: it is going up, whatever anyone does. */
+  blown: boolean;
 }
 
 /** The middle of the hull in the coordinates goblins use, and its half sizes. */
@@ -72,9 +75,9 @@ for (const x of [-10.6, -8, -4, 0, 4, 8, 10.6]) {
 }
 PROBES.push([HULL.long + SKIN, 0, 0], [-HULL.long - SKIN, 0, 0]);
 
-export const launch = (): Craft => ({
-  ...START, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, running: true, turns: 0, moored: true,
-  strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 }, heard: [], through: false,
+export const launch = (y = START.y): Craft => ({
+  ...START, y, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, running: true, turns: 0, moored: true,
+  strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 }, heard: [], through: false, blown: false,
 });
 
 export const depthOf = (craft: Pick<Craft, 'y'>) => -craft.y;
@@ -102,8 +105,8 @@ export function handle(craft: Craft, hands: Hands | null): void {
 /** Something the hull ran into this step, relative to the sub in goblin coordinates. */
 export interface Strike { x: number; y: number; z: number; hard: number }
 
-/** Move the sub for one step, carrying some tonnes of water it should not have. */
-export function stepCraft(craft: Craft, flooded: number): Strike | null {
+/** Move the sub for one step, carrying some tonnes of water it should not have, and of salvage. */
+export function stepCraft(craft: Craft, flooded: number, cargo = 0): Strike | null {
   const c = craft;
   const drive = c.running ? c.throttle : 0;
   c.turns += (c.running ? C.idleTurns + Math.abs(c.throttle) * C.fullTurns : 0) * STEP;
@@ -120,7 +123,9 @@ export function stepCraft(craft: Craft, flooded: number): Strike | null {
   c.vx = ahead * cos - aside * sin + drift.x;
   c.vz = ahead * sin + aside * cos + drift.z;
   const heavy = Math.min(C.sinkMost, flooded * C.sinkPerTonne);
-  c.vy = approach(c.vy, c.ballast * C.rise - heavy, C.lift);
+  // A full hold does not drag it down, but makes a slow business of going up.
+  const lift = c.ballast > 0 ? 1 - V.burden * Math.min(1, cargo / V.fullLoad) : 1;
+  c.vy = approach(c.vy, c.blown ? V.blown : c.ballast * C.rise * lift - heavy, C.lift);
   // The rudder needs water moving over it, though the screw helps a little.
   const bite = Math.max(-0.6, Math.min(1, ahead / (C.speed * 0.6) + drive * 0.25));
   c.turning = approach(c.turning, c.wheel * C.turn * bite, C.swing);
@@ -174,17 +179,17 @@ export function sendPing(craft: Craft, hunter?: Hunter): Ping {
     const way = heading + (i / S.bearings) * Math.PI * 2;
     const [dx, dz] = [Math.cos(way), Math.sin(way)];
     for (let far = 4; far < S.range; far += 1) {
-      if (groundAt(x + dx * far, z + dz * far) < y - TALL) continue;
+      if (groundAt(x + dx * far, z + dz * far, tops()) < y - TALL) continue;
       // Is there a way over the top within the next few metres?
       let top = -Infinity;
-      for (let past = 0; past <= 12; past += 2) top = Math.max(top, groundAt(x + dx * (far + past), z + dz * (far + past)));
+      for (let past = 0; past <= 12; past += 2) top = Math.max(top, groundAt(x + dx * (far + past), z + dz * (far + past), tops()));
       return top < y - TALL + S.lowRock ? -far : far;
     }
     return 0;
   });
   let ground = -Infinity;
   for (const [px, , pz] of PROBES) {
-    ground = Math.max(ground, groundAt(x + px * Math.cos(heading) - pz * Math.sin(heading), z + px * Math.sin(heading) + pz * Math.cos(heading)));
+    ground = Math.max(ground, groundAt(x + px * Math.cos(heading) - pz * Math.sin(heading), z + px * Math.sin(heading) + pz * Math.cos(heading), tops()));
   }
   const found = hunter && hunter.mood !== 'away' && awayFrom(hunter, craft) < S.range && openWater(craft, hunter);
   return { shape: found ? { x: hunter.x, z: hunter.z } : null, id: (craft.ping?.id ?? 0) + 1, age: 0, x, z, heading, echoes, under: Math.round(Math.max(0, y - TALL - ground) * 10) / 10 };

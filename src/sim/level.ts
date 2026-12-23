@@ -13,7 +13,7 @@ import { halfAt, type Mount, mountAt } from './hull.ts';
  * after changing that. The rest is drawn in plain timber by the browser, straight from this file.
  */
 export type BoxKind = 'shell' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel'
-  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever' | 'pot';
+  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever' | 'pot' | 'pen' | 'winch' | 'quay' | 'rope' | 'plank';
 
 export interface Box {
   kind: BoxKind;
@@ -87,6 +87,14 @@ export interface Level {
   gauge: { x: number; y: number; z: number; radius: number };
   /** Where each diving suit hangs. */
   pegs: { x: number; y: number; z: number }[];
+  /** The winch that hauls heavy salvage in, the pen it all ends up in, and the red lever that lets it go. */
+  winch: { x: number; y: number; z: number };
+  pen: Omit<Box, 'kind'>;
+  dump: { x: number; y: number; z: number };
+  /** Where goblins land when they come aboard through the top hatch. */
+  aboard: { x: number; y: number; z: number; yaw: number }[];
+  /** Ashore: where they gather, the notes on the job board, and the end of the gangplank. */
+  dock: { x: number; spawns: { x: number; y: number; z: number; yaw: number }[]; notes: { x: number; y: number; z: number }[]; plank: { x: number; y: number; z: number } };
   loose: { kind: LooseKind; x: number; y: number; z: number }[];
   fittings: Fittings;
 }
@@ -196,6 +204,11 @@ export const HELM = {
 const SPARES = { x: 3.6, y: TOP + 0.95, z: -1.5, foot: TOP, yaw: Math.PI };
 /** Either side of whoever is at the wheel. */
 const LEVERS = { throttle: { x: 8.45, y: 0, z: 0.8 }, ballast: { x: 8.45, y: 0, z: -0.8 } };
+/** Against the forward wall of the hold, to starboard. Everyone who passes sees what is in it. */
+const PEN = { x0: 2.2, x1: 3.86, y0: MID, y1: MID + 0.72, z0: 1.3, z1: 3.1 };
+const WINCH = { x: 3.4, y: MID, z: -1.45 };
+/** The dock is a long way from the sub's own rooms, in the same coordinates. */
+export const DOCK = { x: 200, x0: 193.6, x1: 206.4, z0: -3.4, z1: 3.4, plank: 202 };
 const ENGINE = { x0: -7.1, x1: -4.7 };
 
 export const SUB: Level = {
@@ -222,8 +235,8 @@ export const SUB: Level = {
 
     // Hold. Salvage will be stacked by the helm.
     standing('pump', -1.3, MID, 2.45, 0.5, 0.85, 0.5),
-    standing('crate', 2.9, MID, 2.4, 1.1, 0.85, 1.1),
-    standing('crate', 2.9, MID + 0.85, 2.4, 0.6, 0.5, 0.6),
+    { kind: 'pen', ...PEN },
+    standing('winch', WINCH.x, WINCH.y, WINCH.z, 0.7, 0.9, 0.6),
     standing('crate', 3.45, MID, -2.9, 0.8, 0.8, 0.8),
     standing('barrel', 2.7, MID, -3.15, 0.62, 0.85, 0.62),
     standing('barrel', -1.7, MID, -3.0, 0.62, 0.85, 0.62),
@@ -243,6 +256,23 @@ export const SUB: Level = {
     box('bunk', -1.6, TOP, 1.9, 0.4, TOP + 0.4, 2.8),
     standing('crate', 6.7, TOP, -1.3, 0.7, 0.6, 0.7),
     standing('barrel', -1.75, TOP, -2.2, 0.6, 0.75, 0.6),
+
+    // The dock: a boathouse floor, a back wall, rope along the edge, and a gangplank up to the sub's back.
+    box('quay', DOCK.x0, -0.4, DOCK.z0, DOCK.x1, 0, DOCK.z1),
+    box('quay', DOCK.x0, 0, DOCK.z0 - 0.3, DOCK.x1, 4, DOCK.z0),
+    box('quay', DOCK.x0 - 0.3, 0, DOCK.z0, DOCK.x0, 4, DOCK.z1),
+    box('quay', DOCK.x1, 0, DOCK.z0, DOCK.x1 + 0.3, 4, DOCK.z1),
+    box('rope', DOCK.x0, 0, DOCK.z1 - 0.1, DOCK.plank - 0.65, 1.1, DOCK.z1),
+    box('rope', DOCK.plank + 0.65, 0, DOCK.z1 - 0.1, DOCK.x1, 1.1, DOCK.z1),
+    ...Array.from({ length: 6 }, (_, i) => box('plank', DOCK.plank - 0.55, -0.3, DOCK.z1 + i * 0.6, DOCK.plank + 0.55, 0.2 * (i + 1), DOCK.z1 + (i + 1) * 0.6)),
+    box('rope', DOCK.plank - 0.65, 0, DOCK.z1, DOCK.plank - 0.55, 2.4, DOCK.z1 + 3.7),
+    box('rope', DOCK.plank + 0.55, 0, DOCK.z1, DOCK.plank + 0.65, 2.4, DOCK.z1 + 3.7),
+    box('rope', DOCK.plank - 0.65, 0, DOCK.z1 + 3.6, DOCK.plank + 0.65, 2.4, DOCK.z1 + 3.7),
+    standing('barrel', DOCK.x0 + 0.6, 0, -2.7, 0.62, 0.85, 0.62),
+    standing('barrel', DOCK.x0 + 1.3, 0, -2.9, 0.62, 0.85, 0.62),
+    standing('crate', DOCK.x1 - 0.8, 0, -2.6, 1.1, 0.9, 1.1),
+    standing('crate', DOCK.x1 - 0.75, 0.9, -2.65, 0.6, 0.5, 0.6),
+    standing('crate', DOCK.x1 - 2.1, 0, -2.85, 0.8, 0.8, 0.8),
   ],
   spawns: [
     { x: 6.9, y: MID, z: 0.9, yaw: -WEST },
@@ -305,6 +335,16 @@ export const SUB: Level = {
   spares: SPARES,
   gauge: { x: -2.1, y: 1.6, z: 1.6, radius: 0.32 },
   pegs: [{ x: -1.7, y: LOW + 0.95, z: -1.05 }, { x: -1.7, y: LOW + 0.95, z: 1.05 }],
+  winch: { x: WINCH.x, y: 0.75, z: WINCH.z },
+  pen: PEN,
+  dump: { x: 3.82, y: 1.25, z: 0.98 },
+  aboard: [0, 1, 2, 3].map((i) => ({ x: 1.9 + (i % 2) * 0.7, y: TOP, z: -0.4 + Math.floor(i / 2) * 0.9, yaw: WEST })),
+  dock: {
+    x: DOCK.x,
+    spawns: [0, 1, 2, 3].map((i) => ({ x: DOCK.x - 1.8 + i * 1.2, y: 0, z: 1.6 - (i % 2) * 0.7, yaw: 0 })),
+    notes: [-0.95, 0, 0.95].map((x) => ({ x: DOCK.x + x, y: 1.25, z: DOCK.z0 + 0.04 })),
+    plank: { x: DOCK.plank, y: 1.9, z: DOCK.z1 + 4.1 },
+  },
   loose: [
     { kind: 'bucket', x: 6.4, y: MID, z: -2.6 }, { kind: 'bottle', x: 8.2, y: MID, z: 1.6 }, { kind: 'box', x: 4.8, y: MID, z: -1.8 },
     { kind: 'keg', x: 0.3, y: MID, z: 3.1 }, { kind: 'keg', x: -0.4, y: MID, z: -2.9 }, { kind: 'box', x: 1.9, y: MID, z: -1.9 },

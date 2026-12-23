@@ -194,6 +194,10 @@ export const TUNING = {
     engine: 0.4,
     hammer: 0.12,
     pump: 0.07,
+    winch: 0.1,
+    /** Something heavy landing in the hold, and the whole hold being let go. */
+    thump: 0.18,
+    dump: 1.4,
     ping: 0.6,
     /** For each metre a second of a knock. */
     knock: 0.4,
@@ -305,6 +309,43 @@ export const TUNING = {
     lungeSeconds: 3.5,
     bite: 1.5,
     missed: 0.3,
+  },
+  /** Bringing things up from the bottom. */
+  salvage: {
+    /** How near a diver must be to take hold of something. */
+    reach: 2.1,
+    /** Share of a diver's speed left with a light piece, and with one end of a heavy one. */
+    slow: { light: 0.8, shared: 0.6 },
+    /** Two goblins further apart than this lose their grip. */
+    part: 3.6,
+    /** Metres of cable on the winch, how fast it reels in, and how far past its end it breaks. */
+    cable: 38,
+    reel: 1.1,
+    snap: 14,
+    sink: 1.3,
+    /** Tonnes each kind weighs, the load that slows the sub's climb most, and by what share. */
+    tonnes: { light: 1, heavy: 4 },
+    fullLoad: 28,
+    burden: 0.62,
+    /** What a flask of air puts back in the tank. */
+    flask: 0.12,
+    /** Seconds of heaving on the red lever, the share of the salvage kept, and how fast the sub goes up. */
+    dumpSeconds: 2.5,
+    keep: 0.25,
+    blown: 4.2,
+  },
+  /** From the dock and back to it. */
+  voyage: {
+    /** Where the sub lies when it casts off. */
+    top: -9,
+    /** It is home once it is back this high, having once been this deep. */
+    surface: -5.6,
+    deep: -40,
+    /** Seconds until casting off once everyone is aboard, and once anyone is. */
+    castOff: 3,
+    patience: 45,
+    /** Seconds before the first leak. */
+    grace: 50,
   },
   /** What spaces trouble out. */
   director: {

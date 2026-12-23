@@ -1,0 +1,186 @@
+/** A simulated crew that does the whole job: takes a note, sails to the wreck, dives, hauls, and comes home. */
+import { aboard, MOUTH, toLocal, WAIST } from '../src/sim/diving.ts';
+import { ASHORE } from '../src/sim/hull.ts';
+import { LOW, MID, POT, SUB } from '../src/sim/level.ts';
+import { BUTTON, eyeHeight, STEP } from '../src/sim/movement.ts';
+import { SALVAGE } from '../src/sim/salvage.ts';
+import { TUNING } from '../src/tuning.ts';
+import type { Player } from '../src/sim/world.ts';
+import { Crew, type Habit, type Job } from './crew.ts';
+
+type Act = { buttons: number; yaw: number; pitch: number };
+type Place = { x: number; y: number; z: number };
+/** Where to hang the sub, and what to fetch from there. */
+export interface Stop { at: Place; pieces: number[] }
+
+export const SHELF: Stop = { at: { x: 601, y: -84, z: 124 }, pieces: [0, 1, 6, 4, 7, 5, 2, 3] };
+export const TRENCH: Stop = { at: { x: 604, y: -106, z: 157 }, pieces: [11, 14, 10, 9] };
+
+export class Salvors extends Crew {
+  readonly job: number;
+  private readonly stops: Stop[];
+  /** Whether they bother with leaks once they are there. */
+  private readonly mends: boolean;
+  /** Pull the red lever once this much is aboard. */
+  private readonly panicAt: number;
+  private stop = 0;
+  private hanging = false;
+  /** Seconds at which each part of the dive was reached. */
+  readonly log: Record<string, number> = {};
+
+  constructor(size: number, seed: number, { job = 0, stops = [SHELF], habit = 'sailing' as Habit, panicAt = Infinity, mends = true } = {}) {
+    super(size, habit, seed, true);
+    this.job = job;
+    this.stops = stops;
+    this.panicAt = panicAt;
+    this.mends = mends;
+  }
+
+  private get trip() {
+    return this.world.voyage.is;
+  }
+  private note(what: string): void {
+    this.log[what] ??= Math.round(this.world.tick * STEP);
+  }
+
+  protected override get finished(): boolean {
+    return !!this.world.loss || this.trip.phase === 'home';
+  }
+
+  /** Those who dive: the last of a pair, or the last two of four. The first always stays. */
+  private get divers(): Player[] {
+    const all = [...this.world.players.values()];
+    return all.slice(all.length > 3 ? -2 : -1);
+  }
+  /** What is still to be fetched at this stop. */
+  private get wanted(): number[] {
+    return (this.stops[this.stop]?.pieces ?? []).filter((i) => this.trip.pieces[i]!.at === 'sea');
+  }
+
+  protected override share(): void {
+    const { world, trip } = this;
+    if (trip.phase === 'dock') return;
+    if (!world.craft.through) return super.share();
+    this.note('there');
+    const { hunter, tick, craft: c } = world;
+    if (hunter.call.id !== this.call.id) this.call = { id: hunter.call.id, at: tick * STEP };
+    // A loud crew never stops its engine, whatever it hears.
+    const loud = this.habit === 'loud';
+    this.hush = !loud && this.call.id > 0 && tick * STEP - this.call.at < 14;
+
+    while (this.stop < this.stops.length && !this.wanted.length) this.stop++;
+    const [first, ...rest] = [...world.players.values()];
+    const { divers } = this;
+    const hands = [...world.players.values()].filter((p) => !p.dead && !p.out && !p.lock);
+    const pilot = first!.dead ? hands[0] : first;
+    const done = this.stop >= this.stops.length;
+    const goal = this.stops[this.stop]?.at;
+    const off = goal ? Math.hypot(goal.x - c.x, goal.z - c.z) : 0;
+    this.hanging = !!goal && off < (this.hanging ? 14 : 5) && Math.abs(goal.y - c.y) < 4 && Math.hypot(c.vx, c.vy, c.vz) < (this.hanging ? 1 : 0.4);
+    if (this.hanging) this.note(`stop ${this.stop}`);
+    const outside = [...world.players.values()].some((p) => p.out || p.lock);
+    if (done && !outside) this.note('homeward');
+
+    // Silence while hiding, and while hanging still with people out: an idling engine and one hammer are enough to call it.
+    const quiet = !loud && (this.hush || this.hanging || (done && outside));
+    const stoker = world.craft.running === quiet ? hands.filter((p) => p.suit < 0).at(-1) ?? hands.at(-1) : undefined;
+    const taken = new Map<string, number>();
+    const spot = (key: string, x: number, y: number, z: number, look: Place, post?: number): Job => ({ key, x, y, z, look, post });
+    for (const p of [first!, ...rest]) {
+      if (p.dead) { this.jobs.set(p.id, null); continue; }
+      const leaking = world.leaks.some((l) => l.size > 0.3) || world.volumes.reduce((a, b) => a + b, 0) > 20;
+      const steering = (!this.hanging && !(done && outside)) || (done && !outside);
+      let job: Job | null = null;
+      if (p === stoker) { this.jobs.set(p.id, { key: 'engine', x: SUB.flywheel.x + 0.9, y: LOW, z: SUB.flywheel.z, look: SUB.flywheel }); continue; }
+      if (trip.stowed.length >= this.panicAt && p === hands.at(-1) && !c.blown) job = spot('dump', 3.0, MID, 0.95, SUB.dump);
+      else if (p === pilot && steering) job = spot('post 0', SUB.posts[0]!.x, MID, 0, SUB.posts[0]!.at, 0);
+      else if (divers.includes(p) && this.hanging && !this.hush && p.suit < 0) {
+        const peg = SUB.pegs.findIndex((_, i) => (world.suits[i]! > 0.9) && ![...world.players.values()].some((q) => q.suit === i || (q !== p && this.jobs.get(q.id)?.key === `peg ${i}`)));
+        if (peg >= 0 && !(leaking && hands.length < 3)) job = spot(`peg ${peg}`, SUB.pegs[peg]!.x + 0.6, LOW, SUB.pegs[peg]!.z, SUB.pegs[peg]!);
+      } else if (p.suit >= 0) {
+        // Back on its peg if it needs filling, or is finished with.
+        const spent = world.suits[p.suit]! < 0.6 || done || !this.hanging;
+        const peg = SUB.pegs[p.suit]!;
+        job = spent ? spot('undress', peg.x + 0.6, LOW, peg.z, peg) : spot('pot', POT.x + 0.15, LOW, -1.15, { ...POT, y: LOW + 1 });
+      }
+      if (!job && trip.line && !taken.has('winch') && !this.hush && !leaking) {
+        taken.set('winch', 1);
+        job = spot('winch', SUB.winch.x - 0.75, MID, SUB.winch.z, SUB.winch);
+      }
+      this.jobs.set(p.id, job ?? (this.mends || !world.craft.through ? this.chore(p, taken) : null));
+    }
+  }
+
+  protected override act(p: Player): Act {
+    const { world, trip } = this;
+    if (trip.phase === 'dock') return this.onDock(p);
+    if (p.lock || p.dead) return { buttons: 0, yaw: p.yaw, pitch: 0 };
+    if (p.out) return this.swim(p);
+    if (world.craft.through && p.post === 0 && this.jobs.get(p.id)?.post === 0) return { buttons: this.hold(), yaw: p.yaw, pitch: 0 };
+    return super.act(p);
+  }
+
+  private onDock(p: Player): Act {
+    if (p.x < ASHORE) return { buttons: 0, yaw: p.yaw, pitch: 0 };
+    const { notes, plank } = SUB.dock;
+    const note = notes[this.job]!;
+    const reading = p.id === 1 && this.trip.job !== this.job;
+    const way = (to: Place, buttons: number): Act => ({ buttons, yaw: Math.atan2(-(to.x - p.x), -(to.z - p.z)), pitch: Math.atan2(to.y - p.y - eyeHeight(false), Math.hypot(to.x - p.x, to.z - p.z)) });
+    if (reading) return way(note, p.z > note.z + 1.1 ? BUTTON.forward : this.world.tick % 6 < 3 ? BUTTON.use : 0);
+    if (Math.abs(p.x - plank.x) > 0.25 && p.z < 3) return way({ x: plank.x, y: 1, z: 2 }, BUTTON.forward);
+    return way({ x: plank.x, y: 2, z: plank.z }, p.z < plank.z - 1.2 ? BUTTON.forward : this.world.tick % 6 < 3 ? BUTTON.use : 0);
+  }
+
+  /** The pilot, once there: over to the next stop and hang still, or up and home. */
+  private hold(): number {
+    const c = this.world.craft;
+    const goal = this.stops[this.stop]?.at;
+    const lever = (now: number, want: number, up: number, down: number) => (Math.abs(want - now) < 0.05 ? 0 : want > now ? up : down);
+    if (!goal) return lever(c.throttle, 0, BUTTON.forward, BUTTON.back) | lever(c.ballast, 1, BUTTON.jump, BUTTON.crouch);
+    const [dx, dz] = [goal.x - c.x, goal.z - c.z];
+    const far = Math.hypot(dx, dz);
+    const turn = Math.atan2(dz, dx) - c.heading;
+    const off = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const way = c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading);
+    // Near enough, it is easier to back up than to turn round.
+    const astern = far < 22 && Math.abs(off) > Math.PI / 2;
+    const along = far * Math.cos(off);
+    const level = Math.max(-1, Math.min(1, (goal.y - c.y) * 0.25 - c.vy * 0.8));
+    // Over the lip only once high enough.
+    const high = c.y > goal.y - 4 || far < 12;
+    const speed = !high || far < 2.5 ? -way * 0.4 : Math.max(-0.45, Math.min(0.6, (along * 0.09 - way * 0.35)));
+    const swing = (astern ? -Math.atan2(Math.sin(off - Math.PI), Math.cos(off - Math.PI)) : off) - c.turning * 2.5;
+    return lever(c.throttle, speed, BUTTON.forward, BUTTON.back) | lever(c.ballast, level, BUTTON.jump, BUTTON.crouch)
+      | (Math.abs(swing) < 0.06 || far < 3 ? 0 : swing > 0 ? BUTTON.right : BUTTON.left);
+  }
+
+  private swim(p: Player): Act {
+    const { world, trip } = this;
+    const c = world.craft;
+    const { hunter } = world;
+    const tap = world.tick % 6 < 3 ? BUTTON.use : 0;
+    const at = aboard(c, p);
+    // Anyone it is after hangs still, and so does anyone who hears it close.
+    if (hunter.mood === 'stalking' || (hunter.mood !== 'away' && Math.hypot(hunter.x - p.x, hunter.y - p.y, hunter.z - p.z) < 26)) return { buttons: 0, yaw: p.yaw, pitch: 0 };
+    const mine = world.voyage.heldBy(p.id);
+    const toward = (to: Place, buttons: number): Act => {
+      const [dx, dy, dz] = [to.x - at.x, to.y - at.y - WAIST, to.z - at.z];
+      return { buttons, yaw: Math.atan2(-dx, -dz) - c.heading, pitch: Math.max(-1.5, Math.min(1.5, Math.atan2(dy, Math.hypot(dx, dz)))) };
+    };
+    const others = this.divers.filter((q) => q !== p).map((q) => this.after.get(q.id));
+    const next = this.wanted.find((i) => i !== trip.line?.piece && !(SALVAGE[i]!.heavy && trip.line) && !others.includes(i));
+    if (mine < 0) this.after.set(p.id, next);
+    const heavy = mine >= 0 && SALVAGE[mine]!.heavy;
+    if (heavy) return { buttons: tap, yaw: p.yaw, pitch: 0 };
+    if (mine >= 0 || next === undefined || world.suits[p.suit]! < 0.35 || this.stop >= this.stops.length) {
+      const near = Math.hypot(at.x - MOUTH.x, at.y + 1 - MOUTH.y, at.z) < TUNING.diver.reach - 0.2;
+      return toward({ ...MOUTH, y: MOUTH.y - 1.2 }, BUTTON.forward | (near ? tap : 0));
+    }
+    const piece = toLocal(c, trip.pieces[next]!);
+    const flat = Math.hypot(piece.x - at.x, piece.z - at.z);
+    const near = Math.hypot(flat, piece.y - at.y - WAIST) < TUNING.salvage.reach - 0.2;
+    // Over the top of things, then down on them.
+    return toward(flat > 3 ? { ...piece, y: Math.max(piece.y + 4, Math.min(at.y + WAIST, piece.y + 7)) } : piece, near ? tap : BUTTON.forward);
+  }
+  private readonly after = new Map<number, number | undefined>();
+}

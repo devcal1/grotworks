@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stage 8 is finished: goblins can put on a suit, leave the moving sub, swim in the open sea and climb back in, if
-nothing takes them first. The crew steers a three-deck sub through the dark by helm and sonar, and mends what breaks.
+Stage 9 is finished: the whole game can be played once through. A crew takes a job at the dock, steers a three-deck sub
+down a dark canyon to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
 
@@ -10,8 +10,8 @@ nothing takes them first. The crew steers a three-deck sub through the dark by h
 | `npm install` | Once, after cloning. Needs Node 24 or newer |
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
-| `npm run check` | Types, build and all tests at once, about 20 seconds |
-| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
+| `npm run check` | Types, build and all tests at once, about 30 seconds |
+| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck and the dock; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
 Add to the address: `lag=80&jitter=40` for a pretend slow connection (milliseconds each way),
@@ -19,6 +19,15 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## What works
 
+- The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
+- The wreck lies on a shelf at about 100 metres beside a bell with a green lantern, and a trench drops away beside it.
+  Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
+- E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
+  with the total. Heavy pieces need two divers, or the cable and somebody holding E at the winch.
+- The red lever in the hold drops most of the haul and shoots the sub to the surface.
+- Surfacing banks the haul and shows a result page with an award for each goblin. Losing the sub says what went down
+  with it, and offers the same job again or the dock.
+- Short hints for a crew that has not yet come home once.
 - Top deck: sonar nest and crew loft. Middle: helm, hold with the pump, and a gallery over the engine room.
   Bottom: stores, diving lock and the engine room floor. Four hatches between rooms on the same deck.
 - Two suits hang in the lock, with air dials. E puts one on. The copper pot beside them floods, opens under the keel,
@@ -55,9 +64,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
+- Simulated crews of two and four finish the whole dive, and lose it when they are careless or noisy. They take 10 to 16 minutes.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   get through the canyon using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer about 95 to 185 fps inside and 145 to 195 outside, and more with the WebGL 2 fallback.
+- On this computer about 75 to 185 fps inside, 100 to 185 at the dock and 90 to 280 outside, and more with the WebGL 2 fallback.
+  Everything is drawn once while loading, so no place stalls the first time it is seen.
 
 ## How it fits together
 
@@ -73,12 +84,16 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
 - `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
+- `voyage.ts` is the trip: dock, dive, result, bank, and who holds which piece. `salvage.ts` lists the pieces and jobs, and
+  `wreck.ts` is the wreck's solid shape. Goblins ashore are in the sub's coordinates too, far off at x past `ASHORE`.
 - `diving.ts` is the pot, swimming, and the change of coordinates. `Body.out` means a body is kept in world coordinates
   and world yaw; `aboard()` gives it in the sub's. The view only ever sees the sub's. `Body.lock` counts through the
   pot (above 0 going out), and `Body.suit` is which suit is worn, or -1.
 - `session.reckon()` is where the sub is at the moment our own diver is drawn; outside, use that and not the smoothed sub.
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
+  `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
+- `startServer({ docked: false })` starts crews already under way, which most tests and pictures want.
 - `stepBody` in `movement.ts` runs on server and browser alike. It takes `Surroundings`, which
   `water.ts` builds from water levels and hatches, so swimming is predicted too. Jets are decided
   only by the server.
@@ -89,11 +104,15 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `outside.ts` is a separate scene with its own pipeline, drawn only while the camera is out. The sub stands still in it
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
   specks and jellies, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
+- `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
+  anything written on. The dock borrows two of the sub's lights, because every light costs the same wherever it is.
+- A canvas that is redrawn during play needs `willReadFrequently`, or sending it to the graphics card stalls the game.
 - With instanced meshes, a `positionNode` must start from `positionLocal`, or every copy lands on one spot.
 - `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
 - `works.ts` draws levers, dials, flywheel and the sonar's glass. `motion.ts` is all the faked tilt.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
-- `src/client/fate.ts` is everything the page says about breath, death and defeat.
+- `src/client/fate.ts` is everything the page says about breath, death, defeat and coming home. `awards.ts` picks the jokes,
+  `prompt.ts` says what E will do, and `guide.ts` gives the hints.
 - `src/client/audio.ts` works out every sound from changes in state. The server sends no sound events.
 
 ## Known limits
@@ -102,7 +121,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Nobody has listened to the sounds. Only their level and freedom from errors were checked.
 - The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
 - From inside, divers and their lanterns cannot be seen through the windows.
-- Outside there is nothing to do yet but look. Salvage is stage 9.
+- How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
+- The wreck, salvage and dock are shapes made in code. Goblins do not reach for what they carry.
+- The brass in the tin is forgotten when the server restarts, and buys nothing yet.
 - Swimming inside the sub uses the jumping pose, and station hands do not reach for the real wheel or crank.
 - Water in a room is one flat level that leans with the sub. Only the helm has dust in its light.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
@@ -116,4 +137,4 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 9, one complete dive.
+Stage 10, the playtest.

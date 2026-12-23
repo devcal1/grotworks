@@ -1,3 +1,4 @@
+import { ASHORE } from '../sim/hull.ts';
 import { SUB } from '../sim/level.ts';
 import { aboard } from '../sim/diving.ts';
 import { findTarget } from '../sim/use.ts';
@@ -5,6 +6,7 @@ import { cleanCode } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { Sound } from './audio.ts';
 import { Fate } from './fate.ts';
+import { Guide } from './guide.ts';
 import { Controls } from './input.ts';
 import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
@@ -63,6 +65,7 @@ const controls = new Controls(canvas, (captured) => menu.setPlaying(captured));
 const sound = new Sound(SUB);
 const prompt = new Prompt();
 const fate = new Fate();
+const guide = new Guide();
 const menu: Menu = new Menu({
   start: () => session.join(),
   join: (code) => session.join(cleanCode(code)),
@@ -91,6 +94,7 @@ async function run(): Promise<void> {
   let dive = 0;
   let wasDead = false;
   let wasOut = false;
+  let wasAshore = false;
   /** In the sub one looks round relative to it, and outside, to the world. */
   const turnWithSub = () => {
     if (session.outside === wasOut) return;
@@ -116,9 +120,16 @@ async function run(): Promise<void> {
         controls.yaw = self.climbing > 0 ? SUB.spares.yaw : SUB.spawns[self.look % SUB.spawns.length]!.yaw;
         controls.pitch = 0;
       } else if (latest && dive && latest.dive !== dive) {
-        controls.yaw = SUB.spawns[self.look % SUB.spawns.length]!.yaw;
+        const spawns = latest.trip.phase === 'dock' ? SUB.dock.spawns : SUB.spawns;
+        controls.yaw = spawns[self.look % spawns.length]!.yaw;
         controls.pitch = 0;
+        fate.blink();
+      } else if (wasAshore && self.x < ASHORE) {
+        controls.yaw = SUB.aboard[0]!.yaw;
+        controls.pitch = 0;
+        fate.blink();
       }
+      wasAshore = self.x > ASHORE;
       wasDead = !!self.dead;
       dive = latest?.dive ?? dive;
     }
@@ -139,11 +150,13 @@ async function run(): Promise<void> {
     const look = { yaw: controls.yaw + (me?.out ? scene?.sub.craft.heading ?? 0 : 0), pitch: controls.pitch };
     view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
-    const able = me && latest && controls.captured && !me.down && !me.climbing && !me.lock && !latest.loss;
+    const able = me && latest && controls.captured && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock) });
-    prompt.advise(me && !me.dead && (able || me.lock) ? me : null, !!able && latest.craft.through, now);
+    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock) });
+    const going = latest?.trip.going;
+    const news = !able ? '' : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, now);
+    prompt.advise(me && !me.dead && (able || me.lock) ? me : null, news, now);
     fate.update(me, latest, view.watching);
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view, elapsed / 1000);
     frames++;

@@ -98,7 +98,7 @@ export function besides(leak: Leak): { x: number; y: number; z: number }[] {
 }
 
 /** A place to stand, and what to look at from there. */
-interface Job { key: string; x: number; y: number; z: number; look: { x: number; y: number; z: number }; post?: number }
+export interface Job { key: string; x: number; y: number; z: number; look: { x: number; y: number; z: number }; post?: number }
 
 /**
  * Sailing crews mend leaks like careful ones, work the helm and the sonar, and go silent when they
@@ -109,28 +109,32 @@ export type Habit = 'careful' | 'idle' | 'sailing' | 'loud';
 export class Crew {
   readonly world: World;
   readonly habit: Habit;
-  private seq = 0;
+  protected seq = 0;
   /** What the pilot last decided. People do not think thirty times a second. */
   private stopping = false;
   /** Lying silent, going only by the calls heard. */
-  private hush = false;
-  private call = { id: 0, at: 0 };
+  protected hush = false;
+  protected call = { id: 0, at: 0 };
   /** Blows from the hunter, by time in seconds. */
   readonly rams: number[] = [];
   /** Times the hunter has come. */
   visits = 0;
-  private helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
-  private readonly jobs = new Map<number, Job | null>();
+  protected helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
+  protected readonly jobs = new Map<number, Job | null>();
 
-  constructor(size: number, habit: Habit, seed: number) {
-    this.world = new World({ random: seeded(seed) });
+  constructor(size: number, habit: Habit, seed: number, docked = false) {
+    this.world = new World({ random: seeded(seed), docked });
     this.habit = habit;
     for (let i = 0; i < size; i++) this.world.addPlayer();
   }
 
-  /** Play until the crew is lost or the time is up. */
+  protected get finished(): boolean {
+    return !!this.world.loss || this.world.craft.through;
+  }
+
+  /** Play until the crew is lost, or through, or the time is up. */
   play(seconds: number): void {
-    for (let i = 0; i < seconds / STEP && !this.world.loss && !this.world.craft.through; i++) {
+    for (let i = 0; i < seconds / STEP && !this.finished; i++) {
       const { players, tick } = this.world;
       // People take a moment to notice things.
       if (this.habit !== 'idle' && tick % 20 === 0) this.share();
@@ -144,7 +148,7 @@ export class Crew {
   }
 
   /** Everyone takes the nearest leak nobody has; then second pairs of hands; then the pump. */
-  private share(): void {
+  protected share(): void {
     const { world } = this;
     const taken = new Map<string, number>();
     const hands = [...world.players.values()].filter((p) => !p.dead);
@@ -177,29 +181,35 @@ export class Crew {
         this.jobs.set(p.id, { key: `post ${index}`, x, y, z, look, post: index });
         continue;
       }
-      let best: Job | null = null;
-      let bestCost = Infinity;
-      if (!p.dead) {
-        for (const leak of world.leaks) {
-          // While hiding, one hammer at most, and only for a leak that cannot wait.
-          if (this.hush && (leak.size < 0.4 || taken.size)) continue;
-          const key = `leak ${leak.id}`;
-          for (const spot of besides(leak)) {
-            const far = stepsFrom(mapTo(cellOf(spot.x, spot.y, spot.z)), p);
-            if (far < 0) continue;
-            const cost = far * CELL - leak.size * 8 + (taken.get(key) ?? 0) * 12;
-            if (cost < bestCost) [best, bestCost] = [{ key, ...spot, look: leak }, cost];
-          }
-        }
-        const wet = SUB.rooms.some((r, i) => r.floor === LOW && world.volumes[i]! > 1.5);
-        if (wet && !taken.has('pump') && bestCost > 6) best = { key: 'pump', x: SUB.pump.x, y: MID, z: SUB.pump.z - 0.7, look: SUB.pump };
-      }
-      if (best) taken.set(best.key, (taken.get(best.key) ?? 0) + 1);
-      this.jobs.set(p.id, best);
+      this.jobs.set(p.id, this.chore(p, taken));
     }
   }
 
-  private act(p: Player): { buttons: number; yaw: number; pitch: number } {
+  /** The most pressing leak this goblin could see to, or the pump. */
+  protected chore(p: Player, taken: Map<string, number>): Job | null {
+    const { world } = this;
+    let best: Job | null = null;
+    let bestCost = Infinity;
+    if (!p.dead) {
+      for (const leak of world.leaks) {
+        // While hiding, one hammer at most, and only for a leak that cannot wait.
+        if (this.hush && (leak.size < 0.4 || taken.size)) continue;
+        const key = `leak ${leak.id}`;
+        for (const spot of besides(leak)) {
+          const far = stepsFrom(mapTo(cellOf(spot.x, spot.y, spot.z)), p);
+          if (far < 0) continue;
+          const cost = far * CELL - leak.size * 8 + (taken.get(key) ?? 0) * 12;
+          if (cost < bestCost) [best, bestCost] = [{ key, ...spot, look: leak }, cost];
+        }
+      }
+      const wet = SUB.rooms.some((r, i) => r.floor === LOW && world.volumes[i]! > 1.5);
+      if (wet && !taken.has('pump') && bestCost > 6) best = { key: 'pump', x: SUB.pump.x, y: MID, z: SUB.pump.z - 0.7, look: SUB.pump };
+    }
+    if (best) taken.set(best.key, (taken.get(best.key) ?? 0) + 1);
+    return best;
+  }
+
+  protected act(p: Player): { buttons: number; yaw: number; pitch: number } {
     const job = this.jobs.get(p.id);
     const still = { buttons: 0, yaw: p.yaw, pitch: 0 };
     if (!job || p.dead) return still;

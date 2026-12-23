@@ -34,6 +34,8 @@ export interface Body {
   lock: number;
   /** Which of the sub's diving suits it wears, or -1. */
   suit: number;
+  /** What it has hold of outside: 0 nothing, 1 a light piece, 2 one end of a heavy one, 3 a heavy one it cannot lift. */
+  load: number;
 }
 
 /** What a goblin moves through. See water.ts for how it follows from the state of the sub. */

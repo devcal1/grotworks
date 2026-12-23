@@ -11,6 +11,9 @@ import { breathe, type Cause, headUnder, used } from './lungs.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
 import { holdToRepair, type Repair } from './repair.ts';
 import { findTarget } from './use.ts';
+import { ASHORE } from './hull.ts';
+import { SALVAGE } from './salvage.ts';
+import { blankTally, type Tally, type Trip, Voyage } from './voyage.ts';
 import { crammed, flow, roomAt, type Flooding, levelOf, shutBox, surroundings } from './water.ts';
 
 export interface Player extends Body {
@@ -22,7 +25,7 @@ export interface Player extends Body {
   /** Last input applied, so the player's browser knows which predictions are settled. */
   seq: number;
   /** What its hands are doing. */
-  task: 'hammer' | 'station' | null;
+  task: 'hammer' | 'station' | 'carry' | null;
   /** How far through heaving a hatch it is, 0 to 1. */
   work: number;
   /** 1 with full lungs, 0 is death. */
@@ -47,8 +50,11 @@ export interface Loss {
   woken: number;
   /** The leak that let in the most water: tonnes, and seconds open. */
   worst: { room: number; tonnes: number; seconds: number; mended: boolean; by: Harm } | null;
-  /** Who has asked for another dive. */
+  /** Brass that was in the hold. */
+  sunk: number;
+  /** Who has asked for another dive, and whether anyone would sooner go back to the dock. */
   ready: number[];
+  ashore: boolean;
 }
 
 /** Everything about the sub that changes. Plain data, sent to browsers as it is. */
@@ -69,12 +75,15 @@ export interface Sub extends Flooding {
   hunter: Hunter;
   /** Air in each diving suit, 0 to 1. */
   suits: number[];
+  trip: Trip;
 }
 
 export interface WorldOptions {
   level?: Level;
   random?: () => number;
   repair?: Repair;
+  /** Begin at the dock, and go back to it. Otherwise every dive starts already under way. */
+  docked?: boolean;
 }
 
 const laidOut = (level: Level): Loose[] => level.loose.map((l, i) => ({ ...l, yaw: i * 2.1, afloat: false, vx: 0, vz: 0 }));
@@ -120,6 +129,12 @@ export class World {
   air = 1;
   dive = 1;
   loss: Loss | null = null;
+  readonly voyage = new Voyage();
+  private readonly docked: boolean;
+  /** How deep this dive has been. */
+  private deepest = 0;
+  /** What each player has done this dive. */
+  readonly tally = new Map<number, Tally>();
   private diveStart = 0;
   private lostAt = 0;
   private deaths: Loss['deaths'] = [];
@@ -139,7 +154,7 @@ export class World {
   /** What the pilot's hands did this step. */
   private hands: Hands | null = null;
   private around: Surroundings;
-  private nextLeak: number = TUNING.leaks.first;
+  private nextLeak: number;
   private leakId = 1;
   private readonly random: () => number;
   private readonly repair: Repair;
@@ -150,7 +165,9 @@ export class World {
   /** Who had the lamp key down last step. */
   private readonly lamps = new Set<number>();
 
-  constructor({ level = SUB, random = Math.random, repair = holdToRepair }: WorldOptions = {}) {
+  constructor({ level = SUB, random = Math.random, repair = holdToRepair, docked = false }: WorldOptions = {}) {
+    this.docked = docked;
+    this.nextLeak = docked ? TUNING.voyage.grace : TUNING.leaks.first;
     this.level = level;
     this.random = random;
     this.repair = repair;
@@ -160,6 +177,20 @@ export class World {
     this.suits = level.pegs.map(() => 1);
     this.around = surroundings(level, this.flooding(), this.craft);
     this.loose = laidOut(level);
+    if (docked) {
+      this.voyage.is.phase = 'dock';
+      this.craft = launch(TUNING.voyage.top);
+    }
+  }
+
+  private get trip(): Trip {
+    return this.voyage.is;
+  }
+
+  private did(p: Player): Tally {
+    let t = this.tally.get(p.id);
+    if (!t) this.tally.set(p.id, t = blankTally(p.look));
+    return t;
   }
 
   get hunter(): Hunter {
@@ -182,8 +213,17 @@ export class World {
       omen: this.omen && { x: round(this.omen.x), y: round(this.omen.y), z: round(this.omen.z) },
       hunter: this.hunterSent(),
       suits: this.suits.map((s) => round(s)),
+      trip: this.tripSent(),
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
       loose: this.loose.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), vx: 0, vz: 0 })),
+    };
+  }
+
+  private tripSent(): Trip {
+    const { trip } = this;
+    return {
+      ...trip, going: trip.going && round(trip.going, 10), wound: round(trip.wound), line: trip.line && { ...trip.line, long: round(trip.line.long, 100) },
+      pieces: trip.pieces.map((p) => ({ ...p, x: round(p.x, 100), y: round(p.y, 100), z: round(p.z, 100) })),
     };
   }
 
@@ -203,11 +243,12 @@ export class World {
     const taken = new Set([...this.players.values()].map((p) => p.look));
     let look = 0;
     while (taken.has(look)) look++;
-    const spawn = this.level.spawns[look % this.level.spawns.length]!;
+    const spawns = this.trip.phase === 'dock' ? this.level.dock.spawns : this.level.spawns;
+    const spawn = spawns[look % spawns.length]!;
     const player: Player = {
       id: this.nextId++, look, awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
-      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1,
+      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
       task: null, work: 0, breath: 1, dead: null, back: 0, lamp: false,
     };
     this.players.set(player.id, player);
@@ -220,6 +261,7 @@ export class World {
     this.queues.delete(id);
     this.mercy.delete(id);
     this.spent.delete(id);
+    this.voyage.letGo(id);
   }
 
   /** Mark a player's connection as up or down. Either way its input numbering starts afresh. */
@@ -251,7 +293,10 @@ export class World {
     for (const player of this.players.values()) this.stepPlayer(player);
     // With everyone's connection down, the sea waits for them.
     if (![...this.players.values()].some((p) => p.awake)) return;
+    if (this.trip.phase === 'dock') return this.stepDock();
+    if (this.trip.phase === 'home') return this.stepHome();
     this.stepSub();
+    this.stepSalvage();
     this.stepHunter();
     this.stepLeaks();
     this.stepWater();
@@ -259,6 +304,63 @@ export class World {
     if (this.mortal) this.stepLungs();
     if (this.loss) this.stepLoss();
     stepLoose(this.loose, [...this.players.values()].filter((p) => !p.out), this.around, this.tick * STEP);
+  }
+
+  /** Waiting to cast off: a job taken, and goblins aboard. */
+  private stepDock(): void {
+    const { trip } = this;
+    const V = TUNING.voyage;
+    const awake = [...this.players.values()].filter((p) => p.awake);
+    const ashore = awake.filter((p) => p.x > ASHORE).length;
+    if (trip.job < 0 || ashore === awake.length) return void (trip.going = null);
+    trip.going = Math.min(trip.going ?? V.patience, ashore ? Infinity : V.castOff) - STEP;
+    if (trip.going > 0) return;
+    trip.going = null;
+    trip.phase = 'dive';
+    this.diveStart = this.tick;
+    for (const p of this.players.values()) if (p.x > ASHORE) this.board(p);
+  }
+
+  /** In through the top hatch. */
+  private board(p: Player): void {
+    const { aboard } = this.level;
+    Object.assign(p, aboard[p.look % aboard.length]!, { vx: 0, vy: 0, vz: 0, grounded: true, crouched: false, pitch: 0 });
+    this.rest(p);
+  }
+
+  private stepHome(): void {
+    const { ready } = this.trip.result!;
+    const awake = [...this.players.values()].filter((p) => p.awake);
+    if (awake.every((p) => ready.includes(p.id)) || (this.tick - this.lostAt) * STEP > TUNING.wipe.longest * 2) this.restart(true);
+  }
+
+  /** Pieces held, hauled and sinking; and whether the sub has brought them home. */
+  private stepSalvage(): void {
+    const { craft, voyage } = this;
+    const V = TUNING.voyage;
+    const divers = [...this.players.values()];
+    const landed = voyage.step(craft, divers, this.winding);
+    this.winding = false;
+    if (landed !== null) this.land(landed);
+    for (const p of divers) if (p.out && !p.dead) this.did(p).outside += STEP;
+    this.deepest = Math.min(this.deepest, craft.y);
+    if (this.loss || craft.y < V.surface || this.deepest > V.deep) return;
+    this.lostAt = this.tick;
+    voyage.finish({
+      seconds: Math.round(this.seconds), mended: this.patches.length, woken: this.woken,
+      left: divers.filter((p) => p.out && !p.dead).map((p) => p.look),
+      tally: divers.map((p) => this.did(p)).map((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])) as unknown as Tally),
+    });
+    for (const p of divers) this.spent.add(p.id);
+  }
+  /** Is anyone at the winch this step? */
+  private winding = false;
+
+  /** Something has come down the chute into the hold. */
+  private land(index: number): void {
+    const { heavy, shape } = SALVAGE[index]!;
+    this.racket += TUNING.noise.thump * (heavy ? 2 : 1);
+    if (shape === 'flask') this.air = Math.min(1, this.air + TUNING.salvage.flask);
   }
 
   /** How many are aboard, for scaling trouble. Someone whose connection is down does not count. */
@@ -317,6 +419,9 @@ export class World {
   }
 
   private kill(p: Player, cause: Cause): void {
+    this.did(p).deaths++;
+    this.voyage.letGo(p.id);
+    p.load = 0;
     p.dead = cause;
     p.breath = 0;
     p.back = TUNING.spares.seconds;
@@ -340,7 +445,7 @@ export class World {
       vx: -Math.sin(spares.yaw) * S.hop, vy: 0, vz: -Math.cos(spares.yaw) * S.hop,
       crouched: false, grounded: false, down: 0, climbing: CLIMB_STEPS, breath: 1, dead: null, back: 0,
       // The suit is back on its peg, empty.
-      out: false, lock: 0, suit: -1, lamp: false,
+      out: false, lock: 0, suit: -1, lamp: false, load: 0,
     });
   }
 
@@ -349,7 +454,7 @@ export class World {
     const [id, worst] = harms[0] ?? [];
     this.lostAt = this.tick;
     this.loss = {
-      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [],
+      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [], sunk: this.voyage.worth, ashore: false,
       worst: worst ? {
         room: worst.room, tonnes: Math.round(worst.tonnes), seconds: Math.round(((worst.ended || this.tick) - worst.born) * STEP),
         mended: !this.leaks.some((l) => l.id === id), by: worst.by,
@@ -362,11 +467,11 @@ export class World {
   private stepLoss(): void {
     const awake = [...this.players.values()].filter((p) => p.awake);
     const waited = (this.tick - this.lostAt) * STEP;
-    if (awake.every((p) => this.loss!.ready.includes(p.id)) || waited > TUNING.wipe.longest) this.restart();
+    if (awake.every((p) => this.loss!.ready.includes(p.id)) || waited > TUNING.wipe.longest) this.restart(this.docked && this.loss!.ashore);
   }
 
-  /** The same sub, dry and whole, with everyone back in the helm. */
-  restart(): void {
+  /** The same sub, dry and whole, with everyone back in the helm for another go, or ashore. */
+  restart(ashore = false): void {
     const { level } = this;
     this.leaks.length = this.patches.length = 0;
     this.harm.clear();
@@ -381,8 +486,13 @@ export class World {
     this.suits.fill(1);
     this.dive++;
     this.diveStart = this.tick;
-    this.nextLeak = TUNING.leaks.first;
-    this.craft = launch();
+    this.nextLeak = this.docked ? TUNING.voyage.grace : TUNING.leaks.first;
+    this.craft = launch(this.docked ? TUNING.voyage.top : undefined);
+    this.voyage.reset();
+    this.trip.phase = ashore && this.docked ? 'dock' : 'dive';
+    if (this.trip.phase === 'dock') this.trip.job = -1;
+    this.tally.clear();
+    this.deepest = 0;
     this.omen = null;
     this.prowler = new Prowler(this.random);
     this.director = new Director();
@@ -391,9 +501,10 @@ export class World {
     this.volumes.fill(0);
     this.loose.splice(0, Infinity, ...laidOut(level));
     for (const p of this.players.values()) {
-      Object.assign(p, level.spawns[p.look % level.spawns.length]!, {
+      const spawns = this.trip.phase === 'dock' ? level.dock.spawns : level.spawns;
+      Object.assign(p, spawns[p.look % spawns.length]!, {
         pitch: 0, vx: 0, vy: 0, vz: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, breath: 1, dead: null, back: 0,
-        out: false, lock: 0, suit: -1, lamp: false,
+        out: false, lock: 0, suit: -1, lamp: false, load: 0,
       });
       this.rest(p);
       // E is still down from asking for this dive.
@@ -447,7 +558,7 @@ export class World {
     const N = TUNING.noise;
     handle(c, this.hands);
     const flooded = this.volumes.reduce((sum, v) => sum + v, 0);
-    const strike = stepCraft(c, flooded);
+    const strike = stepCraft(c, flooded, this.voyage.cargo);
     this.knockRest = Math.max(0, this.knockRest - STEP);
     if (strike && this.knockRest === 0 && strike.hard > 0.25) this.knock(strike);
     if (c.ping) c.ping = { ...c.ping, age: c.ping.age + STEP };
@@ -502,6 +613,7 @@ export class World {
     if (hard < C.floorAt) return;
     for (const p of this.players.values()) {
       if (p.dead || p.climbing > 0 || p.out || p.lock) continue;
+      this.did(p).floored++;
       p.down = Math.round(1.1 / STEP);
       p.post = -1;
       const away = x > MIDDLE.x ? -1 : 1;
@@ -548,6 +660,7 @@ export class World {
       const leak = this.leaks.find((l) => inJet(l, water, player));
       if (!leak) continue;
       const n = outOf(leak);
+      this.did(player).floored++;
       player.post = -1;
       player.vx = n.x * L.jetPush * leak.size;
       player.vz = n.z * L.jetPush * leak.size;
@@ -566,9 +679,14 @@ export class World {
   private useHands(player: Player, buttons: number): void {
     const using = (buttons & BUTTON.use) !== 0;
     if (!using) this.spent.delete(player.id);
-    if (this.loss) {
-      const asked = using && !this.spent.has(player.id) && (this.tick - this.lostAt) * STEP > TUNING.wipe.pause;
-      if (asked && !this.loss.ready.includes(player.id)) this.loss = { ...this.loss, ready: [...this.loss.ready, player.id] };
+    const over = this.loss ?? this.trip.result;
+    if (over) {
+      const home = !!this.loss && this.docked && (buttons & BUTTON.lamp) !== 0;
+      const asked = (using || home) && !this.spent.has(player.id) && (this.tick - this.lostAt) * STEP > TUNING.wipe.pause;
+      if (!asked || over.ready.includes(player.id)) return;
+      const ready = [...over.ready, player.id];
+      if (this.loss) this.loss = { ...this.loss, ready, ashore: this.loss.ashore || home };
+      else this.trip.result = { ...this.trip.result!, ready };
       return;
     }
     const lamp = (buttons & BUTTON.lamp) !== 0;
@@ -579,8 +697,20 @@ export class World {
       return this.rest(player);
     }
     if (player.post >= 0) return this.manPost(player, buttons, using);
-    const target = using && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player)) : null;
-    if (!target) return this.rest(player);
+    const target = using && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), { trip: this.trip, craft: this.craft, id: player.id }) : null;
+    if (player.out) this.handle(player, target);
+    if (!target || (player.out && target.kind !== 'pot')) {
+      this.rest(player);
+      if (player.load) player.task = 'carry';
+      return;
+    }
+    if (target.kind === 'note' || target.kind === 'plank') {
+      this.rest(player);
+      this.spent.add(player.id);
+      if (target.kind === 'note') this.trip.job = target.index;
+      else if (this.trip.job >= 0) this.board(player);
+      return;
+    }
 
     if (target.kind === 'post') {
       if ([...this.players.values()].some((p) => p.post === target.index)) return this.rest(player);
@@ -613,6 +743,7 @@ export class World {
     }
     if (target.kind === 'leak') {
       this.bustle += TUNING.noise.hammer;
+      this.did(player).hammered += STEP;
       this.repair.work(this.leaks.find((l) => l.id === target.id)!, STEP);
       this.workedOn.add(target.id);
       player.task = 'hammer';
@@ -629,11 +760,31 @@ export class World {
     }
     if (target.kind === 'pump') {
       this.bustle += TUNING.noise.pump;
+      this.did(player).pumped += STEP;
       player.work = 0;
       this.crank += STEP * 0.8;
       this.drain(this.pumped(), TUNING.water.pump);
       return;
     }
+    if (target.kind === 'winch') {
+      player.work = 0;
+      if (!this.trip.line) return this.rest(player);
+      this.bustle += TUNING.noise.winch;
+      this.did(player).hauled += STEP * 0.1;
+      this.winding = true;
+      return;
+    }
+    if (target.kind === 'dump') {
+      if (this.craft.blown) return this.rest(player);
+      player.work += STEP / TUNING.salvage.dumpSeconds;
+      if (player.work < 1) return;
+      this.voyage.dump();
+      Object.assign(this.craft, { blown: true, moored: false });
+      this.racket += TUNING.noise.dump;
+      this.spent.add(player.id);
+      return this.rest(player);
+    }
+    if (target.kind !== 'hatch') return;
     const hatch = this.level.hatches[target.index]!;
     const [a, b] = hatch.rooms.map((r) => Math.max(this.flooding().levels[r]!, hatch.y0)) as [number, number];
     player.work += STEP / (TUNING.hatch.seconds + TUNING.hatch.perMetre * Math.abs(a - b));
@@ -645,6 +796,19 @@ export class World {
     this.around = surroundings(this.level, this.flooding());
     this.spent.add(player.id);
     this.rest(player);
+  }
+
+  /** What a diver does with a piece. Each is a single press. */
+  private handle(p: Player, target: ReturnType<typeof findTarget>): void {
+    if (!target || !('index' in target)) return;
+    this.spent.add(p.id);
+    if (target.kind === 'piece') this.voyage.grab(p.id, target.index);
+    else if (target.kind === 'hook') this.voyage.hook(p.id);
+    else if (target.kind === 'drop') this.voyage.letGo(p.id);
+    else if (target.kind === 'stow') {
+      this.did(p).hauled++;
+      this.land(this.voyage.stow(target.index));
+    }
   }
 
   /** One at a time. */
@@ -663,10 +827,11 @@ export class World {
     player.task = 'station';
     const on = (bit: number) => Number((buttons & bit) !== 0);
     if (this.level.posts[player.post]!.kind === 'helm') {
+      this.did(player).steered += STEP;
       this.hands = {
         wheel: on(BUTTON.right) - on(BUTTON.left), throttle: on(BUTTON.forward) - on(BUTTON.back), ballast: on(BUTTON.jump) - on(BUTTON.crouch),
       };
-    } else if (on(BUTTON.jump)) this.ping();
+    } else if (on(BUTTON.jump) && this.ping()) this.did(player).pings++;
   }
 
   /** Send a ping, if the last has had time to come home. */

@@ -37,12 +37,13 @@ input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
 #prompt {
   position: fixed; left: 50%; top: calc(50% + 2.2rem); transform: translateX(-50%);
   padding: 0.25rem 0.7rem; font-size: 1rem; white-space: nowrap; text-shadow: 0 1px 3px #000;
+  background: #0c08098c; border-radius: 4px;
 }
-#help { position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%); margin: 0; font-size: 1.1rem; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+#help { position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%); margin: 0; font-size: 1.1rem; width: max-content; max-width: 90vw; text-align: center; padding: 0.3rem 0.9rem; background: #0c08098c; border-radius: 4px; text-shadow: 0 1px 4px #000; }
 #help kbd { margin-right: 0.2rem; }
-#prompt kbd, #loss kbd, #help kbd { font: inherit; padding: 0 0.4rem; border: 1px solid #d9a96a; border-radius: 3px; background: #2b1b16b3; }
+#prompt kbd, #loss kbd, #home kbd, #help kbd { font: inherit; padding: 0 0.4rem; border: 1px solid #d9a96a; border-radius: 3px; background: #2b1b16b3; }
 #prompt i { position: absolute; left: 0; bottom: -0.2rem; height: 3px; background: #ffb45e; border-radius: 2px; }
-#dark, #peep { position: fixed; inset: 0; pointer-events: none; }
+#dark, #peep, #blink { position: fixed; inset: 0; pointer-events: none; }
 #dark { opacity: 0; background: radial-gradient(ellipse at center, #02060700 0%, #020607d9 60%, #020607 85%); box-shadow: inset 0 0 0 100vmax #02060766; }
 /* Looking out through the bunghole of the spare-crew barrel. */
 #peep { background: radial-gradient(circle at 50% 47%, #0000 0 31vmin, #1d100acc 32.5vmin, #0b0605 36vmin, #060304 60vmin); }
@@ -50,13 +51,32 @@ input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
   position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); margin: 0;
   font-size: 1.3rem; text-align: center; text-shadow: 0 1px 4px #000;
 }
-#loss {
+#loss, #home {
   position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
   gap: 0.9rem; padding: 0 clamp(1.5rem, 8vw, 8rem); pointer-events: none;
   background: linear-gradient(90deg, #050a0be6, #050a0b99 50%, #050a0b22);
 }
-#loss h2 { margin: 0; font-size: clamp(2.4rem, 6vw, 4.5rem); line-height: 1.05; color: #ffb45e; }
-#loss p, #loss ul { margin: 0; max-width: 34rem; font-size: 1.2rem; line-height: 1.45; }
+#loss h2, #home h2 { margin: 0; font-size: clamp(2.4rem, 6vw, 4.5rem); line-height: 1.05; color: #ffb45e; }
+#loss p, #loss ul, #home p { margin: 0; max-width: 34rem; font-size: 1.2rem; line-height: 1.45; }
 #loss ul { padding-left: 1.2rem; }
 #loss-why { color: #ffd9a0; }
-#loss-again { margin-top: 0.8rem !important; font-size: 1.4rem !important; }
+#loss-again, #home-again { margin-top: 0.8rem !important; font-size: 1.4rem !important; }
+#blink { background: #050304; opacity: 0; }
+#blink.go { animation: blink 1.1s ease-out; }
+@keyframes blink { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+/* Back at the surface: the haul in one column, and what the harbour thinks of each goblin in the other. */
+#home { background: linear-gradient(90deg, #0a0709f2, #0a0709cc 60%, #0a070955); }
+#home-facts { color: #ffd9a0; }
+#home > div { display: flex; flex-wrap: wrap; gap: 1.5rem clamp(2rem, 5vw, 5rem); margin: 0.6rem 0; }
+#home ul { list-style: none; margin: 0; padding: 0; font-size: 1.2rem; line-height: 1.35; }
+#home li { opacity: 0; animation: arrive 0.35s ease-out forwards; }
+#home-haul { width: min(27rem, 88vw); }
+#home-haul li { display: flex; justify-content: space-between; gap: 1.5rem; padding: 0.22rem 0; }
+#home-haul b { color: #ffcf7d; font-variant-numeric: tabular-nums; }
+#home-haul .none, #home-haul .none b { color: #b39a86; }
+#home-haul .sum { margin-top: 0.4rem; padding-top: 0.5rem; border-top: 2px solid #7a5232; font-size: 1.5rem; }
+#home-awards { width: min(25rem, 88vw); }
+#home-awards li { margin-bottom: 0.8rem; }
+#home-awards b { display: block; color: #ffb45e; font-size: 1.3rem; }
+@keyframes arrive { from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #home li { animation-duration: 0.01s; } }

@@ -1,0 +1,327 @@
+import * as THREE from 'three/webgpu';
+import { atan, cameraPosition, color, float, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { DOCK, type Level } from '../../sim/level.ts';
+import { JOBS } from '../../sim/salvage.ts';
+import type { Trip } from '../../sim/voyage.ts';
+import type { Assets } from './assets.ts';
+import { Lantern } from './lantern.ts';
+import { noiseTexture } from './noise.ts';
+import { paintedMaterial } from './painted.ts';
+import { Sign, slate, wrapped } from './signs.ts';
+import { IRON, Timber, WOOD } from './timber.ts';
+
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
+  new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
+
+/** The water's height, how far off the painted night hangs, how high it goes, and how much of the way round. */
+const TIDE = -0.95;
+const NIGHT = { far: 46, high: 34, low: -3, arc: Math.PI * 1.3 };
+const LAMPS = [
+  { x: DOCK.x - 0.2, y: 3.75, z: -1.5, rope: 0.7, live: true },
+  { x: DOCK.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false },
+];
+
+/** The boathouse the crew sets out from, at night, with the sub lying alongside. In the main scene, well away from the sub's rooms. */
+export class Dock {
+  readonly group = new THREE.Group();
+  private readonly lanterns: Lantern[];
+  /**
+   * Lights cost the same wherever they are, so the dock has none of its own. It borrows these two
+   * from the sub, whose helm nobody is in while the crew is ashore.
+   */
+  private readonly borrowed: { light: THREE.PointLight; home: THREE.Vector3 }[];
+  private readonly notes: Sign[];
+  private readonly tin: Sign;
+  private readonly time = uniform(0);
+  private readonly sub: THREE.Object3D;
+
+  constructor(level: Level, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, borrowed: THREE.PointLight[]) {
+    this.borrowed = borrowed.map((light) => ({ light, home: light.position.clone() }));
+    this.lanterns = LAMPS.map((l, i) => new Lantern(l, i + 4, assets, painted));
+    // Out here the bars of the cage would throw shadows as big as houses.
+    for (const l of this.lanterns) {
+      l.light.removeFromParent();
+      l.group.traverse((o) => { o.castShadow = false; });
+      this.group.add(l.group);
+    }
+    const lit = [...borrowed, air];
+    const boards = paintedMaterial(assets, { only: lit });
+    const { x0, x1, z0, z1, plank } = DOCK;
+    const t = new Timber(640);
+    const wide = { wide: [0.22, 0.36] as [number, number], long: [1.4, 3.6] as [number, number] };
+    t.planks({ at: v3(0, 0, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, 1, 0) }, { u0: x0, u1: x1, v0: z0, v1: z1 }, [], '#7a6450', wide);
+    t.planks({ at: v3(0, 0, z0), u: v3(1, 0, 0), v: v3(0, 1, 0), out: v3(0, 0, 1) }, { u0: x0, u1: x1, v0: 0, v1: 4.3 }, [], '#5a4a44', wide);
+    for (const [x, out] of [[x0, 1], [x1, -1]] as const) {
+      t.planks({ at: v3(x, 0, 0), u: v3(0, 0, 1), v: v3(0, 1, 0), out: v3(out, 0, 0) }, { u0: z0, u1: z1, v0: 0, v1: 4.3 }, [{ u0: 0.2, u1: 1.7, v0: 1.3, v1: 2.5 }], '#544a48', wide);
+      for (const z of [0.95]) t.beam(v3(x, 1.9, z), v3(0, 1, 0), v3(1, 0, 0), [1.24, 0.06, 0.07], '#6b5642');
+      t.beam(v3(x + out * 0.03, 1.26, 0.95), v3(0, 0, 1), v3(0, 1, 0), [1.75, 0.07, 0.16], '#7d6246');
+      t.beam(v3(x + out * 0.03, 2.54, 0.95), v3(0, 0, 1), v3(0, 1, 0), [1.75, 0.07, 0.12], '#7d6246');
+    }
+    // Rafters, and as much of a roof as has not blown off.
+    for (let x = x0 + 0.5; x < x1; x += 1.75) t.beam(v3(x, 4.0, 0), v3(0, -0.09, 1), v3(0, 1, 0), [7.4, 0.22, 0.16], '#4d3f38');
+    for (const [z, y] of [[-2.9, 4.2], [z1 - 0.1, 3.7]] as const) t.beam(v3(DOCK.x, y, z), v3(1, 0, 0), v3(0, 1, 0), [x1 - x0 + 0.5, 0.22, 0.2], '#574840');
+    for (let z = z0; z < 1.6; z += 0.33) for (let x = x0; x < x1; x += 3.3) if (t.random() > 0.12 + Math.max(0, z) * 0.28) t.beam(v3(x + 1.6, 4.2 - z * 0.09 + 0.05, z), v3(1, t.random(-0.01, 0.01), 0), v3(0, 1, 0.09), [3.25, 0.05, 0.3], '#443a3a');
+    // Posts down into the water, wound with rope where boats have rubbed.
+    for (const x of [x0 + 0.1, plank - 0.75, plank + 0.75, x1 - 0.1]) {
+      const high = Math.abs(x - plank) < 1 ? 3.7 : 3.7;
+      t.shape(new THREE.CylinderGeometry(0.12, 0.15, high + 3, 12), place(x, (high - 3) / 2, z1 + 0.02), '#5b4636', WOOD, 0.5);
+      for (let i = 0; i < 5; i++) t.shape(new THREE.TorusGeometry(0.155, 0.03, 6, 16), place(x, 0.32 + i * 0.055, z1 + 0.02, Math.PI / 2), '#a08c62', WOOD, 0.4);
+    }
+    for (let x = x0 + 1.4; x < x1; x += 2.2) if (Math.abs(x - plank) > 0.9) t.shape(new THREE.CylinderGeometry(0.1, 0.13, 4, 10), place(x, -1, z1 + 0.05), '#4c3b30', WOOD, 0.5);
+    // Rope along the edge, sagging between the posts, and up both sides of the plank.
+    const rope = (a: THREE.Vector3, b: THREE.Vector3, sag: number) => {
+      const middle = a.clone().lerp(b, 0.5);
+      middle.y -= sag;
+      t.shape(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, middle, b), 16, 0.026, 7), new THREE.Matrix4(), '#a08c62', WOOD, 0.4);
+    };
+    for (const [a, b] of [[x0 + 0.1, 197.4], [197.4, plank - 0.75], [plank + 0.75, x1 - 0.1]] as const) for (const y of [0.95, 0.55]) rope(v3(a, y, z1), v3(b, y - 0.03, z1), 0.24);
+    t.beam(v3(197.4, 0.5, z1), v3(0, 1, 0.02), v3(1, 0, 0), [1.05, 0.12, 0.12], '#5b4636');
+    for (const s of [-1, 1]) {
+      const x = plank + s * 0.58;
+      t.beam(v3(x, 1.75, z1 + 3.6), v3(0, 1, 0), v3(1, 0, 0), [1.2, 0.08, 0.08], '#6b5642');
+      rope(v3(plank + s * 0.75, 1.0, z1), v3(x, 2.25, z1 + 3.6), 0.12);
+      t.beam(v3(x, 0.52, z1 + 1.8), v3(0, 1.2, 3.6), v3(1, 0, 0), [3.85, 0.09, 0.14], '#5b4636');
+    }
+    for (let i = 0; i < 12; i++) t.beam(v3(plank, 0.1 + (i / 12) * 1.1, z1 + 0.16 + i * 0.3), v3(1, t.random(-0.02, 0.02), 0), v3(0, 1, -0.32), [1.14, 0.05, 0.26], i % 5 === 3 ? '#96784f' : '#7a6048');
+
+    // The board, and what a dock collects.
+    t.block([DOCK.x - 1.6, 0.72, z0 + 0.0], [DOCK.x + 1.6, 1.86, z0 + 0.03], '#6d523c');
+    for (const y of [0.7, 1.88]) t.beam(v3(DOCK.x, y, z0 + 0.03), v3(1, 0, 0), v3(0, 1, 0), [3.3, 0.07, 0.08], '#8a6c4a');
+    for (const s of [-1, 1]) t.beam(v3(DOCK.x + s * 1.62, 1.29, z0 + 0.03), v3(0, 1, 0), v3(0, 0, 1), [1.25, 0.07, 0.08], '#8a6c4a');
+    const coil = (x: number, z: number) => { for (let i = 0; i < 5; i++) t.shape(new THREE.TorusGeometry(0.25 - (i % 2) * 0.025, 0.035, 7, 22), place(x + t.random(-0.02, 0.02), 0.04 + i * 0.06, z, Math.PI / 2), '#a08c62', WOOD, 0.4); };
+    coil(195.4, 2.4);
+    coil(204.9, 2.3);
+    // A ring for whoever falls in. It has been used.
+    for (let i = 0; i < 8; i++) t.shape(new THREE.TorusGeometry(0.3, 0.075, 10, 8, Math.PI / 4), place(x1 - 0.1, 2.0, -1.5).multiply(place(0, 0, 0, 0, Math.PI / 2, i * Math.PI / 4)), i % 2 ? '#c9bfa4' : '#a3412c', [0, 0.8, 1], 0.5);
+    // An anchor that was too good to leave.
+    const anchor = place(195.1, 0.95, z0 + 0.35, -0.16, 0, 0.1);
+    t.shape(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 10), anchor, '#34333b', IRON, 0.7);
+    t.shape(new THREE.TorusGeometry(0.48, 0.055, 8, 22, Math.PI * 0.8), anchor.clone().multiply(place(0, -0.26, 0, 0, 0, Math.PI * 1.1)), '#34333b', IRON, 0.7);
+    t.shape(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 8), anchor.clone().multiply(place(0, 0.56, 0, 0, 0, Math.PI / 2)), '#6b5642', WOOD, 0.6);
+    t.shape(new THREE.TorusGeometry(0.1, 0.022, 8, 16), anchor.clone().multiply(place(0, 0.84, 0)), '#34333b', IRON, 0.7);
+    const wood = new THREE.Mesh(t.geometry(), boards);
+    wood.castShadow = wood.receiveShadow = true;
+    wood.userData.wet = { y: TIDE + 0.12 };
+    this.group.add(wood);
+    for (const b of level.boxes) {
+      if (b.x0 < x0 || (b.kind !== 'barrel' && b.kind !== 'crate')) continue;
+      const m = new THREE.Mesh(assets.props.get(b.kind === 'crate' ? 'crate' : 'cask')!, boards);
+      const natural = b.kind === 'crate' ? [0.8, 0.8, 0.8] : [0.62, 0.85, 0.62];
+      m.position.set((b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2);
+      m.scale.set((b.x1 - b.x0) / natural[0]!, (b.y1 - b.y0) / natural[1]!, (b.z1 - b.z0) / natural[2]!);
+      m.castShadow = m.receiveShadow = true;
+      this.group.add(m);
+    }
+
+    this.notes = level.dock.notes.map((n, i) => {
+      const s = new Sign(0.72, 0.92, lit);
+      s.mesh.position.set(n.x, n.y + 0.04, n.z + 0.012);
+      s.mesh.rotation.z = [0.035, -0.02, 0.05][i]!;
+      this.group.add(s.mesh);
+      return s;
+    });
+    this.tin = new Sign(1.1, 0.85, lit);
+    this.tin.mesh.position.set(DOCK.x + 2.75, 1.5, z0 + 0.03);
+    const warning = new Sign(1.1, 0.85, lit);
+    warning.mesh.position.set(DOCK.x - 2.75, 1.5, z0 + 0.03);
+    warning.mesh.rotation.z = -0.025;
+    warning.write('days', (g, w, h) => {
+      slate(g, w, h);
+      g.font = `italic ${h * 0.115}px Georgia`;
+      g.fillText('Days since anyone', w / 2, h * 0.24);
+      g.fillText('was last drowned', w / 2, h * 0.38);
+      g.font = `bold ${h * 0.42}px Georgia`;
+      g.fillText('0', w / 2, h * 0.8);
+    });
+    this.group.add(this.tin.mesh, warning.mesh);
+
+    this.sub = sub;
+    sub.position.set(DOCK.x, -4.1, 8.4);
+    sub.traverse((o) => { o.userData.wet = { y: TIDE + 0.25 }; });
+    this.group.add(sub, ...this.night());
+  }
+
+  /** The harbour after dark, painted once: sky, moon, and the town with its windows lit. And the water, which mirrors it. */
+  private night(): THREE.Mesh[] {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [4096, Math.round((4096 * (NIGHT.high - NIGHT.low)) / (NIGHT.far * NIGHT.arc))];
+    paintNight(canvas.getContext('2d')!, canvas.width, canvas.height);
+    const picture = new THREE.CanvasTexture(canvas);
+    picture.colorSpace = THREE.SRGBColorSpace;
+    const back = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });
+    const { far, high, low, arc } = NIGHT;
+    // Seen from inside, so it runs from right to left.
+    const view = (way: THREE.Node<'vec3'>) => {
+      const across = atan(way.x, way.z).div(arc).negate().add(0.5);
+      const up = way.y.div(way.xz.length().max(0.001)).mul(far).sub(low).div(high - low);
+      return texture(picture, vec2(across, up.clamp(0.01, 0.995))).rgb;
+    };
+    back.colorNode = view(positionWorld.sub(vec3(DOCK.x, 1, 0))).mul(1.15);
+    const sky = new THREE.Mesh(new THREE.CylinderGeometry(far, far, high * 1.3, 48, 1, true, -arc / 2, arc), back);
+    sky.position.set(DOCK.x, low + high * 0.65, 0);
+
+    const water = new THREE.MeshBasicNodeMaterial({ fog: false });
+    const p = positionWorld;
+    const wave = (scale: number, drift: number) => texture(noiseTexture(), p.xz.mul(vec2(scale, scale * 2.2)).add(vec2(this.time.mul(drift), this.time.mul(drift * -0.7))));
+    const [a, b] = [wave(0.035, 0.008), wave(0.13, -0.013)];
+    const sight = normalize(p.sub(cameraPosition));
+    // Far ripples flatten out, or they would sparkle.
+    const rough = float(0.34).div(p.sub(cameraPosition).length().mul(0.09).add(1));
+    const n = normalize(vec3(a.r.sub(0.5).add(b.r.sub(0.5).mul(0.7)).mul(rough), 1, a.b.sub(0.5).add(b.b.sub(0.5).mul(0.7)).mul(rough)));
+    const bounced = reflect(sight, n);
+    const mirror = vec3(bounced.x, bounced.y.abs(), bounced.z);
+    const shine = sight.dot(n).negate().clamp(0, 1).oneMinus().pow(3).mul(0.85).add(0.08);
+    let seen: THREE.Node<'vec3'> = mix(color('#03141a'), view(mirror), shine);
+    const glints: [number, number, number, THREE.Node<'vec3'>][] = [
+      ...this.lanterns.map((l): [number, number, number, THREE.Node<'vec3'>] => [l.group.position.x, l.group.position.y - 0.6, l.group.position.z, vec3(1, 0.55, 0.2).mul(5)]),
+      [DOCK.x + 11.4, -3.1 + 1, 8.4, vec3(1, 0.5, 0.17).mul(1.6)],
+    ];
+    for (const [x, y, z, tint] of glints) seen = seen.add(tint.mul(mirror.dot(normalize(vec3(x, y, z).sub(p))).max(0).pow(220)));
+    // Paler where it laps at the posts.
+    water.colorNode = seen.add(color('#1d4a4c').mul(smoothstep(0.55, 0.8, b.g).mul(smoothstep(7, 3, p.z)).mul(0.25)));
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(92, 56).rotateX(-Math.PI / 2), water);
+    plane.position.set(DOCK.x, TIDE, 24);
+    return [sky, plane];
+  }
+
+  update(trip: Trip, time: number): void {
+    const here = trip.phase === 'dock';
+    this.group.visible = here;
+    if (!here) {
+      for (const { light, home } of this.borrowed) light.position.copy(home);
+      return;
+    }
+    this.time.value = time;
+    for (const [i, l] of this.lanterns.entries()) {
+      l.update(time);
+      const { light } = this.borrowed[i]!;
+      light.intensity = l.light.intensity;
+      light.position.copy(light.parent!.worldToLocal(l.flame.clone()));
+    }
+    this.sub.position.y = -4.1 + Math.sin(time * 0.6) * 0.035;
+    this.sub.rotation.x = Math.sin(time * 0.47) * 0.008;
+    for (const [i, note] of this.notes.entries()) note.write(`${trip.job === i}`, (g, w, h) => paintNote(g, w, h, i, trip.job === i));
+    this.tin.write(`${trip.bank},${trip.trips}`, (g, w, h) => {
+      slate(g, w, h);
+      g.font = `italic ${h * 0.12}px Georgia`;
+      g.fillText('Brass in the tin', w / 2, h * 0.25);
+      g.font = `bold ${h * 0.36}px Georgia`;
+      g.fillText(String(trip.bank), w / 2, h * 0.63);
+      g.font = `italic ${h * 0.105}px Georgia`;
+      g.fillText(trip.trips ? `from ${trip.trips} ${trip.trips === 1 ? 'dive' : 'dives'}` : 'nobody has been yet', w / 2, h * 0.83);
+    });
+  }
+}
+
+function paintNote(g: CanvasRenderingContext2D, w: number, h: number, index: number, taken: boolean): void {
+  const job = JOBS[index]!;
+  // Paper with torn edges.
+  g.fillStyle = ['#e6d3a4', '#efe2c0', '#c9b48a'][index]!;
+  g.beginPath();
+  const jag = (i: number) => Math.abs(Math.sin(i * 12.9 + index * 7)) * w * 0.02;
+  for (let i = 0; i <= 14; i++) g.lineTo((i / 14) * w, jag(i));
+  for (let i = 0; i <= 14; i++) g.lineTo(w - jag(i + 20), (i / 14) * h);
+  for (let i = 14; i >= 0; i--) g.lineTo((i / 14) * w, h - jag(i + 40));
+  for (let i = 14; i >= 0; i--) g.lineTo(jag(i + 60), (i / 14) * h);
+  g.fill();
+  g.fillStyle = 'rgba(110,70,30,0.13)';
+  for (let i = 0; i < 5; i++) {
+    g.beginPath();
+    g.arc(w * Math.abs(Math.sin(i * 5.1 + index)), h * Math.abs(Math.sin(i * 3.3 + index * 2)), w * (0.05 + i * 0.03), 0, 7);
+    g.fill();
+  }
+  g.textAlign = 'center';
+  g.fillStyle = '#3a2418';
+  g.font = `bold ${w * 0.125}px Georgia`;
+  let y = h * 0.17;
+  for (const line of wrapped(g, job.title, w * 0.88)) { g.fillText(line, w / 2, y); y += w * 0.13; }
+  g.font = `${w * 0.082}px Georgia`;
+  y += w * 0.03;
+  for (const line of wrapped(g, job.ask, w * 0.82)) { g.fillText(line, w / 2, y); y += w * 0.103; }
+  g.font = `italic ${w * 0.066}px Georgia`;
+  g.fillText(job.from, w / 2, h * 0.755);
+  g.font = `bold ${w * 0.13}px Georgia`;
+  g.fillStyle = '#8c3b17';
+  g.fillText(`${job.pay} brass`, w / 2, h * 0.91);
+  g.fillStyle = '#7d2f22';
+  g.beginPath();
+  g.arc(w / 2, h * 0.045, w * 0.03, 0, 7);
+  g.fill();
+  if (!taken) return;
+  g.translate(w / 2, h * 0.5);
+  g.rotate(-0.3);
+  g.strokeStyle = g.fillStyle = 'rgba(168,28,20,0.9)';
+  g.lineWidth = w * 0.018;
+  g.strokeRect(-w * 0.37, -w * 0.13, w * 0.74, w * 0.26);
+  g.font = `bold ${w * 0.18}px Georgia`;
+  g.fillText('TAKEN', 0, w * 0.065);
+}
+
+function paintNight(g: CanvasRenderingContext2D, w: number, h: number): void {
+  let seed = 41;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const horizon = h * (1 - (TIDE - NIGHT.low) / (NIGHT.high - NIGHT.low)) - h * 0.035;
+  const air = g.createLinearGradient(0, 0, 0, horizon);
+  for (const [at, c] of [[0, '#0b0a1c'], [0.45, '#171536'], [0.75, '#33244e'], [0.93, '#6a3f58'], [1, '#93585a']] as const) air.addColorStop(at, c);
+  g.fillStyle = air;
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 700; i++) {
+    g.fillStyle = `rgba(230,235,255,${random() ** 3 * 0.9})`;
+    const r = 0.6 + random() ** 4 * 1.7;
+    g.fillRect(random() * w, random() * horizon * 0.72, r, r);
+  }
+  const [mx, my, r] = [w * 0.4, h * 0.36, h * 0.062];
+  const halo = g.createRadialGradient(mx, my, r * 0.8, mx, my, r * 7);
+  halo.addColorStop(0, 'rgba(255,226,170,0.42)');
+  halo.addColorStop(0.3, 'rgba(210,150,150,0.14)');
+  halo.addColorStop(1, 'rgba(160,110,160,0)');
+  g.fillStyle = halo;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ffeccb';
+  g.beginPath();
+  g.arc(mx, my, r, 0, 7);
+  g.fill();
+  g.fillStyle = 'rgba(214,180,140,0.45)';
+  for (const [x, y, s] of [[-0.3, -0.2, 0.25], [0.25, 0.25, 0.33], [0.3, -0.4, 0.14], [-0.25, 0.45, 0.17]] as const) {
+    g.beginPath();
+    g.arc(mx + x * r, my + y * r, s * r, 0, 7);
+    g.fill();
+  }
+  // Long clouds in loose strokes, lit from below by the town.
+  for (let i = 0; i < 150; i++) {
+    const y = horizon * (0.3 + random() * 0.62);
+    const low = y / horizon;
+    g.fillStyle = random() < 0.5 ? `rgba(24,18,44,${0.12 + random() * 0.16})` : `rgba(${90 + low * 90},${60 + low * 40},100,${0.05 + random() * 0.07})`;
+    g.beginPath();
+    g.ellipse(random() * w, y, 90 + random() * 300, 3 + random() * 12, -0.03 + random() * 0.05, 0, 7);
+    g.fill();
+  }
+  // Crooked houses in three rows, nearer ones darker, all leaning on each other.
+  for (const [row, dark] of [[0, '#3b2745'], [1, '#231832'], [2, '#110c1b']] as const) {
+    for (let x = -20; x < w;) {
+      const wide = 26 + random() * 44;
+      const tall = (h * (0.05 + random() ** 2 * 0.075)) * (1 - row * 0.18) * (0.6 + 0.8 * Math.abs(Math.sin(x * 0.0043 + row)));
+      const base = horizon + 4 + row * 5;
+      const lean = (random() - 0.5) * 9;
+      g.fillStyle = dark;
+      g.beginPath();
+      g.moveTo(x, base);
+      g.lineTo(x + lean, base - tall);
+      g.lineTo(x + wide * 0.02 + lean - 5, base - tall);
+      g.lineTo(x + wide * (0.35 + random() * 0.3) + lean * 1.5, base - tall - wide * (0.22 + random() ** 2 * 0.6));
+      g.lineTo(x + wide + lean + 5, base - tall);
+      g.lineTo(x + wide + lean, base - tall);
+      g.lineTo(x + wide, base);
+      g.fill();
+      if (random() < 0.5) g.fillRect(x + wide * 0.72 + lean, base - tall - wide * 0.45, 5, wide * 0.5);
+      for (let k = 0; k < tall / 15; k++) for (let j = 0; j < wide / 15; j++) if (random() < 0.17 + row * 0.05) {
+        g.fillStyle = random() < 0.85 ? `rgba(255,${165 + random() * 50},84,${0.55 + random() * 0.45})` : 'rgba(130,240,200,0.8)';
+        g.fillRect(x + 5 + j * 13 + random() * 5 + lean * 0.5, base - 11 - k * 14 + random() * 5, 3.5, 4.5);
+      }
+      x += wide * (0.72 + random() * 0.35);
+    }
+  }
+  g.fillStyle = '#0c0a16';
+  g.fillRect(0, horizon + 12, w, h);
+}

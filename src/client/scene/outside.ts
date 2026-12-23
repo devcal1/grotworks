@@ -12,7 +12,9 @@ import { grade } from './grade.ts';
 import { throughGlass, wearHelmet } from './helmet.ts';
 import { daylight, openSea, seaFog, setWater, shafts, worldly } from './sea.ts';
 import { Seabed } from './seabed.ts';
+import { Hulk } from './hulk.ts';
 import { SubShell } from './subshell.ts';
+import { Treasures } from './treasure.ts';
 
 const LAMP = '#ffbe7c';
 
@@ -28,6 +30,8 @@ export class Outside {
   private readonly specks = new Specks();
   private readonly beast = new Beast();
   private readonly shell: SubShell;
+  private readonly hulk: Hulk;
+  private readonly treasures: Treasures;
   private readonly sky: THREE.Mesh;
   private readonly sun = new THREE.DirectionalLight('#a9ecdc', 1);
   private readonly air = new THREE.HemisphereLight('#6fb9c4', '#1a2438', 1);
@@ -41,6 +45,8 @@ export class Outside {
 
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: Level, painted: THREE.Material) {
     this.shell = new SubShell(level, painted);
+    this.hulk = new Hulk(painted);
+    this.treasures = new Treasures(painted);
     const water = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false });
     water.colorNode = openSea(positionWorld.sub(cameraPosition).normalize());
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(60, 32, 20), water);
@@ -67,8 +73,8 @@ export class Outside {
       spill.position.set(x, y, 0);
       this.scene.add(spill);
     }
-    this.world.add(this.seabed.group, new Jellies().group, this.beast.group, this.bubbles.mesh);
-    this.scene.add(this.sky, this.sun, this.air, this.world, this.shell.group, this.specks.mesh);
+    this.world.add(this.seabed.group, new Jellies().group, this.beast.group, this.bubbles.mesh, this.hulk.group);
+    this.scene.add(this.treasures.group, this.sky, this.sun, this.air, this.world, this.shell.group, this.specks.mesh);
 
     // Light from the waves, gathered up along each line of sight until it meets something.
     const view = pass(this.scene, camera);
@@ -100,8 +106,13 @@ export class Outside {
     this.pipeline.outputNode = grade(wearHelmet(lit.add(bloom(picture, 0.45, 0.75, 1)).rgb));
   }
 
+  /** Another of the sub from outside, sharing everything but its place. */
+  twin(): THREE.Object3D {
+    return this.shell.group.clone();
+  }
+
   /** `divers` are in the sub's coordinates. `lamps` is where each suit's lantern is, if it is lit. */
-  update(sub: Sub, divers: Player[], camera: THREE.PerspectiveCamera, lampAt: (p: Player) => THREE.Vector3, flames: number, time: number, dt: number): void {
+  update(sub: Sub, divers: Player[], self: Player | null, camera: THREE.PerspectiveCamera, lampAt: (p: Player) => THREE.Vector3, flames: number, time: number, dt: number): void {
     const { craft } = sub;
     this.eye.copy(toWorld(craft, camera.position) as THREE.Vector3);
     setWater(craft, this.eye.y, time, dt);
@@ -115,6 +126,8 @@ export class Outside {
     this.air.intensity = 0.14 + 1.5 * day;
     this.air.color.set('#3a4a9a').lerp(BRIGHT, day);
     this.seabed.update(this.eye);
+    this.hulk.update(time);
+    this.treasures.update(craft, sub.trip, divers, self, camera);
     this.beast.update(sub.hunter, dt, time);
     this.shell.update(craft.turns, craft.wheel, flames);
     this.bubbles.update(time, dt);

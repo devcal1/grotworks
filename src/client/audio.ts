@@ -5,6 +5,9 @@ import { potWater } from '../sim/diving.ts';
 import { headUnder } from '../sim/lungs.ts';
 import { brimming, roomAt, waterAt } from '../sim/water.ts';
 import { POT, LOW } from '../sim/level.ts';
+import { SALVAGE } from '../sim/salvage.ts';
+import { MOUTH, toLocal } from '../sim/diving.ts';
+import type { Trip } from '../sim/voyage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import type { Breath } from './breathing.ts';
 import { TUNING } from '../tuning.ts';
@@ -207,6 +210,7 @@ export class Sound {
     this.water(sub, dt);
     this.pouring(sub);
     this.fittings(sub, patches, self);
+    this.voyage(self, sub);
     this.lungs(self, others, sub, dt);
     this.pot([self, ...others], now);
     for (const { id, way } of seen.breaths) {
@@ -509,6 +513,66 @@ export class Sound {
       }
     }
   }
+
+  /** The dock, the winch, whatever lands in the hold, and the counting of money. */
+  private voyage(self: Player, { trip, craft, dive }: Sub): void {
+    const was = this.trip;
+    this.trip = { ...trip, blown: craft.blown, dive };
+    if (!was || was.dive !== dive) return;
+    const { winch, pen, dump, dock } = this.level;
+    const heap = { x: (pen.x0 + pen.x1) / 2, y: pen.y0 + 0.4, z: (pen.z0 + pen.z1) / 2 };
+    const toll = (spot: Spot, after: number, loud: number) => {
+      for (const [pitch, l, long] of [[523, 0.5, 2.6], [1307, 0.24, 1.6], [2110, 0.1, 0.8]] as const) this.ring(spot, { pitch, to: pitch * 0.994, loud: l * loud, long, after }, 8);
+    };
+    // A pawl dropping into a toothed wheel, and the cable groaning round the drum.
+    if (Math.floor(trip.wound * 9) !== Math.floor(was.wound * 9)) {
+      this.puff(winch, { pitch: 1900, loud: 0.42, long: 0.035, q: 4 });
+      this.ring(winch, { pitch: 330, to: 290, loud: 0.08, long: 0.06, type: 'square' });
+    }
+    if (Math.floor(trip.wound * 0.8) !== Math.floor(was.wound * 0.8)) this.creak(winch, 0.18);
+    if (trip.stowed.length > was.stowed.length) {
+      const heavy = !!SALVAGE[trip.stowed.at(-1)!]!.heavy;
+      // Rattling up the chute, then landing on everything else.
+      for (let i = 0; i < 6; i++) this.ring({ ...heap, y: -1.5 + i * 0.6 }, { pitch: 300 + i * 45 + Math.random() * 60, to: 240, loud: 0.14, long: 0.12, type: 'triangle', after: i * 0.07 });
+      this.puff(heap, { pitch: heavy ? 95 : 210, to: 45, loud: heavy ? 2.6 : 1.3, long: heavy ? 0.6 : 0.25, type: 'lowpass', after: 0.62 });
+      for (let i = 0; i < (heavy ? 7 : 4); i++) this.ring(heap, { pitch: 700 + Math.random() * 1500, to: 600, loud: 0.13, long: 0.25 + Math.random() * 0.3, after: 0.64 + Math.random() * 0.22 });
+    }
+    const held = trip.pieces.findIndex((p) => p.by.includes(self.id));
+    if (held !== was.pieces.findIndex((p) => p.by.includes(self.id))) this.puff(self, { pitch: held >= 0 ? 380 : 260, to: held >= 0 ? 700 : 120, loud: 0.5, long: 0.2, type: 'lowpass' });
+    if (trip.line && !was.line) {
+      const at = toLocal(craft, trip.pieces[trip.line.piece]!);
+      this.ring(at, { pitch: 880, to: 860, loud: 0.35, long: 0.7, type: 'triangle' }, 6);
+      this.puff(MOUTH, { pitch: 500, to: 1400, loud: 0.4, long: 0.5 });
+    }
+    if (craft.blown && !was.blown) {
+      // Doors falling open, tonnes of brass going out of them, and every tank blown at once.
+      this.puff(dump, { pitch: 130, to: 30, loud: 3.2, long: 1.2, type: 'lowpass' });
+      for (let i = 0; i < 24; i++) this.ring(heap, { pitch: 400 + Math.random() * 1700, to: 300, loud: 0.16, long: 0.3, type: 'triangle', after: 0.1 + i * 0.05 + Math.random() * 0.05 });
+      this.puff(self, { pitch: 300, to: 2400, loud: 1.1, long: 3.6, q: 0.6 });
+      this.creak(self, 0.5);
+    }
+    if (trip.phase === 'dock') {
+      if (trip.job !== was.job) {
+        this.puff(dock.notes[1]!, { pitch: 2600, to: 900, loud: 0.5, long: 0.16 });
+        this.puff(dock.notes[1]!, { pitch: 160, to: 60, loud: 1.4, long: 0.14, type: 'lowpass', after: 0.22 });
+      }
+      if (trip.going !== null && Math.ceil(trip.going) !== Math.ceil(was.going ?? 99) && (was.going === null || trip.going < 5)) toll({ ...self, y: self.y + 1.5 }, 0, 0.5);
+    }
+    if (was.phase === 'dock' && trip.phase === 'dive') {
+      for (const n of [0, 0.5, 1.6, 2.1]) toll(self, n, 0.7);
+      this.puff(self, { pitch: 240, to: 90, loud: 1.2, long: 2.2, type: 'lowpass', after: 0.3 });
+      this.creak(self, 0.3);
+    }
+    if (trip.phase === 'home' && was.phase === 'dive') {
+      this.puff(self, { pitch: 900, to: 140, loud: 1.6, long: 1.6, type: 'lowpass' });
+      toll(self, 0.5, 0.8);
+      // One clink for each line of the reckoning, and a flourish under the last.
+      const lines = Math.min(6, trip.stowed.length) + 1;
+      for (let i = 0; i < lines; i++) for (const k of [0, 0.05]) this.ring(self, { pitch: 1700 + i * 110 + k * 5000, to: 1650 + i * 110, loud: 0.16, long: 0.22, after: 0.45 + i * 0.22 + k });
+      if (trip.result!.pay) for (const [i, pitch] of [392, 494, 587, 784].entries()) this.ring(self, { pitch, to: pitch * 0.995, loud: 0.22, long: i === 3 ? 1.3 : 0.22, type: 'triangle', attack: 0.02, after: 0.7 + lines * 0.22 + i * 0.16 });
+    }
+  }
+  private trip: (Trip & { blown: boolean; dive: number }) | null = null;
 
   private fittings(sub: Sub, patches: number, self: Player): void {
     this.open ??= sub.open;

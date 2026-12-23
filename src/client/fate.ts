@@ -1,6 +1,8 @@
 import { SUB } from '../sim/level.ts';
 import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
+import { JOBS, SALVAGE } from '../sim/salvage.ts';
+import { awards, headline } from './awards.ts';
 
 const NAMES = ['The green one', 'The teal one', 'The yellow one', 'The purple one'];
 const PLACES: Record<string, string> = { helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft' };
@@ -56,11 +58,12 @@ export class Fate {
       this.write('waiting', `${died} ${next}`);
     }
     $('loss').hidden = !loss;
+    this.home(me, sub);
     if (!loss || !me) return;
     const { title, why } = verdict(loss);
     this.write('loss-title', title);
     this.write('loss-why', why);
-    this.write('loss-facts', `You lasted ${lasted(loss.seconds)} and mended ${count(loss.mended, 'leak')}.`);
+    this.write('loss-facts', `You lasted ${lasted(loss.seconds)} and mended ${count(loss.mended, 'leak')}.${loss.sunk ? ` ${loss.sunk} brass went down with you.` : ''}`);
     const list = JSON.stringify([loss.deaths, me.look]);
     if (list !== this.written) {
       this.written = list;
@@ -74,6 +77,59 @@ export class Fate {
     const asked = loss.ready.includes(me.id);
     $('loss-again').hidden = asked;
     this.write('loss-ready', asked ? 'Waiting for the rest of the crew.' : loss.ready.length ? `${loss.ready.length} ready` : '');
+  }
+
+  /** Safe at the surface, with everything counted out. */
+  private home(me: Player | null, sub: Sub | null): void {
+    const result = sub?.trip.result ?? null;
+    $('home').hidden = !result;
+    if (!result || !me) return void (this.counted = null);
+    const { trip } = sub!;
+    const asked = result.ready.includes(me.id);
+    $('home-again').hidden = asked;
+    this.write('home-ready', asked ? 'Waiting for the rest of the crew.' : result.ready.length ? `${result.ready.length} ready` : '');
+    if (this.counted === trip.trips) return;
+    this.counted = trip.trips;
+    this.write('home-title', headline(result));
+    const line = (what: string, brass: string, kind = '') => {
+      const row = document.createElement('li');
+      const [a, b] = [document.createElement('span'), document.createElement('b')];
+      [a.textContent, b.textContent, row.className] = [what, brass, kind];
+      row.append(a, b);
+      return row;
+    };
+    // The best of it by name, and the rest in a heap.
+    const best = [...result.stowed].sort((a, b) => SALVAGE[b]!.worth - SALVAGE[a]!.worth);
+    const rest = best.slice(6);
+    const job = JOBS[trip.job];
+    const rows = [
+      ...best.slice(0, 6).map((i) => line(`The ${SALVAGE[i]!.name}`, String(SALVAGE[i]!.worth))),
+      ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + SALVAGE[i]!.worth, 0)))] : []),
+      ...(job ? [line(`${job.title}, ${result.pay ? 'paid by' : 'not done for'} ${job.from}`, result.pay ? `+${result.pay}` : '0', result.pay ? '' : 'none')] : []),
+      ...(result.dumped ? [line(`${count(result.dumped, 'piece')} dropped to get home`, 'gone', 'none')] : []),
+      line('In the tin', String(trip.bank), 'sum'),
+    ];
+    for (const [i, row] of rows.entries()) row.style.animationDelay = `${0.4 + i * 0.22}s`;
+    $('home-haul').replaceChildren(...rows);
+    this.write('home-facts', `Down for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.`);
+    $('home-awards').replaceChildren(...awards(result).map((a, i) => {
+      const item = document.createElement('li');
+      const title = document.createElement('b');
+      title.textContent = a.title;
+      item.append(title, ` ${NAMES[a.look % NAMES.length]}${a.look === me.look ? ' (you)' : ''} ${a.why}.`);
+      item.style.animationDelay = `${0.8 + rows.length * 0.22 + i * 0.35}s`;
+      return item;
+    }));
+  }
+  private counted: number | null = null;
+
+  /** Everything goes dark for a moment: through a hatch, or away. */
+  blink(): void {
+    const box = $('blink');
+    box.classList.remove('go');
+    // Reading its size makes the browser start the animation afresh.
+    void box.offsetWidth;
+    box.classList.add('go');
   }
 
   private write(id: string, words: string): void {

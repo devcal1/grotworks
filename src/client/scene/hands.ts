@@ -89,7 +89,7 @@ export class Hands {
     rig.bone('arm_l').rotateX(0.4 * this.lit);
     rig.bone('arm_l').rotateY(-0.12 * this.lit);
     this.held.hammer.visible = this.weight.hammer > 0.4;
-    this.held.bundle.visible = this.weight.carry > 0.4;
+    this.held.bundle.visible = this.weight.carry > 0.4 && !self.out;
 
     // Hands trail a little behind a quick turn of the head.
     const { x: pitch, y: yaw } = camera.rotation;

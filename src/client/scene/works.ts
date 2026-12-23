@@ -148,7 +148,7 @@ class Dial {
 function drawFace(face: Face): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 384;
-  const c = canvas.getContext('2d')!;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
   c.translate(192, 192);
   c.fillStyle = '#d8c79c';
   c.fillRect(-192, -192, 384, 384);
@@ -223,7 +223,7 @@ class Scope {
   constructor() {
     this.canvas.width = this.canvas.height = SIZE;
     // A canvas nobody has drawn on cannot be sent to the graphics card.
-    this.canvas.getContext('2d')!.fillRect(0, 0, SIZE, SIZE);
+    this.canvas.getContext('2d', { willReadFrequently: true })!.fillRect(0, 0, SIZE, SIZE);
     this.map = new THREE.CanvasTexture(this.canvas);
     this.map.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshBasicNodeMaterial();
@@ -236,7 +236,7 @@ class Scope {
     if (time < this.next && this.next - time < 1) return;
     this.next = time + 1 / 20;
     const { range, speed } = TUNING.sonar;
-    const c = this.canvas.getContext('2d')!;
+    const c = this.canvas.getContext('2d', { willReadFrequently: true })!;
     const R = SIZE / 2 - 34;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
