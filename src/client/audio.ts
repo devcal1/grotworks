@@ -1,4 +1,5 @@
 import { NORMAL, type Level } from '../sim/level.ts';
+import { headUnder } from '../sim/lungs.ts';
 import { roomAt, waterAt } from '../sim/water.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
@@ -10,7 +11,7 @@ const STRIDE = 0.95;
 /** Seconds per swing in the hammering movement, and when in it the hammer lands. */
 const SWING = 0.75;
 
-interface Walker { travelled: number; grounded: boolean; wet: boolean; swing: number; down: boolean }
+interface Walker { travelled: number; grounded: boolean; wet: boolean; swing: number; down: boolean; dead: boolean; climbing: boolean; gasp: number }
 interface Roar { gain: GainNode; tone: BiquadFilterNode; panner: PannerNode; source: AudioBufferSourceNode; drip: number }
 
 /** Every sound in the game, made from noise and tones as it plays. Listens to state, changes nothing. */
@@ -26,6 +27,10 @@ export class Sound {
   private open: boolean[] | null = null;
   private patches = 0;
   private crank = 0;
+  private air = 1;
+  private beat = 0;
+  private knock = 0;
+  private lost = false;
   private nextGroan = 6;
   private under = false;
 
@@ -100,14 +105,14 @@ export class Sound {
   }
 
   /** A struck or sliding tone. */
-  private ring(spot: Spot, o: { pitch: number; to?: number; loud: number; long: number; type?: OscillatorType; attack?: number; after?: number }): void {
+  private ring(spot: Spot, o: { pitch: number; to?: number; loud: number; long: number; type?: OscillatorType; attack?: number; after?: number }, reach?: number): void {
     const c = this.context!;
     const when = c.currentTime + (o.after ?? 0);
     const source = c.createOscillator();
     source.type = o.type ?? 'sine';
     source.frequency.setValueAtTime(o.pitch, when);
     source.frequency.exponentialRampToValueAtTime(o.to ?? o.pitch, when + o.long);
-    source.connect(this.fade(when, o.loud, o.long, o.attack)).connect(this.at(spot));
+    source.connect(this.fade(when, o.loud, o.long, o.attack)).connect(this.at(spot, reach));
     source.start(when);
     source.stop(when + o.long + 0.05);
   }
@@ -120,10 +125,11 @@ export class Sound {
     return gain;
   }
 
-  update(self: Player, others: Player[], sub: Sub, patches: number, under: boolean, dt: number): void {
+  /** `ears` is where the player hears from, which after death is not where its goblin lies. */
+  update(self: Player, ears: Spot, others: Player[], sub: Sub, patches: number, under: boolean, dt: number): void {
     const c = this.context;
     if (!c || c.state !== 'running') return;
-    this.listen(self);
+    this.listen(self, ears);
     const now = c.currentTime;
     if (under !== this.under) {
       this.under = under;
@@ -138,16 +144,49 @@ export class Sound {
     this.groan(self, sub, dt);
     this.water(sub, dt);
     this.fittings(sub, patches, self);
+    this.lungs(self, others, sub, dt);
     for (const p of [self, ...others]) this.goblin(p, sub, dt);
   }
 
-  private listen(self: Player): void {
+  private listen(self: Player, ears: Spot): void {
     const { listener } = this.context!;
     const set = (names: readonly ['positionX' | 'forwardX' | 'upX', 'positionY' | 'forwardY' | 'upY', 'positionZ' | 'forwardZ' | 'upZ'], v: number[]) =>
       names.forEach((n, i) => { listener[n].value = v[i]!; });
-    set(['positionX', 'positionY', 'positionZ'], [self.x, self.y + 1, self.z]);
+    set(['positionX', 'positionY', 'positionZ'], [ears.x, ears === self ? self.y + 1 : ears.y, ears.z]);
     set(['forwardX', 'forwardY', 'forwardZ'], [-Math.sin(self.yaw), 0, -Math.cos(self.yaw)]);
     set(['upX', 'upY', 'upZ'], [0, 1, 0]);
+  }
+
+  /** The tank's bell, one's own heart, the barrel, and the end. */
+  private lungs(self: Player, others: Player[], sub: Sub, dt: number): void {
+    const { gauge, spares } = this.level;
+    for (const [i, mark] of TUNING.air.bells.entries()) {
+      if (this.air <= mark || sub.air > mark) continue;
+      // One stroke more at each mark.
+      for (let n = 0; n <= i; n++) {
+        this.ring(gauge, { pitch: 1180, to: 1174, loud: 0.6, long: 1.6, after: n * 0.42 }, 9);
+        this.ring(gauge, { pitch: 2790, to: 2780, loud: 0.22, long: 0.7, after: n * 0.42 }, 9);
+      }
+    }
+    this.air = sub.air;
+
+    if (!self.dead && self.breath < 0.55 && (this.beat -= dt) <= 0) {
+      this.beat = 0.42 + self.breath * 0.7;
+      for (const after of [0, 0.16]) this.ring(self, { pitch: 62, to: 38, loud: 0.75 * (0.75 - self.breath), long: 0.16, after });
+    }
+
+    const waiting = [self, ...others].some((p) => p.dead && p.back < 6) && sub.air > 0 && !sub.loss;
+    if (waiting && (this.knock -= dt) <= 0) {
+      this.knock = 0.5 + Math.random() * 1.1;
+      const knocks = 1 + Math.floor(Math.random() * 3);
+      for (let n = 0; n < knocks; n++) this.puff(spares, { pitch: 260, to: 120, loud: 0.8, long: 0.09, type: 'lowpass', after: n * 0.13 });
+    }
+
+    if (sub.loss && !this.lost) {
+      this.ring(self, { pitch: 55, to: 27, loud: 0.9, long: 4, type: 'triangle', attack: 0.05 });
+      this.creak(self, 0.4);
+    }
+    this.lost = !!sub.loss;
   }
 
   /** The hull complains now and then, more often the more water is aboard. */
@@ -234,13 +273,45 @@ export class Sound {
     this.crank = sub.crank;
   }
 
+  /** One bubble. */
+  private blip(spot: Spot, after: number, loud: number): void {
+    const pitch = 180 + Math.random() * 320;
+    this.ring(spot, { pitch, to: pitch * 2.4, loud, long: 0.09, after }, 4);
+  }
+
   private goblin(p: Player, sub: Sub, dt: number): void {
     const depth = waterAt(this.level, sub.levels, p.x, p.z) - p.y;
     let w = this.walkers.get(p.id);
-    if (!w) this.walkers.set(p.id, w = { travelled: 0, grounded: true, wet: false, swing: 0, down: false });
+    if (!w) this.walkers.set(p.id, w = { travelled: 0, grounded: true, wet: false, swing: 0, down: false, dead: !!p.dead, climbing: false, gasp: 0.5 });
     const feet = { x: p.x, y: p.y, z: p.z };
     const speed = Math.hypot(p.vx, p.vz);
     const soft = p.crouched ? 0.3 : 1;
+
+    const head = { x: p.x, y: p.y + 0.9, z: p.z };
+    const under = headUnder(p, p.y + depth);
+    if (p.dead && !w.dead) {
+      // One last complaint: a gargle sliding down, or a dry wheeze.
+      this.ring(head, { pitch: under ? 330 : 520, to: 80, loud: 0.5, long: 1.1, type: 'sawtooth', attack: 0.05 }, 5);
+      this.ring(head, { pitch: under ? 345 : 531, to: 70, loud: 0.35, long: 1.3, type: 'square', attack: 0.05 }, 5);
+      if (under) for (let i = 0; i < 14; i++) this.blip(head, i * 0.07 + Math.random() * 0.05, 0.35);
+      else this.puff(head, { pitch: 1600, to: 400, loud: 0.6, long: 0.9, q: 3 });
+    }
+    w.dead = !!p.dead;
+    if (p.climbing > 0 && !w.climbing) {
+      this.ring(head, { pitch: 150, to: 290, loud: 0.16, long: 0.45, type: 'sawtooth', attack: 0.1 });
+      this.puff(head, { pitch: 200, to: 80, loud: 1.4, long: 0.2, type: 'lowpass', after: 0.35 });
+      // A short speech about the crew before it.
+      for (let i = 0; i < 6; i++) this.ring(head, { pitch: 230 + Math.random() * 190, to: 170 + Math.random() * 160, loud: 0.17, long: 0.13, type: 'sawtooth', attack: 0.02, after: 0.7 + i * 0.16 });
+    }
+    w.climbing = p.climbing > 0;
+    if (p.dead || p.climbing > 0) return;
+    if (p.breath < 0.97 && (w.gasp -= dt) <= 0) {
+      w.gasp = 0.3 + p.breath * 0.9;
+      if (under) for (let i = 0; i < 3; i++) this.blip(head, i * 0.06, 0.16 + (1 - p.breath) * 0.2);
+      else if (sub.air <= 0) this.puff(head, { pitch: 900, to: 1900, loud: 0.3, long: 0.35, q: 4 });
+      // Coming up for air.
+      else this.puff(head, { pitch: 700, to: 1700, loud: 0.35, long: 0.4, q: 2 });
+    }
 
     const step = (loud: number) => {
       if (depth > 0.04) {

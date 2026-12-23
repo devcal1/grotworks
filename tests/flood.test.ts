@@ -13,7 +13,7 @@ function seeded(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 const [HELM, HOLD, , , , ENGINE] = [0, 1, 2, 3, 4, 5] as const;
-const quiet = () => Object.assign(new World({ random: seeded(5) }), { leaking: false });
+const quiet = () => Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false });
 const total = (w: World) => w.volumes.reduce((a, b) => a + b, 0);
 const run = (w: World, seconds: number, each?: () => void) => {
   for (let i = 0; i < seconds / STEP; i++) {
@@ -71,7 +71,7 @@ test('one ignored leak floods the whole sub', () => {
   const w = quiet();
   w.addPlayer();
   w.addLeak();
-  run(w, 20 * 60);
+  run(w, 25 * 60);
   for (const [i, level] of w.flooding().levels.entries()) assert.ok(level > SUB.rooms[i]!.ceiling - 0.1, `${SUB.rooms[i]!.name} at ${level}`);
 });
 

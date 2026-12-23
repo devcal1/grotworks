@@ -384,8 +384,11 @@ def pipe(rng, points, radius, colour, mat, joints=(), clips=()):
     return join(parts)
 
 
-def gauge(radius=0.11, reading=0.35):
-    """A brass dial facing +Z, with a painted face, ticks and a needle."""
+def gauge(radius=0.11, reading=0.35, low=False):
+    """
+    A brass dial facing +Z, with a painted face, ticks and a needle. The red end is the high one,
+    or with `low` the low one. With no reading the needle is left off; see `needle`.
+    """
     r = radius
     case = upright(lathe([(r * 0.55, -0.05), (r, -0.04), (r * 1.08, 0.0), (r * 1.08, 0.022), (r * 1.0, 0.03), (r * 0.9, 0.028), (r * 0.88, 0.012)], 28)).paint('#a4742f', BRASS)
     face = upright(lathe([(r * 0.89, 0.012), (r * 0.5, 0.0125), (1e-4, 0.013)], 28, wear=[0, 0, 0])).paint('#cfc09a', (0, 0.6, 1))
@@ -393,12 +396,17 @@ def gauge(radius=0.11, reading=0.35):
     for i in range(11):
         a = PI * 1.25 - i / 10 * PI * 1.5
         big = i % 5 == 0
-        tick = sheet([[(-0.003, 0, 0), (-0.003, 0.022 if big else 0.012, 0)], [(0.003, 0, 0), (0.003, 0.022 if big else 0.012, 0)]], np.zeros((2, 2, 2))).paint('#8c2016' if i > 7 else '#1c1712', (0, 0.7, 1))
+        tick = sheet([[(-0.003, 0, 0), (-0.003, 0.022 if big else 0.012, 0)], [(0.003, 0, 0), (0.003, 0.022 if big else 0.012, 0)]], np.zeros((2, 2, 2))).paint('#8c2016' if (i < 3 if low else i > 7) else '#1c1712', (0, 0.7, 1))
         parts.append(tick.move(0, r * 0.63, 0.0155).turn('z', a - PI / 2))
-    needle = prism([(-0.006, -r * 0.18), (0.006, -r * 0.18), (0.002, r * 0.68), (-0.002, r * 0.68)], 0.004, 0.001).paint('#1a1210', IRON)
-    parts.append(needle.move(0, 0, 0.018).turn('z', PI * 1.25 - reading * PI * 1.5 - PI / 2))
+    if reading is not None:
+        parts.append(needle(r).move(0, 0, 0.018).turn('z', PI * 1.25 - reading * PI * 1.5 - PI / 2))
     parts.append(upright(rivet(0.012, '#a4742f')).move(0, 0, 0.02))
     return join(parts)
+
+
+def needle(r):
+    """A gauge's needle, pointing up from its pivot."""
+    return prism([(-0.006, -r * 0.18), (0.006, -r * 0.18), (0.002, r * 0.68), (-0.002, r * 0.68)], 0.004, 0.001).paint('#1a1210', IRON)
 
 
 # --- things fixed to walls, in the wall's frame, centred on where they hang ------------------------

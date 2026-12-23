@@ -19,7 +19,7 @@ export class Hands {
   readonly group = new THREE.Group();
   private readonly rig: Animator;
   private readonly held: { hammer: THREE.Object3D; bundle: THREE.Object3D };
-  private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0 };
+  private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0, choke: 0 };
   private readonly inner = new THREE.Group();
   private stride = 0;
   private moving = 0;
@@ -69,7 +69,7 @@ export class Hands {
     rig.lay('hands-run', this.stride, this.moving);
     rig.lay('hands-crouch', this.stride, this.squat);
     rig.lay('hands-air', time / rig.seconds('hands-air'), this.air);
-    for (const task of ['carry', 'hammer', 'station'] as const) {
+    for (const task of ['carry', 'hammer', 'station', 'choke'] as const) {
       this.weight[task] = ease(this.weight[task], mood.task === task ? 1 : 0, 12, dt);
       rig.lay(`hands-${task}`, time / rig.seconds(task), this.weight[task]);
     }

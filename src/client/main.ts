@@ -3,6 +3,7 @@ import { findTarget } from '../sim/use.ts';
 import { cleanCode } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { Sound } from './audio.ts';
+import { Fate } from './fate.ts';
 import { Controls } from './input.ts';
 import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
@@ -60,6 +61,7 @@ const session = new Session({
 const controls = new Controls(canvas, (captured) => menu.setPlaying(captured));
 const sound = new Sound(SUB);
 const prompt = new Prompt();
+const fate = new Fate();
 const menu: Menu = new Menu({
   start: () => session.join(),
   join: (code) => session.join(cleanCode(code)),
@@ -85,6 +87,8 @@ async function run(): Promise<void> {
   let last = performance.now();
   let owed = 0;
   let frames = 0;
+  let dive = 0;
+  let wasDead = false;
   view.renderer.setAnimationLoop(() => {
     const now = performance.now();
     const elapsed = Math.min(now - last, 250);
@@ -96,13 +100,27 @@ async function run(): Promise<void> {
       controls.pitch = self.pitch;
       oriented = true;
     }
+    // A new goblin looks where it is put, not where the last one was looking.
+    if (self) {
+      const { latest } = session;
+      if (wasDead && !self.dead) {
+        controls.yaw = self.climbing > 0 ? SUB.spares.yaw : SUB.spawns[self.look % SUB.spawns.length]!.yaw;
+        controls.pitch = 0;
+      } else if (latest && dive && latest.dive !== dive) {
+        controls.yaw = SUB.spawns[self.look % SUB.spawns.length]!.yaw;
+        controls.pitch = 0;
+      }
+      wasDead = !!self.dead;
+      dive = latest?.dive ?? dive;
+    }
     for (; owed >= STEP_MS; owed -= STEP_MS) session.step(controls.take(), controls.yaw, controls.pitch);
     const me = session.self(owed / STEP_MS);
     const scene = session.scene(now);
     view.draw(me, controls, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
-    prompt.show(me && latest && controls.captured && !me.down ? findTarget(SUB, latest.leaks, me) : null, latest, me?.work ?? 0);
-    if (me && scene) sound.update(me, scene.others, scene.sub, session.patches.length, view.under, elapsed / 1000);
+    prompt.show(me && latest && controls.captured && !me.down && !me.climbing && !latest.loss ? findTarget(SUB, latest.leaks, me) : null, latest, me?.work ?? 0);
+    fate.update(me, latest, view.watching);
+    if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view.under, elapsed / 1000);
     frames++;
   });
 

@@ -20,6 +20,8 @@ export interface Body {
   grounded: boolean;
   /** Steps left lying on the floor. */
   down: number;
+  /** Steps left climbing out of the spare-crew barrel. Its velocity waits for the hop at the end. */
+  climbing: number;
 }
 
 /** What a goblin moves through. See water.ts for how it follows from the state of the sub. */
@@ -33,6 +35,7 @@ export interface Surroundings {
 
 export const STEP = 1 / TUNING.net.stepsPerSecond;
 const G = TUNING.goblin;
+export const CLIMB_STEPS = Math.round(TUNING.spares.climbSeconds / STEP);
 const EPS = 1e-4;
 /** Feet are slightly narrower than the body, so brushing a ledge is neither standing on it nor stuck in it. */
 const FOOT = G.radius - 0.02;
@@ -106,6 +109,12 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
   const on = (bit: number) => body.down === 0 && (input.buttons & bit) !== 0;
   body.yaw = input.yaw;
   body.pitch = input.pitch;
+  if (body.climbing > 0) {
+    body.climbing--;
+    body.y += TUNING.spares.climb / CLIMB_STEPS;
+    if (body.climbing === 0) body.vy = TUNING.spares.pop;
+    return;
+  }
 
   if (on(BUTTON.crouch)) body.crouched = true;
   else if (body.crouched && hasRoom(boxes, body.x, body.y, body.z, G.height)) body.crouched = false;

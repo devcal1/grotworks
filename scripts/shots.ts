@@ -66,9 +66,12 @@ interface Tour extends Spot {
   shut?: number[];
   leaks?: { panel: number; along: number; y: number; size: number; fixed?: number }[];
   /** Goblins standing somewhere, looking somewhere, holding buttons. */
-  crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean }[];
+  crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean; hold?: object }[];
   /** Stand the player here, and see through its eyes instead of a fixed camera. */
   own?: [number, number, number];
+  /** Fields of the player, and of the world, held as they are for the picture. */
+  me?: object;
+  world?: object;
   wait?: number;
 }
 const WEST = Math.PI / 2;
@@ -103,6 +106,22 @@ const TOURS: Record<string, Tour> = {
   // Through the player's own eyes.
   'own-hammer': { at: [0, 0, 0], yaw: 2.75, pitch: -0.05, own: [-9.75, 0, 2.75], wait: 1500, leaks: [{ panel: 6, along: 0.45, y: 1.1, size: 0.85 }] },
   'own-hatch': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [-13.5, 0, 0], shut: [1] },
+  // Stage 5: air, death and coming back.
+  barrel: { at: [-10.2, 1.25, -0.9], yaw: 0.45, pitch: -0.2 },
+  gauge: { at: [-9.7, 1.3, 1.5], yaw: 3.2, pitch: 0.24, world: { air: 0.62 } },
+  climbing: { at: [-10.5, 1.2, -1.1], yaw: 0.35, pitch: -0.05, crew: [{ x: -11.15, y: 0.25, z: -2.98, yaw: 3.0, hold: { climbing: 26, y: 0.4 } }] },
+  shouting: { at: [-10.5, 1.2, -1.1], yaw: 0.35, pitch: 0.05, crew: [{ x: -11.15, y: 0.8, z: -2.98, yaw: 3.0, hold: { climbing: 7, y: 0.8 } }] },
+  drowning: { at: [-7.6, 1.7, 0.2], yaw: WEST - 0.05, pitch: 0.1, levels: [2.6, 2.6, 2.1, 2.1, 2.1, 2.1], wait: 2500, crew: [{ x: -9.2, y: 0.8, z: 0.3, yaw: -1.4, hold: { breath: 0.2 } }, { x: -9.4, y: 1.3, z: -0.9, yaw: -0.6, hold: { dead: 'drowned', back: 12, down: 60 } }] },
+  afloat: { at: [-6.6, 1.85, 0.6], yaw: WEST, pitch: -0.3, levels: [1.3, 1.3, 1.3, 1.3, 1.3, 1.3], wait: 3000, crew: [{ x: -8.6, y: 0.4, z: 0.2, yaw: -0.6, hold: { dead: 'drowned', back: 12, down: 60 } }, { x: -9.8, y: 0.4, z: 1.4, yaw: -1.4 }] },
+  choking: { at: [-7.6, 1.15, 0.2], yaw: WEST, pitch: -0.12, world: { air: 0 }, wait: 1800, crew: [{ x: -9.2, z: 0.5, yaw: -1.4, hold: { breath: 0.3 } }, { x: -9.4, z: -0.8, yaw: -0.6, hold: { dead: 'choked', back: 12, down: 60 } }] },
+  'thin-air': { at: [0.9, 1.25, 0.6], yaw: -1.05, pitch: 0.02, world: { air: 0.08 }, wait: 1500 },
+  'own-breath': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-7, 1, 0.4], levels: [2.6, 2.6, 2.1, 2.1, 2.1, 2.1], me: { breath: 0.22 }, wait: 1500 },
+  peep: { at: [0, 0, 0], yaw: Math.PI, pitch: 0, own: [-8, 0, 1], world: { air: 0.35 }, me: { dead: 'drowned', back: 9, down: 60 }, wait: 1500, leaks: [{ panel: 6, along: 0.6, y: 1.1, size: 0.9 }], crew: [{ x: -9.6, z: 2.8, yaw: 2.9, pitch: -0.1, buttons: BUTTON.use }] },
+  lost: {
+    at: [0, 0, 0], yaw: 0, pitch: 0, own: [-3, 0.5, 0], levels: [1.2, 1.2, 1, 1, 1, 1], me: { dead: 'drowned', back: 9, down: 60 }, wait: 1500,
+    // Never so long ago that the sub dives again by itself.
+    world: { lostAt: Infinity, loss: { seconds: 734, mended: 9, woken: 2, ready: [], worst: { room: 5, tonnes: 148, seconds: 192, mended: false }, deaths: [{ look: 1, cause: 'drowned', room: 5, at: 610 }, { look: 2, cause: 'drowned', room: 3, at: 702 }, { look: 0, cause: 'drowned', room: 1, at: 734 }] } },
+  },
   under: { at: [-6.4, 0.9, 0.6], yaw: WEST - 0.1, pitch: 0.12, levels: [1.9, 1.9, 1.9, 1.9, 1.9, 1.9], wait: 3500, crew: [{ x: -9.2, y: 0.8, z: -0.2, yaw: -1.4 }] },
 };
 
@@ -170,7 +189,9 @@ try {
     const crew = await page.evaluate('window.grotworks.session.crew') as string;
     await page.evaluate('document.getElementById("menu").style.display = "none"');
     const { world } = server.crews.get(crew)!;
-    world.leaking = false;
+    world.leaking = world.mortal = false;
+    let held: [object, object][] = [];
+    timers.push(setInterval(() => { for (const [to, fields] of held) Object.assign(to, fields); }, 10));
     // Play the sound, muted by Chrome, to be sure it runs and is neither silent nor clipping.
     await page.evaluate(`{
       const { sound } = window.grotworks;
@@ -192,6 +213,9 @@ try {
     // The player's own goblin waits out of shot.
     for (const [name, tour] of Object.entries(TOURS).filter(([name]) => !chosen || chosen.includes(name))) {
       world.leaks.length = 0;
+      held = [];
+      Object.assign(world, { air: 1, loss: null });
+      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0 });
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;
       for (const [i, room] of SUB.rooms.entries()) world.volumes[i] = volumeAt(room, Math.max(room.rest, tour.levels?.[i] ?? -9));
@@ -206,9 +230,13 @@ try {
         Object.assign(world.players.get(bot.id)!, { x: place.x, y: place.y ?? 0, z: place.z, vx: 0, vy: 0, vz: 0, down: place.down ? 150 : 0 });
         Object.assign(acts[i]!, { yaw: place.yaw, pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
       }
+      const player = await page.evaluate('window.grotworks.session.id') as number;
+      if (tour.world) held.push([world, tour.world]);
+      if (tour.me) held.push([world.players.get(player)!, tour.me]);
+      for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);
       const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch };
       const [x, y, z] = tour.own ?? [3.6, 0.6, -3];
-      Object.assign(world.players.get(await page.evaluate('window.grotworks.session.id') as number)!, { x, y, z, vx: 0, vy: 0, vz: 0, down: 0 });
+      Object.assign(world.players.get(player)!, { x, y, z, vx: 0, vy: 0, vz: 0, down: 0 });
       await page.evaluate(`{
         const { view, controls } = window.grotworks;
         view.still = ${JSON.stringify(still)};

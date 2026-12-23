@@ -71,6 +71,38 @@ export const TUNING = {
     downSeconds: 1.7,
     mercySeconds: 2.5,
   },
+  /** By how many are aboard, one to four: how often leaks come, and how fast they pour. */
+  crewed: {
+    pace: [0.7, 1, 1.35, 1.7],
+    pour: [0.8, 1, 1.1, 1.2],
+  },
+  air: {
+    /** How long a full tank lasts a crew at rest, whatever its size. */
+    minutes: 40,
+    /** Hammering and pumping take this many times the air. */
+    work: 1.8,
+    /** Seconds from a full breath to drowning, to choking once the tank is empty, and to recover. */
+    drownSeconds: 14,
+    chokeSeconds: 22,
+    recoverSeconds: 4,
+    /** The bell by the gauge rings as the tank falls past these. */
+    bells: [0.5, 0.25, 0.1],
+  },
+  spares: {
+    /** Seconds until a dead goblin's player is back, and how much of the tank the new one brings to life. */
+    seconds: 20,
+    air: 0.06,
+    /** Climbing out of the barrel: how long, how far up, and the hop at the end. */
+    climbSeconds: 1.6,
+    climb: 1.2,
+    hop: 3.2,
+    pop: 3,
+  },
+  wipe: {
+    /** Seconds before anyone can dive again, and before the sub does so by itself. */
+    pause: 3,
+    longest: 40,
+  },
   repair: {
     reach: 1.6,
     /** Seconds of hammering for the smallest and the largest leak. */

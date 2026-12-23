@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from grot import props_kit as kit, rig
 from grot.glb import write_glb
-from grot.hull import RAW, nail, upright
+from grot.hull import RAW, gauge, nail, needle, upright
 from grot.shape import WOOD, board, join, prism
 
 level = json.load(open(os.environ['GROTWORKS_LEVEL']))
@@ -33,6 +33,24 @@ shapes['bottle'] = kit.bottle(np.random.default_rng(54))
 shapes['cask'] = kit.barrel(np.random.default_rng(55), 0.62, 0.85, 'roped')
 shapes['crate'] = kit.crate(np.random.default_rng(56), 0.8, 0.8, 0.8)
 shapes['handwheel'] = upright(kit.valve(np.random.default_rng(57)))
+
+# The tank's gauge, made small and drawn three times the size, and the needle the game turns.
+shapes['gauge'] = gauge(0.11, None, low=True)
+shapes['needle'] = needle(0.11)
+# The spare-crew barrel, wearing the crew's mark, and a loose lid hinged along its back edge (z = 0).
+shapes['spares'] = kit.barrel(np.random.default_rng(58), 0.74, 0.95, 'roped')
+r = np.random.default_rng(59)
+wide, lid = 0.315, []
+cuts = np.linspace(-wide, wide, 5)
+for a, b in zip(cuts, cuts[1:]):
+    xs = np.linspace(a + 0.003, b - 0.003, 5)
+    edge = np.sqrt(np.maximum(wide ** 2 - xs ** 2, 0.004))
+    outline = np.concatenate([np.column_stack([xs, -edge]), np.column_stack([xs, edge])[::-1]])
+    lid.append(prism(outline, 0.032, 0.004).paint('#8a673c', WOOD, 0.24, r))
+lid = [join(lid).turn('x', -np.pi / 2)]
+for z in (-0.15, 0.15):
+    lid.append(board(0.5, 0.03, 0.07, r).move(0, 0.045, z).paint('#6b4630', WOOD, 0.2, r))
+shapes['lid'] = join(lid).move(0, 0, wide)
 
 # Repairs, in a wall's own frame: facing +Z, middle at the leak. They go on one at a time.
 for i, (long, wide, turn) in enumerate(((0.92, 0.2, 0.32), (0.8, 0.17, -0.5), (0.7, 0.15, 0.06))):

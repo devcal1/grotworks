@@ -17,8 +17,8 @@ function read(name: string): Gltf {
 
 const paired = ['ear', 'eartip', 'eye', 'lid', 'arm', 'forearm', 'hand', 'grip', 'thigh', 'shin', 'foot'].flatMap((b) => [`${b}_r`, `${b}_l`]);
 const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'carry', ...paired];
-const BODY = ['idle', 'walk', 'run', 'crouch', 'creep', 'air', 'sleep', 'knocked', 'rise'];
-const TASKS = ['carry', 'hammer', 'station'];
+const BODY = ['idle', 'walk', 'run', 'crouch', 'creep', 'air', 'sleep', 'knocked', 'rise', 'drowned', 'climb'];
+const TASKS = ['carry', 'hammer', 'station', 'choke'];
 const HANDS = ['idle', 'run', 'crouch', 'air', ...TASKS].map((c) => `hands-${c}`);
 
 test('every goblin has every bone', () => {

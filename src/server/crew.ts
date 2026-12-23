@@ -12,6 +12,8 @@ interface Seat {
   droppedAt: number;
   /** How many patches this player's browser has been told of. */
   patches: number;
+  /** The dive they belonged to. */
+  dive: number;
 }
 
 const N = TUNING.net;
@@ -41,7 +43,7 @@ export class Crew {
       this.world.setAwake(seat.playerId, true);
     } else {
       if (this.seats.length >= TUNING.crew.max) return 'full';
-      seat = { token: randomUUID(), playerId: this.world.addPlayer().id, socket, droppedAt: 0, patches: -1 };
+      seat = { token: randomUUID(), playerId: this.world.addPlayer().id, socket, droppedAt: 0, patches: -1, dive: 0 };
       this.seats.push(seat);
     }
     send(socket, { t: 'welcome', id: seat.playerId, token: seat.token, crew: this.code });
@@ -75,15 +77,16 @@ export class Crew {
   }
 
   private broadcast(): void {
-    const { tick, players, patches } = this.world;
+    const { tick, players, patches, dive } = this.world;
     const snapshot: ServerMessage = { t: 'snapshot', tick, players: [...players.values()], sub: this.world.sub() };
     const text = JSON.stringify(snapshot);
     for (const seat of this.seats) {
       const { socket } = seat;
       // Skip anyone whose connection is badly backed up; the next snapshot replaces this one.
       if (!socket || socket.readyState !== socket.OPEN || socket.bufferedAmount >= 64_000) continue;
-      socket.send(seat.patches === patches.length ? text : JSON.stringify({ ...snapshot, patches } satisfies ServerMessage));
+      socket.send(seat.patches === patches.length && seat.dive === dive ? text : JSON.stringify({ ...snapshot, patches } satisfies ServerMessage));
       seat.patches = patches.length;
+      seat.dive = dive;
     }
   }
 }

@@ -170,6 +170,40 @@ describe('two players', { concurrency: true }, () => {
     b.quit();
   });
 
+  test('one dies and climbs out of the barrel, both die and dive again, and everyone agrees throughout', async () => {
+    const a = new Bot({ lag: 40, jitter: 20 });
+    const b = new Bot();
+    await b.join(await a.join());
+    const { world } = server.crews.get(a.session.crew)!;
+    world.leaking = false;
+    const me = world.players.get(a.session.id)!;
+    me.breath = 0;
+    world.air = 0.5;
+    world.volumes[0] = 200;
+    await until(() => a.session.self(1)?.dead && b.sees(a.session.id)?.dead);
+    world.volumes[0] = 0;
+    me.back = 0.2;
+    await until(() => b.sees(a.session.id)!.climbing > 0);
+    await until(() => a.session.self(1)!.climbing > 0);
+    // The jump to the barrel is one great correction; the climb and hop after it are predicted.
+    await sleep(300);
+    a.session.worstCorrection = 0;
+    await until(() => a.session.self(1)!.climbing === 0 && a.session.self(1)!.grounded);
+    assert.ok(a.session.worstCorrection < 0.02, `corrected by ${a.session.worstCorrection}`);
+    assert.ok(a.session.latest!.air < 0.45, 'it cost air');
+
+    world.addLeak()!.fixed = 1;
+    await until(() => [a, b].every((s) => s.session.patches.length === 1));
+    world.air = 0;
+    for (const p of world.players.values()) p.breath = 0.001;
+    await until(() => [a, b].every((s) => s.session.latest?.loss?.deaths.length === 3));
+    await sleep(TUNING.wipe.pause * 1000 + 200);
+    a.buttons = b.buttons = BUTTON.use;
+    await until(() => [a, b].every((s) => s.session.latest?.dive === 2 && !s.session.self(1)!.dead && !s.session.patches.length));
+    a.quit();
+    b.quit();
+  });
+
   test('full crews and wrong codes are turned away; leaving does not disturb the rest', async () => {
     const five = Array.from({ length: 5 }, () => new Bot());
     const crew = await five[0]!.join();

@@ -194,6 +194,36 @@ def rise(t):
     return mix(crouch(0), idle(0), smooth((s - .72) / .28))
 
 
+# --- dying, and what comes after ------------------------------------------------------------------
+
+def drowned(t):
+    """Face down at the surface, limbs hanging. The game puts the water about .92 above the feet."""
+    a = t * TAU
+    p = Pose().move(.012 * sin(a), .42 + .012 * sin(a * 2), -.05).turn('hips', -82 + 3 * sin(a), 0, 5 * sin(a + 1))
+    p.turn('spine', -7).turn('chest', -9 + 2 * sin(a), 0, 3 * sin(a)).turn('neck', -14).turn('head', -20 + 3 * sin(a + 1), 5 * sin(a))
+    for s, m in SIDES:
+        p.turn('thigh' + s, 34 + 7 * sin(a + m), -m * 6, m * 12).turn('shin' + s, -30 - 7 * sin(a + 2 * m)).turn('foot' + s, -30)
+        p.turn('arm' + s, 62 + 8 * sin(a + 1 + m), 0, m * 34).turn('forearm' + s, 18 + 6 * sin(a + m), 0, 0)
+        p.curl(s, .12, .1)
+    return p
+
+
+def climb(t):
+    """Hauling itself up out of the barrel, then both fists in the air at whoever let this happen."""
+    p = slouch(Pose(), .6 * (1 - t))
+    wriggle = sin(t * TAU * 3) * (1 - smooth((t - .6) / .2))
+    p.turn('hips', 0, 9 * wriggle, 5 * wriggle).turn('chest', -6 + 14 * smooth((t - .6) / .2), -8 * wriggle).turn('head', 6 - 8 * t, 10 * wriggle)
+    rim = 1.2 * (1 - t)
+    shout = smooth((t - .62) / .14)
+    for s, m in SIDES:
+        p.foot(s, (m * .10, .085 + .07 * max(0, m * wriggle), .02), -10, -m * 12, (m * .4, 0, -1))
+        grip = np.array((.33, np.clip(rim + .06, .34, 1.02), -.17))
+        shake = np.array((.30, 1.02 + .07 * sin(t * TAU * 6 + m), -.20))
+        p.hand(s, grip + (shake - grip) * shout, elbow=(1, -.2, .5))
+        p.curl(s, .55 + .4 * shout, .6)
+    return p
+
+
 # --- arms at work, laid over any legs ----------------------------------------------------------
 
 def carry(t):
@@ -232,6 +262,16 @@ def station(t):
         up = m * sin(a)
         p.hand(s, (.205 - .025 * abs(up), .745 + .085 * up, -.290 + .015 * cos(a)), euler(98 + 14 * up) @ euler(0, 0, -m * 14 * up), elbow=(1, -.5, .3), on='chest')
         p.curl(s, .80, .85)
+    return p
+
+
+def choke(t):
+    """Both hands at its own throat, heaving."""
+    a = t * TAU
+    p = Pose().turn('spine', -9 + 5 * sin(a)).turn('chest', -8 + 8 * sin(a), 4 * sin(a * 2)).both('clavicle', 0, 0, 10)
+    for s, m in SIDES:
+        p.hand(s, (.075, .865 + .012 * sin(a * 2 + m), -.215), euler(150, 0, 0) @ euler(0, 0, m * 38), elbow=(1, -.5, .1), on='chest')
+        p.curl(s, .45 + .2 * sin(a * 2), .4)
     return p
 
 
@@ -290,6 +330,13 @@ def hands_station(t):
     return own((.170, .800 + .065 * u, -.315), (.170, .800 - .065 * u, -.315), euler(96 + 12 * u, 0, -12 * u), euler(96 - 12 * u, 0, -12 * u), .80, .80, .85)
 
 
+def hands_choke(t):
+    """Clawing upwards for air."""
+    a = t * TAU
+    c = sin(a)
+    return own((.200, .860 + .07 * c, -.300), (.200, .860 - .07 * c, -.300), ready(1, 40 + 14 * c), ready(-1, 40 - 14 * c), .25 - .3 * c, .25 + .3 * c, .0)
+
+
 RUN = dict(reach=.46, stance=.36, lift=.13, drop=.035, bounce=.026, lean=15, swing=1.15, roll=5)
 WALK = dict(reach=.36, stance=.60, lift=.055, drop=.030, bounce=.009, lean=4, swing=.65)
 write_rig('public/models/goblin-moves.glb', clips={
@@ -302,6 +349,9 @@ write_rig('public/models/goblin-moves.glb', clips={
     'sleep': clip(3.2, sleep),
     'knocked': clip(1.2, knocked),
     'rise': clip(1.0, rise),
+    'drowned': clip(4.0, drowned),
+    'climb': clip(1.6, climb),
+    'choke': clip(1.1, choke, UPPER),
     'carry': clip(2.0, carry, UPPER),
     'hammer': clip(.75, hammer, UPPER),
     'station': clip(2.6, station, UPPER),
@@ -311,5 +361,6 @@ write_rig('public/models/goblin-moves.glb', clips={
     'hands-air': clip(.7, hands_air, ARMS),
     'hands-carry': clip(2.0, hands_carry, ARMS),
     'hands-hammer': clip(.75, hands_hammer, ARMS),
+    'hands-choke': clip(1.1, hands_choke, ARMS),
     'hands-station': clip(2.6, hands_station, ARMS),
 })

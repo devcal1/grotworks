@@ -10,7 +10,7 @@
  * after changing that. The rest is drawn in plain timber by the browser, straight from this file.
  */
 export type BoxKind = 'shell' | 'deck' | 'step' | 'post' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel' | 'bollard'
-  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'hatch';
+  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'hatch' | 'spares';
 
 export interface Box {
   kind: BoxKind;
@@ -64,6 +64,10 @@ export interface Level {
   hatches: Hatch[];
   panels: Panel[];
   pump: { x: number; y: number; z: number };
+  /** The barrel that new goblins climb out of: the middle of its lid, and the way it faces. */
+  spares: { x: number; y: number; z: number; yaw: number };
+  /** The dial that shows how much air is left. */
+  gauge: { x: number; y: number; z: number; radius: number; faces: Facing };
   loose: { kind: LooseKind; x: number; z: number }[];
   fittings: Fittings;
 }
@@ -168,6 +172,9 @@ function room(name: string, x0: number, x1: number, z0: number, z1: number, floo
 const { doorway: D } = HELM;
 const bilgeArea = (BILGE.x + X) * (Z - BILGE.z);
 
+/** Under the hold's porthole, looking across at the gauge. */
+const SPARES = { x: -11.15, y: 0.95, z: -2.98, yaw: Math.PI };
+
 export const SUB: Level = {
   boxes: [
     ...HELM.boxes,
@@ -194,6 +201,7 @@ export const SUB: Level = {
     standing('crate', -6.3, 0, -2.95, 0.9, 0.8, 0.9),
     standing('barrel', -14.1, 0, 3.05, 0.62, 0.85, 0.62),
     standing('barrel', -7.1, 0, -3.1, 0.6, 0.8, 0.6),
+    standing('spares', SPARES.x, 0, SPARES.z, 0.72, SPARES.y, 0.72),
     box('rack', -5.95, 0, 1.2, -5.5, 1.6, 3.2),
 
     // Sonar nook, and the bench in the lock.
@@ -240,7 +248,7 @@ export const SUB: Level = {
     { room: 0, faces: '-x', at: X, u0: 0.85, u1: 1.5, y0: 0.4, y1: 1.6 },
     { room: 1, faces: '+z', at: -Z, u0: -14.1, u1: -12.2, y0: 0.4, y1: 1.6 },
     { room: 1, faces: '+z', at: -Z, u0: -9.4, u1: -8.8, y0: 0.4, y1: 1.6 },
-    { room: 1, faces: '-z', at: Z, u0: -11.2, u1: -8.8, y0: 0.4, y1: 1.6 },
+    { room: 1, faces: '-z', at: Z, u0: -11.2, u1: -8.8, y0: 0.4, y1: 1.3 },
     { room: 1, faces: '-z', at: Z, u0: -7.8, u1: -6.4, y0: 0.4, y1: 1.6 },
     { room: 2, faces: '+z', at: -Z, u0: -17.9, u1: -16.9, y0: 0.4, y1: 1.6 },
     { room: 4, faces: '-z', at: Z, u0: -18.2, u1: -15.4, y0: 0.4, y1: 1.6 },
@@ -249,8 +257,10 @@ export const SUB: Level = {
     { room: 5, faces: '+x', at: STERN, u0: -1.1, u1: 2.3, y0: 0.1, y1: 1.3 },
   ],
   pump: { x: -20.5, y: 0.5, z: 2.8 },
+  spares: SPARES,
+  gauge: { x: -10, y: 1.98, z: Z, radius: 0.32, faces: '-z' },
   loose: [
-    { kind: 'bucket', x: -7.6, z: 2.2 }, { kind: 'keg', x: -9.9, z: -2.6 }, { kind: 'keg', x: -10.4, z: -2.9 },
+    { kind: 'bucket', x: -7.6, z: 2.2 }, { kind: 'keg', x: -9.7, z: -2.6 }, { kind: 'keg', x: -10.2, z: -2.9 },
     { kind: 'box', x: -13.6, z: -1.4 }, { kind: 'bottle', x: -9.2, z: 0.9 }, { kind: 'box', x: 1.2, z: -2.7 },
     { kind: 'bottle', x: 1.6, z: 2.4 }, { kind: 'bucket', x: -21.2, z: -2.4 }, { kind: 'keg', x: -25.2, z: 2.3 },
     { kind: 'bottle', x: -15.6, z: -2.9 }, { kind: 'bucket', x: -15.5, z: 2.9 },

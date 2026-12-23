@@ -61,8 +61,8 @@ export class Session {
 
   /** Every mended leak so far. Replaced, never changed, when there are more. */
   patches: Patch[] = [];
-  /** What our own goblin's hands are doing, by the server's latest word. */
-  private hands: Pick<Player, 'task' | 'work'> = { task: null, work: 0 };
+  /** What our own goblin is up to beyond moving, by the server's latest word. */
+  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { task: null, work: 0, awake: true, breath: 1, dead: null, back: 0 };
   /** The latest state of the sub, for predicting our own movement in it. */
   private around: Surroundings | null = null;
 
@@ -196,7 +196,7 @@ export class Session {
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
     this.look = me.look;
-    this.hands = { task: me.task, work: me.work };
+    this.own = { task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back };
     const body = bodyOf(me);
     for (const input of this.pending) stepBody(body, input, this.around!);
     if (this.body && this.before) {
@@ -237,7 +237,7 @@ export class Session {
     mix.x += this.slip.x;
     mix.y += this.slip.y;
     mix.z += this.slip.z;
-    return { ...mix, id: this.id, look: this.look, awake: true, seq: this.seq, ...this.hands };
+    return { ...mix, id: this.id, look: this.look, seq: this.seq, ...this.own };
   }
 
   /** Everyone else, slightly in the past so there is always a next position to move towards. */
@@ -283,8 +283,8 @@ export class Session {
 }
 
 function bodyOf(p: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down } = p;
-  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down };
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing };
 }
 
 function blend(a: Body, b: Body, t: number): Body {
@@ -294,7 +294,7 @@ function blend(a: Body, b: Body, t: number): Body {
     x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
     vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
     yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
-    crouched: b.crouched, grounded: b.grounded, down: b.down,
+    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing,
   };
 }
 

@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 5**
+**Next stage: 6**
 
 ## How we work
 
@@ -52,7 +52,12 @@ stage says so.
 Todd has not ruled on these. They stand unless he says otherwise.
 
 - **After a wipe** the crew can retry the same mission, with its salvage reset.
-- **A respawn** takes 20 seconds and uses shared oxygen.
+- **A respawn** takes 20 seconds and uses 6% of the shared oxygen. The dead player waits inside the
+  spare-crew barrel, looking out through its bunghole. With the tank empty nobody comes back.
+- **A wipe** is every connected player dead at once. The next dive starts when all of them press E,
+  or by itself after 40 seconds. Added at stage 5.
+- **Oxygen** lasts a resting crew of any size 40 minutes; hammering and pumping use more. There is
+  one gauge, in the hold, but its bell and the dimming lanterns are noticed everywhere.
 - **Dive sites** are handmade first. Later sites rearrange handmade pieces.
 - **Progress** is saved under a crew code. There are no player accounts.
 - **Tilting sub:** the floor stays level in the simulation. Tilt is faked with camera sway,
@@ -224,7 +229,7 @@ ignored leak floods the sub.
 
 `/clear`
 
-#### [ ] Stage 5: Air, death and coming back
+#### [x] Stage 5: Air, death and coming back
 
 *Goal: mistakes compound, but nobody sits out for long.*
 

@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Player } from '../../sim/world.ts';
+import { CLIMB_STEPS } from '../../sim/movement.ts';
 import { Animator } from './animator.ts';
 import type { Assets } from './assets.ts';
 
 /** What a goblin is doing with its hands. Each is a clip laid over its legs. */
-export type Task = 'carry' | 'hammer' | 'station';
+export type Task = 'carry' | 'hammer' | 'station' | 'choke';
 
 /** What a goblin shows beyond where it is. */
 export interface Mood {
@@ -14,6 +15,9 @@ export interface Mood {
   down?: boolean;
   /** 0 calm, 1 terrified: ears flatten, eyes widen. */
   fear?: number;
+  /** Limp, and afloat or not. */
+  dead?: boolean;
+  afloat?: boolean;
 }
 
 /** Metres covered by one cycle of each walking clip: reach / stance in art/moves.py. */
@@ -49,7 +53,7 @@ export class Goblin {
   landed = 0;
   private readonly rig: Animator;
   private readonly held: { hammer: THREE.Object3D; bundle: THREE.Object3D };
-  private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0 };
+  private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0, choke: 0 };
   private readonly ears = ['_r', '_l'].map((side, i) => ({
     side, sign: i === 0 ? 1 : -1, lift: new Spring(), turn: new Spring(), tip: new Spring(), twitch: 0,
   }));
@@ -65,6 +69,8 @@ export class Goblin {
   private lean = 0;
   private fear = 0;
   private shut = 0;
+  private dead = 0;
+  private float = 0;
   private fall = 0;
   private lastYaw: number | null = null;
   private floor: number | null = null;
@@ -109,7 +115,8 @@ export class Goblin {
     this.group.position.set(p.x, this.floor, p.z);
     this.group.rotation.y = p.yaw;
 
-    const speed = Math.hypot(p.vx, p.vz);
+    const climbing = p.climbing > 0;
+    const speed = climbing || p.dead ? 0 : Math.hypot(p.vx, p.vz);
     const ahead = -Math.sin(p.yaw) * p.vx - Math.cos(p.yaw) * p.vz;
     const left = -Math.cos(p.yaw) * p.vx + Math.sin(p.yaw) * p.vz;
     const back = ahead < -0.15 * speed ? -1 : 1;
@@ -124,7 +131,7 @@ export class Goblin {
       this.fall = 0;
     }
     // Only a real jump or fall throws the arms up, not the lip of a step.
-    this.air = ease(this.air, p.grounded ? 0 : 1, p.grounded ? 16 : 11, dt);
+    this.air = ease(this.air, p.grounded || climbing ? 0 : 1, p.grounded ? 16 : 11, dt);
 
     // One stride position shared by every gait, so blending between them keeps feet in step.
     const cycle = THREE.MathUtils.lerp(THREE.MathUtils.lerp(STRIDE.walk, STRIDE.run, this.running), STRIDE.creep, this.squat);
@@ -139,13 +146,16 @@ export class Goblin {
     rig.lay('crouch', own / rig.seconds('crouch'), Math.max(this.squat, this.fear * 0.42 * (1 - this.moving)));
     rig.lay('creep', this.stride, this.squat * this.moving);
     rig.lay('air', own / rig.seconds('air'), this.air * (1 - this.squat * 0.6));
-    for (const task of ['carry', 'hammer', 'station'] as const) {
+    for (const task of ['carry', 'hammer', 'station', 'choke'] as const) {
       this.weight[task] = ease(this.weight[task], mood.task === task ? 1 : 0, 12, dt);
       rig.lay(task, own / rig.seconds(task), this.weight[task]);
     }
     this.held.hammer.visible = this.weight.hammer > 0.4;
     this.held.bundle.visible = this.weight.carry > 0.4;
     rig.lay('sleep', own / rig.seconds('sleep'), this.sleep);
+
+    this.dead = climbing ? 0 : ease(this.dead, mood.dead ? 1 : 0, 3, dt);
+    this.float = climbing ? 0 : ease(this.float, mood.dead && mood.afloat ? 1 : 0, 2.2, dt);
 
     // Point the legs where it is going and keep the chest where it is looking.
     const way = speed > 0.3 ? clamp(Math.atan2(left * back, Math.abs(ahead)), -1.1, 1.1) : 0;
@@ -154,14 +164,19 @@ export class Goblin {
     rig.bone('spine').rotateY(-this.lean * 0.4);
     rig.bone('chest').rotateY(-this.lean * 0.35);
 
-    const flat = this.fallOver(dt);
+    // A new goblin does not get up from where the last one fell.
+    if (climbing) this.down = 'no';
+    const fallen = this.fallOver(dt);
+    rig.lay('drowned', own / rig.seconds('drowned'), this.float);
+    if (climbing) rig.lay('climb', 1 - p.climbing / CLIMB_STEPS);
+    const flat = Math.max(fallen, this.float);
     const up = (1 - this.sleep) * (1 - flat);
     // Looking up and down is shared out from the waist to the head.
     rig.bone('chest').rotateX(p.pitch * 0.16 * up);
     rig.bone('neck').rotateX(p.pitch * 0.24 * up);
     rig.bone('head').rotateX(p.pitch * 0.42 * up);
 
-    this.fear = ease(this.fear, mood.fear ?? 0, 5, dt);
+    this.fear = ease(this.fear, mood.dead ? 0 : mood.fear ?? 0, 5, dt);
     this.listen(p, own, dt, up);
     this.look(own, dt, flat);
   }
@@ -197,11 +212,11 @@ export class Goblin {
     for (const ear of this.ears) {
       const { side, sign } = ear;
       // Now and then one flicks by itself.
-      if (ear.twitch <= 0 && Math.random() < dt * 0.22) ear.twitch = 0.16;
+      if (ear.twitch <= 0 && this.dead < 0.1 && Math.random() < dt * 0.22) ear.twitch = 0.16;
       ear.twitch -= dt;
       const flick = ear.twitch > 0 ? 0.35 : 0;
       const shiver = this.fear * Math.sin(own * 47 + sign) * 0.035;
-      const lift = alert * 0.34 - this.fear * 0.62 - this.sleep * 0.75 - this.running * this.moving * 0.12
+      const lift = alert * 0.34 - this.fear * 0.62 - Math.max(this.sleep, this.dead) * 0.75 - this.running * this.moving * 0.12
         + clamp(-p.vy * 0.11, -0.5, 0.6) * this.air + jog + flick + shiver + Math.sin(own * 0.9 + sign) * 0.03;
       // An ear can turn further to its own side than across the face.
       const swivel = clamp(aim, sign > 0 ? -1.4 : -0.55, sign > 0 ? 0.55 : 1.4) * alert * up;
@@ -220,7 +235,7 @@ export class Goblin {
   private look(own: number, dt: number, flat: number): void {
     const { rig } = this;
     const blink = Math.sin(own * 1.3) > 0.992 || Math.sin(own * 0.71 + 2) > 0.996 ? 1 : 0;
-    this.shut = ease(this.shut, Math.max(blink, this.sleep), blink ? 45 : 20, dt);
+    this.shut = ease(this.shut, Math.max(blink, this.sleep, this.dead), blink ? 45 : 20, dt);
     // Eyes jump from thing to thing rather than drifting.
     const when = Math.floor(own * 0.8);
     const glance = Math.abs(Math.sin(when * 91.7)) > 0.6 ? Math.sin(when * 37.3) * 0.32 : 0;
