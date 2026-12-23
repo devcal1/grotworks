@@ -273,6 +273,9 @@ jitter, and a scripted crew with sonar gets through the canyon.
 *Goal: water takes the low rooms first, so the crew must choose what to give up.*
 
 - Todd approves drawings of the new layout before anything is built.
+  The first proposal, not yet approved, is `reference/sub-layout/`: a round hull 23 m long with three
+  decks. Sonar and crew loft on top; hold, pump and helm in the middle; diving lock and stores below;
+  and an engine room two decks tall. `shape.js` there has every measurement.
 - A rounded hull with decks above one another, joined by ladders and openings that water falls through.
 - Water, movement, collision and leaks on curved walls and stacked rooms. The finished helm is rebuilt
   to fit. Simulated crews are retuned.
