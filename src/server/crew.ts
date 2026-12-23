@@ -3,6 +3,7 @@ import type { WebSocket } from 'ws';
 import type { Hello, Refusal, ServerMessage } from '../net/protocol.ts';
 import { World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
+import { Recorder } from './recorder.ts';
 
 interface Seat {
   token: string;
@@ -24,11 +25,14 @@ export class Crew {
   readonly world: World;
   private seats: Seat[] = [];
   private emptySince: number;
+  private readonly recorder: Recorder | null;
 
-  constructor(code: string, now: number, docked = true) {
+  /** `record` is a folder to write its dives down in. */
+  constructor(code: string, now: number, docked = true, record?: string) {
     this.world = new World({ docked });
     this.code = code;
     this.emptySince = now;
+    this.recorder = record ? new Recorder(record, code) : null;
   }
 
   join(socket: WebSocket, hello: Hello): Seat | Refusal {
@@ -68,9 +72,14 @@ export class Crew {
     else return;
 
     this.world.step();
+    this.recorder?.step(this.world);
     const ratio = N.snapshotsPerSecond / N.stepsPerSecond;
     const { tick } = this.world;
     if (Math.floor(tick * ratio) !== Math.floor((tick - 1) * ratio)) this.broadcast();
+  }
+
+  close(): void {
+    this.recorder?.close();
   }
 
   expired(now: number): boolean {

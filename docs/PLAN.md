@@ -95,6 +95,8 @@ Todd has not ruled on these. They stand unless he says otherwise.
   who hooks on the winch cable (38 metres) while somebody aboard winds. Air flasks refill the sub's tank a little.
 - **A full hold** slows the climb. The **red lever** in the hold drops all but a quarter of it and blows the ballast for good.
 - **After a wipe** the crew chooses the same job in a new sub, or the dock. Salvage starts afresh on every dive.
+- **Leaks** come about half as often as at stage 9, because simulated crews that hesitate like people did nothing but hammer.
+  A ram opens three leaks against four players. Changed at stage 10.
 - **Hints** show only until a crew has come home once.
 
 ## What makes it fun
@@ -370,6 +372,8 @@ three depths hold up beside the diving references, but darker and scarier.
 `/clear`
 
 #### [ ] Stage 10: The playtest
+
+*Ready except for the public link, which waits for Todd to approve and install `cloudflared`. Then: the session.*
 
 *Goal: make the one test session count.*
 

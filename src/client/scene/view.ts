@@ -7,7 +7,7 @@ import { launch } from '../../sim/craft.ts';
 import { fromSub, menace, Prowler } from '../../sim/hunter.ts';
 import type { Patch } from '../../sim/damage.ts';
 import { roomAt, waterAt } from '../../sim/water.ts';
-import type { Player, Sub } from '../../sim/world.ts';
+import { DIALS, type Player, type Sub } from '../../sim/world.ts';
 import { BLACKOUT } from '../fate.ts';
 import { type Breath, Breathing } from '../breathing.ts';
 import { Afloat } from './afloat.ts';
@@ -46,7 +46,7 @@ const SEALIGHT = new THREE.Color('#5fb5ac');
 const FAR = { in: 60, out: 150 };
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, suits: level.pegs.map(() => 1), trip: new Voyage().is,
+  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
 });
 
 const nobody: Omit<Player, 'id'> = {

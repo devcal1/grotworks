@@ -12,9 +12,11 @@ import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
 import { View } from './scene/view.ts';
 import { Session, type TokenStore } from './session.ts';
+import { hostKey, TuningPanel } from './tuning-panel.ts';
 
 const query = new URLSearchParams(location.search);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
+const host = hostKey();
 
 /**
  * This tab's own token survives a refresh. The browser-wide copy lets someone who closed the
@@ -66,6 +68,7 @@ const sound = new Sound(SUB);
 const prompt = new Prompt();
 const fate = new Fate();
 const guide = new Guide();
+const panel = host ? new TuningPanel((dials) => session.tune(host, dials)) : null;
 const menu: Menu = new Menu({
   start: () => session.join(),
   join: (code) => session.join(cleanCode(code)),
@@ -158,6 +161,7 @@ async function run(): Promise<void> {
     const news = !able ? '' : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, now);
     prompt.advise(me && !me.dead && (able || me.lock) ? me : null, news, now);
     fate.update(me, latest, view.watching);
+    if (!controls.captured) panel?.update(session.status === 'playing' ? latest?.dials : undefined);
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view, elapsed / 1000);
     frames++;
   });

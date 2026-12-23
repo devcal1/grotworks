@@ -52,6 +52,12 @@
       <button id="leave">Leave crew</button>
       <p class="keys"><b>WASD</b> walk &ensp; <b>Space</b> jump &ensp; <b>C</b> or <b>Shift</b> crouch &ensp; <b>E</b> hold to work &ensp; <b>F</b> diver's lantern &ensp; <b>Esc</b> this menu</p>
     </section>
+    <form id="tuning" hidden>
+      <h2>Tuning</h2>
+      <p>Changes apply at once, for everyone.</p>
+      <div id="dials"></div>
+      <button type="button" id="dials-reset">Back to normal</button>
+    </form>
   </main>
   <div id="notice" role="status" hidden></div>
   <script type="module" src="/src/client/main.ts"></script>

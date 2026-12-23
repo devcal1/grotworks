@@ -114,8 +114,11 @@ export class Prowler {
     this.random = random;
   }
 
+  /** How quickly noise rouses it, as a multiple of the usual. */
+  private eager = 1;
   /** One step. `welcome` is whether the director will have it now. Returns the blow if it rams. */
-  step(c: Craft, noise: number, welcome: boolean, divers: Quarry[] = []): Strike | null {
+  step(c: Craft, noise: number, welcome: boolean, divers: Quarry[] = [], eager = 1): Strike | null {
+    this.eager = eager;
     const h = this.is;
     this.caught = null;
     this.listen(c, noise + divers.reduce((sum, d) => sum + d.noise, 0) * S.draw);
@@ -157,7 +160,7 @@ export class Prowler {
       if (far > 20 && !openWater(h, c)) heard *= 1 - H.muffled;
     }
     const over = heard - H.quiet;
-    h.interest = Math.max(0, Math.min(1, h.interest + (over > 0 ? over * H.rouse : (over / H.quiet) * H.forget) * STEP));
+    h.interest = Math.max(0, Math.min(1, h.interest + (over > 0 ? over * H.rouse * this.eager : (over / H.quiet) * H.forget) * STEP));
     // Having come this far, it will at least have a look.
     if (h.act === 'come' && h.mood === 'curious') h.interest = Math.max(h.interest, H.comeAt);
   }
@@ -170,7 +173,7 @@ export class Prowler {
     for (const d of divers) {
       const heard = d.noise / (1 + (awayFrom(h, d) / S.hearing) ** 2) * (openWater(h, d) ? 1 : S.muffled);
       const over = heard - S.quiet;
-      const scent = Math.max(0, Math.min(1, (this.scent.get(d.id) ?? 0) + (over > 0 ? over * S.rouse : -S.forget) * STEP));
+      const scent = Math.max(0, Math.min(1, (this.scent.get(d.id) ?? 0) + (over > 0 ? over * S.rouse * this.eager : -S.forget) * STEP));
       this.scent.set(d.id, scent);
       if (scent > (best ? this.scent.get(best.id)! : S.noticeAt)) best = d;
     }

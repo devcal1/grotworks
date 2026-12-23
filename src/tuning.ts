@@ -58,7 +58,7 @@ export const TUNING = {
   leaks: {
     /** Seconds before the first, then between them, at random within the range. */
     first: 14,
-    every: [26, 46],
+    every: [50, 90],
     /** Hull strain makes them come this many times sooner, on top of the usual. */
     strained: 1.6,
     /** Seconds of creaking at the very spot before a leak opens. */
@@ -79,10 +79,12 @@ export const TUNING = {
     downSeconds: 1.7,
     mercySeconds: 2.5,
   },
-  /** By how many are aboard, one to four: how often leaks come, and how fast they pour. */
+  /** By how many are aboard, one to four: how often leaks come, how fast they pour, and what a ram does. */
   crewed: {
-    pace: [0.5, 0.7, 1.15, 1.6],
+    pace: [0.5, 0.7, 1, 1.3],
     pour: [0.8, 1, 1.1, 1.2],
+    /** Leaks the hunter's ram opens. */
+    rammed: [1, 2, 2, 3],
   },
   air: {
     /** How long a full tank lasts a crew at rest, whatever its size. */

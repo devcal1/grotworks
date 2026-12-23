@@ -1,9 +1,9 @@
 import { type Input } from '../sim/movement.ts';
 import type { Patch } from '../sim/damage.ts';
-import type { Player, Sub } from '../sim/world.ts';
+import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -25,7 +25,14 @@ export interface InputMessage {
   inputs: Input[];
 }
 
-export type ClientMessage = Hello | InputMessage;
+/** Whoever holds the key printed when the server started may change how hard the game is, mid-dive. */
+export interface TuneMessage {
+  t: 'tune';
+  key: string;
+  dials: Dials;
+}
+
+export type ClientMessage = Hello | InputMessage | TuneMessage;
 
 export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version';
 
@@ -84,6 +91,14 @@ export function readClientMessage(text: string): ClientMessage | null {
       });
     }
     return { t: 'input', inputs };
+  }
+  if (m.t === 'tune' && typeof m.key === 'string' && typeof m.dials === 'object' && m.dials) {
+    const dials = {} as Dials;
+    for (const [k, [least, most]] of Object.entries(DIAL_RANGE) as [keyof Dials, [number, number]][]) {
+      if (!Number.isFinite(m.dials[k])) return null;
+      dials[k] = Math.max(least, Math.min(most, m.dials[k]));
+    }
+    return { t: 'tune', key: m.key, dials };
   }
   return null;
 }

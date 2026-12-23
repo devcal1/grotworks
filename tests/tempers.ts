@@ -1,0 +1,53 @@
+/** The kinds of crew that come to a playtest, for playing many dives at once. */
+import { BOTTOM, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
+
+export const TEMPERS = ['careful', 'careless', 'noisy', 'greedy'] as const;
+export type Temper = (typeof TEMPERS)[number];
+
+/** Pieces left for later at each stop, so that nobody has to clear the whole shelf first. */
+const some = (stop: Stop, pieces: number[]): Stop => ({ ...stop, pieces });
+
+export function crewOf(temper: Temper, size: number, seed: number): Salvors {
+  // Neighbouring seeds would otherwise begin with nearly the same numbers.
+  const s = ((seed * 7919 + size * 104729) % 2147483646) + 1;
+  let crew: Salvors;
+  if (temper === 'careful') crew = new Salvors(size, s, { job: 0, stops: [SHELF] });
+  else if (temper === 'careless') crew = new Salvors(size, s, { job: 0, stops: [SHELF] });
+  else if (temper === 'noisy') crew = new Salvors(size, s, { job: 0, stops: [SHELF], habit: 'loud' });
+  else crew = new Salvors(size, s, { job: 2, stops: [some(SHELF, [4, 5, 1, 7]), TRENCH, BOTTOM] });
+  // Nobody knows the sub on a first dive.
+  crew.dither = temper === 'careless' ? 6 : 3;
+  crew.shrugs = temper === 'careless' ? 0.25 : 0;
+  return crew;
+}
+
+export interface Outcome {
+  temper: Temper; size: number; seed: number;
+  end: 'home' | 'lost' | 'stuck';
+  minutes: number; air: number; brass: number; pieces: number;
+  deaths: number; causes: string[]; rams: number; visits: number; mended: number; dumped: number;
+  /** The most water aboard at once, in tonnes. */
+  wettest: number;
+  log: Record<string, number>;
+}
+
+export function play(temper: Temper, size: number, seed: number, minutes = 60): Outcome {
+  const crew = crewOf(temper, size, seed);
+  const { world } = crew;
+  let wettest = 0;
+  for (let i = 0; i < minutes * 6; i++) {
+    crew.play(10);
+    wettest = Math.max(wettest, world.volumes.reduce((a, b) => a + b, 0));
+    if (world.loss || world.voyage.is.phase === 'home') break;
+  }
+  const { loss, voyage: { is } } = world;
+  const tally = [...world.tally.values()];
+  return {
+    temper, size, seed, end: loss ? 'lost' : is.phase === 'home' ? 'home' : 'stuck',
+    minutes: (loss?.seconds ?? is.result?.seconds ?? minutes * 60) / 60, air: world.air,
+    brass: is.result ? is.result.worth + is.result.pay : 0, pieces: is.stowed.length,
+    deaths: tally.reduce((sum, t) => sum + t.deaths, 0), causes: loss?.deaths.map((d) => d.cause) ?? [],
+    rams: crew.rams.length, visits: crew.visits, mended: world.patches.length, dumped: is.result?.dumped ?? 0,
+    wettest, log: crew.log,
+  };
+}

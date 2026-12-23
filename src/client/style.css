@@ -30,6 +30,18 @@ button.main { font-size: 1.4rem; background: #a44e1f; border-color: #e08a45; }
 button.main:hover { background: #bd5d28; }
 input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
 .keys { opacity: 0.85; font-size: 1rem; margin-top: 1rem; }
+/* Only for whoever opened the server's own link. */
+#tuning {
+  position: absolute; right: clamp(1.5rem, 6vw, 6rem); top: 50%; transform: translateY(-50%); width: min(21rem, 80vw);
+  flex-direction: column; align-items: stretch; gap: 0.9rem; padding: 1.3rem 1.5rem; background: #1a1010e6; border: 2px solid #7a5232; border-radius: 4px;
+}
+#tuning h2 { margin: 0; font-size: 1.5rem; color: #ffb45e; }
+#tuning p { margin: -0.6rem 0 0; font-size: 1rem; opacity: 0.85; }
+#dials { display: grid; gap: 0.8rem; }
+#dials label { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 1rem; }
+#dials output { color: #ffcf7d; font-variant-numeric: tabular-nums; }
+#dials input { grid-column: 1 / -1; width: 100%; margin: 0; padding: 0; accent-color: #e08a45; }
+@media (max-width: 60rem) { #tuning { position: static; transform: none; } }
 #notice {
   position: fixed; left: 50%; top: 1.5rem; transform: translateX(-50%);
   padding: 0.5rem 1rem; background: #2b1b16d9; border-radius: 4px; font-size: 1.1rem;

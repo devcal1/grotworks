@@ -1,10 +1,10 @@
-import { type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
+import { type ClientMessage, type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
 import type { Patch } from '../sim/damage.ts';
 import { ahead } from '../sim/diving.ts';
 import { SUB } from '../sim/level.ts';
 import { type Body, type Input, stepBody, type Surroundings } from '../sim/movement.ts';
 import { surroundings } from '../sim/water.ts';
-import type { Player, Sub } from '../sim/world.ts';
+import type { Dials, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 
 /**
@@ -151,7 +151,12 @@ export class Session {
 
   private transmit: (text: string) => void = () => {};
 
-  private send(message: Hello | { t: 'input'; inputs: Input[] }): void {
+  /** Change how hard the game is. The server ignores it without the right key. */
+  tune(key: string, dials: Dials): void {
+    this.send({ t: 'tune', key, dials });
+  }
+
+  private send(message: ClientMessage): void {
     this.transmit(JSON.stringify(message));
   }
 

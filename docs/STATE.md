@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stage 9 is finished: the whole game can be played once through. A crew takes a job at the dock, steers a three-deck sub
+Stage 10 is under way: the game is ready for its playtest except for the public link. A crew takes a job at the dock, steers a three-deck sub
 down a dark canyon to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
@@ -11,6 +11,9 @@ down a dark canyon to a wreck, dives for salvage while mending what breaks, and 
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
 | `npm run check` | Types, build and all tests at once, about 30 seconds |
+| `npm run playtest` | The built game with a temporary public link. Needs `cloudflared`, which is not installed yet. See `PLAYTEST.md` |
+| `npm run review` | Sums up the newest recording; `-- --all` lists every event |
+| `npm run dives` | 72 simulated dives in under a minute, as a table. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck and the dock; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
@@ -64,7 +67,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
-- Simulated crews of two and four finish the whole dive, and lose it when they are careless or noisy. They take 10 to 16 minutes.
+- Of six simulated dives for each crew size, careful crews always get home; careless ones usually; greedy ones that go to the
+  bottom of the trench 1, 6 and 4 times for crews of two, three and four; and ones that ignore the hunter 1, 5 and 0. They take 10 to 28 minutes.
+- The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen and hunter, live.
+- `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   get through the canyon using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
 - On this computer about 150 to 260 fps everywhere measured, uncapped. A first visit downloads about 8 MB and later ones almost
@@ -94,6 +100,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
   `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
+- `tests/tempers.ts` says how careful, careless, noisy and greedy crews behave, and how long they dither. Bots know where every leak
+  is, so real crews will do worse.
+- `World.dials` are the live adjustments, multiples of `tuning.ts`. `recorder.ts` compares the world before and after each step.
 - `startServer({ docked: false })` starts crews already under way, which most tests and pictures want.
 - `stepBody` in `movement.ts` runs on server and browser alike. It takes `Surroundings`, which
   `water.ts` builds from water levels and hatches, so swimming is predicted too. Jets are decided
@@ -138,4 +147,4 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 10, the playtest.
+Stage 10: with Todd's approval, install `cloudflared`, try `npm run playtest` once from outside, then hold the session in `PLAYTEST.md`.

@@ -11,6 +11,9 @@
     "build": "vite build && node scripts/compress.ts",
     "start": "node src/server/main.ts",
     "check": "node scripts/check.ts",
+    "playtest": "node scripts/playtest.ts",
+    "dives": "node scripts/dives.ts",
+    "review": "node scripts/review.ts",
     "shots": "node scripts/shots.ts",
     "art": "node art/build.ts"
   },

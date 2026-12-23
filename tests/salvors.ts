@@ -15,6 +15,8 @@ export interface Stop { at: Place; pieces: number[] }
 
 export const SHELF: Stop = { at: { x: 601, y: -84, z: 124 }, pieces: [0, 1, 6, 4, 7, 5, 2, 3] };
 export const TRENCH: Stop = { at: { x: 604, y: -106, z: 157 }, pieces: [11, 14, 10, 9] };
+/** Everything at the bottom, as deep as the hull will bear. */
+export const BOTTOM: Stop = { at: { x: 605, y: -124, z: 163 }, pieces: [16, 17, 15, 13] };
 
 export class Salvors extends Crew {
   readonly job: number;
@@ -145,7 +147,9 @@ export class Salvors extends Crew {
     // Near enough, it is easier to back up than to turn round.
     const astern = far < 22 && Math.abs(off) > Math.PI / 2;
     const along = far * Math.cos(off);
-    const level = Math.max(-1, Math.min(1, (goal.y - c.y) * 0.25 - c.vy * 0.8));
+    // Clear of the shelf before going down past it.
+    const depth = far > 14 ? Math.max(goal.y, SHELF.at.y - 3) : goal.y;
+    const level = Math.max(-1, Math.min(1, (depth - c.y) * 0.25 - c.vy * 0.8));
     // Over the lip only once high enough.
     const high = c.y > goal.y - 4 || far < 12;
     const speed = !high || far < 2.5 ? -way * 0.4 : Math.max(-0.45, Math.min(0.6, (along * 0.09 - way * 0.35)));

@@ -121,6 +121,10 @@ export class Crew {
   visits = 0;
   protected helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
   protected readonly jobs = new Map<number, Job | null>();
+  /** Seconds a goblin stands about before each new job, as people do, and the smallest leak it bothers with. */
+  dither = 0;
+  shrugs = 0;
+  private readonly since = new Map<number, { key: string; at: number }>();
 
   constructor(size: number, habit: Habit, seed: number, docked = false) {
     this.world = new World({ random: seeded(seed), docked });
@@ -194,11 +198,14 @@ export class Crew {
       for (const leak of world.leaks) {
         // While hiding, one hammer at most, and only for a leak that cannot wait.
         if (this.hush && (leak.size < 0.4 || taken.size)) continue;
+        if (leak.size < this.shrugs) continue;
         const key = `leak ${leak.id}`;
         for (const spot of besides(leak)) {
           const far = stepsFrom(mapTo(cellOf(spot.x, spot.y, spot.z)), p);
           if (far < 0) continue;
-          const cost = far * CELL - leak.size * 8 + (taken.get(key) ?? 0) * 12;
+          // Whoever has started on one sees it through.
+          const mine = this.jobs.get(p.id)?.key === key ? 5 : 0;
+          const cost = far * CELL - leak.size * 8 + (taken.get(key) ?? 0) * 12 - mine;
           if (cost < bestCost) [best, bestCost] = [{ key, ...spot, look: leak }, cost];
         }
       }
@@ -209,10 +216,19 @@ export class Crew {
     return best;
   }
 
+  /** Is it still making up its mind about this? */
+  protected dithers(p: Player, key: string): boolean {
+    const now = this.world.tick * STEP;
+    const last = this.since.get(p.id);
+    if (last?.key !== key) this.since.set(p.id, { key, at: now });
+    return now - this.since.get(p.id)!.at < this.dither;
+  }
+
   protected act(p: Player): { buttons: number; yaw: number; pitch: number } {
     const job = this.jobs.get(p.id);
     const still = { buttons: 0, yaw: p.yaw, pitch: 0 };
     if (!job || p.dead) return still;
+    if (this.dither && this.dithers(p, job.key)) return still;
     if (p.post >= 0) {
       // Let go of the wrong post, or work the right one.
       const tap = this.world.tick % 6 < 3 ? BUTTON.use : 0;

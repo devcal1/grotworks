@@ -14,14 +14,14 @@ export class Director {
   private calm = 0;
   private mood: Temper = 'away';
 
-  step(leaks: Leak[], tonnes: number, mood: Temper, random: () => number): void {
+  step(leaks: Leak[], tonnes: number, mood: Temper, random: () => number, eager = 1): void {
     const now = Math.min(1, leaks.reduce((sum, l) => sum + D.perLeak * (0.3 + l.size), 0) + tonnes * D.perTonne + D.hunter[mood]);
     this.tension += (now - this.tension) * (1 - Math.exp(-STEP / (now > this.tension ? D.tighten : D.settle)));
     this.calm = now < 0.05 ? this.calm + STEP : 0;
     if (mood === 'away') {
       const [least, most] = D.betweenVisits as [number, number];
       if (this.mood !== 'away') this.rest = least + random() * (most - least);
-      this.rest -= STEP;
+      this.rest -= STEP * eager;
     }
     this.mood = mood;
   }

@@ -1,0 +1,114 @@
+/**
+ * Writes down what happens in one crew's dives, so that a problem can be traced afterwards. One JSON
+ * object to a line: `at` is seconds since the crew began. Read it with `npm run review`.
+ * Holds no names or addresses, only which goblin did what.
+ */
+import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
+import { join } from 'node:path';
+import { STEP } from '../sim/movement.ts';
+import { roomAt } from '../sim/water.ts';
+import type { World } from '../sim/world.ts';
+
+/** Where everyone and everything was, once a second. */
+export interface Moment {
+  t: 'moment'; at: number; phase: string;
+  /** x, y, z, heading. */
+  sub: number[];
+  noise: number; strain: number; water: number; air: number; leaks: number; tension: number;
+  hunter: { mood: string; act: string; interest: number; away: number } | null;
+  /** Goblins by look. `room` is as in Loss: -1 in a doorway or ashore, -2 outside. */
+  crew: { look: number; x: number; y: number; z: number; room: number; post: number; task: string | null; breath: number; dead: boolean; awake: boolean }[];
+}
+export interface Event { t: 'event'; at: number; what: string; [detail: string]: unknown }
+export type Entry = Moment | Event;
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+export class Recorder {
+  readonly file: string;
+  private readonly out: WriteStream;
+  /** What was so when last looked at. */
+  private was: ReturnType<typeof glance> | undefined;
+  private broken = false;
+
+  constructor(folder: string, code: string, when = new Date()) {
+    mkdirSync(folder, { recursive: true });
+    this.file = join(folder, `${when.toISOString().slice(0, 19).replaceAll(':', '-')}-${code}.jsonl`);
+    this.out = createWriteStream(this.file, { flags: 'a' });
+    // A full disk must not end anyone's dive.
+    this.out.on('error', (e) => {
+      if (!this.broken) console.error(`Recording stopped: ${e.message}`);
+      this.broken = true;
+    });
+  }
+
+  private write(entry: Entry): void {
+    if (!this.broken) this.out.write(`${JSON.stringify(entry)}\n`);
+  }
+
+  /** Look at the world after each step, and note whatever is new. */
+  step(world: World): void {
+    const at = round(world.tick * STEP);
+    const now = glance(world);
+    const was = this.was ?? { ...now, phase: '', players: new Map() };
+    this.was = now;
+    const say = (what: string, detail: object = {}) => this.write({ t: 'event', at, what, ...detail });
+    for (const [id, p] of now.players) {
+      const before = was.players.get(id);
+      const { look } = p;
+      if (!before) say('joined', { look });
+      else if (before.awake !== p.awake) say(p.awake ? 'reconnected' : 'dropped', { look });
+      if (before && before.dead !== p.dead) say(p.dead ? 'died' : 'woke', { look, ...(p.dead && { cause: p.dead, room: p.room }) });
+      if (before && before.out !== p.out) say(p.out ? 'went out' : 'came in', { look });
+      if (p.floored > (before?.floored ?? 0)) say('floored', { look });
+      if (p.pings > (before?.pings ?? 0)) say('pinged', { look });
+    }
+    for (const [id, p] of was.players) if (!now.players.has(id)) say('left', { look: p.look });
+    if (now.dials !== was.dials) say('dials', { ...world.dials });
+    if (now.phase !== was.phase || now.dive !== was.dive) say(now.phase, { dive: now.dive, job: now.job, crew: now.players.size });
+    else if (now.job !== was.job) say('took job', { job: now.job });
+    if (now.dive === was.dive) {
+      for (const id of now.leaks) if (!was.leaks.has(id)) say('leak', { id, room: world.harm.get(id)?.room, by: world.harm.get(id)?.by });
+      for (const id of was.leaks) if (!now.leaks.has(id)) say('mended', { id, tonnes: round(world.harm.get(id)?.tonnes ?? 0) });
+      if (now.stowed > was.stowed) say('stowed', { piece: world.voyage.is.stowed.at(-1), worth: world.voyage.worth });
+      if (now.stowed < was.stowed) say('dumped', { pieces: was.stowed - now.stowed });
+    }
+    if (now.running !== was.running) say(now.running ? 'engine on' : 'engine off');
+    if (now.mood !== was.mood) say('hunter', { mood: now.mood });
+    if (was.act === 'charge' && now.act === 'recover') say('rammed');
+    if (now.loss && !was.loss) say('lost', { loss: world.loss });
+    if (now.phase === 'home' && was.phase !== 'home') say('result', { result: world.voyage.is.result });
+    if (world.tick % Math.round(1 / STEP) === 0) this.write(moment(world, at));
+  }
+
+  close(): void {
+    this.out.end();
+  }
+}
+
+/** The few things whose changes are worth a line. */
+function glance(world: World) {
+  const { voyage: { is }, hunter } = world;
+  return {
+    phase: is.phase as string, job: is.job, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
+    running: world.craft.running, mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
+    players: new Map([...world.players.values()].map((p) => {
+      const t = world.tally.get(p.id);
+      return [p.id, { look: p.look, awake: p.awake, dead: p.dead, out: p.out, room: p.out ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0 }] as const;
+    })),
+  };
+}
+
+function moment(world: World, at: number): Moment {
+  const { craft: c, hunter: h } = world;
+  return {
+    t: 'moment', at, phase: world.voyage.is.phase, sub: [c.x, c.y, c.z, c.heading].map(round),
+    noise: round(c.noise), strain: round(c.strain), water: Math.round(world.volumes.reduce((a, b) => a + b, 0)), air: round(world.air),
+    leaks: world.leaks.length, tension: round(world.director.tension),
+    hunter: h.mood === 'away' ? null : { mood: h.mood, act: h.act, interest: round(h.interest), away: Math.round(Math.hypot(h.x - c.x, h.y - c.y, h.z - c.z)) },
+    crew: [...world.players.values()].map((p) => ({
+      look: p.look, x: round(p.x), y: round(p.y), z: round(p.z), room: p.out ? -2 : roomAt(world.level, p.x, p.y, p.z),
+      post: p.post, task: p.task, breath: round(p.breath), dead: !!p.dead, awake: p.awake,
+    })),
+  };
+}

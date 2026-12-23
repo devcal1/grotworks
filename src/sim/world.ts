@@ -40,6 +40,21 @@ export interface Player extends Body {
 /** What opened a leak: old age, the weight of the sea, a rock, or the hunter. */
 export type Harm = 'wear' | 'depth' | 'rock' | 'beast';
 
+/** Live adjustments to how hard the game is, each a multiple of what tuning.ts says. For playtests. */
+export interface Dials {
+  /** How often leaks open. */
+  leaks: number;
+  /** How fast they pour. */
+  water: number;
+  /** How long the oxygen lasts. */
+  air: number;
+  /** How often the hunter comes and how quickly noise rouses it. 0 sends it away. */
+  hunter: number;
+}
+export const DIALS: Dials = { leaks: 1, water: 1, air: 1, hunter: 1 };
+/** The least and most each may be. */
+export const DIAL_RANGE: Record<keyof Dials, [number, number]> = { leaks: [0, 3], water: [0.25, 3], air: [0.25, 4], hunter: [0, 3] };
+
 /** How a dive ended, for the crew to argue over. */
 export interface Loss {
   seconds: number;
@@ -76,6 +91,7 @@ export interface Sub extends Flooding {
   /** Air in each diving suit, 0 to 1. */
   suits: number[];
   trip: Trip;
+  dials: Dials;
 }
 
 export interface WorldOptions {
@@ -142,11 +158,13 @@ export class World {
   /** Air left in each diving suit. */
   readonly suits: number[];
   /** What each leak of this dive has done so far. */
-  private readonly harm = new Map<number, { room: number; born: number; ended: number; tonnes: number; by: Harm }>();
+  readonly harm = new Map<number, { room: number; born: number; ended: number; tonnes: number; by: Harm }>();
   craft = launch();
   private omen: ReturnType<typeof findSpot> = null;
   private prowler: Prowler;
   director = new Director();
+  /** Kept from one dive to the next. */
+  dials: Dials = { ...DIALS };
   /** Noise that is dying away, and noise made this step. */
   private racket = 0;
   private bustle = 0;
@@ -214,6 +232,7 @@ export class World {
       hunter: this.hunterSent(),
       suits: this.suits.map((s) => round(s)),
       trip: this.tripSent(),
+      dials: this.dials,
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
       loose: this.loose.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), vx: 0, vz: 0 })),
     };
@@ -377,7 +396,7 @@ export class World {
     // Divers bring their own.
     const living = everyone.filter((p) => !p.dead && !p.out);
     this.fillSuits(everyone);
-    if (!this.loss) this.air = Math.max(0, this.air - used(living.length, living.filter((p) => p.task && p.post < 0).length, everyone.length, STEP));
+    if (!this.loss) this.air = Math.max(0, this.air - used(living.length, living.filter((p) => p.task && p.post < 0).length, everyone.length, STEP / this.dials.air));
 
     for (const p of everyone) {
       if (p.dead) {
@@ -525,7 +544,7 @@ export class World {
   private stepLeaks(): void {
     const L = TUNING.leaks;
     const { strain } = this.craft;
-    if (this.leaking && !this.loss) this.nextLeak -= STEP * TUNING.crewed.pace[this.crew() - 1]! * (1 + strain * L.strained) * this.director.pace;
+    if (this.leaking && !this.loss) this.nextLeak -= STEP * TUNING.crewed.pace[this.crew() - 1]! * (1 + strain * L.strained) * this.director.pace * this.dials.leaks;
     // The hull is heard giving way before it does.
     if (this.leaking && !this.loss && !this.omen && this.nextLeak < L.omen && this.leaks.length < L.mostOpen) {
       this.omen = findSpot(this.level, this.leaks, this.patches, this.random);
@@ -572,13 +591,13 @@ export class World {
 
   /** The hunter, and the pacing of trouble as a whole. */
   private stepHunter(): void {
-    this.director.step(this.leaks, this.volumes.reduce((sum, v) => sum + v, 0), this.hunter.mood, this.random);
+    this.director.step(this.leaks, this.volumes.reduce((sum, v) => sum + v, 0), this.hunter.mood, this.random, this.dials.hunter);
     if (!this.prowling) return;
     const { craft, hunter } = this;
     const { id } = hunter.call;
     const divers = [...this.players.values()].filter((p) => p.out && !p.dead)
       .map((p): Quarry => ({ id: p.id, x: p.x, y: p.y + WAIST, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, noise: splash(p, craft) }));
-    const blow = this.prowler.step(craft, this.loss ? 0 : craft.noise, this.director.welcome && !this.loss, divers);
+    const blow = this.prowler.step(craft, this.loss || !this.dials.hunter ? 0 : craft.noise, this.director.welcome && !this.loss && this.dials.hunter > 0, this.dials.hunter ? divers : [], this.dials.hunter);
     if (blow) this.knock(blow, 'beast');
     const caught = this.prowler.caught !== null && this.players.get(this.prowler.caught);
     if (caught && this.mortal) this.kill(caught, 'taken');
@@ -603,7 +622,7 @@ export class World {
       const panels = this.level.panels.map((p) => {
         const middle = spotOn(p, 0.5, 0.5);
         return { p, away: Math.hypot(middle.x - x, middle.y - y, middle.z - z) };
-      }).sort((a, b) => a.away - b.away).slice(0, hard > C.floorAt ? 2 : 1);
+      }).sort((a, b) => a.away - b.away).slice(0, hard > C.floorAt ? (by === 'beast' ? TUNING.crewed.rammed[this.crew() - 1]! : 2) : 1);
       for (const { p } of panels) {
         const spot = findSpot({ ...this.level, panels: [p] }, this.leaks, this.patches, this.random);
         const leak = spot && this.addLeak(spot, by);
@@ -628,7 +647,7 @@ export class World {
     const { volumes } = this;
     for (const leak of this.leaks) {
       const before = volumes[leak.room]!;
-      volumes[leak.room] = Math.min(crammed(rooms[leak.room]!), before + inflow(leak) * TUNING.crewed.pour[this.crew() - 1]! * STEP);
+      volumes[leak.room] = Math.min(crammed(rooms[leak.room]!), before + inflow(leak) * TUNING.crewed.pour[this.crew() - 1]! * this.dials.water * STEP);
       this.harm.get(leak.id)!.tonnes += volumes[leak.room]! - before;
     }
     flow(this.level, volumes, this.open, STEP);

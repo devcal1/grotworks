@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -19,11 +20,24 @@ const TYPES: Record<string, string> = {
 
 export interface RunningServer {
   port: number;
+  /** Lets whoever has it change the tuning mid-dive. */
+  hostKey: string;
   crews: Map<string, Crew>;
   close(): Promise<void>;
 }
 
-export async function startServer(options: { port: number; host?: string; dev?: boolean; /** False starts every crew already under way, for tests and pictures. */ docked?: boolean }): Promise<RunningServer> {
+export interface ServerOptions {
+  port: number;
+  host?: string;
+  dev?: boolean;
+  /** False starts every crew already under way, for tests and pictures. */
+  docked?: boolean;
+  /** A folder to record every crew's dives in. */
+  record?: string;
+}
+
+export async function startServer(options: ServerOptions): Promise<RunningServer> {
+  const hostKey = randomBytes(9).toString('base64url');
   const crews = new Map<string, Crew>();
   let handle: (req: IncomingMessage, res: ServerResponse) => void = serveBuilt;
   const http = createServer((req, res) => handle(req, res));
@@ -41,7 +55,7 @@ export async function startServer(options: { port: number; host?: string; dev?: 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   http.on('upgrade', (req, socket, head) => {
     if (req.url?.split('?')[0] === SOCKET_PATH) {
-      sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, crews, options.docked));
+      sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, crews, options, hostKey));
     } else if (!options.dev) {
       socket.destroy();
     }
@@ -62,7 +76,10 @@ export async function startServer(options: { port: number; host?: string; dev?: 
     const now = performance.now();
     if (now - next > 500) next = now;
     for (; next <= now; next += stepMs) for (const crew of crews.values()) crew.step(now);
-    for (const crew of crews.values()) if (crew.expired(now)) crews.delete(crew.code);
+    for (const crew of crews.values()) if (crew.expired(now)) {
+      crew.close();
+      crews.delete(crew.code);
+    }
   }, 5);
 
   await new Promise<void>((resolve, reject) => {
@@ -72,10 +89,12 @@ export async function startServer(options: { port: number; host?: string; dev?: 
 
   return {
     port: (http.address() as { port: number }).port,
+    hostKey,
     crews,
     async close() {
       clearInterval(loop);
       clearInterval(heartbeat);
+      for (const crew of crews.values()) crew.close();
       for (const ws of sockets.clients) ws.terminate();
       await closeVite();
       http.closeAllConnections();
@@ -87,7 +106,9 @@ export async function startServer(options: { port: number; host?: string; dev?: 
 /** Connections that have not answered since the last heartbeat. */
 const silent = new WeakSet<WebSocket>();
 
-function welcome(ws: WebSocket, crews: Map<string, Crew>, docked?: boolean): void {
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record }: ServerOptions, hostKey: string): void {
   let crew: Crew | undefined;
   let seat: Exclude<ReturnType<Crew['join']>, string> | undefined;
 
@@ -105,19 +126,23 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, docked?: boolean): voi
       if (crew && seat) for (const input of message.inputs) crew.world.queueInput(seat.playerId, input);
       return;
     }
+    if (message.t === 'tune') {
+      if (crew && seat && same(message.key, hostKey)) crew.world.dials = message.dials;
+      return;
+    }
     if (seat) return;
     if (message.v !== PROTOCOL) return refuse('version');
 
     if (message.crew === undefined) {
       let code = makeCode();
       while (crews.has(code)) code = makeCode();
-      crew = new Crew(code, performance.now(), docked);
+      crew = new Crew(code, performance.now(), docked, record);
       crews.set(code, crew);
     } else {
       crew = crews.get(message.crew);
       // A returning crew outlives a server restart: the first one back reopens the room.
       if (!crew && message.token && isCode(message.crew)) {
-        crew = new Crew(message.crew, performance.now(), docked);
+        crew = new Crew(message.crew, performance.now(), docked, record);
         crews.set(message.crew, crew);
       }
       if (!crew) return refuse('no-crew');
