@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { TUNING } from '../../tuning.ts';
 
 /** Everything the scripts in art/ make, loaded before the first frame. */
 export interface Assets {
@@ -7,6 +8,10 @@ export interface Assets {
   room: THREE.BufferGeometry;
   /** Movable pieces by name. */
   props: Map<string, THREE.BufferGeometry>;
+  /** One rigged goblin for each of the crew's looks. Clone, never add directly. */
+  goblins: THREE.Object3D[];
+  /** Every goblin movement by name. See art/moves.py. */
+  moves: Map<string, THREE.AnimationClip>;
   /** Baked light for the room, stored as the square root of light / 2. */
   light: THREE.Texture;
   /** Brush strokes along the grain, and short dabs. See art/brushes.py for the channels. */
@@ -14,8 +19,10 @@ export interface Assets {
   dabs: THREE.Texture;
 }
 
+const model = (name: string): Promise<GLTF> => new GLTFLoader().loadAsync(`/models/${name}.glb`);
+
 async function geometries(name: string): Promise<Map<string, THREE.BufferGeometry>> {
-  const { scene } = await new GLTFLoader().loadAsync(`/models/${name}.glb`);
+  const { scene } = await model(name);
   const found = new Map<string, THREE.BufferGeometry>();
   scene.traverse((o) => {
     if (o instanceof THREE.Mesh) found.set(o.name, o.geometry);
@@ -35,11 +42,16 @@ export async function loadAssets(): Promise<Assets> {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   };
-  const [room, props, light, grain, dabs] = await Promise.all([
+  const [room, props, goblins, moves, light, grain, dabs] = await Promise.all([
     geometries('room'), geometries('props'),
+    Promise.all(Array.from({ length: TUNING.crew.max }, async (_, i) => (await model(`goblin-${i}`)).scene)),
+    model('goblin-moves'),
     // Models count texture rows from the top.
     picture('room-light', (t) => { t.flipY = false; t.anisotropy = 4; }),
     picture('brush-grain', brush), picture('brush-dabs', brush),
   ]);
-  return { room: room.get('room')!, props, light, grain, dabs };
+  return {
+    room: room.get('room')!, props, goblins, light, grain, dabs,
+    moves: new Map(moves.animations.map((clip) => [clip.name, clip])),
+  };
 }

@@ -13,9 +13,13 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 |---|---|
 | `brushes.py` | The two brush-stroke textures laid over every painted surface |
 | `props.py` | Pieces that move in the game: lantern, its chains, the ship's wheel |
+| `goblin.py` | One goblin of the crew, 0 to 3: sculpted, painted and rigged. The looks are listed at the top |
+| `moves.py` | Every goblin movement, and the player's own hands |
 | `room.py` | The whole fixed room as one mesh, and its baked light |
 | `grot/shape.py` | The building blocks: boards, turned shapes, tubes, rope, straps, rivets |
 | `grot/props_kit.py`, `grot/hull.py` | What is built from those blocks |
+| `grot/clay.py` | Sculpting by blending soft volumes, for living things |
+| `grot/rig.py` | The goblin skeleton, posing by hand and foot position, and rigged model files |
 | `grot/bake.py` | Packs the light map and bakes it in Cycles |
 | `grot/glb.py` | Writes compact model files |
 | `grot/stage.py` | `picture()` renders a model on its own, to judge it by |

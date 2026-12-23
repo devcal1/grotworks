@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 3**
+**Next stage: 4**
 
 ## How we work
 
@@ -40,7 +40,7 @@ stage says so.
 | Players' computers | Gaming PCs, 60 fps. Ordinary laptops are not a target |
 | Crew | Winnable with two, up to four. Solo starts, for development only |
 | Art | Original models built in Blender from scripts, with our own painted shader |
-| Goblin fallback | If scripted goblins fall short at stage 3, buy or commission a model |
+| Goblin fallback | Scripted goblins built at stage 3. Todd is deciding whether to keep them or buy or commission a model; the build does not wait |
 | Order | Prove the look, make it fun, then do the full art pass |
 | Testing | One playtest session |
 | Hosting | Todd's PC through a temporary link for the playtest, a small rented server later |
@@ -182,7 +182,7 @@ runs at 60 fps on this computer.
 
 `/clear`
 
-#### [ ] Stage 3: The goblin, and the look decision
+#### [x] Stage 3: The goblin, and the look decision
 
 *Goal: settle the riskiest piece of art early.*
 

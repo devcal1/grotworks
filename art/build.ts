@@ -15,6 +15,9 @@ const SCRIPTS: Record<string, string[]> = {
   'brush-dabs': ['brushes.py', '--', 'brush-dabs'],
   props: ['props.py'],
   room: ['room.py'],
+  // One script, once for each of the crew.
+  ...Object.fromEntries([0, 1, 2, 3].map((n) => [`goblin-${n}`, ['goblin.py', '--', String(n)]])),
+  'goblin-moves': ['moves.py'],
 };
 const names = Object.keys(SCRIPTS);
 

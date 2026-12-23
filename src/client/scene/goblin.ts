@@ -1,144 +1,237 @@
 import * as THREE from 'three/webgpu';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Player } from '../../sim/world.ts';
+import { Animator } from './animator.ts';
+import type { Assets } from './assets.ts';
 
-/** Four looks told apart by skin, cloth and ears. */
-const LOOKS = [
-  { skin: '#7fa636', cloth: '#b3402c', ear: 1.0, droop: 0.15 },
-  { skin: '#4f9a78', cloth: '#d79a2b', ear: 1.3, droop: -0.2 },
-  { skin: '#b59a3c', cloth: '#3f74a8', ear: 0.8, droop: 0.5 },
-  { skin: '#8a6aa0', cloth: '#5d8a3c', ear: 1.15, droop: -0.45 },
-];
+/** What a goblin is doing with its hands. Each is a clip laid over its legs. */
+export type Task = 'carry' | 'hammer' | 'station';
+
+/** What a goblin shows beyond where it is. Nothing in the simulation sets these before stage 4. */
+export interface Mood {
+  task?: Task;
+  /** Knocked flat. Turning it off makes the goblin get up. */
+  down?: boolean;
+  /** 0 calm, 1 terrified: ears flatten, eyes widen. */
+  fear?: number;
+}
+
+/** Metres covered by one cycle of each walking clip: reach / stance in art/moves.py. */
+const STRIDE = { walk: 0.6, run: 1.278, creep: 0.567 };
 
 /** Smoothly approach a value regardless of frame rate. */
-const ease = (from: number, to: number, rate: number, dt: number) => to + (from - to) * Math.exp(-rate * dt);
+export const ease = (from: number, to: number, rate: number, dt: number) => to + (from - to) * Math.exp(-rate * dt);
+const between = (low: number, high: number, v: number) => THREE.MathUtils.smoothstep(v, low, high);
+const clamp = THREE.MathUtils.clamp;
 
-/** A stand-in goblin made of simple shapes. Stage 3 replaces it with a rigged model. */
+/** A value on a spring, for ears that flop and settle. */
+class Spring {
+  at = 0;
+  private speed = 0;
+  step(target: number, dt: number, stiff = 160, damp = 13): number {
+    // Small steps: a slow frame must not fling an ear into orbit.
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 0.008) {
+      const h = Math.min(left, 0.008);
+      this.speed += ((target - this.at) * stiff - this.speed * damp) * h;
+      this.at += this.speed * h;
+    }
+    return this.at;
+  }
+}
+
+/** One of the crew, as others see it. */
 export class Goblin {
   readonly group = new THREE.Group();
-  private readonly body = new THREE.Group();
-  private readonly head = new THREE.Group();
-  private readonly legs: THREE.Group[] = [];
-  private readonly arms: THREE.Group[] = [];
-  private readonly ears: THREE.Group[] = [];
-  private readonly lids: THREE.Mesh[] = [];
-  private readonly droop: number;
+  mood: Mood = {};
+  /** Did it hit the floor since the last frame, and how fast? Others hear it. */
+  landed = 0;
+  private readonly rig: Animator;
+  private readonly held: { hammer: THREE.Object3D; bundle: THREE.Object3D };
+  private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0 };
+  private readonly ears = ['_r', '_l'].map((side, i) => ({
+    side, sign: i === 0 ? 1 : -1, lift: new Spring(), turn: new Spring(), tip: new Spring(), twitch: 0,
+  }));
+  /** The latest sound worth turning an ear to. */
+  private heard = { x: 0, y: 0, z: 0, strength: 0 };
+  private readonly seed: number;
   private stride = 0;
+  private moving = 0;
+  private running = 0;
   private squat = 0;
   private sleep = 0;
-  private swing = 0;
   private air = 0;
+  private lean = 0;
+  private fear = 0;
+  private shut = 0;
+  private fall = 0;
+  private lastYaw: number | null = null;
+  private floor: number | null = null;
+  private down: 'no' | 'falling' | 'rising' = 'no';
+  private downFor = 0;
 
-  constructor(look: number) {
-    const { skin, cloth, ear, droop } = LOOKS[look % LOOKS.length]!;
-    this.droop = droop;
-    const paint = (color: string, roughness = 0.75) => new THREE.MeshStandardNodeMaterial({ color, roughness });
-    const skinned = paint(skin, 0.6);
-    const clothed = paint(cloth, 0.9);
-    const leather = paint('#3a241a', 0.7);
-    const shirt = paint('#b9a083', 0.95);
-    const put = (parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material, at: number[], scale = [1, 1, 1]) => {
-      const mesh = new THREE.Mesh(shape, material);
-      mesh.position.set(at[0]!, at[1]!, at[2]!);
-      mesh.scale.set(scale[0]!, scale[1]!, scale[2]!);
+  constructor(look: number, assets: Assets, flesh: THREE.Material, painted: THREE.Material, seed: number) {
+    this.seed = seed * 7.31;
+    const model = clone(assets.goblins[look % assets.goblins.length]!);
+    model.traverse((o) => {
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      o.material = flesh;
+      o.castShadow = o.receiveShadow = true;
+      // Its bounds are those of the rest pose, which a flying goblin leaves.
+      o.frustumCulled = false;
+    });
+    this.group.add(model);
+    this.rig = new Animator(model, assets.moves);
+    const hold = (prop: string, bone: string) => {
+      const mesh = new THREE.Mesh(assets.props.get(prop)!, painted);
       mesh.castShadow = mesh.receiveShadow = true;
-      parent.add(mesh);
+      mesh.visible = false;
+      this.rig.bone(bone).add(mesh);
       return mesh;
     };
-    const ball = new THREE.SphereGeometry(1, 20, 14);
+    this.held = { hammer: hold('hammer', 'grip_r'), bundle: hold('bundle', 'carry') };
+  }
 
-    // Faces -Z, like yaw 0. Feet at the origin.
-    this.group.add(this.body);
-    put(this.body, ball, clothed, [0, 0.4, 0.03], [0.2, 0.17, 0.18]);
-    put(this.body, ball, shirt, [0, 0.58, 0.0], [0.19, 0.2, 0.15]);
-    put(this.body, new THREE.BoxGeometry(0.2, 0.2, 0.05), clothed, [0, 0.56, -0.135]);
-    put(this.body, new THREE.TorusGeometry(0.185, 0.026, 8, 24), leather, [0, 0.45, 0.02], [1, 0.9, 1]).rotation.x = Math.PI / 2;
-    for (const s of [-1, 1]) put(this.body, new THREE.BoxGeometry(0.045, 0.3, 0.33), clothed, [s * 0.1, 0.63, 0]);
-
-    // Head slung low and forward: the hunch.
-    this.head.position.set(0, 0.82, -0.1);
-    this.body.add(this.head);
-    put(this.head, ball, skinned, [0, 0.09, 0], [0.17, 0.165, 0.17]);
-    put(this.head, ball, skinned, [0, -0.015, -0.045], [0.125, 0.085, 0.13]);
-    const nose = put(this.head, new THREE.ConeGeometry(0.042, 0.2, 10), skinned, [0, 0.055, -0.22]);
-    nose.rotation.x = -Math.PI / 2 - 0.35;
-    put(this.head, ball, paint('#3b1c1a'), [0, -0.035, -0.145], [0.075, 0.013, 0.035]);
-    const white = new THREE.MeshStandardNodeMaterial({ color: '#f3dc7a', roughness: 0.25, emissive: '#6b4c10', emissiveIntensity: 0.5 });
-    for (const s of [-1, 1]) {
-      put(this.head, ball, white, [s * 0.07, 0.115, -0.138], [0.04, 0.036, 0.03]);
-      put(this.head, ball, paint('#120a08', 0.2), [s * 0.066, 0.112, -0.163], [0.014, 0.018, 0.01]);
-      const lid = put(this.head, ball, skinned, [s * 0.07, 0.118, -0.138], [0.046, 0.042, 0.037]);
-      this.lids.push(lid);
-      const brow = put(this.head, new THREE.CapsuleGeometry(0.018, 0.075, 4, 8), skinned, [s * 0.07, 0.162, -0.15]);
-      brow.rotation.z = Math.PI / 2 + s * 0.3;
-
-      const pivot = new THREE.Group();
-      pivot.position.set(s * 0.145, 0.1, 0.01);
-      this.head.add(pivot);
-      const flap = put(pivot, new THREE.ConeGeometry(0.085, 0.36 * ear, 12), skinned, [s * 0.16 * ear, 0, 0], [1, 1, 0.3]);
-      flap.rotation.z = -s * Math.PI / 2;
-      const inner = put(pivot, new THREE.ConeGeometry(0.055, 0.27 * ear, 12), paint('#a5574a'), [s * 0.14 * ear, 0, -0.018], [1, 1, 0.22]);
-      inner.rotation.z = -s * Math.PI / 2;
-      this.ears.push(pivot);
-
-      const arm = new THREE.Group();
-      arm.position.set(s * 0.2, 0.7, -0.02);
-      arm.rotation.z = s * 0.22;
-      this.body.add(arm);
-      put(arm, new THREE.CapsuleGeometry(0.045, 0.3, 4, 10), skinned, [0, -0.18, 0]);
-      put(arm, ball, leather, [0, -0.4, -0.01], [0.07, 0.085, 0.075]);
-      this.arms.push(arm);
-
-      const leg = new THREE.Group();
-      leg.position.set(s * 0.1, 0.36, 0.03);
-      this.group.add(leg);
-      put(leg, new THREE.CapsuleGeometry(0.065, 0.14, 4, 10), clothed, [0, -0.12, 0]);
-      put(leg, new THREE.CylinderGeometry(0.085, 0.08, 0.13, 12), leather, [0, -0.24, 0]);
-      put(leg, ball, leather, [0, -0.305, -0.055], [0.09, 0.06, 0.16]);
-      this.legs.push(leg);
-    }
+  /** Something made a noise. Loudness 1 is a dropped pot across the room. */
+  hear(at: { x: number; y: number; z: number }, loudness: number): void {
+    const far = Math.hypot(at.x - this.group.position.x, at.z - this.group.position.z);
+    const strength = clamp((loudness * 1.6) / (1 + far * 0.25), 0, 1);
+    if (strength > this.heard.strength) this.heard = { ...at, strength };
   }
 
   update(p: Player, time: number, dt: number): void {
-    this.group.position.set(p.x, p.y, p.z);
+    const { rig, mood } = this;
+    // Glide over stairs, but track jumps and falls exactly.
+    if (this.floor === null || !p.grounded || Math.abs(p.y - this.floor) > 0.5) this.floor = p.y;
+    else this.floor = ease(this.floor, p.y, 16, dt);
+    this.group.position.set(p.x, this.floor, p.z);
     this.group.rotation.y = p.yaw;
 
     const speed = Math.hypot(p.vx, p.vz);
     const ahead = -Math.sin(p.yaw) * p.vx - Math.cos(p.yaw) * p.vz;
-    this.stride += (ahead < -0.1 ? -speed : speed) * dt * 4.2;
-    this.swing = ease(this.swing, p.grounded ? Math.min(speed / 3, 1) : 0, 12, dt);
-    this.squat = ease(this.squat, p.crouched ? 1 : 0, 14, dt);
-    this.sleep = ease(this.sleep, p.awake ? 0 : 1, 5, dt);
-    this.air = ease(this.air, p.grounded ? 0 : 1, 12, dt);
+    const left = -Math.cos(p.yaw) * p.vx + Math.sin(p.yaw) * p.vz;
+    const back = ahead < -0.15 * speed ? -1 : 1;
+    this.moving = ease(this.moving, between(0.08, 0.7, speed), 14, dt);
+    this.running = ease(this.running, between(1.5, 2.6, speed), 10, dt);
+    this.squat = ease(this.squat, p.crouched ? 1 : 0, 13, dt);
+    this.sleep = ease(this.sleep, p.awake ? 0 : 1, 4, dt);
+    this.landed = 0;
+    if (!p.grounded) this.fall = Math.max(0, -p.vy);
+    else if (this.fall > 0) {
+      this.landed = this.fall > 2 ? this.fall : 0;
+      this.fall = 0;
+    }
+    // Only a real jump or fall throws the arms up, not the lip of a step.
+    this.air = ease(this.air, p.grounded ? 0 : 1, p.grounded ? 16 : 11, dt);
 
-    const step = Math.sin(this.stride);
-    const breath = Math.sin(time * 2 + p.id) * 0.006;
-    this.body.position.y = breath - this.squat * 0.24 + Math.abs(step) * 0.035 * this.swing - this.sleep * 0.05;
-    this.body.rotation.x = -0.12 - this.squat * 0.45 - this.swing * 0.1 - this.sleep * 0.15;
-    this.body.rotation.z = Math.cos(this.stride) * 0.05 * this.swing;
-    this.head.rotation.x = p.pitch * 0.7 * (1 - this.sleep) + 0.12 + this.squat * 0.45 - this.sleep * 0.6;
+    // One stride position shared by every gait, so blending between them keeps feet in step.
+    const cycle = THREE.MathUtils.lerp(THREE.MathUtils.lerp(STRIDE.walk, STRIDE.run, this.running), STRIDE.creep, this.squat);
+    this.stride += (back * speed * dt) / cycle;
 
-    [-1, 1].forEach((s, i) => {
-      const leg = this.legs[i]!;
-      leg.rotation.x = step * s * 0.75 * this.swing + this.air * s * 0.4;
-      leg.scale.y = 1 - this.squat * 0.45;
-      leg.position.y = 0.36 * leg.scale.y;
-      const arm = this.arms[i]!;
-      arm.rotation.x = -step * s * 0.7 * this.swing + 0.15 + this.squat * 0.5;
-      arm.rotation.z = s * (0.22 + this.air * 1.3);
-      const ear = this.ears[i]!;
-      const twitch = Math.max(0, Math.sin(time * 0.9 + p.id * 2 + i * 1.7) - 0.96) * 5;
-      ear.rotation.z = s * (0.3 - this.droop + twitch - this.sleep * 0.9 + this.air * 0.5);
-      ear.rotation.y = s * -0.35;
-      this.lids[i]!.position.y = 0.118 + (1 - this.sleep) * 0.03;
-      this.lids[i]!.visible = this.sleep > 0.3 || Math.sin(time * 1.3 + p.id * 5) > 0.995;
-    });
+    rig.reset();
+    const own = time + this.seed;
+    rig.lay('idle', own / rig.seconds('idle'));
+    rig.lay('walk', this.stride, this.moving);
+    rig.lay('run', this.stride, this.moving * this.running);
+    // Fear makes anyone cower.
+    rig.lay('crouch', own / rig.seconds('crouch'), Math.max(this.squat, this.fear * 0.42 * (1 - this.moving)));
+    rig.lay('creep', this.stride, this.squat * this.moving);
+    rig.lay('air', own / rig.seconds('air'), this.air * (1 - this.squat * 0.6));
+    for (const task of ['carry', 'hammer', 'station'] as const) {
+      this.weight[task] = ease(this.weight[task], mood.task === task ? 1 : 0, 12, dt);
+      rig.lay(task, own / rig.seconds(task), this.weight[task]);
+    }
+    this.held.hammer.visible = this.weight.hammer > 0.4;
+    this.held.bundle.visible = this.weight.carry > 0.4;
+    rig.lay('sleep', own / rig.seconds('sleep'), this.sleep);
+
+    // Point the legs where it is going and keep the chest where it is looking.
+    const way = speed > 0.3 ? clamp(Math.atan2(left * back, Math.abs(ahead)), -1.1, 1.1) : 0;
+    this.lean = ease(this.lean, way * this.moving, 10, dt);
+    rig.bone('hips').rotateY(this.lean * 0.75);
+    rig.bone('spine').rotateY(-this.lean * 0.4);
+    rig.bone('chest').rotateY(-this.lean * 0.35);
+
+    const flat = this.fallOver(dt);
+    const up = (1 - this.sleep) * (1 - flat);
+    // Looking up and down is shared out from the waist to the head.
+    rig.bone('chest').rotateX(p.pitch * 0.16 * up);
+    rig.bone('neck').rotateX(p.pitch * 0.24 * up);
+    rig.bone('head').rotateX(p.pitch * 0.42 * up);
+
+    this.fear = ease(this.fear, mood.fear ?? 0, 5, dt);
+    this.listen(p, own, dt, up);
+    this.look(own, dt, flat);
+  }
+
+  /** Knocked over, lying there, and getting up. Returns how far from upright it is. */
+  private fallOver(dt: number): number {
+    const { rig, mood } = this;
+    if (mood.down && this.down !== 'falling') [this.down, this.downFor] = ['falling', 0];
+    if (!mood.down && this.down === 'falling' && this.downFor >= rig.seconds('knocked')) [this.down, this.downFor] = ['rising', 0];
+    if (this.down === 'no') return 0;
+    this.downFor += dt;
+    const falling = this.down === 'falling';
+    const part = this.downFor / rig.seconds(falling ? 'knocked' : 'rise');
+    if (!falling && part >= 1) {
+      this.down = 'no';
+      return 0;
+    }
+    rig.lay(falling ? 'knocked' : 'rise', Math.min(part, 1), falling ? Math.min(this.downFor / 0.08, 1) : 1 - between(0.85, 1, part));
+    return falling ? Math.min(this.downFor / 0.08, 1) : 1 - between(0.6, 1, part);
+  }
+
+  /** Ears droop asleep, flatten in fear, fly up in a fall, and swivel towards sounds. */
+  private listen(p: Player, own: number, dt: number, up: number): void {
+    const { heard } = this;
+    heard.strength = Math.max(0, heard.strength - dt * 0.55);
+    const toward = Math.atan2(-(heard.x - p.x), -(heard.z - p.z)) - p.yaw;
+    const aim = Math.atan2(Math.sin(toward), Math.cos(toward));
+    const alert = between(0.05, 0.35, heard.strength) * (1 - this.fear * 0.6);
+    const turning = this.lastYaw === null || dt === 0 ? 0 : clamp(Math.atan2(Math.sin(p.yaw - this.lastYaw), Math.cos(p.yaw - this.lastYaw)) / dt, -8, 8);
+    this.lastYaw = p.yaw;
+    const jog = Math.sin(this.stride * Math.PI * 4) * this.moving * (0.05 + this.running * 0.09);
+
+    for (const ear of this.ears) {
+      const { side, sign } = ear;
+      // Now and then one flicks by itself.
+      if (ear.twitch <= 0 && Math.random() < dt * 0.22) ear.twitch = 0.16;
+      ear.twitch -= dt;
+      const flick = ear.twitch > 0 ? 0.35 : 0;
+      const shiver = this.fear * Math.sin(own * 47 + sign) * 0.035;
+      const lift = alert * 0.34 - this.fear * 0.62 - this.sleep * 0.75 - this.running * this.moving * 0.12
+        + clamp(-p.vy * 0.11, -0.5, 0.6) * this.air + jog + flick + shiver + Math.sin(own * 0.9 + sign) * 0.03;
+      // An ear can turn further to its own side than across the face.
+      const swivel = clamp(aim, sign > 0 ? -1.4 : -0.55, sign > 0 ? 0.55 : 1.4) * alert * up;
+      const pinned = -sign * (this.fear * 0.75 + this.running * this.moving * 0.22 + this.sleep * 0.2);
+      const l = ear.lift.step(lift, dt);
+      const t = ear.turn.step(swivel + pinned - turning * 0.035, dt);
+      // The tip trails behind the root.
+      const trail = ear.tip.step(l, dt, 90, 7) - l;
+      this.rig.bone(`ear${side}`).rotation.set(0, t, sign * l, 'YZX');
+      this.rig.bone(`eartip${side}`).rotation.set(0, t * 0.25, sign * (trail * 1.5 - this.fear * 0.3 - this.sleep * 0.2 + alert * 0.08), 'YZX');
+    }
+    // The head follows a sharp noise a little, after the ears.
+    this.rig.bone('head').rotateY(clamp(aim, -0.9, 0.9) * alert * 0.4 * up);
+  }
+
+  private look(own: number, dt: number, flat: number): void {
+    const { rig } = this;
+    const blink = Math.sin(own * 1.3) > 0.992 || Math.sin(own * 0.71 + 2) > 0.996 ? 1 : 0;
+    this.shut = ease(this.shut, Math.max(blink, this.sleep), blink ? 45 : 20, dt);
+    // Eyes jump from thing to thing rather than drifting.
+    const when = Math.floor(own * 0.8);
+    const glance = Math.abs(Math.sin(when * 91.7)) > 0.6 ? Math.sin(when * 37.3) * 0.32 : 0;
+    for (const side of ['_r', '_l']) {
+      const eye = rig.bone(`eye${side}`);
+      eye.rotation.y = ease(eye.rotation.y, glance * (1 - this.sleep), 30, dt);
+      rig.bone(`lid${side}`).rotation.x = -this.shut * 1.25 + (1 - this.shut) * Math.max(this.fear, flat * 0.7) * 0.42;
+    }
   }
 
   dispose(): void {
+    // Models and materials are shared by the whole crew; only the skeleton is this goblin's own.
     this.group.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      o.material.dispose();
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
     });
   }
 }

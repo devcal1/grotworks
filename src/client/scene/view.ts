@@ -7,10 +7,11 @@ import type { Player } from '../../sim/world.ts';
 import { type Assets, loadAssets } from './assets.ts';
 import { Dust } from './dust.ts';
 import { Flood } from './flood.ts';
-import { Goblin } from './goblin.ts';
+import { Goblin, type Mood } from './goblin.ts';
+import { Hands } from './hands.ts';
 import { Lantern } from './lantern.ts';
 import { grade } from './grade.ts';
-import { bakedLevel, paintedMaterial } from './painted.ts';
+import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
 import { Porthole } from './porthole.ts';
 import { buildRoom } from './room.ts';
 
@@ -28,8 +29,16 @@ export class View {
   private readonly dust: Dust;
   private readonly wheel: THREE.Object3D;
   private readonly goblins = new Map<number, Goblin>();
+  private hands: Hands | null = null;
+  private readonly painted: THREE.Material;
+  private readonly flesh: THREE.Material;
+  private readonly assets: Assets;
+  /** What each goblin is up to, by player. Later stages fill this in from the simulation. */
+  readonly moods = new Map<number, Mood>();
   /** Fixes the camera somewhere, for screenshots. */
   still: { at: [number, number, number]; yaw: number; pitch: number } | null = null;
+  /** Stand-ins drawn instead of the crew, for screenshots. */
+  cast: Player[] | null = null;
   private eye = eyeHeight(false);
   private floor: number | null = null;
   private bob = 0;
@@ -45,7 +54,9 @@ export class View {
     this.scene.fogNode = fog(color(GLOOM), densityFogFactor(0.025));
     // For goblins and moving props. The room has its soft light baked in and ignores this.
     this.scene.add(new THREE.HemisphereLight('#7d74b8', '#4a3440', 0.9));
-    const painted = paintedMaterial(assets);
+    this.assets = assets;
+    this.flesh = fleshMaterial(assets);
+    const painted = this.painted = paintedMaterial(assets);
     this.lanterns = level.fittings.lanterns.map((at, i) => new Lantern(at, i, assets, painted));
     const room = buildRoom(level, assets, this.lanterns.filter((l) => l.light.castShadow).map((l) => l.light));
     this.wheel = room.wheel;
@@ -80,10 +91,16 @@ export class View {
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2';
   }
 
-  draw(self: Body | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number): void {
+  /** Something made a noise at a place; every goblin in earshot turns an ear. */
+  hear(at: { x: number; y: number; z: number }, loudness: number): void {
+    for (const goblin of this.goblins.values()) goblin.hear(at, loudness);
+  }
+
+  draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number): void {
     for (const lantern of this.lanterns) lantern.update(time);
     const main = this.lanterns[0]!;
     bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
+    flameAt.value.copy(main.flame);
     this.flood.setLamp(main.flame, main.flicker);
     // The lantern hanging over the bilge, for its reflection.
     const bilge = this.lanterns[2]!;
@@ -94,6 +111,7 @@ export class View {
     // Nobody steers yet: the wheel just worries at its rope.
     this.wheel.rotation.x = Math.sin(time * 0.31) * 0.12 + Math.sin(time * 0.83) * 0.03;
 
+    if (this.cast) others = this.cast;
     const present = new Set(others.map((p) => p.id));
     for (const [id, goblin] of this.goblins) {
       if (present.has(id)) continue;
@@ -104,11 +122,15 @@ export class View {
     for (const player of others) {
       let goblin = this.goblins.get(player.id);
       if (!goblin) {
-        goblin = new Goblin(player.look);
+        goblin = new Goblin(player.look, this.assets, this.flesh, this.painted, player.id);
         this.goblins.set(player.id, goblin);
         this.scene.add(goblin.group);
       }
+      goblin.mood = this.moods.get(player.id) ?? {};
       goblin.update(player, time, dt);
+      if (!goblin.landed) continue;
+      // Everyone but the one who landed.
+      for (const [id, other] of this.goblins) if (id !== player.id) other.hear(player, goblin.landed * 0.15);
     }
 
     if (this.still) {
@@ -120,7 +142,23 @@ export class View {
       this.camera.rotation.set(-0.08, -0.95 + Math.sin(time * 0.15) * 0.06, 0);
       this.floor = null;
     }
+    this.showHands(self, time, dt);
     this.pipeline.render();
+  }
+
+  private showHands(self: Player | null, time: number, dt: number): void {
+    if (this.hands && this.hands.look !== self?.look) {
+      this.scene.remove(this.hands.group);
+      this.hands.dispose();
+      this.hands = null;
+    }
+    if (!self) return;
+    if (!this.hands) {
+      this.hands = new Hands(self.look, this.assets, this.flesh, this.painted);
+      this.scene.add(this.hands.group);
+    }
+    this.hands.group.visible = !this.still;
+    this.hands.update(self, this.camera, this.moods.get(self.id) ?? {}, time, dt);
   }
 
   private placeEyes(self: Body, look: { yaw: number; pitch: number }, dt: number): void {

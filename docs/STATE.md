@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stage 2 is finished: up to four stand-in goblins walk around one room at final quality. Its
-timber, brushwork, light and water set the standard for the rest of the game.
+Stage 3 is finished: up to four rigged goblins, each with its own face, build and clothes, live in
+the finished room. Players see their own hands. Nothing to do in there yet; stage 4 is the first game.
 
 ## Running it
 
@@ -11,7 +11,7 @@ timber, brushwork, light and water set the standard for the rest of the game.
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
 | `npm run check` | Types, build and all tests at once, about 10 seconds |
-| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--room` shows only the room, from fixed spots. `--webgl` tests the fallback |
+| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--room` shows only the room. `--goblins` poses the crew, every movement and the player's hands; `--goblins=run,hit` takes only those. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
 Add to the address: `lag=80&jitter=40` for a pretend slow connection (milliseconds each way),
@@ -24,7 +24,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   that goblins can wade into and out of.
 - One painted material for everything built, one swinging lantern with live shadows, two fixed
   lanterns and window light baked in, murky sea outside, floodwater, dust and a colour grade.
-- On this computer, about 215 fps with WebGPU in the empty room and about 170 with four goblins.
+- Four goblins sharing one skeleton: bosun, stoker, cook and diver. They walk, run, crouch, creep,
+  jump, sleep, get knocked over and get up, and can carry, hammer or work a station while moving.
+- Ears turn to sounds (for now, a crewmate landing), flatten in fear and flop with movement.
+- On this computer, about 195 fps with WebGPU and four goblins in view.
   The WebGL 2 fallback looks the same.
 
 ## How it fits together
@@ -36,14 +39,22 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `src/client/session.ts` is all of the browser's netcode, with no rendering.
 - `src/client/scene/` only draws. `painted.ts` is the look: colour, edge wear and metal come from
   the model, brushwork from two stroke textures, soft light from the light map.
+- `goblin.ts` draws a crewmate and `hands.ts` the player's own arms. Both lay clips over each other
+  with `animator.ts`; a clip moves only the bones it lists, so tasks work over any walk.
+- To make a goblin act, set its `Mood` in `View.moods`: a task, `down`, and `fear`. `View.hear()`
+  makes a noise for ears. Only screenshots set moods today; stage 4 should fill them from `World`.
+- A replacement goblin needs the bones and clips listed in `tests/models.test.ts`, with each bone's
+  axes lined up with the game's at rest.
 - `flood.ts` takes any rectangle, a `level` that can rise, and up to two lamps. Stage 4 can use it.
 
 ## Known limits
 
-- Goblins are still plain stand-ins, and look it beside the room. Stage 3 replaces them.
+- Whether to keep these goblins or buy or commission one is Todd's open decision (see the plan).
+- Faces do not change expression beyond eyes and lids. That is stage 13.
+- Station hands work an imaginary wheel; they do not reach for the real one yet.
 - The room is one fixed mesh with baked light. Anything that will move, break or float later
   must be its own model, like the wheel, and lit live.
-- The room model is about 16 MB. Browsers download it again on each visit, because the server
+- The room model is about 16 MB and the goblins about 10 MB more. Browsers download it again on each visit, because the server
   does not yet compress files or let browsers keep them. Fix before the stage 10 playtest.
 - Small clutter (buckets, rope coils, leaning poles, shelves, pipes) does not block goblins.
 - Goblins walk through each other. Shoving would need predicting other players.
@@ -53,4 +64,4 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 3, the goblin and the look decision.
+Stage 4, the sub floods.

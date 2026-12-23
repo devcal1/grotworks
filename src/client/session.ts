@@ -49,6 +49,8 @@ export class Session {
 
   private seq = 0;
   private pending: Input[] = [];
+  /** Which of the crew's looks is ours. */
+  private look = 0;
   private body: Body | null = null;
   private before: Body | null = null;
   /** What is left of past prediction errors, faded out so corrections never jerk the view. */
@@ -181,6 +183,7 @@ export class Session {
   /** Accept the server's word on our goblin, then replay the inputs it has not seen yet. */
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
+    this.look = me.look;
     const body = bodyOf(me);
     for (const input of this.pending) stepBody(body, input, boxes);
     if (this.body && this.before) {
@@ -215,13 +218,13 @@ export class Session {
   }
 
   /** Our own goblin, `part` of the way (0 to 1) from the previous step to the latest. */
-  self(part: number): Body | null {
+  self(part: number): Player | null {
     if (!this.body || !this.before) return null;
     const mix = blend(this.before, this.body, part);
     mix.x += this.slip.x;
     mix.y += this.slip.y;
     mix.z += this.slip.z;
-    return mix;
+    return { ...mix, id: this.id, look: this.look, awake: true, seq: this.seq };
   }
 
   /** Everyone else, slightly in the past so there is always a next position to move towards. */

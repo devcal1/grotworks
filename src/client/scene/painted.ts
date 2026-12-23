@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { attribute, bumpMap, float, lights, mix, normalWorld, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, bumpMap, float, lights, cameraPosition, mix, normalGeometry, normalWorld, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import type { Assets } from './assets.ts';
 
 /** Height below which timber is dark and shiny with bilge water. Shared by every painted thing. */
 export const wetLine = uniform(-10);
+/** Where the main lantern's flame is, so thin ears can glow when it is behind them. */
+export const flameAt = uniform(new THREE.Vector3());
 /** Brightness of the baked light, so it can breathe with the lanterns. */
 export const bakedLevel = uniform(1);
 
@@ -61,5 +63,48 @@ export function paintedMaterial(assets: Assets, baked?: { live: THREE.Light[] })
     material.lightMapNode = light.mul(lift).mul(bakedLevel).mul(Math.PI);
     material.lightsNode = lights(baked.live);
   }
+  return material;
+}
+
+/**
+ * The same paint for living things. Their models carry no grain direction, so short dabs are laid
+ * on from three sides of the rest pose and move with the skin. Ears let lantern light through.
+ */
+export function fleshMaterial(assets: Assets): THREE.MeshStandardNodeMaterial {
+  const material = new THREE.MeshStandardNodeMaterial();
+  const tintWear = attribute<'vec4'>('_tint', 'vec4');
+  const kind = attribute<'vec4'>('_mat', 'vec4');
+  const tint = tintWear.xyz.mul(tintWear.xyz);
+  const metal = kind.x;
+  const thin = kind.z;
+
+  const sides = normalGeometry.abs().pow(vec3(4));
+  const share = sides.div(sides.x.add(sides.y).add(sides.z));
+  const laid = (scale: number) => {
+    const p = positionGeometry.mul(scale);
+    return texture(assets.dabs, p.zy).mul(share.x).add(texture(assets.dabs, p.xz).mul(share.y)).add(texture(assets.dabs, p.xy).mul(share.z));
+  };
+  const broad = laid(1.7);
+  const fine = laid(5.3);
+  const stroke = broad.r.sub(0.5).mul(0.75).add(fine.r.sub(0.5).mul(0.3));
+  const warmth = smoothstep(-0.25, 0.25, stroke);
+  const mixed = tint.mul(mix(vec3(0.72, 0.66, 0.8), vec3(1.26, 1.22, 1.1), warmth));
+  const rubbed = smoothstep(0.45, 0.85, tintWear.w.add(stroke.mul(0.8))).clamp();
+  const pale = mix(tint.mul(1.55).add(vec3(0.03, 0.024, 0.016)), tint.mul(2.1).add(vec3(0.05)), metal);
+  const painted = mix(mixed, pale, rubbed.mul(0.7));
+
+  const wet = smoothstep(0.06, -0.02, positionWorld.y.sub(wetLine).add(stroke.mul(0.1)));
+  material.colorNode = painted.mul(mix(vec3(1), vec3(0.5, 0.58, 0.6), wet));
+  material.roughnessNode = mix(kind.y.sub(stroke.mul(0.25)), float(0.25), wet.mul(0.8)).clamp(0.1, 1);
+  material.metalnessNode = metal.mul(0.55);
+  material.normalNode = bumpMap(broad.g.add(fine.g.mul(0.3)), float(0.35));
+
+  // A cool edge of light, strongest from above, lifts them off dark timber.
+  const toEye = cameraPosition.sub(positionWorld).normalize();
+  const rim = normalWorld.dot(toEye).clamp().oneMinus().pow(3).mul(normalWorld.y.mul(0.5).add(0.6));
+  const toFlame = flameAt.sub(positionWorld);
+  const behind = normalWorld.dot(toFlame.normalize()).negate().clamp();
+  const through = vec3(1, 0.3, 0.1).mul(behind.mul(thin).mul(3.2)).div(toFlame.dot(toFlame).add(0.6));
+  material.emissiveNode = painted.add(0.02).mul(vec3(0.42, 0.36, 0.85)).mul(rim.mul(0.55)).add(through.mul(tint.add(0.12))).add(tint.mul(kind.w.mul(0.16)));
   return material;
 }
