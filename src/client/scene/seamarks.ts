@@ -129,7 +129,7 @@ export class Seamarks {
 }
 
 /** A lamp far off: bigger than it should be, so that it can be seen, and dimmed only slowly by thick air. */
-class Glow {
+export class Glow {
   readonly sprite: THREE.Sprite;
   private readonly bright = uniform(1);
   private readonly size: number;

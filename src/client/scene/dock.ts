@@ -44,7 +44,7 @@ export class Dock {
   private readonly sub: THREE.Object3D;
   private readonly wing: Wing;
 
-  constructor(level: SubLevel, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, ship: THREE.BufferGeometry, borrowed: THREE.PointLight[]) {
+  constructor(level: SubLevel, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, ship: THREE.BufferGeometry, theirs: THREE.BufferGeometry, borrowed: THREE.PointLight[]) {
     this.borrowed = borrowed.map((light) => ({ light, home: light.position.clone() }));
     this.lanterns = LAMPS.map((l, i) => new Lantern(l, i + 4, assets, painted));
     // Out here the bars of the cage would throw shadows as big as houses.
@@ -146,7 +146,7 @@ export class Dock {
     });
     this.group.add(this.tin.mesh, warning.mesh);
 
-    this.wing = new Wing(assets, boards, lit, ship, TIDE);
+    this.wing = new Wing(assets, boards, lit, ship, theirs, TIDE);
     this.group.add(this.wing.group);
 
     this.sub = sub;
@@ -234,7 +234,7 @@ export class Dock {
 }
 
 /** A job on a torn piece of paper. `index` says which of the papers. */
-export function paintNote(g: CanvasRenderingContext2D, w: number, h: number, job: Pick<Job, 'title' | 'ask' | 'from' | 'pay'>, index: number, taken: boolean): void {
+export function paintNote(g: CanvasRenderingContext2D, w: number, h: number, job: Pick<Job, 'title' | 'ask' | 'from' | 'pay'> & { purse?: number }, index: number, taken: boolean): void {
   // Paper with torn edges.
   g.fillStyle = ['#e6d3a4', '#efe2c0', '#c9b48a'][index]!;
   g.beginPath();
@@ -262,7 +262,7 @@ export function paintNote(g: CanvasRenderingContext2D, w: number, h: number, job
   g.fillText(job.from, w / 2, h * 0.755);
   g.font = `bold ${w * 0.13}px Georgia`;
   g.fillStyle = '#8c3b17';
-  g.fillText(`${job.pay} brass`, w / 2, h * 0.91);
+  g.fillText(job.purse ? `${job.pay} + ${job.purse} brass` : `${job.pay} brass`, w / 2, h * 0.91);
   g.fillStyle = '#7d2f22';
   g.beginPath();
   g.arc(w / 2, h * 0.045, w * 0.03, 0, 7);

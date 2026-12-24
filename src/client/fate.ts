@@ -1,5 +1,6 @@
 import { type Level, SUB } from '../sim/level.ts';
 import { canWake, ROOM_NAMES, vesselOf } from '../sim/levels.ts';
+import type { Result } from '../sim/voyage.ts';
 import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import { RACES } from '../sim/race.ts';
@@ -34,7 +35,7 @@ export function verdict(loss: Loss, level: Level = SUB): { title: string; why: s
   }
   if (!worst || worst.tonnes < 1) return { title: 'The sub flooded', why: 'There was more water inside than goblins could breathe.' };
   const open = worst.mended ? `before it was mended, after ${lasted(worst.seconds)}` : `and was open for ${lasted(worst.seconds)}`;
-  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.', waves: ' The storm opened it.' }[worst.by];
+  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.', waves: ' The storm opened it.', gnomes: ' The gnomes had a hand in it.' }[worst.by];
   return { title: 'The sub flooded', why: `The worst leak was in ${place(level, worst.room)}. It let in ${count(worst.tonnes, 'tonne')} of water ${open}.${cause}` };
 }
 
@@ -47,6 +48,13 @@ function wrecked(loss: Loss, level: Level): { title: string; why: string } {
   const title = last === 'sunk' ? 'She foundered' : 'Nobody was left to bail';
   if (!worst || worst.tonnes < 1) return { title, why: `${over}, and too little of it went back.` };
   return { title, why: `${over}. The worst leak, in ${place(level, worst.room)}, let in ${worst.tonnes} more.` };
+}
+
+/** How the gnomes did. */
+function rivals({ gnomes, seconds }: Result): string {
+  if (!gnomes) return '';
+  if (!gnomes.home) return ' The gnomes are still out there, blaming each other.';
+  return ` The gnomes were home ${lasted(Math.max(1, seconds - gnomes.home))} before, with ${count(gnomes.loot, 'piece')}, and had put the kettle on.`;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -127,12 +135,13 @@ export class Fate {
       ...best.slice(0, 6).map((i) => line(`The ${kinds[i]!.name}`, String(kinds[i]!.worth))),
       ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + kinds[i]!.worth, 0)))] : []),
       ...(job ? [line(`${job.title}, ${result.pay ? 'paid by' : 'not done for'} ${job.from}`, result.pay ? `+${result.pay}` : '0', result.pay ? '' : 'none')] : []),
+      ...(job && 'purse' in job && result.gnomes ? [result.purse ? line('The purse, for being first home from the wreck', `+${result.purse}`) : line(result.gnomes.home ? 'The purse. The gnomes have it' : 'The purse. Nothing from the wreck, so the gnomes have it', '0', 'none')] : []),
       ...(result.dumped ? [line(`${count(result.dumped, 'piece')} dropped to get home`, 'gone', 'none')] : []),
       line('In the tin', String(trip.bank), 'sum'),
     ];
     for (const [i, row] of rows.entries()) row.style.animationDelay = `${0.4 + i * 0.22}s`;
     $('home-haul').replaceChildren(...rows);
-    this.write('home-facts', `${race ? 'Out' : 'Down'} for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.`);
+    this.write('home-facts', `${race ? 'Out' : 'Down'} for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.${rivals(result)}`);
     $('home-awards').replaceChildren(...awards(result, race).map((a, i) => {
       const item = document.createElement('li');
       const title = document.createElement('b');

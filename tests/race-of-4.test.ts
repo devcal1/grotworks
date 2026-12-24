@@ -1,3 +1,3 @@
 import { raceTests } from './races.ts';
 
-raceTests(4);
+raceTests(4, 4, 3);

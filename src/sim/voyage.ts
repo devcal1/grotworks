@@ -40,6 +40,9 @@ export interface Result {
   stowed: number[];
   worth: number;
   pay: number;
+  /** For beating the gnomes home with something to show, or 0; and how they did, if they were racing: when they got home, or 0, and how much they had. */
+  purse: number;
+  gnomes: { home: number; loot: number } | null;
   /** Pieces thrown away to get home. */
   dumped: number;
   mended: number;
@@ -256,12 +259,12 @@ export class Voyage {
     return winding && far < 1.6;
   }
 
-  /** Back at the surface, or over the line. Count it up. `purse` is what a race pays; otherwise it is the job's pay, if it was done. */
-  finish(facts: Pick<Result, 'seconds' | 'mended' | 'woken' | 'left' | 'tally'>, purse?: number): void {
+  /** Back at the surface, or over the line. Count it up. `race` is what a race pays; otherwise it is the job's pay, if it was done. */
+  finish(facts: Pick<Result, 'seconds' | 'mended' | 'woken' | 'left' | 'tally'>, race?: Pick<Result, 'pay' | 'purse' | 'gnomes'>): void {
     const { is } = this;
-    const pay = purse ?? (is.job >= 0 && JOBS[is.job]!.done(is.stowed) ? JOBS[is.job]!.pay : 0);
-    is.result = { ...facts, stowed: is.stowed, worth: this.worth, pay, dumped: this.dumped, ready: [] };
-    is.bank += this.worth + pay;
+    const paid = race ?? { pay: is.job >= 0 && JOBS[is.job]!.done(is.stowed) ? JOBS[is.job]!.pay : 0, purse: 0, gnomes: null };
+    is.result = { ...facts, ...paid, stowed: is.stowed, worth: this.worth, dumped: this.dumped, ready: [] };
+    is.bank += this.worth + paid.pay + paid.purse;
     is.trips++;
     is.phase = 'home';
   }

@@ -45,6 +45,7 @@ const AT_WRECK: typeof LINES = [
 const ON_DECK: typeof LINES = [
   { key: 'ship', words: 'Set the sail, at the ropes either side of the mast. Then somebody takes the wheel, up at the stern.', when: ({ ship }) => !!ship && ship.sail < 0.3 && ship.passed < 1 },
   { key: 'ship-gates', words: 'Go between each pair of lantern buoys, round the great light at the far end, and home the same way. Miss a pair and you have to turn back for it.', when: ({ ship }) => (ship?.speed ?? 0) > 1 },
+  { key: 'ship-gnomes', words: 'The spotless white ship is the gnomes. Whoever is home first with something from the wreck gets the purse. They are the green arrow on the chart in the cabin.', when: ({ ship }) => !!ship?.gnomes && ship.passed >= 1 },
   { key: 'ship-gust', words: 'A gust is coming, as dark water. Take in sail before it gets here, or it will split.', when: ({ ship }) => !!ship?.gust && ship.clock < ship.gust.at && ship.sail > 0.5 },
   { key: 'ship-nest', words: 'The sail hides the way ahead from the wheel. Send somebody up the mast to look out and shout.', when: ({ ship }) => (ship?.passed ?? 0) >= 1 && ship?.anchor.is !== 'down' },
   { key: 'ship-storm', words: 'The weather is getting up. She slides about underfoot, so hold E to keep your feet, and turn her bow into the great waves.', when: ({ ship }) => (ship?.storm ?? 0) > 0.2 },

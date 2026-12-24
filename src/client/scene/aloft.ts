@@ -22,6 +22,7 @@ import { flameAt, paintedMaterial } from './painted.ts';
 import { HatchDoor } from './quarters.ts';
 import { Rigging } from './rigging.ts';
 import { SeaChart } from './seachart.ts';
+import { Rival } from './rival.ts';
 import { Seamarks } from './seamarks.ts';
 import { Spares } from './spares.ts';
 import { Spray } from './spray.ts';
@@ -33,7 +34,7 @@ import { Bolt, buildSky, setWeather, storm, SUN } from './weather.ts';
 const DRY = { y: -100 };
 const MURK = new THREE.Color('#07282c');
 const LEVEL = { x: 0, z: 0 };
-export const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 } };
+export const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0, by: 'rock' }, gnomes: null };
 const FAIR = { sun: new THREE.Color('#ffc890'), above: new THREE.Color('#8fa3c8'), below: new THREE.Color('#4a4048') };
 const FOUL = { sun: new THREE.Color('#a9c4e6'), above: new THREE.Color('#6d8796'), below: new THREE.Color('#1e2a30') };
 
@@ -56,6 +57,7 @@ export class Aloft {
   private readonly spray = new Spray();
   private readonly rain: THREE.Mesh;
   private readonly marks = new Seamarks();
+  readonly rival: Rival;
   private readonly rigging: Rigging;
   private readonly chart: SeaChart;
   private readonly bolt = new Bolt();
@@ -121,8 +123,9 @@ export class Aloft {
     this.sky = buildSky(normalize(positionLocal));
     this.swell = new Swell(this.eye);
     this.rain = buildRain(this.eye);
+    this.rival = new Rival(assets);
     this.world.matrixAutoUpdate = false;
-    this.world.add(this.sky, this.swell.mesh, this.bolt.mesh, this.spray.mesh, this.rain, this.marks.group);
+    this.world.add(this.sky, this.swell.mesh, this.bolt.mesh, this.spray.mesh, this.rain, this.marks.group, this.rival.group);
     this.scene.add(this.world);
 
     this.pipeline = new THREE.RenderPipeline(renderer);
@@ -134,6 +137,7 @@ export class Aloft {
   update(sub: Sub, crew: Player[], self: Player | null, camera: THREE.PerspectiveCamera, patches: Patch[], time: number, dt: number): boolean {
     const at = sub.ship ?? CALM;
     this.sail(at, camera, dt);
+    this.rival.update(at, this.out, time, dt);
     // Lamps hang true while she tips, and overshoot a little. Their own sums make more of a swing than there is.
     this.swingX.step(at.roll, dt, 22, 2.2);
     this.swingZ.step(at.pitch, dt, 22, 2.2);

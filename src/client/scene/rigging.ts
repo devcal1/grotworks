@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { float, mix, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
-import type { Ship } from '../../sim/race.ts';
-import { drawing, loadOn, windAt, windFrom } from '../../sim/sails.ts';
+import { drawing, loadOn, type Rig, windAt, windFrom } from '../../sim/sails.ts';
 import { DECKS, NEST, PINS, SHEER, SHIP, YARD } from '../../sim/ship.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
@@ -72,6 +71,9 @@ class Line {
   }
 }
 
+/** As much of a ship as her rigging has to know. */
+type Sails = Rig & { heading: number; clock: number; storm: number };
+
 /** What moves on her as she sails: yard, sail and their ropes, the flag, and the wheel with its compass. In her coordinates. */
 export class Rigging {
   readonly group = new THREE.Group();
@@ -122,7 +124,7 @@ export class Rigging {
     this.group.add(this.swing, this.flag, this.wheel, new THREE.Mesh(post.geometry(), painted), this.compass.group, ...this.lines.map((l) => l.mesh));
   }
 
-  update(ship: Ship, time: number, dt: number): void {
+  update(ship: Sails, time: number, dt: number): void {
     const { way, strong } = windAt(ship.clock, ship.storm, ship.gust);
     const from = windFrom(ship.heading, way);
     const well = drawing(ship.brace, from);
@@ -153,7 +155,7 @@ export class Rigging {
   }
 
   /** Hang the sail from its yard: full of wind, or slatting about in it. */
-  private shape(ship: Ship, time: number, strong: number, well: number, load: number): void {
+  private shape(ship: Sails, time: number, strong: number, well: number, load: number): void {
     if (!this.sail.visible) return;
     const at = this.sail.geometry.getAttribute('position') as THREE.BufferAttribute;
     const drop = (HEAD - FOOT) * ship.sail;

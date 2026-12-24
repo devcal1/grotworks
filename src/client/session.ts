@@ -397,7 +397,12 @@ function blendShip(a: Sub, b: Sub, t: number): Sub['ship'] {
   const mixed = { ...to };
   const { anchor } = to;
   if (from.anchor.is === anchor.is) mixed.anchor = { ...anchor, x: from.anchor.x + (anchor.x - from.anchor.x) * t, z: from.anchor.z + (anchor.z - from.anchor.z) * t, cable: from.anchor.cable + (anchor.cable - from.anchor.cable) * t };
-  for (const k of ['clock', 'storm', 'x', 'z', 'heading', 'y', 'pitch', 'roll', 'speed', 'turning', 'wheel', 'sail', 'brace', 'fray', 'torn'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  const both = ['x', 'z', 'heading', 'y', 'pitch', 'roll', 'speed', 'turning', 'wheel', 'sail', 'brace', 'fray', 'torn'] as const;
+  for (const k of ['clock', 'storm', ...both] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  if (from.gnomes && to.gnomes) {
+    mixed.gnomes = { ...to.gnomes };
+    for (const k of both) mixed.gnomes[k] = from.gnomes[k] + (to.gnomes[k] - from.gnomes[k]) * t;
+  }
   return mixed;
 }
 

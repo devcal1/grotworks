@@ -55,10 +55,18 @@ export class SeaChart {
       p.arc(...spot(at), 27, 0, Math.PI * 2);
       p.stroke();
     }
+    if (ship.gnomes) this.arrow(p, ship.gnomes, '#2f6a4c', 0.8);
+    this.arrow(p, ship, '#c2391c');
+    this.map.needsUpdate = true;
+  }
+
+  /** A ship: where she is, and which way she points. */
+  private arrow(p: CanvasRenderingContext2D, at: { x: number; z: number; heading: number }, colour: string, size = 1): void {
     p.save();
-    p.translate(...spot(ship));
-    p.rotate(ship.heading - Math.PI / 2);
-    p.fillStyle = '#c2391c';
+    p.translate(...spot(at));
+    p.rotate(at.heading - Math.PI / 2);
+    p.scale(size, size);
+    p.fillStyle = colour;
     p.strokeStyle = '#fff1cf';
     p.lineWidth = 3;
     p.beginPath();
@@ -67,7 +75,6 @@ export class SeaChart {
     p.stroke();
     p.fill();
     p.restore();
-    this.map.needsUpdate = true;
   }
 }
 

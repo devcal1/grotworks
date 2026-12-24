@@ -38,6 +38,8 @@ export function awards(result: Pick<Result, 'tally' | 'left'>, race = false): { 
 /** What the harbour makes of it. */
 export function headline(r: Result, race = false): string {
   if (race) {
+    if (r.purse) return r.left.length ? 'First home, more or less' : 'First home! The gnomes are furious';
+    if (r.gnomes?.home) return 'Home, behind the gnomes';
     if (r.left.length) return 'Home, more or less';
     if (r.woken >= 4) return 'Home, with new faces';
     if (r.worth >= 400) return 'Home, and low in the water';

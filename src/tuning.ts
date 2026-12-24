@@ -583,6 +583,45 @@ export const TUNING = {
     sheers: 1,
     steers: 0.75,
   },
+  /** The other ship in the race. See gnomes.ts. */
+  gnomes: {
+    /** How big she is against ours, how far to starboard of us she starts, and the seconds she will wait for us to get going. */
+    size: 0.88,
+    aside: 32,
+    patience: 40,
+    /** Her speed for the same wind and sail, against ours, by how many goblins are aboard. */
+    pace: [0.72, 0.76, 0.95, 1.02],
+    /** So many metres ahead she has eased off by the first share, and as far behind she has hurried by the second. No more than that. */
+    within: 260,
+    eases: 0.22,
+    hurries: 0.16,
+    /** Seconds without headway before the oars come out, metres a second under them, radians a second, how many metres closer she passes rocks, and how many she gains before they are put away. */
+    oars: { after: 14, speed: 2.4, turns: 0.35, closer: 6, clear: 25 },
+    /** How near the middle of a gate she aims. */
+    line: 7,
+    /** Tonnes a second she ships in the worst weather side on, and the share of that she ships end on. A great wave from the side adds so many at once. */
+    ships: 1.1,
+    ends: 0.35,
+    drenched: 14,
+    /** Tonnes a second through each hole, and out by her pumps. She starts pumping at the first weight, stops at the second, and never holds more than the last. */
+    pours: 0.35,
+    pumps: 1.15,
+    wet: [9, 2, 80],
+    /** Seconds to mend a hole. The storm springs one about this often at its worst. */
+    mends: 13,
+    springs: 75,
+    /** The most sail she carries with her hands at the pumps or mending. */
+    busy: 0.55,
+    /** How often a squall in the worst of it catches her with too much set. */
+    slips: 0.3,
+    /** Where she anchors: upwind of the wreck and away from the light, on the other side of it from us. */
+    upwind: 22,
+    beyond: 40,
+    /** Seconds at the wreck, least and most, and between one piece and the next coming aboard. With us gone, she goes too, after so many. */
+    stay: [120, 165],
+    each: 17,
+    follows: 12,
+  },
   /** How she sails. See sails.ts. */
   sailing: {
     /** Metres a second she could never pass, and how readily more wind brings her near it. */

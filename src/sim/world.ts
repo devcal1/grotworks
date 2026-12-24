@@ -17,11 +17,12 @@ import { aboard, type Pose, type Waters } from './diving.ts';
 import { type Cause, headUnder } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
+import { gnomesSent } from './gnomes.ts';
 import { Racing, type Ship } from './race.ts';
 import { holdToRepair, type Repair } from './repair.ts';
 import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
 import { findTarget, type Outlook } from './use.ts';
-import { blankTally, type Tally, type Trip, Voyage } from './voyage.ts';
+import { blankTally, type Result, type Tally, type Trip, Voyage } from './voyage.ts';
 import { covered, crammed, flow, lidBox, roomAt, type Flooding, levelOf, shutBox, surroundings, type Slope } from './water.ts';
 
 export interface Player extends Body {
@@ -51,8 +52,8 @@ export interface Player extends Body {
   jab: number;
 }
 
-/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, or a storm. */
-export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves';
+/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, or the gnomes. */
+export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes';
 
 /** How one of the pumps is doing. */
 export interface Pumping {
@@ -131,6 +132,8 @@ export interface Sub extends Flooding {
 export interface WorldOptions {
   level?: Level;
   random?: () => number;
+  /** The gnomes' own luck, apart from everyone else's. */
+  luck?: () => number;
   repair?: Repair;
   /** Begin at the dock, and go back to it. Otherwise every dive starts already under way. */
   docked?: boolean;
@@ -217,14 +220,14 @@ export class World {
   /** Who had the lamp key down last step. */
   private readonly lamps = new Set<number>();
 
-  constructor({ level = SUB, random = Math.random, repair = holdToRepair, docked = false }: WorldOptions = {}) {
+  constructor({ level = SUB, random = Math.random, luck = Math.random, repair = holdToRepair, docked = false }: WorldOptions = {}) {
     this.docked = docked;
     this.nextLeak = docked ? TUNING.voyage.grace : TUNING.leaks.first;
     this.level = level;
     this.random = random;
     this.repair = repair;
     this.undersea = new Diving(this, random);
-    this.racing = new Racing(this, random);
+    this.racing = new Racing(this, random, luck);
     this.around = this.fit();
     if (docked) this.voyage.is.phase = 'dock';
   }
@@ -331,7 +334,7 @@ export class World {
   private shipSent(): Ship {
     const { is } = this.racing;
     const { jolt, anchor } = is;
-    return { ...is, anchor: { ...anchor, x: round(anchor.x, 100), z: round(anchor.z, 100), cable: round(anchor.cable, 100) }, speed: round(is.speed), turning: round(is.turning, 1e4), wheel: round(is.wheel), sail: round(is.sail), brace: round(is.brace), fray: round(is.fray, 100), torn: round(is.torn), jolt: { ...jolt, x: round(jolt.x), z: round(jolt.z), hard: round(jolt.hard) }, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
+    return { ...is, anchor: { ...anchor, x: round(anchor.x, 100), z: round(anchor.z, 100), cable: round(anchor.cable, 100) }, speed: round(is.speed), turning: round(is.turning, 1e4), wheel: round(is.wheel), sail: round(is.sail), brace: round(is.brace), fray: round(is.fray, 100), torn: round(is.torn), jolt: { ...jolt, x: round(jolt.x), z: round(jolt.z), hard: round(jolt.hard) }, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), gnomes: is.gnomes && gnomesSent(is.gnomes), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
   }
 
   private tripSent(): Trip {
@@ -542,14 +545,14 @@ export class World {
   }
 
   /** Home. Whoever is `astray` is left out there. */
-  finish(astray: (p: Player) => boolean, purse?: number): void {
+  finish(astray: (p: Player) => boolean, race?: Pick<Result, 'pay' | 'purse' | 'gnomes'>): void {
     const everyone = [...this.players.values()];
     this.lostAt = this.tick;
     this.voyage.finish({
       seconds: Math.round(this.seconds), mended: this.patches.length, woken: this.woken,
       left: everyone.filter((p) => astray(p) && !p.dead).map((p) => p.look),
       tally: everyone.map((p) => this.did(p)).map((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])) as unknown as Tally),
-    }, purse);
+    }, race);
     for (const p of everyone) this.spent.add(p.id);
   }
 

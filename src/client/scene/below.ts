@@ -4,11 +4,13 @@ import { LOOT } from '../../sim/salvage.ts';
 import { BOARDS, BONES, groundAt, onWreck, WRECK } from '../../sim/shallows.ts';
 import { BLOCK, FLOAT, LADDER, SHIP } from '../../sim/ship.ts';
 import type { Player, Sub } from '../../sim/world.ts';
+import { TUNING } from '../../tuning.ts';
 import { Depths, glowing } from './depths.ts';
 import { Shoals } from './drifters.ts';
 import { HULL } from './hulk.ts';
 import { noiseTexture } from './noise.ts';
 import { openSea, seaTime, through } from './sea.ts';
+import { lying } from './rival.ts';
 import type { Seabed } from './seabed.ts';
 import { setSwell, swellAt } from './swell.ts';
 import { Mooring } from './tackle.ts';
@@ -29,12 +31,14 @@ export class Below extends Depths {
   /** Her hull, tipped as she lies on the water. */
   private readonly ship = new THREE.Group();
   private readonly waves: THREE.Mesh;
+  /** The gnomes' hull, off beyond the wreck. */
+  private readonly rival: THREE.Mesh;
   private readonly foot = glowing();
   private readonly lamp = new THREE.PointLight('#ffa04e', 20, 16, 1.6);
   /** From her coordinates to the sea's directions, as in aloft.ts, and from those to this scene's. */
   private readonly out = new THREE.Matrix4();
 
-  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, painted: THREE.Material, seabed: Seabed, hull: THREE.BufferGeometry) {
+  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, painted: THREE.Material, seabed: Seabed, hull: THREE.BufferGeometry, theirs: THREE.BufferGeometry) {
     super(renderer, camera, seabed, SHIP.pegs.length);
     this.treasures = new Treasures(painted, LOOT.race);
     this.mooring = new Mooring(painted);
@@ -47,7 +51,10 @@ export class Below extends Depths {
     this.foot.glow.scale.setScalar(5);
     this.lamp.position.copy(this.foot.glow.position);
     this.ship.add(this.foot.glow, this.lamp);
-    this.world.add(wreckage(painted), this.waves, this.shoals.mesh);
+    this.rival = new THREE.Mesh(theirs, painted);
+    this.rival.userData.wet = DRY;
+    this.rival.matrixAutoUpdate = false;
+    this.world.add(wreckage(painted), this.waves, this.shoals.mesh, this.rival);
     this.scene.add(this.treasures.group, this.ship);
   }
 
@@ -66,6 +73,10 @@ export class Below extends Depths {
     this.ship.matrix.copy(tip).premultiply(new THREE.Matrix4().makeTranslation(0, FLOAT, 0));
     this.ship.matrixWorldNeedsUpdate = true;
     this.out.copy(tip).premultiply(new THREE.Matrix4().makeRotationY(-ship.heading)).premultiply(new THREE.Matrix4().makeTranslation(0, ship.y, 0));
+    const { gnomes } = ship;
+    this.rival.visible = !!gnomes && Math.hypot(gnomes.x - ship.x, gnomes.z - ship.z) < SPREAD;
+    if (gnomes) this.rival.matrix.copy(lying(gnomes, TUNING.gnomes.size)).premultiply(new THREE.Matrix4().makeTranslation(gnomes.x, 0, gnomes.z));
+    this.rival.matrixWorldNeedsUpdate = true;
     this.mooring.update(ship, this.out);
     this.shoals.update(this.eye, craft, false, dt);
     this.treasures.update(craft, sub.trip, divers, self, camera, v3(BLOCK).applyMatrix4(this.ship.matrix));

@@ -1,5 +1,6 @@
 /** Simulated goblins keeping the ship afloat through the same buttons as people. */
-import { GATES, MARKS, placeOf, ROCKS } from '../src/sim/course.ts';
+import { ROCKS } from '../src/sim/course.ts';
+import { headFor, makeFor } from '../src/sim/pilot.ts';
 import { bestBrace, gusting, windAt, windFrom } from '../src/sim/sails.ts';
 import { BOTTOM, BULWARK, DECKS, graspable, GUNS, NEST, seaOn, SHEER, SHIP } from '../src/sim/ship.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
@@ -39,7 +40,7 @@ export class Sailors {
   overboard = 0;
 
   constructor(size: number, habit: Sailors['habit'], seed: number, storm: number | null = null, course = false) {
-    this.world = new World({ random: seeded(seed), docked: true });
+    this.world = new World({ random: seeded(seed), luck: seeded(seed + 500), docked: true });
     this.world.choose('race');
     this.habit = habit;
     for (let i = 0; i < size; i++) Object.assign(this.world.addPlayer(), SHIP.spawns[i]);
@@ -131,52 +132,13 @@ export class Sailors {
 
   protected next(): Spot {
     const { is } = this.world.racing;
-    const mark = MARKS[is.passed] ?? 0;
-    const g = GATES[mark];
-    if (!g) return { ...placeOf(mark), y: 0 };
-    // Line up with a gate before going through it.
-    const home = is.passed >= GATES.length ? -1 : 1;
-    const [cos, sin] = [Math.cos(g.way) * home, Math.sin(g.way) * home];
-    const ahead = (is.x - g.x) * cos + (is.z - g.z) * sin;
-    const aside = Math.abs((is.z - g.z) * cos - (is.x - g.x) * sin);
-    const back = ahead > 0 || (aside > 13 && ahead > -25) ? 45 : Math.max(-12, Math.min(35, -ahead * 0.5 - 14));
-    return { x: g.x - cos * back, y: 0, z: g.z - sin * back };
+    return { ...makeFor(is, is.passed), y: 0 };
   }
 
   /** How far her head is off where it should be, to starboard. */
   protected off(): number {
     const { is } = this.world.racing;
-    const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-    const to = this.next();
-    let want = Math.atan2(to.z - is.z, to.x - is.x);
-    const far = Math.hypot(to.x - is.x, to.z - is.z);
-    // Round the nearest rock in the way, by whichever side is closer.
-    let first = Math.min(far + 5, 95);
-    for (const r of ROCKS) {
-      const [dx, dz] = [r.x - is.x, r.z - is.z];
-      const away = Math.hypot(dx, dz);
-      const berth = r.r + 13;
-      const bearing = Math.atan2(dz, dx);
-      const aside = turn(Math.atan2(to.z - is.z, to.x - is.x) - bearing);
-      const need = Math.asin(Math.min(1, berth / Math.max(away, berth)));
-      if (away > first || Math.abs(aside) > need) continue;
-      first = away;
-      want = bearing + (aside < 0 ? -need : need);
-    }
-    const { rogue } = is;
-    const until = rogue ? rogue.at - is.clock : 99;
-    if (this.habit === 'hands' && rogue && until < 13 && until > -2.5 && first > 40) {
-      const bow = turn(rogue.way + Math.PI - is.heading);
-      // Running before it will do as well as facing it.
-      if (Math.abs(bow) < 1.45) return bow;
-      if (Math.abs(bow) < 2.1) return bow - Math.sign(bow) * 2.2;
-    }
-    // A long way round is best taken with the wind behind: into it, she hardly moves.
-    const by = turn(want - is.heading);
-    if (Math.abs(by) < 1.3) return by;
-    const from = windFrom(is.heading, windAt(is.clock, is.storm).way);
-    const other = by - Math.sign(by) * Math.PI * 2;
-    return from * by > 0 && Math.abs(from) < Math.abs(by) && Math.abs(other) < 4.4 ? other : by;
+    return headFor(is, this.next(), this.habit === 'hands' ? is.rogue : null);
   }
 
   /** What the sail needs: more or less of it, and the yard swung. */

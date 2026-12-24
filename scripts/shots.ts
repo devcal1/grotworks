@@ -24,6 +24,7 @@ import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
 import { LOW, POT, SUB } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
+import type { Gnomes } from '../src/sim/gnomes.ts';
 import type { Ship } from '../src/sim/race.ts';
 import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
 import { DECKS, LADDER, NEST } from '../src/sim/ship.ts';
@@ -88,6 +89,8 @@ interface Tour extends Spot {
   boards?: boolean;
   /** How she is sailing and where, held so. */
   ship?: Partial<Ship>;
+  /** The gnomes' ship, held where it is. Without this there is none. */
+  gnomes?: Partial<Gnomes>;
   /** Seconds until a gust strikes. */
   gust?: number;
   /** Seconds until a great wave strikes. */
@@ -394,8 +397,8 @@ const TOURS: Record<string, Tour> = {
   light: { at: [0, 0, 0], yaw: -WEST, pitch: 0.05, own: [7.4, DECKS.top, 1.0], ...sailing(-1, 75, 0.5, { sail: 0.6 }) },
   'light-far': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [1.9, NEST, 0.3], ...sailing(-1, 230, 0.6, { sail: 0.6 }) },
   gust: { at: [0, 0, 0], yaw: -WEST, pitch: -0.12, own: [1.9, NEST, 0.3], ...sailing(1, 150, 0.35, { heading: 0.2 }), gust: 5.5 },
-  'sea-chart': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-8.4, DECKS.top, 0], ...sailing(3, 130, 0.4) },
-  'home-race': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2, DECKS.top, 1], ...sailing(0, -6, 0.9), wait: 5000, world: { lostAt: Infinity }, trip: { mission: 'race', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 702, stowed: [], worth: 0, pay: 120, dumped: 0, mended: 12, woken: 1, left: [], ready: [], tally: [tally(0, { steered: 640 }), tally(1, { hoisted: 210, floored: 2 }), tally(2, { bailed: 38, hammered: 90 })] } } },
+  'sea-chart': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-8.4, DECKS.top, 0], ...sailing(3, 130, 0.4), gnomes: { x: GATES[2]!.x, z: GATES[2]!.z, heading: 0.9, sail: 0.8, speed: 5, passed: 3 } },
+  'home-race': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2, DECKS.top, 1], ...sailing(0, -6, 0.9), wait: 5000, world: { lostAt: Infinity }, trip: { mission: 'race', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 702, stowed: [], worth: 0, pay: 120, purse: 0, gnomes: { home: 655, loot: 6 }, dumped: 0, mended: 12, woken: 1, left: [], ready: [], tally: [tally(0, { steered: 640 }), tally(1, { hoisted: 210, floored: 2 }), tally(2, { bailed: 38, hammered: 90 })] } } },
   covers: { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [3] },
   'covers-shut': { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [2, 3, 1] },
   'cabin-door': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-1.6, DECKS.top, -0.4], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [1] },
@@ -407,6 +410,13 @@ const TOURS: Record<string, Tour> = {
   'overboard-rope': { at: [0, 0, 0], yaw: Math.PI + 0.35, pitch: -0.25, own: [-1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.6 }, crew: [{ x: -2.6, y: DECKS.top, z: 3.0, yaw: Math.PI, buttons: BUTTON.use, pitch: -0.55 }, { x: -4, y: 0, z: 11, yaw: 0, hold: { adrift: true, x: -4, z: 9 } }], wait: 1700 },
   foundering: { at: [16, 11, -15], yaw: Math.PI - 0.75, pitch: -0.4, trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, wet: { bottom: 2, guns: 1.75, deck: 0.5, powder: 1.6 }, wait: 3400 },
   bucket: { at: [0, 0, 0], yaw: WEST + 0.6, pitch: -0.35, own: [-1.4, 0, 1.4], trip: { mission: 'race', job: 0 }, wet: { guns: 0.25 }, holds: [0, -1], full: true, sea: { storm: 0.5 } },
+  // The gnomes, near and far, fair and foul, and beyond the wreck.
+  gnomes: { at: [0, 0, 0], yaw: Math.PI + 0.12, pitch: 0.04, own: [1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, gnomes: { x: 4, z: 22, heading: 0, sail: 1, brace: 0.5, speed: 5, doing: 'sailing' } },
+  'gnomes-ahead': { at: [0, 0, 0], yaw: -WEST, pitch: 0.02, own: [7.4, DECKS.top, 1.0], ...sailing(1, 90, 0.35), gnomes: { x: GATES[1]!.x, z: GATES[1]!.z, heading: 0.9, sail: 0.8, brace: 0.6, speed: 5, doing: 'pumping', passed: 2 } },
+  'gnomes-storm': { at: [0, 0, 0], yaw: Math.PI + 0.35, pitch: 0.03, own: [1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 1, clock: 40 }, gnomes: { x: -8, z: 34, heading: 0.1, sail: 0.35, brace: 0.5, speed: 4, doing: 'sailing' } },
+  'gnomes-torn': { at: [0, 0, 0], yaw: Math.PI + 0.1, pitch: 0.06, own: [1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.6, clock: 40 }, gnomes: { x: 2, z: 28, heading: 0.2, sail: 0.8, brace: 0.5, torn: 1, doing: 'sewing' } },
+  'gnomes-out': { at: [-14, 8, 6], yaw: Math.PI + 0.9, pitch: -0.1, trip: { mission: 'race', job: 0 }, sea: { storm: 0.3, clock: 30 }, gnomes: { x: 6, z: 24, heading: 0, sail: 1, brace: 0.5, speed: 5, doing: 'sailing' } },
+  'gnomes-wreck': { at: [0, 0, 0], yaw: Math.PI + 0.2, pitch: 0.02, own: [1.6, DECKS.top, 2.9], ...moored(0.5), gnomes: { x: WRECK.x + 4, z: WRECK.z + 38, heading: 0, sail: 0, doing: 'diving' } },
   // The race's wreck: under the ship, and aboard her while she lies over it.
   'wreck-below': { at: [0, 0, 0], yaw: -WEST + 0.1, pitch: -0.12, out: true, own: [-20, -7.2, 6], me: swimmer, ...moored(0.3), crew: [{ x: -13, y: -8.4, z: 6.4, yaw: -1.3, out: true, hold: { suit: 1, lamp: true } }] },
   'wreck-stern': { at: [0, 0, 0], yaw: -0.7, pitch: -0.18, out: true, own: [-19, -8.5, 18], me: swimmer, ...moored(0.5) },
@@ -447,8 +457,8 @@ const TOURS: Record<string, Tour> = {
   'hold-few': { at: [0.2, 1.35, 0.2], yaw: -WEST - 0.1, pitch: -0.12, trip: { job: 0, stowed: [0, 1, 2] }, crew: [{ x: 2.65, y: 0, z: -1.45, yaw: -WEST, buttons: BUTTON.use, pitch: -0.6 }] },
   'own-winch': { at: [0, 0, 0], yaw: -WEST, pitch: -0.42, own: [2.6, 0, -1.45], trip: { rope: { x: 0, y: 0, z: 0, by: 0, piece: 8, long: 14 } } },
   'own-dump': { at: [0, 0, 0], yaw: -WEST, pitch: 0.1, own: [3.0, 0, 0.95], trip: { stowed: HAUL } },
-  home: { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [5, 0.5, 0], wait: 5000, world: { lostAt: Infinity }, trip: { phase: 'home', job: 2, bank: 545, trips: 1, stowed: HAUL, result: { seconds: 1934, stowed: HAUL, worth: 279, pay: 160, dumped: 0, mended: 31, woken: 3, left: [2], ready: [], tally: [tally(0, { steered: 1100, hammered: 40 }), tally(1, { hammered: 260, floored: 4 }), tally(2, { outside: 300, hauled: 9, deaths: 2 })] } } },
-  'home-poor': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [5, 0.5, 0], wait: 5000, world: { lostAt: Infinity }, trip: { phase: 'home', job: 2, bank: 23, trips: 2, stowed: [0, 1], result: { seconds: 700, stowed: [0, 1], worth: 23, pay: 0, dumped: 6, mended: 4, woken: 0, left: [], ready: [], tally: [tally(0, { pumped: 100 }), tally(1, {})] } } },
+  home: { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [5, 0.5, 0], wait: 5000, world: { lostAt: Infinity }, trip: { phase: 'home', job: 2, bank: 545, trips: 1, stowed: HAUL, result: { seconds: 1934, stowed: HAUL, worth: 279, pay: 160, purse: 0, gnomes: null, dumped: 0, mended: 31, woken: 3, left: [2], ready: [], tally: [tally(0, { steered: 1100, hammered: 40 }), tally(1, { hammered: 260, floored: 4 }), tally(2, { outside: 300, hauled: 9, deaths: 2 })] } } },
+  'home-poor': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [5, 0.5, 0], wait: 5000, world: { lostAt: Infinity }, trip: { phase: 'home', job: 2, bank: 23, trips: 2, stowed: [0, 1], result: { seconds: 700, stowed: [0, 1], worth: 23, pay: 0, purse: 0, gnomes: null, dumped: 6, mended: 4, woken: 0, left: [], ready: [], tally: [tally(0, { pumped: 100 }), tally(1, {})] } } },
   // Getting ready to go.
   suits: { at: [-0.4, -1.4, -1.95], yaw: WEST + 0.6, pitch: -0.15 },
   'suits-port': { at: [-0.4, -1.4, 1.95], yaw: WEST - 0.6, pitch: -0.15 },
@@ -582,6 +592,10 @@ try {
       if (tour.ship) {
         Object.assign(world.racing.is, tour.ship);
         held.push([world.racing.is, tour.ship]);
+      }
+      if (tour.gnomes) {
+        world.racing.is.gnomes = Object.assign(world.racing.rival.is, tour.gnomes);
+        held.push([world.racing.rival.is, tour.gnomes]);
       }
       if (tour.sea?.stopped) held.push([world.racing.is, { clock: tour.sea.clock }]);
       for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false, armed: false, jab: 0, adrift: false, post: -1, ladder: -1 });

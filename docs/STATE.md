@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 to R5 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
-across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and brought home for pay.
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built, R1 to R5 of `SHIP.md`, and the first half of R6. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
+across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes.
 
 ## Running it
 
@@ -10,10 +10,11 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm install` | Once, after cloning. Needs Node 24 or newer |
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
-| `npm run check` | Types, build and all tests at once, about a minute. Run it alone: some tests measure smoothness |
+| `npm run check` | Types, build and all tests at once, about a minute and a half. Run it alone: some tests measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
+| `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
@@ -27,9 +28,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   its gangplank is lit and the other is roped off. Taking a job on the other board changes it, and clears anyone aboard back to the quay.
 - The sailing ship: an old, patched pirate ship with a main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest. She lies low in a real swell.
   A minute after casting off the weather turns, and over nine minutes later it is night, with six-metre waves, foam, spray, rain and lightning. She heaves and tips, and slides goblins about; hold E to stay put. Holding E at the bell by the
-  cabin door gives the race up, for nothing. The gnomes' ship is moored across the water. Her barrel holds six spare goblins, and uses no air.
+  cabin door gives the race up, for nothing. Her barrel holds six spare goblins, and uses no air.
 - The course: over a start line, through five gates of lanterned buoys between rocks, round a lighthouse, and back the same way. The next gate's lanterns are brighter, and a chart in the cabin shows where she is.
   Crossing the line again brings everyone home to a result page, 120 brass, and the worth of any salvage aboard.
+- A ship of gnomes, white and spotless, sails the same course in the same weather. They pump, mend, sew, misjudge gusts, stop at the wreck, and shake their fists when we come close.
+  The first ship home with something from the wreck gets a purse of 150 brass. They are the green arrow on the cabin chart, and text says who is ahead and what has gone wrong for them.
+  Running into them hurts both ships. There are no weapons yet.
 - Near the lighthouse, a buoy with a green lantern and a black flag marks a shallow wreck. At the windlass in the bow, E drops the anchor or heaves it in, and F cuts the cable for good.
   With her sail set, or in enough wind, she drags it.
 - Two suits hang in her cabin. A diver holds E at the rope ladder to port to go over the side and to climb back. Small pieces are handed up at the ladder. Heavy ones take two divers, or the rope that hangs
@@ -44,6 +48,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Buckets: a click in water fills one, and another throws the water, over the side or in a friend's face. E passes one to a goblin with empty hands, up a ladder too. A full one slows its carrier.
 - Great waves come now and then, seen 17 seconds off. Get below, or hold E at the rail or mast. A goblin swept overboard drifts away until a friend holds E at a rope on the rail to throw it and haul.
 - Careful simulated crews that do not stop at the wreck get home in 11 to 15 minutes, though pairs only 9 times in 12. Those that stop for two and a half minutes got home in 20 of 24 races, in 14 to 21 minutes; staying five and a half, about two in three did. Crews that never shorten sail lost all six. Ones that only pump sink.
+  In 24 races against the gnomes, crews that stopped at the wreck took the purse in 13 of the 21 they finished.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
@@ -184,8 +189,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `race.ts` is also the sea coming aboard: waves over the rail, sweeping, going overboard, ropes and sinking. `World.racing.breaking` set to false keeps the sea out, and `hold()` keeps her at anchor, for tests. `Body.adrift` is a goblin in the sea,
   still in the ship's coordinates. `Level.covers` and `lines` are the hole covers and ropes, which `deckwork.ts` draws.
 - `course.ts` is the gates, light and rocks, in metres from her berth, and `sails.ts` the wind, sail and wheel. Both are only sums; `race.ts` moves the ship with them. +X is north on her compass and chart. `Sub.ship` carries where she is.
+- `gnomes.ts` is the gnomes' ship: `Rival` steers, trims, pumps, anchors and rows her, and `Sub.ship.gnomes` is what is sent. `pilot.ts` is how to find the way round the course, shared with the simulated crews, and
+  `seamanship.ts` is rocks, cables and bumps, shared by both ships. `World`'s `luck` option is the gnomes' own random numbers. `World.racing.alone()` sends them away, for tests and pictures. `rival.ts` draws them.
 - `rigging.ts` draws what moves on her: yard, sail, ropes, flag, wheel and compass. `seamarks.ts` draws buoys, rocks and the light, and `seachart.ts` the cabin chart. `calls.ts` is the news of marks, splits and rocks.
-- `tests/sailors.ts` is the simulated ship's crew, with habits: hands, reckless, menders, pumpers and idle. `tests/wreckers.ts` adds the wreck. `tests/races.ts` sails them round the course, `tests/storms.ts` puts them through a storm at anchor, and `tests/paths.ts` finds the way for every kind of bot.
+- `tests/sailors.ts` is the simulated ship's crew, with habits: hands, reckless, menders, pumpers and idle. `tests/wreckers.ts` adds the wreck. `tests/races.ts` sails them round the course, `tests/rivals.ts` sails the gnomes round by themselves, `tests/storms.ts` puts them through a storm at anchor, and `tests/paths.ts` finds the way for every kind of bot.
 - `aloft.ts` is the sailing ship and the air round her, a third scene with its own pipeline, drawn while the camera is aboard her. She stays level there, and its `world` group, with the sea, sky, rain
   and spray, is tipped the other way. `swell.ts` draws the sea (and cuts the ship's shape out of it, so none shows in her rooms) and the rain, `weather.ts` the sky and lightning, and `spray.ts` the spray. `vessel.ts` builds both ships
   in code, and `wing.ts` is the dock's sailing wing.
@@ -219,6 +226,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - From inside, sharks, divers and their lanterns cannot be seen through the windows.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The wreck, salvage and dock are shapes made in code. Goblins do not reach for what they carry.
+- The gnomes' oars are not drawn: when stuck, their ship just creeps along with the sail furled.
 - The brass in the tin is forgotten when the server restarts, and buys nothing yet.
 - Swimming inside the sub uses the jumping pose, and station hands do not reach for the real wheel or crank.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
@@ -229,7 +237,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage R6 in `SHIP.md`: the gnomes, a rival ship and crew who stop at the wreck too, with cannon and a harpoon gun. Stage 13 in `PLAN.md` waits until the race is done.
+The second half of stage R6 in `SHIP.md`: the cannon and the harpoon gun with every step, and gnomes who fire back only if provoked. Stage 13 in `PLAN.md` waits until the race is done.
 
 Stage 12 is complete and released as v0.4.0.
 

@@ -8,7 +8,7 @@ import { FLOAT } from '../../sim/ship.ts';
 import { Sign, slate } from './signs.ts';
 import { Timber, WOOD } from './timber.ts';
 import { furled } from './rigging.ts';
-import { buildShip, OURS, shipLadders, THEIRS } from './vessel.ts';
+import { OURS, shipLadders, THEIRS } from './vessel.ts';
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
@@ -28,7 +28,7 @@ export class Wing {
   private readonly ropes: Record<Trip['mission'], THREE.Object3D>;
   private readonly ships: { ship: THREE.Object3D; y: number }[] = [];
 
-  constructor(assets: Assets, boards: THREE.Material, lit: THREE.Light[], hull: THREE.BufferGeometry, tide: number) {
+  constructor(assets: Assets, boards: THREE.Material, lit: THREE.Light[], hull: THREE.BufferGeometry, theirs: THREE.BufferGeometry, tide: number) {
     const t = new Timber(655);
     const wide = { wide: [0.22, 0.36] as [number, number], long: [1.4, 3.6] as [number, number] };
     t.planks({ at: v3(0, 0, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, 1, 0) }, { u0: x0 - 0.3, u1: x1, v0: z0, v1: z1 }, [], '#75604c', wide);
@@ -98,7 +98,7 @@ export class Wing {
       this.group.add(s.mesh);
     }
 
-    for (const [geometry, look, spot, turn, size] of [[hull, OURS, OURS_AT, 0, 1], [buildShip(977, THEIRS), THEIRS, THEIRS_AT, Math.PI, THEIRS_AT.size]] as const) {
+    for (const [geometry, look, spot, turn, size] of [[hull, OURS, OURS_AT, 0, 1], [theirs, THEIRS, THEIRS_AT, Math.PI, THEIRS_AT.size]] as const) {
       const ship = new THREE.Group();
       ship.add(new THREE.Mesh(geometry, boards), new THREE.Mesh(furled(turn ? 931 : 930, look), boards), shipLadders(boards));
       const y = tide - FLOAT * size;

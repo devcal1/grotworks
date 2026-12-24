@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: R6.** Todd approved the layout the same day. R1 to R5 are built: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, and a wreck to dive on along the way. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: the second half of R6, the weapons.** Todd approved the layout the same day. R1 to R5 are built, and the first half of R6: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, a wreck to dive on along the way, and gnomes to race. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -274,13 +274,28 @@ Done on 2026-12-25. Decided on the way:
   Staying five and a half minutes, 20 of 30 got home, measured before two pieces of salvage were last moved.
 - Even without stopping, crews of two get home only 9 times in 12, against 7 in 12 before this stage. The test of a careful pair uses a race known to end well.
 
-#### [ ] R6: The gnomes
+#### [ ] R6: The gnomes (half done: they race, and there are no weapons yet)
 
 - The rival ship and her crew, who stop at the wreck too, then the cannon and the harpoon gun with every step above.
 
 *Clear point: a race can be won and lost without weapons.*
 
 **Done when** careful crews of each size win somewhat more than half their simulated races, weapons help but do not decide them, and neither ship is ever stuck.
+
+The clear point was reached on 2026-12-25. **Left to do:** the cannon, the harpoon gun, and gnomes who fire back only if provoked. Decided on the way:
+
+- The first ship home with something from the wreck takes a purse of 150 brass. The fee of 120 is still paid for finishing, first or not.
+  So stopping at the wreck is still a choice, but there is no winning without it.
+- The gnomes have our clock, storm, gusts, great waves, rocks, sail and rudder. Only the inside of their ship is simplified: tonnes of water, holes, and what their hands are doing.
+  They never sink. They wait at the start until we move, or for a while if we do not.
+- They steer with the same sums as the simulated crews, and give way to our ship. Bumping them knocks both ships, and can hole either.
+- They make for a pace set by the size of our crew, ease off when far ahead and hurry when far behind.
+- When they get nowhere for 14 seconds, against a rock or going round in circles, they row until they are clear and pointing the right way. The oars are not drawn yet.
+- At the wreck they anchor on the far side for two to three minutes, and leave early if we get away first.
+- They have their own luck in the simulation, so that changing them does not change what happens to our crew.
+- Balance, from 24 simulated races by careful crews who stop at the wreck: the purse went to 3 of 8 pairs, 5 of 8 threes and 5 of 8 fours, which is 13 of the 21 crews that got home.
+  Replaying the gnomes against 36 recorded crews, twelve times each, gave the purse to 50, 53 and 66 in 100, and the usual gap at the line was under a minute.
+  Pairs lose more to the sea than to the gnomes. No ship was stuck; in one replay of 432 the gnomes took a minute over 25 metres.
 
 #### [ ] R7: The ship, finished
 

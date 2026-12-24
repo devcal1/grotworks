@@ -12,18 +12,18 @@ const sail = (size: number, habit: 'hands' | 'reckless', seed: number) => {
   return crew.world;
 };
 
-/** Even a careful crew is lost now and then, two most of all, so each size has a `seed` that is not. */
-export function raceTests(size: number, seed = 4): void {
+/** Even a careful crew is lost now and then, two most of all, so each size has a `seed` that is not. And a reckless one is now and then lucky, so there is a seed that is not that either. */
+export function raceTests(size: number, seed = 4, unlucky = 1): void {
   test(`${size} goblins who mind the weather sail out and home in about twelve minutes`, () => {
     const { voyage: { is }, racing } = sail(size, 'hands', seed);
     assert.ok(is.result, `got as far as mark ${racing.is.passed} of ${MARKS.length}`);
     assert.ok(is.result.seconds > 9.5 * 60 && is.result.seconds < 14.5 * 60, `${is.result.seconds} seconds`);
-    assert.deepEqual([is.phase, is.result.pay, is.bank], ['home', RACES[0]!.pay, RACES[0]!.pay]);
+    assert.deepEqual([is.phase, is.result.pay, is.bank], ['home', RACES[0]!.pay, RACES[0]!.pay + is.result.purse]);
     assert.ok(is.result.tally.some((t) => t.steered > 300) && is.result.tally.some((t) => t.hoisted > 5));
   });
 
   test(`${size} goblins who carry all sail through everything do not get home`, () => {
-    const { loss, voyage: { is }, racing } = sail(size, 'reckless', 1);
+    const { loss, voyage: { is }, racing } = sail(size, 'reckless', unlucky);
     assert.equal(is.result, null);
     assert.ok(loss, 'still out there');
     assert.ok(racing.splits > 3, `${racing.splits} sails lost`);
@@ -40,7 +40,7 @@ export function wreckTests(size: number, seed: number): void {
     assert.ok(is.result, `got as far as mark ${racing.is.passed} of ${MARKS.length}`);
     assert.ok(is.result.seconds > 12.5 * 60 && is.result.seconds < 19 * 60, `${is.result.seconds} seconds`);
     assert.ok(is.result.stowed.length > 2 && is.result.worth > 100, `${is.result.worth} brass`);
-    assert.equal(is.bank, is.result.worth + RACES[0]!.pay);
+    assert.equal(is.bank, is.result.worth + RACES[0]!.pay + is.result.purse);
     assert.deepEqual(is.result.left, []);
   });
 }
