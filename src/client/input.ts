@@ -11,12 +11,15 @@ const KEYS: Record<string, number> = {
   KeyF: BUTTON.lamp,
   KeyC: BUTTON.crouch, ShiftLeft: BUTTON.crouch, ShiftRight: BUTTON.crouch,
 };
+/** At the usual speed. */
 const RADIANS_PER_PIXEL = 0.0022;
 
 /** Keyboard and mouse, live only while the mouse is captured. */
 export class Controls {
   yaw = 0;
   pitch = 0;
+  /** How fast the player likes to look round, as a share of the usual. */
+  speed = 1;
   private readonly held = new Set<string>();
   /** Pressed since the last step, so a quick tap between steps still counts. */
   private tapped = 0;
@@ -31,8 +34,9 @@ export class Controls {
     document.addEventListener('mousemove', (e) => {
       // Browsers occasionally report one absurd jump; no hand moves this fast.
       if (!this.captured || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
-      this.yaw -= e.movementX * RADIANS_PER_PIXEL;
-      this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * RADIANS_PER_PIXEL));
+      const turn = RADIANS_PER_PIXEL * this.speed;
+      this.yaw -= e.movementX * turn;
+      this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * turn));
     });
     addEventListener('keydown', (e) => {
       if (!this.captured || !(e.code in KEYS)) return;

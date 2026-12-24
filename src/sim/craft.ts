@@ -122,8 +122,8 @@ export function handle(craft: Craft, hands: Hands | null, trimmed = true): void 
 /** Something the hull ran into this step, relative to the sub in goblin coordinates. */
 export interface Strike { x: number; y: number; z: number; hard: number }
 
-/** Move the sub for one step, carrying some tonnes of water it should not have, and of salvage. */
-export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0): Strike | null {
+/** Move the sub for one step, carrying some tonnes of water it should not have, and of salvage. `held` is the share of its speed that something has taken. */
+export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0, held = 0): Strike | null {
   const c = craft;
   const power = powerOf(c);
   const drive = c.throttle * power;
@@ -138,7 +138,7 @@ export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0): S
   // Speed through the water, along the hull and across it. A long hull slides sideways badly.
   let ahead = (c.vx - drift.x) * cos + (c.vz - drift.z) * sin;
   let aside = -(c.vx - drift.x) * sin + (c.vz - drift.z) * cos;
-  ahead = approach(ahead, drive * C.speed, C.push);
+  ahead = approach(ahead, drive * C.speed * (1 - held), C.push);
   aside = approach(aside, 0, C.keel);
   c.vx = ahead * cos - aside * sin + drift.x;
   c.vz = ahead * sin + aside * cos + drift.z;

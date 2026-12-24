@@ -50,7 +50,7 @@ export class Hold {
     t.shape(new THREE.CircleGeometry(0.17, 18), new THREE.Matrix4().makeRotationFromQuaternion(out).setPosition(lip.clone().addScaledVector(mouth.getTangent(1), -0.03)), '#0c0909', IRON, 0);
     for (const y of [0.45, 1.2]) t.shape(new THREE.TorusGeometry(0.185, 0.03, 8, 20), place(cx, y, cz, Math.PI / 2), '#a87434', BRASS, 0.6);
 
-    // The winch: cheeks bolted to the deck, and the cable going down through it.
+    // The winch: cheeks bolted to the deck, and the rope going down through it.
     const y = MID + 0.52;
     for (const s of [-1, 1]) {
       t.beam(new THREE.Vector3(winch.x, MID + 0.36, winch.z + s * 0.25), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), [0.72, 0.07, 0.34], '#5f4836');

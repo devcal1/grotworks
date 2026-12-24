@@ -75,7 +75,9 @@ export function moodOf(level: Level, sub: Sub, self: Player): Mood {
   // Whoever is outside hears it by how near it is to them.
   const far = about ? Math.min(awayFrom(hunter, sub.craft), self.out ? awayFrom(hunter, self) : Infinity) : Infinity;
   const near = about ? 0.12 + 0.88 * over(far, TUNING.hunter.arriveFrom * 0.8, 14) : 0;
-  return { peril: danger(level, sub, self), shark: hunter.mood === 'losing' ? near * 0.6 : near, boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea };
+  // The small ones count too, for whoever is out there with them.
+  const small = self.out && !self.dead ? sub.sharks.reduce((most, s) => (s.mood === 'leaving' ? most : Math.max(most, 0.25 + 0.65 * over(awayFrom(s, self), 24, 4))), 0) : 0;
+  return { peril: danger(level, sub, self), shark: Math.max(small, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea };
 }
 
 export type Tune = 'funk' | 'rest' | 'shark' | 'boss';

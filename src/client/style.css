@@ -109,5 +109,10 @@ input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
 #home-awards b { display: block; color: #ffb45e; font-size: 1.3rem; }
 @keyframes arrive { from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #home li { animation-duration: 0.01s; } }
-#music { display: flex; align-items: center; gap: 0.8rem; margin: 0.6rem 0 0; }
-#music input { flex: 1; width: auto; margin: 0; padding: 0; accent-color: #e08a45; }
+#options { align-self: flex-start; }
+#settings { gap: 1.1rem; }
+#settings h2 { margin: 0; font-size: 2rem; color: #ffb45e; }
+#settings label { display: grid; grid-template-columns: 8rem minmax(8rem, 16rem) 3.5rem; align-items: center; gap: 1rem; font-size: 1.2rem; }
+#settings input { width: auto; margin: 0; padding: 0; accent-color: #e08a45; }
+#settings output { color: #ffcf7d; font-variant-numeric: tabular-nums; }
+#settings div { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.4rem; }

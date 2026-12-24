@@ -19,6 +19,7 @@ import { type Craft, launch } from '../src/sim/craft.ts';
 import { spotOn } from '../src/sim/damage.ts';
 import { type Hunter, Prowler } from '../src/sim/hunter.ts';
 import { groundAt, MARKS, VOICES } from '../src/sim/seafloor.ts';
+import type { Shark } from '../src/sim/sharks.ts';
 import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
 import { LOW, POT, SUB } from '../src/sim/level.ts';
@@ -94,10 +95,13 @@ interface Tour extends Spot {
   hunter?: Partial<Hunter>;
   /** Creatures: which, where from the sub's middle (ahead, up, aside), and their heading. */
   wild?: [Species, number, number, number, number][];
+  /** Octopuses: at which window, how far off, and how often stabbed. */
+  clinging?: [seat: number, far: number, hurt?: number][];
+  sharks?: [ahead: number, up: number, aside: number, heading: number, mood: Shark['mood']][];
   /** Seen from out in the sea. Crew marked `out` are in it. All places are still the sub's. */
   out?: boolean;
   wait?: number;
-  /** The job, the hold, the cable and the result; and who has hold of what: -1 is the player. */
+  /** The job, the hold, the rope and the result; and who has hold of what: -1 is the player. */
   trip?: Partial<Trip>;
   carry?: [piece: number, by: number[]][];
 }
@@ -124,7 +128,7 @@ const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wi
   craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 const TOURS: Record<string, Tour> = {
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
@@ -276,6 +280,33 @@ const TOURS: Record<string, Tour> = {
   'sea-squid': afield(330, 60, 18, 0, 0, [['squid', 42.5, 0.8, -8, 2.6]]),
   'sea-angler': afield(430, 160, 9, 0, 0, [['angler', 41, 0.6, -5, 2.2]]),
   'sea-face': { at: [-3.6, -4.75, 6.7], yaw: 0.75, pitch: 0.0, out: true, craft: course(0.22, 62), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.7, yaw: 2.5 + Math.PI / 2 - 1.2, out: true, hold: { suit: 1, lamp: true } }] },
+  // What takes hold of the hull, what comes with it, and what to do about it.
+  'octopus-inside': { at: [2.3, 1.35, -2.3], yaw: 0, pitch: 0, clinging: [[2, 0]], wait: 2500 },
+  'octopus-hull': { at: [-1.2, 1.9, 7.6], yaw: 0.75, pitch: -0.12, out: true, craft: course(0.22, 62), clinging: [[3, 0]], wait: 2500 },
+  'octopus-close': { at: [-3.4, 1.9, 6.9], yaw: 0.45, pitch: -0.15, out: true, craft: course(0.6, 132), clinging: [[3, 0]], wait: 2500, crew: [{ x: -6.3, y: 0.6, z: 6.6, yaw: -0.8, pitch: 0, out: true, hold: { suit: 1, lamp: true, armed: true } }] },
+  'octopus-coming': { at: [1.5, 1.6, 11], yaw: WEST, pitch: 0, out: true, craft: course(0.22, 62), clinging: [[3, 16]], wait: 100 },
+  'own-harpoon': { at: [0, 0, 0], yaw: 0.0, pitch: 0.1, out: true, own: [-4.6, 0.2, 6.6], me: { ...swimmer, armed: true }, craft: course(0.22, 62), clinging: [[3, 0, 1]], wait: 2500 },
+  'own-stab': { at: [0, 0, 0], yaw: 0.0, pitch: 0.1, out: true, own: [-4.6, 0.2, 6.6], me: { ...swimmer, armed: true, jab: 20 }, craft: course(0.6, 132), clinging: [[3, 0, 1]], wait: 2500 },
+  'shark-side': { at: [0, -1, 14], yaw: Math.PI, pitch: 0, out: true, craft: course(0.22, 62), sharks: [[0, -1, 18.5, 0.25, 'circling']], wait: 1500 },
+  'shark-charge': { at: [0, 0, 0], yaw: Math.PI, pitch: 0, out: true, own: [-4.6, -1, 7], me: { ...swimmer, armed: true }, craft: course(0.22, 62), sharks: [[-4.0, 0.2, 10.6, -Math.PI / 2 - 0.25, 'lunging'], [2, 1, 17, 2.4, 'circling']], wait: 1500 },
+  'shark-deep': { at: [0, 0, 0], yaw: Math.PI, pitch: 0, out: true, own: [-4.6, -1, 7], me: { ...swimmer, armed: true }, craft: course(0.78, 178), sharks: [[-4.4, 0.3, 13, -Math.PI / 2 - 0.3, 'turning']], wait: 1500 },
+  'own-harpoon-dry': { at: [0, 0, 0], yaw: -WEST + 0.5, pitch: -0.05, own: [0.6, LOW, 0.7], me: { suit: 0, armed: true }, wait: 1500 },
+  harpoons: { at: [1.1, -1.25, 0.9], yaw: -WEST - 0.25, pitch: -0.1 },
+  // How each thing works, written beside it.
+  'notice-wheel': { at: [7.3, 1.5, 0.3], yaw: -WEST - 0.1, pitch: -0.1 },
+  'notice-loose': { at: [6.2, 1.5, 0.6], yaw: WEST + 0.1, pitch: -0.05 },
+  'notice-hold-bow': { at: [1.4, 1.5, -0.3], yaw: -WEST, pitch: -0.08 },
+  'notice-hold-aft': { at: [0.6, 1.5, -0.4], yaw: WEST, pitch: -0.08 },
+  'notice-pump': { at: [-1.0, 1.45, 0.9], yaw: Math.PI, pitch: -0.15, crew: [{ x: 1.9, y: 0, z: 1.4, yaw: Math.PI }] },
+  'pump-wet': { at: [-0.6, 1.45, 1.0], yaw: Math.PI - 0.4, pitch: -0.15, wet: { lock: 1.2 }, wait: 2200, crew: [{ x: -1.75, y: 0, z: 1.55, yaw: Math.PI + 0.5, buttons: BUTTON.use }] },
+  'pump-waiting': { at: [-1.0, 1.45, 0.9], yaw: Math.PI, pitch: -0.15, wet: { lock: 1.2 }, wait: 1500 },
+  'own-pump': { at: [0, 0, 0], yaw: -WEST, pitch: -0.1, own: [-3.75, LOW, 0], me: { post: -1 }, wet: { engine: 0.5 }, wait: 1500 },
+  'notice-engine': { at: [-2.9, -1.1, 0.0], yaw: WEST, pitch: -0.05 },
+  'notice-pot': { at: [2.0, -1.3, 0.2], yaw: WEST, pitch: 0 },
+  'notice-suits': { at: [0.2, -1.25, 1.1], yaw: WEST, pitch: 0 },
+  'notice-sonar': { at: [-4.6, 3.9, 0.3], yaw: WEST, pitch: 0 },
+  'notice-spares': { at: [3.3, 3.7, 0.4], yaw: 0, pitch: -0.05 },
+  'notice-hatch': { at: [-0.4, 1.5, 0.2], yaw: -WEST, pitch: 0.0 },
   // Ashore.
   dock: { at: [0, 0, 0], yaw: 0, pitch: 0.02, own: [200, 0, 2.2], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 198.7, y: 0, z: -1.2, yaw: 0.2 }, { x: 201.9, y: 0, z: 0.2, yaw: 2.2 }] },
   'dock-board': { at: [200, 1.3, -1.7], yaw: 0, pitch: -0.02, trip: { phase: 'dock', job: 1 } },
@@ -293,12 +324,13 @@ const TOURS: Record<string, Tour> = {
   'own-carry': { ...there(596, -152, 128, [601, -148.6, 124]), carry: [[13, [-1]]] },
   'own-heavy': { ...there(596, -157.6, 129, [595, -158.6, 126.5]), carry: [[7, [-1]]] },
   shared: { ...there(596, -152, 131, [600.4, -152.4, 126.6]), carry: [[8, [0, 1]]], crew: [{ x: -1.6, y: -8, z: 3.4, yaw: 0.2, out: true, hold: { suit: 1, lamp: true } }, { x: -0.6, y: -8, z: 2.4, yaw: 1.1, out: true, hold: { suit: 2, lamp: true } }] },
-  cable: { ...there(595.5, -151.5, 129, [600.4, -151, 124]), trip: { line: { piece: 8, long: 12 } } },
+  cable: { ...there(595.5, -151.5, 129, [600.4, -151, 124]), trip: { rope: { x: 0, y: 0, z: 0, by: 0, piece: 8, long: 13 } } },
+  rope: { at: [-1.6, -5.4, 4.4], yaw: -0.75, pitch: -0.02, out: true, craft: course(0.22, 62), wait: 1300 },
   // What comes of it.
   'hold-pen': { at: [1.5, 1.4, 0.9], yaw: -WEST - 0.42, pitch: -0.22, trip: { job: 2, stowed: HAUL } },
   'hold-all': { at: [2.0, 1.75, 2.0], yaw: -WEST, pitch: -0.62, trip: { job: 2, stowed: [16, 17, 15, 14, 13, 12, 10, 9, 8, 7] } },
   'hold-few': { at: [0.2, 1.35, 0.2], yaw: -WEST - 0.1, pitch: -0.12, trip: { job: 0, stowed: [0, 1, 2] }, crew: [{ x: 2.65, y: 0, z: -1.45, yaw: -WEST, buttons: BUTTON.use, pitch: -0.6 }] },
-  'own-winch': { at: [0, 0, 0], yaw: -WEST, pitch: -0.42, own: [2.6, 0, -1.45], trip: { line: { piece: 8, long: 14 } } },
+  'own-winch': { at: [0, 0, 0], yaw: -WEST, pitch: -0.42, own: [2.6, 0, -1.45], trip: { rope: { x: 0, y: 0, z: 0, by: 0, piece: 8, long: 14 } } },
   'own-dump': { at: [0, 0, 0], yaw: -WEST, pitch: 0.1, own: [3.0, 0, 0.95], trip: { stowed: HAUL } },
   home: { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [5, 0.5, 0], wait: 5000, world: { lostAt: Infinity }, trip: { phase: 'home', job: 2, bank: 545, trips: 1, stowed: HAUL, result: { seconds: 1934, stowed: HAUL, worth: 279, pay: 160, dumped: 0, mended: 31, woken: 3, left: [2], ready: [], tally: [tally(0, { steered: 1100, hammered: 40 }), tally(1, { hammered: 260, floored: 4 }), tally(2, { outside: 300, hauled: 9, deaths: 2 })] } } },
   'home-poor': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [5, 0.5, 0], wait: 5000, world: { lostAt: Infinity }, trip: { phase: 'home', job: 2, bank: 23, trips: 2, stowed: [0, 1], result: { seconds: 700, stowed: [0, 1], worth: 23, pay: 0, dumped: 6, mended: 4, woken: 0, left: [], ready: [], tally: [tally(0, { pumped: 100 }), tally(1, {})] } } },
@@ -377,6 +409,10 @@ try {
     await page.evaluate('document.getElementById("menu").style.display = "none"');
     const { world } = server.crews.get(crew)!;
     world.leaking = world.mortal = world.prowling = world.teeming = false;
+    world.clingy = false;
+    let sharks: Shark[] = [];
+    Object.defineProperty(world.sharks, 'all', { get: () => sharks });
+    world.sharks.step = () => null;
     let wild: Creature[] = [];
     Object.defineProperty(world.wildlife, 'all', { get: () => wild });
     let held: [object, object][] = [];
@@ -418,7 +454,9 @@ try {
         id: performance.now() * 10 + i, species, x: world.craft.x + ahead * cos - aside * sin, y: world.craft.y + up, z: world.craft.z + ahead * sin + aside * cos, heading: heading + world.craft.heading, pitch: 0, size: 1, cries: 0, afraid: false,
       }));
       if (tour.ping) world.ping();
-      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false });
+      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false, armed: false, jab: 0 });
+      world.octopuses.all.splice(0, Infinity, ...(tour.clinging ?? []).map(([seat, far, hurt], i) => ({ id: performance.now() * 10 + i, seat, far, hurt: hurt ?? 0, mood: far ? 'coming' as const : 'clinging' as const })));
+      sharks = (tour.sharks ?? []).map(([ahead, up, aside, heading, mood], i) => ({ id: performance.now() * 10 + i, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), heading: heading + world.craft.heading, pitch: 0, mood, prey: 0 }));
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;
       for (const [i, room] of SUB.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));
@@ -454,7 +492,7 @@ try {
         for (const id of who) world.voyage.grab(id, piece);
         Object.assign(world.voyage.is.pieces[piece]!, middle);
       }
-      if (tour.trip?.line) Object.assign(world.voyage.is.pieces[tour.trip.line.piece]!, toWorld(world.craft, { x: 0.6, y: -11, z: 0.8 }));
+      if (tour.trip?.rope) Object.assign(world.voyage.is.pieces[tour.trip.rope.piece]!, toWorld(world.craft, { x: 0.6, y: -11, z: 0.8 }));
       // Going out swings the controls round to the world's directions, so let that happen first.
       await sleep(250);
       const swing = tour.own && tour.out ? world.craft.heading : 0;

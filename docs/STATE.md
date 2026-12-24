@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and so is the second: the open sea and its wildlife, water between rooms, an engine room pump, and new music. A crew takes a job at the dock, steers a three-deck sub
+Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and so are the second (the open sea and its wildlife, water between rooms, new music) and the third (settings, the winch's rope, how-to boards, pump dials, and octopuses with sharks). A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
@@ -26,7 +26,14 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
-  with the total. Heavy pieces need two divers, or the cable and somebody holding E at the winch.
+  with the total. Heavy pieces need two divers, or the rope.
+- The winch's rope hangs from a block under the hold, with a glowing hook. A diver takes the end with E, swims it up to 38 metres, and ties
+  it to any piece with E. Then somebody holds E at the winch. An empty rope can be wound back too.
+- Now and then below 25 metres an octopus takes hold over a window, its arms spread across the glass. It slows the sub and squeezes leaks open.
+  A diver with one of the two harpoons from the lock stabs it three times (click or E). Sharks circle meanwhile, stop, stare with red eyes, and charge.
+- Painted boards beside everything that is used say which keys do what.
+- Each pump has a flow dial and a lamp: green lifts water, red sucks air, and slow amber means there is water to pump. It sounds different
+  too, and the prompt says how many tonnes are left.
 - The red lever in the hold drops most of the haul and shoots the sub to the surface.
 - Surfacing banks the haul and shows a result page with an award for each goblin. Losing the sub says what went down
   with it, and offers the same job again or the dock.
@@ -82,13 +89,14 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Bubbles on the screen count down held breath.
 - Music, made in the browser. 80s funk while all is well, turning to techno as things go wrong, from 106 to 160 beats a minute.
   After a minute or more of calm at sea the band rests for half a minute or so and only soft ambience is left. While the hunter is about, two low notes
-  creep closer together as it nears; once it hunts, a boss theme. M or the Esc menu turns it down.
+  creep closer together as it nears; once it hunts, a boss theme. M switches it off. Settings, in the menu, has sliders for music, sounds and mouse speed, kept by the browser.
 - 14 seconds under water drowns a goblin; an empty tank chokes everyone in 22. The dead float or lie
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
-- Of four simulated dives for each crew size (two, three, four), careful crews always got home; careless ones 3, 2 and 4 times;
-  greedy ones that go to the bottom of the trench 2, 4 and 4; and ones that ignore the hunter 2, 0 and 0. They took 10 to 24 minutes.
+- Of three simulated dives for each crew size (two, three, four), careful crews always got home; careless ones 2, 0 and 1 times;
+  greedy ones that go to the bottom of the trench 1, 1 and 3; and ones that ignore the hunter 2, 0 and 1. They took 7 to 25 minutes.
+  Octopuses made dives harder for all but the careful: before them, careless crews got home 9 times in 12.
 - The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen and hunter, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
@@ -114,6 +122,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
 - `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
+- `octopus.ts` and `sharks.ts` are those; `stepArms` in `world.ts` joins them to the sub and the divers, and `clingy` switches both off.
+  `raiders.ts` draws them, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
 - `voyage.ts` is the trip: dock, dive, result, bank, and who holds which piece. `salvage.ts` lists the pieces and jobs, and
   `wreck.ts` is the wreck's solid shape. Goblins ashore are in the sub's coordinates too, far off at x past `ASHORE`.
 - `diving.ts` is the pot, swimming, and the change of coordinates. `Body.out` means a body is kept in world coordinates
@@ -122,7 +132,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `session.reckon()` is where the sub is at the moment our own diver is drawn; outside, use that and not the smoothed sub.
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
-  `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
+  It also goes out to stab octopuses. `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
 - `tests/tempers.ts` says how careful, careless, noisy and greedy crews behave, and how long they dither. Bots know where every leak
   is, so real crews will do worse.
 - `World.dials` are the live adjustments, multiples of `tuning.ts`. `recorder.ts` compares the world before and after each step.
@@ -138,7 +148,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
   specks, jellies and shoals, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
-  anything written on. The dock borrows two of the sub's lights, because every light costs the same wherever it is.
+  anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows two of the sub's lights, because every light costs the same wherever it is.
 - Lantern shadows are the dearest thing to draw. `shade` in `view.ts` lets one lantern at a time redraw its own, 30 times a second at most.
 - `npm run build` also leaves `.br` and `.gz` copies of files, which the server sends. Browsers keep files and ask if they are current.
 - Models store positions as 16-bit steps: `art/grot/pack.py` packs them and `assets.ts` unpacks them.
@@ -160,7 +170,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Divers do not see the sub lean from outside.
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
 - The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
-- From inside, divers and their lanterns cannot be seen through the windows.
+- From inside, sharks, divers and their lanterns cannot be seen through the windows.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The wreck, salvage and dock are shapes made in code. Goblins do not reach for what they carry.
 - The brass in the tin is forgotten when the server restarts, and buys nothing yet.
@@ -175,7 +185,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Todd's second list of changes is complete and released as v0.2.1. Put the question at the end of stage 11 in
+Todd's third list of changes is built but not released, so players still have v0.2.1. Ask Todd about a release (`HOSTING.md`). Then put the question at the end of stage 11 in
 `PLAN.md` to Todd: is a dive fun enough to dress up? If so, stage 12 is next.
 
 The lasting server is live and Todd and friends have reached it from their own networks. v0.2.1 was released on 2026-12-24, and runs there once Todd

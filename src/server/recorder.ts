@@ -74,6 +74,8 @@ export class Recorder {
       if (now.stowed < was.stowed) say('dumped', { pieces: was.stowed - now.stowed });
     }
     if (now.running !== was.running) say(now.running ? 'engine on' : 'engine off');
+    if (now.octopuses !== was.octopuses) say('octopuses', { clinging: now.octopuses });
+    if (now.sharks !== was.sharks) say('sharks', { near: now.sharks });
     if (now.mood !== was.mood) say('hunter', { mood: now.mood });
     if (was.act === 'charge' && now.act === 'recover') say('rammed');
     if (now.loss && !was.loss) say('lost', { loss: world.loss });
@@ -91,6 +93,7 @@ function glance(world: World) {
   const { voyage: { is }, hunter } = world;
   return {
     phase: is.phase as string, job: is.job, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
+    octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
     running: world.craft.running, mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {
       const t = world.tally.get(p.id);

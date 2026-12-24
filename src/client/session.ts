@@ -66,7 +66,7 @@ export class Session {
   /** Every mended leak so far. Replaced, never changed, when there are more. */
   patches: Patch[] = [];
   /** What our own goblin is up to beyond moving, by the server's latest word. */
-  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false };
+  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0 };
   /** The latest state of the sub, for predicting our own movement in it. */
   private around: Surroundings | null = null;
 
@@ -220,7 +220,7 @@ export class Session {
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
     this.look = me.look;
-    this.own = { name: me.name, task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp };
+    this.own = { name: me.name, task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp, armed: me.armed, jab: me.jab };
     const body = bodyOf(me);
     for (const [i, input] of this.pending.entries()) this.advance(body, input, i);
     if (this.body && this.before && this.body.out === body.out && this.before.out === body.out) {
@@ -366,6 +366,11 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
       const was = a.wild.find((o) => o.id === w.id);
       return was ? { ...w, x: mix(was.x, w.x), y: mix(was.y, w.y), z: mix(was.z, w.z), heading: mix(was.heading, w.heading), pitch: mix(was.pitch, w.pitch) } : w;
     }),
+    octopuses: b.octopuses.map((o) => ({ ...o, far: mix(a.octopuses.find((w) => w.id === o.id)?.far ?? o.far, o.far) })),
+    sharks: b.sharks.map((s) => {
+      const was = a.sharks.find((w) => w.id === s.id);
+      return was ? { ...s, x: mix(was.x, s.x), y: mix(was.y, s.y), z: mix(was.z, s.z), heading: mix(was.heading, s.heading), pitch: mix(was.pitch, s.pitch) } : s;
+    }),
     trip: blendTrip(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;
@@ -381,6 +386,7 @@ function blendTrip(a: Sub, b: Sub, t: number): Sub['trip'] {
   const mix = (from: number, to: number) => from + (to - from) * t;
   return {
     ...b.trip, wound: mix(a.trip.wound, b.trip.wound),
+    rope: { ...b.trip.rope, x: mix(a.trip.rope.x, b.trip.rope.x), y: mix(a.trip.rope.y, b.trip.rope.y), z: mix(a.trip.rope.z, b.trip.rope.z), long: mix(a.trip.rope.long, b.trip.rope.long) },
     pieces: b.trip.pieces.map((p, i) => {
       const was = a.trip.pieces[i]!;
       return was.at === p.at ? { ...p, x: mix(was.x, p.x), y: mix(was.y, p.y), z: mix(was.z, p.z) } : p;

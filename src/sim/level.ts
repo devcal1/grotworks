@@ -96,6 +96,8 @@ export interface Level {
   gauge: { x: number; y: number; z: number; radius: number };
   /** Where each diving suit hangs. */
   pegs: { x: number; y: number; z: number }[];
+  /** The harpoons on the wall of the lock. */
+  harpoons: { x: number; y: number; z: number };
   /** The winch that hauls heavy salvage in, the pen it all ends up in, and the red lever that lets it go. */
   winch: { x: number; y: number; z: number };
   pen: Omit<Box, 'kind'>;
@@ -343,6 +345,7 @@ export const SUB: Level = {
   spares: SPARES,
   gauge: { x: -2.1, y: 1.6, z: 1.6, radius: 0.32 },
   pegs: [{ x: -1.7, y: LOW + 0.95, z: -1.05 }, { x: -1.7, y: LOW + 0.95, z: 1.05 }],
+  harpoons: { x: 2.52, y: LOW + 1.0, z: 1.3 },
   winch: { x: WINCH.x, y: 0.75, z: WINCH.z },
   pen: PEN,
   dump: { x: 3.82, y: 1.25, z: 0.98 },

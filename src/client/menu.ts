@@ -22,11 +22,15 @@ export interface MenuActions {
 export class Menu {
   private status: Status = 'idle';
   private playing = false;
+  /** Showing the settings in place of everything else. */
+  private setting = false;
 
   constructor(actions: MenuActions) {
     $('start').onclick = actions.start;
     $('play').onclick = actions.play;
     $('leave').onclick = actions.leave;
+    $('options').onclick = () => this.settings(true);
+    $('settings-back').onclick = () => this.settings(false);
     $('join').onsubmit = (e) => {
       e.preventDefault();
       const code = $<HTMLInputElement>('code').value.trim();
@@ -57,22 +61,32 @@ export class Menu {
     this.draw();
   }
 
+  private settings(on: boolean): void {
+    this.setting = on;
+    this.draw();
+    // Whoever uses the keyboard carries on from where they were.
+    $(on ? 'settings-back' : 'options').focus();
+  }
+
   setPlaying(playing: boolean): void {
     this.playing = playing;
+    if (playing) this.setting = false;
     this.draw();
   }
 
   fail(text: string): void {
     $('message').textContent = text;
-    $('lobby').hidden = $('aboard').hidden = $('who').hidden = true;
+    $('lobby').hidden = $('aboard').hidden = $('who').hidden = $('options').hidden = $('settings').hidden = true;
   }
 
   private draw(): void {
     const aboard = this.status === 'playing' || this.status === 'reconnecting';
     $('menu').hidden = this.playing && aboard;
     $('dot').hidden = !(this.playing && aboard);
-    $('lobby').hidden = aboard;
-    $('aboard').hidden = !aboard;
+    $('lobby').hidden = aboard || this.setting;
+    $('aboard').hidden = !aboard || this.setting;
+    $('who').hidden = $('options').hidden = this.setting;
+    $('settings').hidden = !this.setting;
     $<HTMLButtonElement>('start').disabled = this.status === 'connecting';
     $('notice').hidden = this.status !== 'reconnecting';
     $('notice').textContent = 'Connection lost. Getting you back…';

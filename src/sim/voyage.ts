@@ -1,10 +1,10 @@
 /**
  * One trip from the dock and back: the job, the pieces on the bottom and who has hold of them, the
- * winch's cable, and what it all came to. It knows nothing of water, leaks or breath.
+ * winch's rope, and what it all came to. It knows nothing of water, leaks or breath.
  */
 import { TUNING } from '../tuning.ts';
 import { clearance } from './seafloor.ts';
-import { MOUTH, type Place, type Pose, toWorld, WAIST } from './diving.ts';
+import { BLOCK, MOUTH, type Place, type Pose, toWorld, WAIST } from './diving.ts';
 import { type Body, STEP } from './movement.ts';
 import { JOBS, placeOf, RESTS, SALVAGE, worthOf } from './salvage.ts';
 
@@ -20,9 +20,18 @@ export interface Piece extends Place {
   by: number[];
 }
 
+/** The winch's rope. It hangs out under the sub, and its place is that of its end. */
+export interface Rope extends Place {
+  /** The diver who has the end, or 0, and the piece it is tied to, or -1. Never both. */
+  by: number;
+  piece: number;
+  /** Metres of it that are out. */
+  long: number;
+}
+
 /** What each goblin did all dive, for the crew to argue over. */
-export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number }
-export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0 });
+export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number; stabbed: number }
+export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0 });
 
 /** How a dive that got home went. */
 export interface Result {
@@ -55,8 +64,7 @@ export interface Trip {
   pieces: Piece[];
   /** Pieces in the hold, in the order they came aboard. */
   stowed: number[];
-  /** The winch's cable: what is on the end of it, and how much is out. */
-  line: { piece: number; long: number } | null;
+  rope: Rope;
   /** Turns of the winch so far. */
   wound: number;
   result: Result | null;
@@ -65,14 +73,13 @@ export interface Trip {
 /** Where a diver holds what it carries. */
 export const heldAt = (b: Pick<Body, 'x' | 'y' | 'z' | 'yaw'>): Place => ({ x: b.x - Math.sin(b.yaw) * 0.62, y: b.y + WAIST - 0.1, z: b.z - Math.cos(b.yaw) * 0.62 });
 export const mouthOf = (c: Pose): Place => toWorld(c, { ...MOUTH, y: MOUTH.y - 0.5 });
+export const blockOf = (c: Pose): Place => toWorld(c, BLOCK);
+const coiled = (): Rope => ({ x: 0, y: 0, z: 0, by: 0, piece: -1, long: S.hangs });
 const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-/** Is it near enough to the sub for the winch's cable? */
-export const inReach = (c: Pose, p: Place) => apart(mouthOf(c), p) < S.cable;
-
 type Diver = Body & { id: number };
 
 export class Voyage {
-  readonly is: Trip = { phase: 'dive', job: -1, going: null, bank: 0, trips: 0, pieces: [], stowed: [], line: null, wound: 0, result: null };
+  readonly is: Trip = { phase: 'dive', job: -1, going: null, bank: 0, trips: 0, pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
   /** Pieces lying where they came to rest. */
   private readonly resting = new Set<number>();
   dumped = 0;
@@ -83,7 +90,7 @@ export class Voyage {
 
   /** Put everything back on the bottom. */
   reset(): void {
-    Object.assign(this.is, { going: null, stowed: [], line: null, wound: 0, result: null, pieces: SALVAGE.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
+    Object.assign(this.is, { going: null, stowed: [], rope: coiled(), wound: 0, result: null, pieces: SALVAGE.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
     this.resting.clear();
     for (const i of SALVAGE.keys()) this.resting.add(i);
     this.dumped = 0;
@@ -104,21 +111,29 @@ export class Voyage {
 
   grab(id: number, index: number): void {
     const p = this.is.pieces[index]!;
-    if (p.at !== 'sea' || this.heldBy(id) >= 0 || p.by.length >= (SALVAGE[index]!.heavy ? 2 : 1)) return;
+    if (p.at !== 'sea' || this.heldBy(id) >= 0 || this.is.rope.by === id || p.by.length >= (SALVAGE[index]!.heavy ? 2 : 1)) return;
     p.by.push(id);
     this.resting.delete(index);
   }
 
   letGo(id: number): void {
     for (const p of this.is.pieces) if (p.by.includes(id)) p.by = p.by.filter((b) => b !== id);
+    if (this.is.rope.by === id) this.is.rope.by = 0;
   }
 
-  hook(id: number): void {
-    const piece = this.heldBy(id);
-    if (piece < 0 || this.is.line) return;
+  /** Take the end of the rope. */
+  take(id: number): void {
+    const { rope } = this.is;
+    if (rope.by || rope.piece >= 0 || this.heldBy(id) >= 0) return;
+    rope.by = id;
+  }
+
+  /** Tie the rope to a piece. */
+  tie(id: number, piece: number): void {
+    const { rope, pieces } = this.is;
+    if ((rope.by && rope.by !== id) || rope.piece >= 0 || pieces[piece]!.at !== 'sea') return;
     this.letGo(id);
-    // How much is out is settled on the first step, when the sub's place is known.
-    this.is.line = { piece, long: S.cable };
+    rope.piece = piece;
     this.resting.delete(piece);
   }
 
@@ -127,7 +142,7 @@ export class Voyage {
     const p = this.is.pieces[index]!;
     p.at = 'hold';
     p.by = [];
-    if (this.is.line?.piece === index) this.is.line = null;
+    if (this.is.rope.piece === index) Object.assign(this.is.rope, { piece: -1, long: S.hangs });
     this.is.stowed = [...this.is.stowed, index];
     return index;
   }
@@ -138,14 +153,15 @@ export class Voyage {
     for (const i of this.is.stowed.slice(kept)) this.is.pieces[i]!.at = 'lost';
     this.dumped += this.is.stowed.length - kept;
     this.is.stowed = this.is.stowed.slice(0, kept);
-    this.is.line = null;
+    this.is.rope.piece = -1;
   }
 
   /** Move what is held, hauled or sinking. `winding` is whether anyone is at the winch. Returns what the winch brought in. */
   step(c: Pose, divers: Diver[], winding: boolean): number | null {
-    const { pieces, line } = this.is;
+    const { pieces, rope } = this.is;
     const by = new Map(divers.map((d) => [d.id, d]));
     for (const d of divers) if (d.load !== 4) d.load = 0;
+    this.pay(c, by.get(rope.by), winding);
     for (const [i, p] of pieces.entries()) {
       if (p.at !== 'sea' || this.resting.has(i)) continue;
       const near = p.by.filter((id) => {
@@ -160,37 +176,69 @@ export class Voyage {
         const hands = p.by.map((id) => heldAt(by.get(id)!));
         for (const k of ['x', 'y', 'z'] as const) p[k] += (hands.reduce((sum, h) => sum + h[k], 0) / hands.length - p[k]) * 0.3;
       }
-      const hauled = line?.piece === i && this.haul(c, p, winding && !p.by.length);
+      const hauled = rope.piece === i && this.haul(c, p, winding && !p.by.length);
       if (hauled) return this.stow(i);
       if (lifted) continue;
       const under = clearance(p.x, p.y, p.z);
       if (under.gap > RESTS + 0.02) p.y -= Math.min(S.sink * STEP, under.gap - RESTS);
       else if (under.gap < RESTS) for (const [k, n] of [['x', under.nx], ['y', under.ny], ['z', under.nz]] as const) p[k] += n * Math.min(0.5, RESTS - under.gap);
-      if (line?.piece !== i && !p.by.length && under.ny > 0.6 && under.gap <= RESTS + 0.02) this.resting.add(i);
+      if (rope.piece !== i && !p.by.length && under.ny > 0.6 && under.gap <= RESTS + 0.02) this.resting.add(i);
     }
     return null;
   }
 
-  /** Keep a piece within the cable's length of the sub. True once it is up at the hatch. */
+  /** The rope's end, when it is in somebody's hands or in nobody's. */
+  private pay(c: Pose, holder: Diver | undefined, winding: boolean): void {
+    const { rope } = this.is;
+    if (rope.piece >= 0) return;
+    const block = blockOf(c);
+    if (rope.by) {
+      const end = holder && heldAt(holder);
+      const far = end ? apart(block, end) : 0;
+      // It runs out as it is swum away, and at its end it goes no further.
+      if (end && holder.out && holder.down === 0 && far <= S.cable) {
+        holder.load = 1;
+        Object.assign(rope, end, { long: Math.max(far + 0.6, S.hangs) });
+        return;
+      }
+      rope.by = 0;
+    }
+    if (winding && rope.long > S.hangs) {
+      this.is.wound += STEP * 1.6;
+      rope.long = Math.max(S.hangs, rope.long - S.empty * STEP);
+    }
+    if (rope.long <= S.hangs) {
+      Object.assign(rope, toWorld(c, { ...BLOCK, y: BLOCK.y - S.hangs }));
+      return;
+    }
+    rope.y -= S.sink * STEP;
+    const under = clearance(rope.x, rope.y, rope.z);
+    if (under.gap < 0.15) for (const [k, n] of [['x', under.nx], ['y', under.ny], ['z', under.nz]] as const) rope[k] += n * Math.min(0.5, 0.15 - under.gap);
+    const far = apart(block, rope);
+    if (far > rope.long) for (const k of ['x', 'y', 'z'] as const) rope[k] += (block[k] - rope[k]) * (1 - rope.long / far);
+  }
+
+  /** Keep a piece within the rope's length of the sub. True once it is up at the block. */
   private haul(c: Pose, p: Piece, winding: boolean): boolean {
-    const line = this.is.line!;
-    const mouth = mouthOf(c);
-    const far = apart(mouth, p);
+    const { rope } = this.is;
+    const block = blockOf(c);
+    const far = apart(block, p);
+    Object.assign(rope, { x: p.x, y: p.y, z: p.z });
     if (far > S.cable + S.snap) {
-      this.is.line = null;
+      Object.assign(rope, { piece: -1, long: S.cable });
       return false;
     }
-    line.long = Math.min(line.long, Math.max(far, 1) + 1.5);
+    rope.long = Math.min(rope.long, Math.max(far, 1) + 1.5);
     if (winding) {
       this.is.wound += STEP * 0.7;
       // It strains, but does not wind in what will not come.
-      line.long = Math.max(line.long - S.reel * STEP, far - 2.5, 0.5);
+      rope.long = Math.max(rope.long - S.reel * STEP, far - 2.5, 0.5);
     }
-    if (far > line.long) {
-      const pull = Math.min(far - line.long, 5 * STEP) / far;
-      for (const k of ['x', 'y', 'z'] as const) p[k] += (mouth[k] - p[k]) * pull;
+    if (far > rope.long) {
+      const pull = Math.min(far - rope.long, 5 * STEP) / far;
+      for (const k of ['x', 'y', 'z'] as const) p[k] += (block[k] - p[k]) * pull;
     }
-    return winding && far < 1.5;
+    return winding && far < 1.6;
   }
 
   /** Back at the surface. Count it up. */

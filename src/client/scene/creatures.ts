@@ -16,7 +16,7 @@ type Scalar = THREE.Node<'float'>;
 type Point = [number, number, number];
 
 /** Gathers pieces into one mesh. Each corner knows its colour, how far out on a fin it is, and how it glows. */
-class Flesh {
+export class Flesh {
   private readonly position: number[] = [];
   private readonly tint: number[] = [];
   /** How far out along something that flaps (signed by side), how much it glows, and where round the body it is. */
@@ -94,8 +94,8 @@ class Flesh {
     return g;
   }
 }
-const both = [-1, 1] as const;
-const ball = (r: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 14, 10).translate(x, y, z);
+export const both = [-1, 1] as const;
+export const ball = (r: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 14, 10).translate(x, y, z);
 
 function whale(): Flesh {
   const f = new Flesh().loft([[10.5, -0.3, 0.25, 0.3], [9.6, -0.1, 1.15, 1.1], [7, 0, 1.95, 1.8], [3, 0.05, 2.35, 2.15], [-1, 0.15, 2.05, 1.9], [-5, 0.3, 1.2, 1.1], [-8.3, 0.4, 0.55, 0.42], [-10.1, 0.42, 0.24, 0.14]], '#26323f', '#94a3a0', 0, 28);
@@ -190,6 +190,19 @@ const MOVES: Record<Species, (p: Vec, back: Scalar) => Vec> = {
   angler: (p, back) => vec3(p.x, p.y.add(sin(seaTime.mul(0.9).add(p.x)).mul(smoothstep(0.95, 1.3, p.y)).mul(0.07)), p.z.add(sin(seaTime.mul(2.4).add(p.x.mul(1.6))).mul(back).mul(0.22)).add(abs(nature.x).mul(sin(seaTime.mul(4))).mul(0.2))),
 };
 
+/** How something swimming is lit: by the sky, by whatever light the looker carries, and round its edges. */
+export function lit(paint: Vec): { skin: Vec; far: Scalar; way: Vec } {
+  const sight = positionWorld.sub(cameraPosition).toVar();
+  const far = length(sight).toVar();
+  const way = sight.div(far).toVar();
+  const n = normalWorld.normalize();
+  const facing = abs(n.dot(way));
+  const sky = openSea(vec3(0, 0.6, 0)).mul(n.y.mul(0.4).add(0.6)).mul(daylight.mul(1.3).add(0.5));
+  const close = vec3(1.1, 0.85, 0.62).mul(facing.mul(0.8).add(0.2)).mul(float(1.5).div(far.mul(far).mul(0.05).add(1)));
+  const rim = facing.oneMinus().pow(3).mul(openSea(vec3(0, 0.6, 0))).mul(0.6);
+  return { skin: paint.mul(sky.mul(1.8).add(close)).add(rim), far, way };
+}
+
 function hide(species: Species): THREE.Material {
   const long = TUNING.wildlife[species].long;
   const m = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide });
@@ -197,20 +210,12 @@ function hide(species: Species): THREE.Material {
   const p = varying(positionGeometry).toVar();
   const own = varying(tint).toVar();
   const kind = varying(nature).toVar();
-  const sight = positionWorld.sub(cameraPosition).toVar();
-  const far = length(sight).toVar();
-  const way = sight.div(far).toVar();
-  const n = normalWorld.normalize();
-  const facing = abs(n.dot(way));
   const mottle = texture(noiseTexture(), vec2(p.x.mul(1.6 / long), p.z.add(p.y).mul(1.1 / long))).toVar();
   let paint: Vec = own.mul(mottle.a.mul(0.7).add(mottle.b.mul(0.5)).add(0.35));
   // Grooves under a whale's chin; stars on a ray's back.
   if (species === 'whale') paint = paint.mul(sin(p.z.mul(17)).mul(0.22).mul(smoothstep(-0.1, -0.6, kind.z)).mul(smoothstep(-1, 3, p.x)).add(1)).add(vec3(0.3, 0.33, 0.32).mul(smoothstep(0.86, 0.97, texture(noiseTexture(), p.xz.mul(0.13)).g).mul(0.35)));
-  const up = n.y.mul(0.5).add(0.5);
-  const sky = openSea(vec3(0, 0.6, 0)).mul(up.mul(0.8).add(0.2)).mul(daylight.mul(1.3).add(0.5));
-  const close = vec3(1.1, 0.85, 0.62).mul(facing.mul(0.8).add(0.2)).mul(float(1.5).div(far.mul(far).mul(0.05).add(1)));
-  const rim = facing.oneMinus().pow(3).mul(openSea(vec3(0, 0.6, 0))).mul(0.6);
-  let skin: Vec = paint.mul(sky.mul(1.8).add(close)).add(rim);
+  const { far, way, ...given } = lit(paint);
+  let { skin } = given;
   const dark = smoothstep(0.55, 0.15, daylight);
   const glow = kind.y;
   if (species === 'squid') {

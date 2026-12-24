@@ -5,6 +5,7 @@ import { WAIST } from '../../sim/diving.ts';
 import { CLIMB_STEPS } from '../../sim/movement.ts';
 import { Animator } from './animator.ts';
 import type { Assets } from './assets.ts';
+import { harpoon, JABBING } from './raiders.ts';
 import { dress, SQUEEZE, type HandLantern, makeLantern } from './gear.ts';
 
 /** What a goblin is doing with its hands. Each is a clip laid over its legs. */
@@ -112,8 +113,13 @@ export class Goblin {
     this.held = { hammer: hold('hammer', 'grip_r'), bundle: hold('bundle', 'carry') };
     this.suit = dress((name) => this.rig.bone(name), painted);
     this.lantern = makeLantern(assets);
+    this.spear = harpoon(painted);
+    this.group.add(this.spear);
     this.rig.bone('grip_l').add(this.lantern.group);
   }
+
+  private readonly spear: THREE.Mesh;
+  private thrust = 0;
 
   /** Where the lantern it carries is burning. */
   get flame(): THREE.Vector3 {
@@ -213,6 +219,15 @@ export class Goblin {
     rig.bone('neck').rotateX(p.pitch * 0.24 * up);
     rig.bone('head').rotateX(p.pitch * 0.42 * up);
 
+    this.spear.visible = p.armed && !p.load && !p.dead && !p.lock && p.ladder < 0 && !mood.task;
+    if (this.spear.visible) {
+      this.thrust = ease(this.thrust, p.jab > JABBING ? 1 : 0, p.jab > JABBING ? 26 : 7, dt);
+      rig.bone('arm_r').rotateX(0.5 + this.thrust * 0.7);
+      this.group.updateWorldMatrix(true, true);
+      const way = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(p.out ? p.pitch : 1.35, 0, 0));
+      this.spear.position.copy(this.group.worldToLocal(rig.bone('grip_r').getWorldPosition(new THREE.Vector3()))).addScaledVector(way, this.thrust * 0.5);
+      this.spear.rotation.set(p.out ? p.pitch : 1.35, 0, 0);
+    }
     if (this.lantern.group.visible) {
       this.group.updateWorldMatrix(true, true);
       this.lantern.hang(p.lamp, own * 1.7);

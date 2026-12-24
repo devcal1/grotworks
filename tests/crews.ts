@@ -21,6 +21,8 @@ export function crewTests(size: number): void {
 
   test(`${size} goblins cross the sea by sonar alone`, () => {
     const crew = new Crew(size, 'sailing', 33);
+    // These crews never go out to fight an octopus, which would only make them late.
+    crew.world.clingy = false;
     crew.play(12 * 60);
     assert.equal(crew.world.loss, null);
     assert.ok(crew.world.craft.through, `stopped at ${crew.world.craft.x},${crew.world.craft.z}`);

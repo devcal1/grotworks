@@ -391,9 +391,12 @@ export const TUNING = {
     slow: { light: 0.8, shared: 0.6 },
     /** Two goblins further apart than this lose their grip. */
     part: 3.6,
-    /** Metres of cable on the winch, how fast it reels in, and how far past its end it breaks. */
+    /** Metres of rope on the winch, how fast it reels in with something on it and with nothing, and how far past its end the knot gives. */
     cable: 38,
     reel: 1.1,
+    empty: 3.6,
+    /** How much of it hangs out under the sub when it is wound right in. */
+    hangs: 1.5,
     snap: 14,
     sink: 1.3,
     /** Tonnes each kind weighs, the load that slows the sub's climb most, and by what share. */
@@ -406,6 +409,63 @@ export const TUNING = {
     dumpSeconds: 2.5,
     keep: 0.25,
     blown: 4.2,
+  },
+  /** The harpoons in the lock. */
+  harpoon: {
+    count: 2,
+    /** Seconds between stabs, and how much of that the point is out in front. */
+    rest: 0.75,
+    out: 0.45,
+    /** Metres it reaches to an octopus, and to a shark, which comes to meet it. */
+    reach: 2.5,
+    shark: 3.1,
+  },
+  /** What takes hold of the hull and squeezes. The lists are for one to four aboard. */
+  octopus: {
+    /** Seconds until the first and between the rest, how quickly those pass, how many at once, and how deep the sub must be. */
+    first: 150,
+    every: [190, 290],
+    pace: [0.4, 0.55, 0.85, 1.1],
+    most: [1, 1, 1, 2],
+    depth: 25,
+    /** How far off it comes from, how fast, and how fast it leaves. */
+    from: 24,
+    speed: 4.5,
+    flee: 8,
+    stabs: 3,
+    /** Share of the sub's speed each one costs, and the tonnes of water it is as good as. */
+    drags: 0.15,
+    weighs: 12,
+    /** Seconds between leaks it springs, and how big they are. */
+    squeeze: [40, 60],
+    leak: 0.13,
+    noise: 0.1,
+  },
+  /** Drawn by whoever goes out to one of those. */
+  sharks: {
+    /** Seconds with a diver out until the first, until another, and until they lose interest. */
+    first: 5,
+    next: 16,
+    patience: 9,
+    /** By how many are aboard, how many at once. */
+    most: [1, 1, 2, 2],
+    from: 34,
+    girth: 0.9,
+    /** Half the width of the rings it swims, from first to last, and seconds between its lunges. */
+    circle: [12, 7],
+    circleSeconds: [8, 14],
+    /** Seconds from arriving to its first. */
+    eager: [5, 8],
+    /** Seconds it faces its prey first, how long it keeps coming, and how sharply it can steer while it does, in radians a second. */
+    warnSeconds: 2.2,
+    lungeSeconds: 2.4,
+    steer: 0.24,
+    speed: { circle: 4.2, lunge: 8, flee: 9 },
+    /** How near its mouth must come, and the share of a full suit's air one bite lets out. With less than that left, it is fatal. */
+    bite: 1.05,
+    rips: 0.5,
+    /** Seconds until one that is leaving is forgotten. */
+    gone: 6,
   },
   /** From the dock and back to it. */
   voyage: {

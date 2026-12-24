@@ -28,6 +28,9 @@ export const LOCK_STEPS = Math.round(D.lockSeconds * TUNING.net.stepsPerSecond);
 /** Where the hatch opens, under the keel, in the sub's coordinates. */
 export const MOUTH = { x: POT.x, y: HULL.axis - radiusAt(POT.x) - SKIN, z: POT.z };
 
+/** Where the winch's rope comes out of the hull, further forward. It runs through a block that hangs there. */
+export const BLOCK = { x: 2.45, y: HULL.axis - radiusAt(2.45) - SKIN - 0.42, z: 0 };
+
 /** Where a place in the world is in the coordinates goblins aboard use, and the other way about. */
 export function toLocal(c: Pick<Pose, 'x' | 'y' | 'z' | 'heading'>, p: Place): Place {
   const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, exp, length, positionLocal, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
 import { type Craft } from '../../sim/craft.ts';
-import { MOUTH, toLocal } from '../../sim/diving.ts';
+import { BLOCK, toLocal } from '../../sim/diving.ts';
 import { SALVAGE, type Shape } from '../../sim/salvage.ts';
 import { heldAt, type Trip } from '../../sim/voyage.ts';
 import type { Player } from '../../sim/world.ts';
@@ -166,12 +166,15 @@ export function treasureOf(index: number): THREE.BufferGeometry {
   return g;
 }
 
-/** Everything there is to bring up, out in the sea, and the winch's cable. In the sub's coordinates, like the divers. */
+/** Everything there is to bring up, out in the sea, and the winch's rope. In the sub's coordinates, like the divers. */
 export class Treasures {
   readonly group = new THREE.Group();
   private readonly pieces: THREE.Mesh[];
   private readonly glints: { sprite: THREE.Sprite; strength: THREE.UniformNode<'float', number> }[];
-  private readonly cable: THREE.Mesh;
+  private readonly rope: THREE.Mesh;
+  /** Where each corner of the rope is along it, and round it. */
+  private readonly strand: { t: number; round: number }[];
+  private readonly beacon: THREE.Sprite;
   private readonly hook: THREE.Mesh;
 
   constructor(painted: THREE.Material) {
@@ -198,14 +201,26 @@ export class Treasures {
       return { sprite, strength };
     });
     const t = new Timber(560);
-    t.shape(rod(0.028, 0.028, 1, 8), place(0, 0, 0), '#8a7a5c', IRON, 0.5);
-    this.cable = new THREE.Mesh(t.geometry(), painted);
+    t.shape(new THREE.CylinderGeometry(ROPE, ROPE, 1, 7, 40, true), place(0, 0, 0), '#d9b878', WOOD, 0.3);
+    this.rope = new THREE.Mesh(t.geometry(), painted);
+    this.rope.frustumCulled = false;
+    const spot = this.rope.geometry.getAttribute('position');
+    this.strand = Array.from({ length: spot.count }, (_, i) => ({ t: 0.5 - spot.getY(i), round: Math.atan2(spot.getZ(i), spot.getX(i)) }));
     const h = new Timber(561);
-    h.shape(ring(0.1, 0.03, 4.4), place(0, 0, 0, 0, 0, 2.4), '#5a5860', IRON, 0.8);
-    h.shape(ball(0.075), place(0, 0.17, 0), '#5a5860', IRON, 0.6);
+    h.shape(ring(0.13, 0.036, 4.4), place(0, -0.2, 0, 0, 0, 2.4), '#a87434', BRASS, 0.8);
+    h.shape(ball(0.095), place(0, 0, 0), '#c9402a', [0, 0.5, 1], 0.4);
+    h.shape(ring(0.1, 0.02), place(0, 0, 0, Math.PI / 2), '#f0e6cc', WOOD, 0.2);
     this.hook = new THREE.Mesh(h.geometry(), painted);
-    this.cable.userData.wet = this.hook.userData.wet = DRY;
-    this.group.add(this.cable, this.hook);
+    this.rope.userData.wet = this.hook.userData.wet = DRY;
+    // A tag of glowing paint, so that the end can be found.
+    const glow = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const off = length(positionLocal.xy).mul(2);
+    const away = length(positionWorld.sub(cameraPosition));
+    glow.colorNode = vec3(1, 0.42, 0.16).mul(exp(off.mul(-5)).sub(exp(-5)).max(0)).mul(sin(seaTime.mul(2.2)).mul(0.3).add(0.9)).mul(exp(away.mul(-0.03))).mul(smoothstep(0.8, 2.5, away));
+    this.beacon = new THREE.Sprite(glow as unknown as THREE.SpriteMaterial);
+    this.beacon.scale.setScalar(1.8);
+    this.beacon.renderOrder = 7;
+    this.group.add(this.rope, this.hook, this.beacon);
   }
 
   /** `self` is the player, whose own burden is drawn where its own hands are. */
@@ -236,18 +251,55 @@ export class Treasures {
       glint.sprite.position.copy(at).y += 0.15;
       glint.strength.value = 0.35 + Math.min(1.4, kind.worth / 60);
     }
-    const { line } = trip;
-    this.cable.visible = this.hook.visible = !!line;
-    if (!line) return;
-    const from = v3(MOUTH.x, MOUTH.y + 0.4, MOUTH.z);
-    const to = this.pieces[line.piece]!.position.clone();
-    to.y += 0.35;
-    const way = to.clone().sub(from);
-    this.cable.position.copy(from).addScaledVector(way, 0.5);
-    this.cable.scale.set(1, way.length(), 1);
-    this.cable.quaternion.setFromUnitVectors(v3(0, 1, 0), way.normalize());
-    this.hook.position.copy(to);
+    this.reel(craft, trip, by, self, camera);
+  }
+
+  /** The rope: from its block under the hull to whoever or whatever has the end, sagging by as much as is slack. */
+  private reel(craft: Craft, { rope }: Trip, by: Map<number, Player>, self: Player | null, camera: THREE.Camera): void {
+    const from = v3(BLOCK.x, BLOCK.y, BLOCK.z);
+    const end = v3(0, 0, 0).copy(toLocal(craft, rope) as THREE.Vector3);
+    const holder = by.get(rope.by);
+    if (rope.piece >= 0) end.copy(this.pieces[rope.piece]!.position).y += 0.4;
+    else if (holder && holder === self) end.set(0.3, -0.42, -0.85).applyQuaternion(camera.quaternion).add(camera.position);
+    else if (holder) end.copy(heldAt(holder) as THREE.Vector3);
+    const far = from.distanceTo(end);
+    const sag = Math.min(2.6, Math.sqrt(Math.max(0, rope.long ** 2 - far ** 2)) * 0.3);
+    const time = seaTime.value;
+    const drift = Math.min(0.35, far * 0.02);
+    const at = (t: number, into: THREE.Vector3) => {
+      const belly = 4 * t * (1 - t);
+      into.copy(from).lerp(end, t);
+      into.x += Math.sin(time * 0.7 + t * 5) * drift * belly;
+      into.y -= sag * belly;
+      into.z += Math.cos(time * 0.55 + t * 4) * drift * belly;
+      return into;
+    };
+    const [spot, way] = [this.rope.geometry.getAttribute('position'), this.rope.geometry.getAttribute('normal')];
+    const [here, next, along, side, up] = [v3(0, 0, 0), v3(0, 0, 0), v3(0, 0, 0), v3(0, 0, 0), v3(0, 0, 0)];
+    let known = -1;
+    for (const [i, { t, round }] of this.strand.entries()) {
+      if (t !== known) {
+        known = t;
+        at(t, here);
+        along.copy(at(Math.min(1, t + 0.02), next)).sub(at(Math.max(0, t - 0.02), up)).normalize();
+        side.set(along.y, -along.x, 0.001).normalize();
+        up.crossVectors(along, side);
+      }
+      // Twisted as it goes, so that it looks laid and not cast.
+      const turn = round + t * far * 5;
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      const [nx, ny, nz] = [side.x * c + up.x * s, side.y * c + up.y * s, side.z * c + up.z * s];
+      const fat = ROPE * (1 + 0.22 * Math.cos(round * 3));
+      spot.setXYZ(i, here.x + nx * fat, here.y + ny * fat, here.z + nz * fat);
+      way.setXYZ(i, nx, ny, nz);
+    }
+    spot.needsUpdate = way.needsUpdate = true;
+    this.hook.position.copy(end);
+    this.beacon.position.copy(end);
+    this.beacon.visible = !holder && rope.piece < 0;
   }
 }
+/** Half as thick as the winch's rope. */
+const ROPE = 0.04;
 /** Outside, being under water does not make a thing look wet. */
 export const DRY = { y: -1000 };

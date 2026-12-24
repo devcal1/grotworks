@@ -7,12 +7,14 @@ import { brimming, type Passage, passages, running, roomAt, waterAt } from '../s
 import { POT, LOW } from '../sim/level.ts';
 import { SALVAGE } from '../sim/salvage.ts';
 import { MOUTH, toLocal } from '../sim/diving.ts';
+import { octopusAt } from '../sim/octopus.ts';
 import type { Trip } from '../sim/voyage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import type { Breath } from './breathing.ts';
 import { powerOf } from '../sim/craft.ts';
 import { TUNING } from '../tuning.ts';
 import { moodOf, Music } from './music.ts';
+import { DRY_AT } from './prompt.ts';
 
 type Spot = { x: number; y: number; z: number };
 
@@ -52,6 +54,11 @@ export class Sound {
   private music!: Music;
   /** How loud the player wants the music, 0 to 1. */
   tunes = 0.7;
+  /** And everything else, 0 to 1. */
+  effects = 1;
+  private mix!: GainNode;
+  /** The music has a muffling of its own, so that its loudness and the other sounds' are separate. */
+  private band!: BiquadFilterNode;
   private readonly things: { x: number; y: number; z: number; vx: number; vy: number; vz: number; by: number; rest: number }[] = [];
   private coal: number | null = null;
   private spit = 0;
@@ -85,9 +92,17 @@ export class Sound {
     this.out.frequency.value = 18_000;
     const volume = c.createGain();
     volume.gain.value = 0.8;
-    this.out.connect(volume).connect(squash).connect(c.destination);
+    volume.connect(squash).connect(c.destination);
+    this.mix = c.createGain();
+    this.mix.gain.value = this.effects;
+    this.mix.connect(volume);
+    this.out.connect(this.mix);
     this.close = c.createGain();
-    this.close.connect(volume);
+    this.close.connect(this.mix);
+    this.band = c.createBiquadFilter();
+    this.band.type = 'lowpass';
+    this.band.frequency.value = 18_000;
+    this.band.connect(volume);
 
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -99,8 +114,7 @@ export class Sound {
     this.fire = this.torrent(this.level.firebox);
     this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
 
-    // Through the same filter as everything else, so that it is dull under water.
-    this.music = new Music(c, this.noise, this.out);
+    this.music = new Music(c, this.noise, this.band);
 
     // The engine's drone. Its beat is struck separately, turn by turn.
     const drone = c.createOscillator();
@@ -207,13 +221,14 @@ export class Sound {
     const c = this.context;
     if (!c || c.state !== 'running') return;
     this.listen(self, ears);
+    this.mix.gain.setTargetAtTime(this.effects, c.currentTime, 0.05);
     const now = c.currentTime;
     const { under, abroad } = seen;
     // A helmet dulls the sea less than water in one's ears.
     const muffled = abroad ? 'sea' : under ? 'water' : 'no';
     if (muffled !== this.muffled) {
       this.muffled = muffled;
-      this.out.frequency.setTargetAtTime(abroad ? 950 : under ? 420 : 18_000, now, 0.05);
+      for (const f of [this.out, this.band]) f.frequency.setTargetAtTime(abroad ? 950 : under ? 420 : 18_000, now, 0.05);
       this.puff(self, { pitch: 700, to: 180, loud: 0.5, long: 0.5, type: 'lowpass' });
     }
     const way = Math.hypot(sub.craft.vx, sub.craft.vz) / TUNING.craft.speed;
@@ -230,6 +245,7 @@ export class Sound {
     this.pouring(sub);
     this.fittings(sub, patches, self);
     this.voyage(self, sub);
+    this.raiders(self, others, sub);
     this.clatter(sub, dt);
     // It stops dead when the sub is lost, and hangs back while its goblin is dead.
     this.music.level(sub.loss ? 0 : this.tunes * (self.dead ? 0.5 : 1), sub.loss ? 1.5 : 0.4);
@@ -632,7 +648,7 @@ export class Sound {
     const toll = (spot: Spot, after: number, loud: number) => {
       for (const [pitch, l, long] of [[523, 0.5, 2.6], [1307, 0.24, 1.6], [2110, 0.1, 0.8]] as const) this.ring(spot, { pitch, to: pitch * 0.994, loud: l * loud, long, after }, 8);
     };
-    // A pawl dropping into a toothed wheel, and the cable groaning round the drum.
+    // A pawl dropping into a toothed wheel, and the rope groaning round the drum.
     if (Math.floor(trip.wound * 9) !== Math.floor(was.wound * 9)) {
       this.puff(winch, { pitch: 1900, loud: 0.42, long: 0.035, q: 4 });
       this.ring(winch, { pitch: 330, to: 290, loud: 0.08, long: 0.06, type: 'square' });
@@ -647,8 +663,9 @@ export class Sound {
     }
     const held = trip.pieces.findIndex((p) => p.by.includes(self.id));
     if (held !== was.pieces.findIndex((p) => p.by.includes(self.id))) this.puff(self, { pitch: held >= 0 ? 380 : 260, to: held >= 0 ? 700 : 120, loud: 0.5, long: 0.2, type: 'lowpass' });
-    if (trip.line && !was.line) {
-      const at = toLocal(craft, trip.pieces[trip.line.piece]!);
+    if (trip.rope.by !== was.rope.by) this.puff(toLocal(craft, trip.rope), { pitch: 700, to: 300, loud: 0.35, long: 0.18 });
+    if (trip.rope.piece >= 0 && was.rope.piece < 0) {
+      const at = toLocal(craft, trip.pieces[trip.rope.piece]!);
       this.ring(at, { pitch: 880, to: 860, loud: 0.35, long: 0.7, type: 'triangle' }, 6);
       this.puff(MOUTH, { pitch: 500, to: 1400, loud: 0.4, long: 0.5 });
     }
@@ -695,14 +712,64 @@ export class Sound {
     this.open = sub.open;
     if (patches > this.patches && this.patches > 0) this.puff(self, { pitch: 900, to: 300, loud: 0.12, long: 0.2 });
     this.patches = patches;
-    // A pump wheezes twice a turn.
+    // A pump strokes twice a turn: a fat wet gulp if it is lifting water, a dry squeak if not.
     for (const [i, pump] of this.level.pumps.entries()) {
       if (Math.floor(sub.cranks[i]! * 2) === Math.floor((this.cranks[i] ?? 0) * 2)) continue;
-      this.puff(pump, { pitch: 300, to: 900, loud: 0.5, long: 0.45, q: 2 });
-      this.ring(pump, { pitch: 230, to: 310, loud: 0.07, long: 0.35, type: 'sawtooth', attack: 0.1 });
+      const { flow } = sub.pumps[i]!;
+      if (flow < DRY_AT) {
+        this.puff(pump, { pitch: 1500, to: 2600, loud: 0.4, long: 0.35, q: 3 });
+        this.ring(pump, { pitch: 520, to: 760, loud: 0.09, long: 0.3, type: 'sawtooth', attack: 0.1 });
+        continue;
+      }
+      this.puff(pump, { pitch: 190, to: 620, loud: 0.5 + flow * 0.6, long: 0.5, type: 'lowpass' });
+      this.puff(pump, { pitch: 700, to: 1500, loud: 0.3 * flow, long: 0.5, q: 0.8, after: 0.12 });
+      for (let k = 0; k < 2 + flow * 4; k++) this.blip(pump, 0.05 + k * 0.07 + Math.random() * 0.04, 0.16);
     }
     this.cranks = [...sub.cranks];
   }
+
+  /** Octopuses taking hold and letting go, sharks making up their minds, and the harpoons. */
+  private raiders(self: Player, others: Player[], sub: Sub): void {
+    const was = this.raid;
+    this.raid = { octopuses: sub.octopuses, sharks: sub.sharks, jabs: new Set([self, ...others].filter((p) => p.jab > 0).map((p) => p.id)), down: self.out && self.down > 0, dive: sub.dive };
+    if (!was || was.dive !== sub.dive) return;
+    for (const o of sub.octopuses) {
+      const before = was.octopuses.find((k) => k.id === o.id);
+      const at = octopusAt(o);
+      if (o.mood === 'clinging' && before?.mood === 'coming') {
+        // A great wet slap, then suckers taking hold one by one.
+        this.puff(at, { pitch: 150, to: 45, loud: 2.6, long: 0.5, type: 'lowpass' });
+        for (let i = 0; i < 9; i++) this.ring(at, { pitch: 260 + Math.random() * 260, to: 110, loud: 0.3, long: 0.06, after: 0.18 + i * 0.09 + Math.random() * 0.05 }, 4);
+        this.creak(at, 0.45);
+      }
+      if (before && o.hurt > before.hurt) {
+        this.puff(at, { pitch: 900, to: 180, loud: 1.2, long: 0.16 });
+        this.ring(at, { pitch: 420, to: 150, loud: 0.4, long: 0.35, type: 'sawtooth', attack: 0.02 }, 5);
+      }
+      if (o.mood === 'leaving' && before?.mood === 'clinging') {
+        this.puff(at, { pitch: 260, to: 1300, loud: 1.6, long: 1.1, q: 0.7 });
+        for (let i = 0; i < 12; i++) this.blip(at, i * 0.05 + Math.random() * 0.04, 0.35);
+      }
+      if (o.mood === 'clinging' && Math.random() < 0.0016) this.creak(at, 0.3);
+    }
+    for (const s of sub.sharks) {
+      const before = was.sharks.find((k) => k.id === s.id);
+      if (!before || before.mood === s.mood || !self.out) continue;
+      const at = toLocal(sub.craft, s);
+      // Two low notes as it turns to look, then the rush of it coming.
+      if (s.mood === 'turning') for (const [k, pitch] of [62, 66, 62, 66].entries()) this.ring(at, { pitch, to: pitch, loud: 1.1, long: 0.42, type: 'sawtooth', attack: 0.04, after: k * 0.5 }, 10);
+      else if (s.mood === 'lunging') this.puff(at, { pitch: 160, to: 900, loud: 2.4, long: 1, q: 0.6 });
+      else if (s.mood === 'leaving') this.puff(at, { pitch: 800, to: 120, loud: 1.4, long: 0.6 });
+    }
+    for (const p of [self, ...others]) if (p.jab > 0 && !was.jabs.has(p.id)) this.puff({ x: p.x, y: p.y + 0.6, z: p.z }, { pitch: 500, to: 1700, loud: 0.5, long: 0.16 });
+    // Teeth on brass.
+    if (self.out && self.down > 0 && !was.down) {
+      this.puff(self, { pitch: 240, to: 50, loud: 3, long: 0.45, type: 'lowpass' });
+      for (let i = 0; i < 6; i++) this.ring(self, { pitch: 500 + Math.random() * 900, to: 300, loud: 0.3, long: 0.18, type: 'triangle', after: i * 0.035 });
+      this.puff(self, { pitch: 1200, to: 3000, loud: 0.9, long: 1.6, q: 0.7, after: 0.15 });
+    }
+  }
+  private raid: { octopuses: Sub['octopuses']; sharks: Sub['sharks']; jabs: Set<number>; down: boolean; dive: number } | null = null;
 
   /** One bubble. */
   private blip(spot: Spot, after: number, loud: number): void {

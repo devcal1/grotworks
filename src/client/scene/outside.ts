@@ -14,6 +14,8 @@ import { throughGlass, wearHelmet } from './helmet.ts';
 import { daylight, openSea, seaFog, setWater, shafts, worldly } from './sea.ts';
 import { Seabed } from './seabed.ts';
 import { Hulk } from './hulk.ts';
+import { outerNotices } from './notices.ts';
+import { Raiders } from './raiders.ts';
 import { SubShell } from './subshell.ts';
 import { Treasures } from './treasure.ts';
 
@@ -32,6 +34,7 @@ export class Outside {
   private readonly beast = new Beast();
   private readonly shoals = new Shoals();
   private readonly creatures = new Creatures();
+  private readonly raiders = new Raiders();
   private readonly shell: SubShell;
   private readonly hulk: Hulk;
   private readonly treasures: Treasures;
@@ -77,8 +80,8 @@ export class Outside {
       spill.position.set(x, y, 0);
       this.scene.add(spill);
     }
-    this.world.add(this.seabed.group, new Jellies().group, this.shoals.mesh, this.creatures.group, this.beast.group, this.bubbles.mesh, this.hulk.group);
-    this.scene.add(this.treasures.group, this.sky, this.sun, this.air, this.world, this.shell.group, this.specks.mesh);
+    this.world.add(this.seabed.group, new Jellies().group, this.shoals.mesh, this.creatures.group, this.beast.group, this.bubbles.mesh, this.hulk.group, this.raiders.sharks);
+    this.scene.add(this.treasures.group, this.raiders.clingers, outerNotices(painted), this.sky, this.sun, this.air, this.world, this.shell.group, this.specks.mesh);
 
     // Light from the waves, gathered up along each line of sight until it meets something.
     const view = pass(this.scene, camera);
@@ -135,6 +138,7 @@ export class Outside {
     this.beast.update(sub.hunter, dt, time);
     this.shoals.update(this.eye, craft, sub.hunter.mood !== 'away', dt);
     this.creatures.update(sub.wild, dt);
+    this.raiders.update(sub.octopuses, sub.sharks, dt);
     this.shell.update(craft.turns, craft.wheel, flames);
     this.bubbles.update(time, dt);
     let own = 0;

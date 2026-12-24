@@ -4,6 +4,7 @@ import type { Player } from '../../sim/world.ts';
 import { Animator } from './animator.ts';
 import type { Assets } from './assets.ts';
 import { type HandLantern, makeLantern } from './gear.ts';
+import { harpoon, JABBING } from './raiders.ts';
 import { ease, type Mood, type Task } from './goblin.ts';
 
 /** Where the `hands-` clips in art/moves.py put the player's eyes, in the model. */
@@ -22,6 +23,10 @@ export class Hands {
   private readonly held: { hammer: THREE.Object3D; bundle: THREE.Object3D };
   private readonly lantern: HandLantern;
   private lit = 0;
+  private readonly spear: THREE.Mesh;
+  private armed = 0;
+  /** How far forward a stab has got, 0 to 1. */
+  private thrust = 0;
   private readonly weight: Record<Task, number> = { carry: 0, hammer: 0, station: 0, choke: 0 };
   private readonly inner = new THREE.Group();
   private stride = 0;
@@ -61,6 +66,9 @@ export class Hands {
     this.lantern = makeLantern(assets);
     this.lantern.group.scale.setScalar(0.44);
     this.rig.bone('grip_l').add(this.lantern.group);
+    this.spear = harpoon(painted);
+    this.spear.castShadow = false;
+    this.inner.add(this.spear);
   }
 
   update(self: Player, camera: THREE.Camera, mood: Mood, time: number, dt: number): void {
@@ -88,6 +96,10 @@ export class Hands {
     // The lantern is held up and out to the side.
     rig.bone('arm_l').rotateX(0.4 * this.lit);
     rig.bone('arm_l').rotateY(-0.12 * this.lit);
+    this.armed = ease(this.armed, self.armed && !self.load && !self.lock && self.post < 0 && self.ladder < 0 && !mood.task && !this.held.bundle.visible ? 1 : 0, 9, dt);
+    this.thrust = ease(this.thrust, self.jab > JABBING ? 1 : 0, self.jab > JABBING ? 26 : 7, dt);
+    // The fist that holds a hammer will do.
+    if (this.armed > 0.01) rig.lay('hands-hammer', 0.02, this.armed * 0.9);
     this.held.hammer.visible = this.weight.hammer > 0.4;
     this.held.bundle.visible = this.weight.carry > 0.4 && !self.out && self.task !== 'carry';
 
@@ -102,6 +114,14 @@ export class Hands {
     this.inner.rotation.set(this.sway.pitch, this.sway.yaw, 0);
     this.group.position.copy(camera.position);
     this.group.quaternion.copy(camera.quaternion);
+    this.spear.visible = this.armed > 0.5;
+    if (this.spear.visible) {
+      // Wherever the hand is, the point is ahead: level out in the sea, and upright indoors.
+      this.group.updateWorldMatrix(true, true);
+      const hand = this.inner.worldToLocal(this.rig.bone('grip_r').getWorldPosition(new THREE.Vector3()));
+      this.spear.position.copy(hand).add(new THREE.Vector3(0, 0, -this.thrust * 0.55));
+      this.spear.rotation.set(self.out ? 0.05 : 1.05, 0.07, 0);
+    }
     if (!this.lantern.group.visible) return;
     this.group.updateWorldMatrix(true, true);
     this.lantern.hang(self.lamp, time * 1.7);

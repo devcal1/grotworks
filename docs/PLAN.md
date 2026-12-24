@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 11, its last step.** Todd's second list is complete and released as v0.2.1 (2026-12-24). Now Todd decides whether a dive is
+**Next stage: 11, its last step.** Todd's third list is built (2026-12-24) and waits for a release; the second is out as v0.2.1. Then Todd decides whether a dive is
 fun enough to dress up, which opens stage 12. Stage 10's session has no answers written down yet.
 
 ## How we work
@@ -80,6 +80,11 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **The hunter** goes by noise alone. An idling engine is just under what it ignores, and one hammer beside it is
   over. It always calls at least seven seconds before it rams, and a ram floors everyone and opens up to two
   leaks. It first comes after about 70 seconds at the soonest. Added at stage 7.
+- **Octopuses** are the reason to go outside on the way. One takes hold over a window, slows the sub, weighs it down and springs a small
+  leak every minute or so. Three stabs with a harpoon send it off. Leaving it is a drag and not a defeat. Added at stage 11.
+- **Sharks** come only while a diver is out and an octopus is on the hull. Each stops and faces its prey for two seconds before it charges.
+  A bite costs half a tank of air, or kills a diver with less. A stab drives one away. They are not the hunter. Added at stage 11.
+- **Two harpoons**, in the lock. Like a dead diver's suit, a dead diver's harpoon goes back by itself. Added at stage 11.
 - **Wildlife is harmless**, and flees pings and the hunter, so an empty sea is a warning. The hunter now comes from any side and
   crosses open water, instead of keeping to the way to the wreck. Added at stage 11.
 - **The sea is 60 metres deeper**, and the hull strains from 100 metres instead of 50, so that three or four players
@@ -102,7 +107,7 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Leaving the dock:** the sub goes 3 seconds after everyone is aboard, or 45 seconds after the first. There are three
   jobs, paying 50, 90 and 160 brass on top of what the salvage is worth. Taking none is allowed.
 - **Light salvage** takes one diver, who sends it up a chute from the hatch. **Heavy salvage** takes two divers, or one
-  who hooks on the winch cable (38 metres) while somebody aboard winds. Air flasks refill the sub's tank a little.
+  who brings the winch's rope (38 metres), which always hangs under the sub, and ties it on while somebody aboard winds. Air flasks refill the sub's tank a little.
 - **A full hold** slows the climb. The **red lever** in the hold drops all but a quarter of it and blows the ballast for good.
 - **After a wipe** the crew chooses the same job in a new sub, or the dock. Salvage starts afresh on every dive.
 - **Leaks** come about half as often as at stage 9, because simulated crews that hesitate like people did nothing but hammer.
@@ -435,6 +440,14 @@ no help, a short break to adjust numbers, and a second dive. Afterwards Todd ans
 - [x] The engine room has its own pump.
 - [x] Players have names, shown above their goblins.
 
+*Todd's third list: asked for on 2026-12-24.*
+
+- [x] A settings menu with sliders for music and sounds. Mouse speed is there too.
+- [x] A rope outside the sub that ties to treasure, for the winch to pull.
+- [x] A short how-to on a board beside each thing that is used.
+- [x] Each pump shows whether it is working.
+- [x] A harpoon below, octopuses that have to be stabbed off the hull, and sharks while doing it.
+
 Still to come, from the session's answers:
 
 - Turn the answers and recordings into a short ranked list, then fix the top items.
@@ -494,7 +507,7 @@ clearly from across the sub.
   repo.
 - Sparse music that mostly stays out of the way.
 - Weight on every action: camera, hands, particles, sound.
-- Settings for volume, mouse, keys, field of view and reduced camera sway.
+- Settings for keys, field of view and reduced camera sway. Volume and mouse speed are done.
 - Loading time, steady frame rate and long-session stability.
 
 **Done when** a full four-player simulated dive holds 60 fps and leaves no errors.

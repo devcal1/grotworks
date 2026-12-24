@@ -4,8 +4,7 @@ import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
 import { canLeave } from '../sim/diving.ts';
 import { JOBS, SALVAGE } from '../sim/salvage.ts';
-import { inReach } from '../sim/voyage.ts';
-import type { Player, Sub } from '../sim/world.ts';
+import type { Player, Pumping, Sub } from '../sim/world.ts';
 
 const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
 const HELP: Record<string, string> = {
@@ -17,11 +16,25 @@ const HELP: Record<string, string> = {
   pot: 'The hatch opens when the pot is full.',
   drain: 'Pumping out.',
   out: [key('W', 'swim where you look'), key('Space', 'rise'), key('C', 'sink'), key('F', 'lantern')].join(' &ensp; '),
+  hunt: [key('Click', 'stab'), key('W', 'swim where you look'), key('Space', 'rise'), key('C', 'sink')].join(' &ensp; '),
 };
 
 const NAMES: Record<LooseKind, string> = {
   cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull',
 };
+
+const ROOMS: Record<string, string> = { helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft' };
+/** Less flow than this and a pump is only sucking air. */
+export const DRY_AT = 0.12;
+/** Whether it is worth pumping, and whether it is working. */
+function pumping(p: Pumping): string {
+  const room = ROOMS[SUB.rooms[p.room]!.name];
+  const tonnes = Math.ceil(p.left);
+  const much = `${tonnes} ${tonnes === 1 ? 'tonne' : 'tonnes'}`;
+  if (!p.on) return p.left > 0.3 ? `Hold to pump out the ${room}, ${much}` : 'Pump. There is nothing to pump out';
+  if (p.flow < DRY_AT) return `Sucking air. The ${room} is dry`;
+  return p.left > 0.3 ? `Pumping. ${much} left in the ${room}` : `Pumping. The ${room} is nearly dry`;
+}
 
 /** The one line of help on screen: what E would do to the thing in front of you. */
 export class Prompt {
@@ -43,7 +56,7 @@ export class Prompt {
     const post = me && !me.dead ? me.post : -1;
     if (post !== this.post) [this.post, this.keysUntil] = [post, post >= 0 ? now + 7000 : 0];
     if (now < this.keysUntil) news = '';
-    const what = news ? `news ${news}` : !me ? '' : me.out ? 'out' : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? SUB.posts[me.post]!.kind : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
+    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? SUB.posts[me.post]!.kind : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
       this.helpUntil = news ? Infinity : now + 12_000;
@@ -54,7 +67,7 @@ export class Prompt {
   }
 
   /** `taken` is what other goblins are using: posts, suits, and the pot. */
-  show(target: Target | null, sub: Sub | null, me: Player | null, taken: { posts: Set<number>; suits: Set<number>; pot: boolean }): void {
+  show(target: Target | null, sub: Sub | null, me: Player | null, taken: { posts: Set<number>; suits: Set<number>; pot: boolean; armed: Set<number> }): void {
     const work = me?.work ?? 0;
     let words = '';
     let use = true;
@@ -88,9 +101,12 @@ export class Prompt {
       words = why || (me?.out ? 'Climb back in' : 'Go outside');
       use = !why;
     } else if (target?.kind === 'winch') {
-      const { line } = sub!.trip;
-      words = line ? `Wind in the ${SALVAGE[line.piece]!.name}, ${Math.ceil(line.long)} metres out` : 'Winch. Nothing is on the cable';
-      use = !!line;
+      const { rope } = sub!.trip;
+      const out = Math.ceil(rope.long);
+      use = !rope.by && (rope.piece >= 0 || rope.long > TUNING.salvage.hangs);
+      words = rope.piece >= 0 ? `Hold to wind in the ${SALVAGE[rope.piece]!.name}, ${out} metres out`
+        : rope.by ? `A diver has the end of the rope, ${out} metres out`
+          : use ? `Hold to wind the empty rope back in, ${out} metres out` : 'Winch. Its rope hangs under the sub. A diver has to tie it to something';
     } else if (target?.kind === 'dump') {
       const { stowed } = sub!.trip;
       const kept = Math.ceil(stowed.length * TUNING.salvage.keep);
@@ -100,10 +116,20 @@ export class Prompt {
       const kind = SALVAGE[target.index]!;
       words = `${sub!.trip.pieces[target.index]!.by.length ? 'Help with' : 'Take'} the ${kind.name}, ${kind.worth} brass`;
     } else if (target?.kind === 'stow') words = `Send up the ${SALVAGE[target.index]!.name}`;
-    else if (target?.kind === 'hook') words = `Too heavy alone. Hook the cable to the ${SALVAGE[target.index]!.name}`;
+    else if (target?.kind === 'tie') words = `Tie the rope to the ${SALVAGE[target.index]!.name}`;
+    else if (target?.kind === 'rope') words = 'Take the end of the rope';
+    else if (target?.kind === 'slack') words = 'Swim to some treasure to tie it on, or let go of the rope';
+    else if (target?.kind === 'octopus') {
+      const hurt = sub!.octopuses.find((o) => o.id === target.id)?.hurt ?? 0;
+      use = !!me?.armed;
+      words = use ? `Stab the octopus, ${TUNING.octopus.stabs - hurt} more` : 'You need a harpoon. They are on the wall of the diving lock';
+      done = hurt / TUNING.octopus.stabs;
+    } else if (target?.kind === 'harpoon') {
+      use = !!me?.armed || TUNING.harpoon.count - [...taken.armed].length > 0;
+      words = me?.armed ? 'Put the harpoon back' : use ? 'Take a harpoon' : 'Both harpoons are taken';
+    }
     else if (target?.kind === 'drop') {
-      const { line, pieces } = sub!.trip;
-      const why = me?.load !== 3 ? '' : line ? 'Too heavy alone, and the cable is in use. ' : !inReach(sub!.craft, pieces[target.index]!) ? 'Too heavy alone, and too far for the cable. ' : '';
+      const why = me?.load !== 3 ? '' : 'Too heavy alone. Get another diver, or bring the rope from under the sub. ';
       words = `${why}Let go`;
     } else if (target?.kind === 'note') {
       words = sub!.trip.job === target.index ? 'This is the job you took' : `Take the job: ${JOBS[target.index]!.title}`;
@@ -111,7 +137,7 @@ export class Prompt {
     } else if (target?.kind === 'plank') {
       use = sub!.trip.job >= 0;
       words = use ? 'Go aboard' : 'Take a job from the board first';
-    } else if (target) words = 'Pump';
+    } else if (target?.kind === 'pump') words = pumping(sub!.pumps[target.index]!);
     if (words !== this.said) {
       this.said = words;
       this.key.hidden = !use;

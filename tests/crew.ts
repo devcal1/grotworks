@@ -1,6 +1,8 @@
 /** Simulated goblins that walk, swim, hammer and pump through the same buttons as people. */
-import { outOf } from '../src/sim/hull.ts';
-import { LOW, MID, SUB, TOP } from '../src/sim/level.ts';
+import { aboard, MOUTH, type Place, toLocal, WAIST } from '../src/sim/diving.ts';
+import { HULL, outOf } from '../src/sim/hull.ts';
+import { octopusAt } from '../src/sim/octopus.ts';
+import { LOW, MID, POT, SUB, TOP } from '../src/sim/level.ts';
 import { BUTTON, eyeHeight, hasRoom, isSwimming, STEP } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
 import { type Craft, type Hands } from '../src/sim/craft.ts';
@@ -154,11 +156,83 @@ export class Crew {
     }
   }
 
+  /** Whoever is seeing to the octopuses, from the first grumble until the suit is off again. */
+  protected fender = 0;
+  /** Has the sub to hang still for them? */
+  protected get waiting(): boolean {
+    const p = this.world.players.get(this.fender);
+    return !!p && !p.dead && (p.suit >= 0 || p.out);
+  }
+
+  /** Send someone to deal with what has hold of the hull. Returns who it is, already given its job. */
+  protected fend(pilot: Player | undefined): Player | null {
+    const { world } = this;
+    const clinging = world.octopuses.clinging > 0;
+    let who = world.players.get(this.fender);
+    const wet = world.volumes.reduce((a, b) => a + b, 0) > 20 || world.leaks.some((l) => l.size > 0.4);
+    if (!who || who.dead) {
+      who = undefined;
+      const free = [...world.players.values()].filter((p) => !p.dead && !p.out && !p.lock && p !== pilot);
+      if (clinging && !this.hush && !(wet && free.length < 2)) who = free.find((p) => p.armed) ?? free.at(-1);
+      this.fender = who?.id ?? 0;
+    }
+    if (!who) return null;
+    if (!clinging && who.suit < 0) {
+      this.fender = 0;
+      return null;
+    }
+    if (who.out || who.lock) this.jobs.set(who.id, null);
+    else if (who.suit < 0) {
+      const peg = SUB.pegs.findIndex((_, i) => world.suits[i]! > 0.6 && ![...world.players.values()].some((q) => q.suit === i));
+      if (peg < 0) return this.fender = 0, null;
+      const { x, z } = SUB.pegs[peg]!;
+      this.jobs.set(who.id, { key: `peg ${peg}`, x: x + 0.6, y: LOW, z, look: SUB.pegs[peg]! });
+    } else if (!clinging || world.suits[who.suit]! < 0.5) {
+      const { x, z } = SUB.pegs[who.suit]!;
+      this.jobs.set(who.id, { key: 'undress', x: x + 0.6, y: LOW, z, look: SUB.pegs[who.suit]! });
+    } else if (!who.armed) this.jobs.set(who.id, { key: 'harpoon', x: SUB.harpoons.x - 0.7, y: LOW, z: SUB.harpoons.z, look: SUB.harpoons });
+    else this.jobs.set(who.id, { key: 'pot', x: POT.x + 0.15, y: LOW, z: -1.15, look: { ...POT, y: LOW + 1 } });
+    return who;
+  }
+
+  /** Out in the sea with a harpoon. Knows to stay off the middle of the hull, and mostly sees a shark coming. */
+  protected fight(p: Player): { buttons: number; yaw: number; pitch: number } {
+    const { world } = this;
+    const c = world.craft;
+    const at = aboard(c, p);
+    const on = world.tick % 6 < 3;
+    const toward = (to: Place, buttons: number) => {
+      const [dx, dy, dz] = [to.x - at.x, to.y - at.y - WAIST, to.z - at.z];
+      return { buttons, yaw: Math.atan2(-dx, -dz) - c.heading, pitch: Math.max(-1.5, Math.min(1.5, Math.atan2(dy, Math.hypot(dx, dz)))) };
+    };
+    const shark = world.sharks.all.find((s) => s.mood === 'lunging' && s.prey === p.id);
+    if (shark && shark.id % 4) {
+      const near = Math.hypot(shark.x - p.x, shark.y - p.y - WAIST, shark.z - p.z) < 5;
+      return toward(toLocal(c, shark), near && on ? BUTTON.throw : 0);
+    }
+    const away = (o: Place) => Math.hypot(o.x - at.x, o.y - at.y - WAIST, o.z - at.z);
+    const goal = p.armed && world.suits[p.suit]! > 0.3 ? world.octopuses.all.filter((o) => o.mood === 'clinging').map(octopusAt).sort((a, b) => away(a) - away(b))[0] : undefined;
+    const side = Math.sign(goal?.z ?? at.z) || 1;
+    const abeam = at.z * side > HULL.radius + 0.8;
+    if (goal) {
+      if (away(goal) < TUNING.harpoon.reach - 0.3) return toward(goal, on ? BUTTON.throw : 0);
+      // Out from under, up beside it, and only then in.
+      if (at.y < -1.5 && !abeam && goal.y > -2) return toward({ x: goal.x, y: -5, z: side * 6.5 }, BUTTON.forward);
+      return toward(at.y < goal.y - 1.8 ? { ...goal, z: side * 5.8 } : goal, BUTTON.forward);
+    }
+    if (at.y > MOUTH.y - 0.6 && Math.hypot(at.x - MOUTH.x, at.z) > 1.4) return toward({ x: at.x, y: MOUTH.y - 3, z: side * (at.y > 2 ? 9 : 6) }, BUTTON.forward);
+    const near = Math.hypot(at.x - MOUTH.x, at.y + 1 - MOUTH.y, at.z) < TUNING.diver.reach - 0.4;
+    return toward({ ...MOUTH, y: MOUTH.y - 1.2 }, near && on ? BUTTON.use : BUTTON.forward);
+  }
+
   /** Everyone takes the nearest leak nobody has; then second pairs of hands; then the pump. */
   protected share(): void {
     const { world } = this;
     const taken = new Map<string, number>();
-    const hands = [...world.players.values()].filter((p) => !p.dead);
+    const alive = [...world.players.values()].filter((p) => !p.dead);
+    const sails = this.habit === 'sailing' || this.habit === 'loud';
+    const fender = sails ? this.fend(alive[0]) : null;
+    const hands = alive.filter((p) => p !== fender);
     // Someone always steers. The sonar is left when there is mending to do and nobody spare.
     const c = world.craft;
     const { call } = world.hunter;
@@ -167,9 +241,8 @@ export class Crew {
     this.hush = this.habit === 'sailing' && this.call.id > 0 && world.tick * STEP - this.call.at < 14;
     // A pair in real trouble stops the engine's pull, lets the sub hang there, and both go mending.
     const wet = world.volumes.reduce((a, b) => a + b, 0);
-    this.stopping = hands.length < 3 && (world.leaks.some((l) => l.size > 0.45) || world.leaks.length > 1 || wet > (this.stopping ? 8 : 25));
-    const still = this.stopping && Math.abs(c.throttle) < 0.08 && Math.hypot(c.vx, c.vz) < 0.9;
-    const sails = this.habit === 'sailing' || this.habit === 'loud';
+    this.stopping = hands.length < 3 && (world.leaks.some((l) => l.size > 0.45) || world.leaks.length > 1 || wet > (this.stopping ? 8 : 25)) || this.waiting;
+    const still = this.stopping && !this.waiting && Math.abs(c.throttle) < 0.08 && Math.hypot(c.vx, c.vz) < 0.9;
     const pilot = sails && !still ? hands[0] : undefined;
     const busy = world.leaks.some((l) => l.size > 0.15) || world.volumes.reduce((a, b) => a + b, 0) > 12;
     // A pair shares: whoever mends runs back for a ping before the last one is too old to steer by.
@@ -180,6 +253,7 @@ export class Crew {
     const ears = pilot && !this.hush && (hands.length > 3 || !busy || blind) ? hands[1] : undefined;
     const engineer = sails ? this.engineer(hands.filter((p) => p !== pilot && p !== stoker && (hands.length < 4 || p !== ears)), !this.hush && !still) : null;
     for (const p of world.players.values()) {
+      if (p === fender) continue;
       if (engineer && p === engineer.who) {
         this.jobs.set(p.id, engineer.job);
         continue;
@@ -264,7 +338,8 @@ export class Crew {
   protected act(p: Player): { buttons: number; yaw: number; pitch: number } {
     const job = this.jobs.get(p.id);
     const still = { buttons: 0, yaw: p.yaw, pitch: 0 };
-    if (!job || p.dead) return still;
+    if (p.out && !p.dead) return this.fight(p);
+    if (!job || p.dead || p.lock) return still;
     // Something picked up by mistake goes straight down again: nobody hammers with a duck in their arms.
     if (this.world.loose.some((l) => l.by === p.id)) return { ...still, buttons: this.world.tick % 6 < 3 ? BUTTON.use : 0 };
     if (this.dither && this.dithers(p, job.key)) return still;

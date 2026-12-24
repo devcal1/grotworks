@@ -28,12 +28,15 @@ import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.t
 import { Motion } from './motion.ts';
 import { Outside } from './outside.ts';
 import { Pot } from './pot.ts';
+import { innerNotices } from './notices.ts';
+import { Graspers, harpoon } from './raiders.ts';
 import { Porthole, setSea, setTilt } from './porthole.ts';
 import { buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
 import { daylight, seaTime } from './sea.ts';
 import { Seabed } from './seabed.ts';
+import { BRASS, Timber } from './timber.ts';
 import { Works } from './works.ts';
 import { headUnder } from '../../sim/lungs.ts';
 import { Voyage } from '../../sim/voyage.ts';
@@ -46,12 +49,12 @@ const SEALIGHT = new THREE.Color('#5fb5ac');
 const FAR = { in: 60, out: 150 };
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
 });
 
 const nobody: Omit<Player, 'id'> = {
   look: 0, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
-  name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false,
+  name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0,
 };
 
 /** Draws the game. Everyone is given in the sub's coordinates, in it or not. Reads state, never changes it. */
@@ -77,6 +80,9 @@ export class View {
   private readonly pegs: Pegs;
   private readonly hold: Hold;
   private readonly dock: Dock;
+  private readonly graspers = new Graspers();
+  /** The harpoons on the wall of the lock. */
+  private readonly rack: THREE.Mesh[];
   readonly breathing = new Breathing();
   /** Breaths that began this frame, for the sound to follow. */
   breaths: Breath[] = [];
@@ -166,6 +172,22 @@ export class View {
     this.hold = new Hold(level, painted, [...inRoom(hold).map((l) => l.light), air]);
     soak(this.hold.group, hold);
     this.scene.add(this.hold.group);
+    this.rack = Array.from({ length: TUNING.harpoon.count }, (_, i) => {
+      const m = harpoon(painted);
+      // Point up, leaning on the wall.
+      m.position.set(level.harpoons.x - 0.02, level.harpoons.y + 0.02, level.harpoons.z + (i - 0.5) * 0.24);
+      m.rotation.set(Math.PI / 2 - 0.05, 0, 0);
+      soak(m, inside({ ...level.harpoons, x: level.harpoons.x - 0.2 }));
+      return m;
+    });
+    const hooks = new Timber(641);
+    for (const i of [0, 1]) for (const up of [-0.3, 0.52]) hooks.shape(new THREE.TorusGeometry(0.036, 0.011, 8, 18), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(level.harpoons.x, level.harpoons.y + up, level.harpoons.z + (i - 0.5) * 0.24), '#a8742f', BRASS, 0.7);
+    const holders = new THREE.Mesh(hooks.geometry(), painted);
+    soak(holders, inside({ ...level.harpoons, x: level.harpoons.x - 0.2 }));
+    this.scene.add(holders);
+    const notices = innerNotices(level, painted, (room) => [...inRoom(room).map((l) => l.light), air]);
+    for (const { group, room } of notices) soak(group, room);
+    this.scene.add(this.graspers.group, ...this.rack, ...notices.map((n) => n.group));
     const portholes = level.fittings.portholes.map((p) => new Porthole(p));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust(HELM);
@@ -208,7 +230,9 @@ export class View {
     goblin.update(diver, 0, 0.01);
     this.outside.scene.add(goblin.group, hands.group);
     const wild = (['whale', 'ray', 'eel', 'squid', 'angler'] as const).map((species, i) => ({ id: i + 1, species, x: 0, y: -20, z: 0, heading: 0, pitch: 0, size: 1, cries: 0, afraid: false }));
-    this.outside.update({ ...sub, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01);
+    const raid = { octopuses: [{ id: 1, seat: 0, far: 0, mood: 'clinging', hurt: 0 }], sharks: [{ id: 1, x: 0, y: -20, z: 0, heading: 0, pitch: 0, mood: 'circling', prey: 0 }] } satisfies Partial<Sub>;
+    this.graspers.update(raid.octopuses, 1);
+    this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01);
     this.outside.render();
     this.outside.scene.remove(goblin.group, hands.group);
     goblin.dispose();
@@ -255,6 +279,9 @@ export class View {
     this.dust.update(time, main.flame, main.flicker);
     setSea(sub.craft, sub.hunter, sub.wild, time);
     this.hold.update(sub, this.wet[1]!, dt);
+    this.graspers.update(sub.octopuses, dt);
+    const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
+    for (const [i, m] of this.rack.entries()) m.visible = i >= gone;
     this.dock.update(sub.trip, time);
     this.works.update(sub, this.camera.position, time, dt);
     // Three quarters of a turn each way, and it never quite rests.

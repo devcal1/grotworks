@@ -85,17 +85,19 @@ export class Salvors extends Crew {
     this.leaving = done && !outside;
     this.trim = this.wish().ballast;
 
+    const fender = this.fend(pilot);
     // Silence while hiding, and while hanging still with people out: an idling engine and one hammer are enough to call it.
     const quiet = !loud && (this.hush || this.hanging || (done && outside));
-    const stoker = world.craft.running === quiet ? hands.filter((p) => p.suit < 0).at(-1) ?? hands.at(-1) : undefined;
+    const stoker = world.craft.running === quiet ? hands.filter((p) => p.suit < 0 && p !== fender).at(-1) ?? hands.at(-1) : undefined;
     // With nobody else aboard, the pilot leaves the wheel to see to the lever.
-    const below = hands.filter((p) => p !== pilot && p !== stoker && p.suit < 0);
+    const below = hands.filter((p) => p !== pilot && p !== stoker && p !== fender && p.suit < 0);
     const dry = below.filter((p) => !divers.includes(p));
     const engineer = this.engineer(dry.length ? dry : this.hanging || !below.length ? hands.filter((p) => p === pilot && p !== stoker) : below, !quiet && !this.leaving);
     const taken = new Map<string, number>();
     const spot = (key: string, x: number, y: number, z: number, look: Place, post?: number): Job => ({ key, x, y, z, look, post });
     for (const p of [first!, ...rest]) {
       if (p.dead) { this.jobs.set(p.id, null); continue; }
+      if (p === fender) continue;
       const leaking = world.leaks.some((l) => l.size > 0.3) || world.volumes.reduce((a, b) => a + b, 0) > 20;
       const steering = (!this.hanging && !(done && outside)) || (done && !outside);
       let job: Job | null = null;
@@ -112,7 +114,7 @@ export class Salvors extends Crew {
         const peg = SUB.pegs[p.suit]!;
         job = spent ? spot('undress', peg.x + 0.6, LOW, peg.z, peg) : spot('pot', POT.x + 0.15, LOW, -1.15, { ...POT, y: LOW + 1 });
       }
-      if (!job && trip.line && !taken.has('winch') && !this.hush && !leaking) {
+      if (!job && (trip.rope.piece >= 0) && !taken.has('winch') && !this.hush && !leaking) {
         taken.set('winch', 1);
         job = spot('winch', SUB.winch.x - 0.75, MID, SUB.winch.z, SUB.winch);
       }
@@ -124,7 +126,7 @@ export class Salvors extends Crew {
     const { world, trip } = this;
     if (trip.phase === 'dock') return this.onDock(p);
     if (p.lock || p.dead) return { buttons: 0, yaw: p.yaw, pitch: 0 };
-    if (p.out) return this.swim(p);
+    if (p.out) return p.id === this.fender || !world.craft.through ? this.fight(p) : this.swim(p);
     if (world.craft.through && p.post === 0 && this.jobs.get(p.id)?.post === 0) return { buttons: this.hold(), yaw: p.yaw, pitch: 0 };
     return super.act(p);
   }
@@ -145,6 +147,7 @@ export class Salvors extends Crew {
     const c = this.world.craft;
     if (!c.through) return super.wish();
     const goal = this.stops[this.stop]?.at;
+    if (this.waiting && !this.hanging) return { wheel: 0, throttle: -(c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading)) * 0.4, ballast: Math.max(-0.5, Math.min(0.6, -c.vy * 1.5)) };
     if (!goal) return { wheel: 0, throttle: 0, ballast: this.leaving ? 1 : 0 };
     const [dx, dz] = [goal.x - c.x, goal.z - c.z];
     const far = Math.hypot(dx, dz);
@@ -188,10 +191,20 @@ export class Salvors extends Crew {
       return { buttons, yaw: Math.atan2(-dx, -dz) - c.heading, pitch: Math.max(-1.5, Math.min(1.5, Math.atan2(dy, Math.hypot(dx, dz)))) };
     };
     const others = this.divers.filter((q) => q !== p).map((q) => this.after.get(q.id));
-    const next = this.wanted.find((i) => i !== trip.line?.piece && !(SALVAGE[i]!.heavy && trip.line) && !others.includes(i));
+    const { rope } = trip;
+    const roped = rope.by === p.id;
+    // The rope does one heavy piece at a time, and one diver at a time sees to it.
+    const next = this.wanted.find((i) => i !== rope.piece && !(SALVAGE[i]!.heavy && (rope.piece >= 0 || (rope.by && !roped))) && !others.includes(i) && !(roped && !SALVAGE[i]!.heavy));
     if (mine < 0) this.after.set(p.id, next);
     const heavy = mine >= 0 && SALVAGE[mine]!.heavy;
     if (heavy) return { buttons: tap, yaw: p.yaw, pitch: 0 };
+    // Anything heavy wants the end of the rope first, and not from half way there.
+    if (next !== undefined && SALVAGE[next]!.heavy && !roped && world.suits[p.suit]! >= 0.35) {
+      const end = toLocal(c, rope);
+      const near = Math.hypot(end.x - at.x, end.y - at.y - WAIST, end.z - at.z) < TUNING.salvage.reach - 0.3;
+      return toward(end, near ? tap : BUTTON.forward);
+    }
+    if (roped && next === undefined) return { buttons: tap, yaw: p.yaw, pitch: 0 };
     if (mine >= 0 || next === undefined || world.suits[p.suit]! < 0.35 || this.stop >= this.stops.length) {
       const near = Math.hypot(at.x - MOUTH.x, at.y + 1 - MOUTH.y, at.z) < TUNING.diver.reach - 0.2;
       return toward({ ...MOUTH, y: MOUTH.y - 1.2 }, BUTTON.forward | (near ? tap : 0));

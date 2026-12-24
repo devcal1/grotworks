@@ -56,8 +56,18 @@
       <button id="play" class="main">Go aboard</button>
       <button id="copy">Copy invite link</button>
       <button id="leave">Leave crew</button>
-      <label id="music">Music <input type="range" min="0" max="100" step="5"></label>
       <p class="keys"><b>WASD</b> walk &ensp; <b>Space</b> jump &ensp; <b>C</b> or <b>Shift</b> crouch &ensp; <b>E</b> pick up, or hold to work &ensp; <b>Click</b> throw &ensp; <b>F</b> diver's lantern &ensp; <b>M</b> music on or off &ensp; <b>Esc</b> this menu</p>
+    </section>
+    <button id="options">Settings</button>
+    <section id="settings" hidden>
+      <h2>Settings</h2>
+      <label>Music <input name="music" type="range" min="0" max="100" step="5"><output></output></label>
+      <label>Sounds <input name="sounds" type="range" min="0" max="100" step="5"><output></output></label>
+      <label>Mouse speed <input name="mouse" type="range" min="20" max="300" step="10"><output></output></label>
+      <div>
+        <button id="settings-back" class="main">Done</button>
+        <button id="settings-reset">Back to normal</button>
+      </div>
     </section>
     <form id="tuning" hidden>
       <h2>Tuning</h2>

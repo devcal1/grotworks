@@ -12,6 +12,7 @@ import { Controls } from './input.ts';
 import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
 import { NameTags } from './names.ts';
+import { Settings } from './settings.ts';
 import { View } from './scene/view.ts';
 import { Session, type TokenStore } from './session.ts';
 import { hostKey, TuningPanel } from './tuning-panel.ts';
@@ -67,26 +68,13 @@ const session = new Session({
 });
 const controls = new Controls(canvas, (captured) => menu.setPlaying(captured));
 const sound = new Sound(SUB);
-/** How loud the music is, kept for next time. */
-const tunes = document.querySelector<HTMLInputElement>('#music input')!;
-let unmuted = 70;
-const setTunes = (loud: number, keep = true) => {
-  if (loud > 0) unmuted = loud;
-  tunes.value = String(loud);
-  sound.tunes = loud / 100;
-  try {
-    if (keep) localStorage.setItem('grotworks:music', String(loud));
-  } catch { /* Storage is blocked; it is only forgotten. */ }
-};
-try {
-  const kept = Number(localStorage.getItem('grotworks:music') ?? 70);
-  setTunes(kept >= 0 && kept <= 100 ? kept : 70, false);
-} catch {
-  setTunes(70, false);
-}
-tunes.oninput = () => setTunes(Number(tunes.value));
+const settings = new Settings(({ music, sounds, mouse }) => {
+  sound.tunes = music / 100;
+  sound.effects = sounds / 100;
+  controls.speed = mouse / 100;
+});
 addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM' && !e.repeat && controls.captured) setTunes(sound.tunes > 0 ? 0 : unmuted);
+  if (e.code === 'KeyM' && !e.repeat && controls.captured) settings.toggleMusic();
 });
 /** The player's name, kept for next time. */
 const nameBox = document.getElementById('name') as HTMLInputElement;
@@ -195,7 +183,7 @@ async function run(): Promise<void> {
     const able = me && latest && controls.captured && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock) });
+    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) });
     const going = latest?.trip.going;
     const news = !able ? '' : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, now);
     prompt.advise(me && !me.dead && (able || me.lock) ? me : null, news, now);

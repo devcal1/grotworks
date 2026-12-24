@@ -85,19 +85,43 @@ test('a heavy piece holds one goblin down, and moves for two', () => {
   assert.ok(Math.hypot(stuck.x - from.x, w.voyage.is.pieces[CAPSTAN]!.y - from.y, w.voyage.is.pieces[CAPSTAN]!.z - from.z) > 1.5, 'the two of them shift it');
 });
 
-test('or goes up on the cable, with someone at the winch', () => {
+test('or goes up on the rope, with someone at the winch', () => {
   const { w, crew: [diver, hand] } = overWreck(2);
+  run(w, 0.1);
+  const { rope } = w.voyage.is;
+  // It hangs under the sub, ready to be taken.
+  Object.assign(diver!, { x: rope.x, y: rope.y - WAIST, z: rope.z + 0.5, out: true, suit: 0 });
+  tap(w, diver!);
+  assert.equal(rope.by, diver!.id);
   beside(w, diver!, CAPSTAN);
-  tap(w, diver!);
   run(w, 0.2);
+  assert.ok(rope.long > 5, 'it runs out behind');
   tap(w, diver!);
-  assert.equal(w.voyage.is.line?.piece, CAPSTAN);
+  assert.equal(rope.piece, CAPSTAN);
+  assert.equal(rope.by, 0);
   run(w, 3);
   assert.equal(w.voyage.is.stowed.length, 0, 'nothing comes up by itself');
   Object.assign(hand!, { x: SUB.winch.x - 0.75, y: MID, z: SUB.winch.z, yaw: -Math.PI / 2, pitch: Math.atan2(SUB.winch.y - MID - eyeHeight(false), 0.75) });
   run(w, 40, () => send(w, hand!, BUTTON.use));
   assert.deepEqual(w.voyage.is.stowed, [CAPSTAN]);
-  assert.equal(w.voyage.is.line, null);
+  assert.equal(rope.piece, -1);
+  assert.equal(rope.long, TUNING.salvage.hangs, 'and hangs there for the next one');
+});
+
+test('a rope let go of is wound back in empty', () => {
+  const { w, crew: [diver, hand] } = overWreck(2);
+  const { rope } = w.voyage.is;
+  w.voyage.take(diver!.id);
+  Object.assign(diver!, { x: HOVER.x + 14, y: HOVER.y - 8, z: HOVER.z, out: true, suit: 0 });
+  run(w, 0.1);
+  assert.ok(rope.long > 10);
+  tap(w, diver!);
+  assert.equal(rope.by, 0);
+  run(w, 1);
+  assert.ok(rope.long > 10, 'it lies where it was dropped');
+  Object.assign(hand!, { x: SUB.winch.x - 0.75, y: MID, z: SUB.winch.z, yaw: -Math.PI / 2, pitch: Math.atan2(SUB.winch.y - MID - eyeHeight(false), 0.75) });
+  run(w, 8, () => send(w, hand!, BUTTON.use));
+  assert.equal(rope.long, TUNING.salvage.hangs);
 });
 
 test('a dead or missing goblin lets go', () => {

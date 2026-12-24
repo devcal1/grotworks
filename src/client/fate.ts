@@ -11,7 +11,7 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
 const OUTSIDE = -2;
-const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken' };
+const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken', eaten: 'was eaten by a shark' };
 
 export function lasted(seconds: number): string {
   const [m, s] = [Math.floor(seconds / 60), seconds % 60];
@@ -32,7 +32,7 @@ export function verdict(loss: Loss): { title: string; why: string } {
   }
   if (!worst || worst.tonnes < 1) return { title: 'The sub flooded', why: 'There was more water inside than goblins could breathe.' };
   const open = worst.mended ? `before it was mended, after ${lasted(worst.seconds)}` : `and was open for ${lasted(worst.seconds)}`;
-  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.' }[worst.by];
+  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.' }[worst.by];
   return { title: 'The sub flooded', why: `The worst leak was in ${place(worst.room)}. It let in ${count(worst.tonnes, 'tonne')} of water ${open}.${cause}` };
 }
 
@@ -59,7 +59,7 @@ export class Fate {
     $('waiting').hidden = !dead || !!loss || gone < 1;
     if (dead && !loss) {
       const left = Math.ceil(me.back);
-      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
+      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
       const next = sub.air <= 0 ? 'No air is left to wake another goblin.' : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }

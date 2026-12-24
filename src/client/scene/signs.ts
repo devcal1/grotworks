@@ -8,8 +8,8 @@ export class Sign {
   private readonly picture: THREE.CanvasTexture;
   private said: string | null = null;
 
-  /** Size in metres, and what lights it. */
-  constructor(wide: number, high: number, lit: THREE.Light[], sharp = 420) {
+  /** Size in metres, and what lights it, if not everything. */
+  constructor(wide: number, high: number, lit?: THREE.Light[], sharp = 420) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(wide * sharp);
     canvas.height = Math.round(high * sharp);
@@ -20,7 +20,9 @@ export class Sign {
     const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, transparent: true, alphaTest: 0.5 });
     const seen = texture(this.picture);
     material.colorNode = seen;
-    material.lightsNode = lights(lit);
+    if (lit) material.lightsNode = lights(lit);
+    // Never quite too dark to read.
+    material.emissiveNode = seen.rgb.mul(0.07);
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), material);
     this.mesh.receiveShadow = true;
   }

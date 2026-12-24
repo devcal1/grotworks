@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, color, cos, exp, length, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
-import { MOUTH } from '../../sim/diving.ts';
+import { BLOCK, MOUTH } from '../../sim/diving.ts';
 import { HULL, inwardAt, type Mount, radiusAt } from '../../sim/hull.ts';
 import type { Level } from '../../sim/level.ts';
 import { noiseTexture } from './noise.ts';
@@ -117,6 +117,13 @@ export class SubShell {
     well.position.set(x, y + 0.55, 0);
     this.group.add(well);
     this.halo(place(x, y + 0.1, 0), 4.2, 0.6);
+
+    // The block that the winch's rope runs down through, on a bracket under the keel.
+    const under = HULL.axis - radiusAt(BLOCK.x) - SKIN;
+    for (const s of [-0.11, 0.11]) t.block([BLOCK.x - 0.09, BLOCK.y - 0.16, s - 0.02], [BLOCK.x + 0.09, under + 0.1, s + 0.02], '#34333b', IRON);
+    t.shape(new THREE.CylinderGeometry(0.17, 0.17, 0.14, 24), place(BLOCK.x, BLOCK.y, 0, Math.PI / 2), '#a87434', BRASS, 0.6);
+    for (const s of [-0.08, 0.08]) t.shape(new THREE.TorusGeometry(0.18, 0.03, 8, 26), place(BLOCK.x, BLOCK.y, s), '#b9802f', BRASS, 0.7);
+    t.shape(new THREE.CylinderGeometry(0.04, 0.04, 0.34, 12), place(BLOCK.x, BLOCK.y, 0, Math.PI / 2), '#4a4850', IRON, 0.7);
 
     mesh(t);
     const s = new Timber(330);

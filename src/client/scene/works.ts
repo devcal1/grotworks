@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { positionLocal, smoothstep, texture, vec3 } from 'three/tsl';
+import { positionLocal, smoothstep, texture, uniform, vec3 } from 'three/tsl';
 import type { Craft } from '../../sim/craft.ts';
 import { depthOf, powerOf } from '../../sim/craft.ts';
 import { HULL } from '../../sim/hull.ts';
@@ -9,6 +9,7 @@ import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
 import { Chart } from './chart.ts';
+import { DRY_AT } from '../prompt.ts';
 import { ease } from './goblin.ts';
 import { fireGlow } from './quarters.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
@@ -32,6 +33,8 @@ export class Works {
   private readonly keel: Dial;
   private readonly noise: Dial;
   private readonly scope: Scope;
+  /** On each pump: how much it is lifting, and a lamp that says whether that is any good. */
+  private readonly pumps: { flow: Dial; lamp: THREE.UniformNode<'color', THREE.Color> }[];
 
   constructor(level: Level, assets: Assets, painted: THREE.Material) {
     const mesh = (t: Timber) => {
@@ -138,6 +141,25 @@ export class Works {
     this.steam = new Dial(assets, painted, 0.17, { title: 'FIRE', marks: [], most: 1, green: [TUNING.craft.fullSteam, TUNING.craft.roarAt], red: TUNING.craft.roarAt });
     this.steam.group.position.set(level.firebox.x - 0.16, level.firebox.y + 0.66, level.firebox.z);
     for (const d of [this.below, this.bottom, this.steam]) d.group.rotation.y = Math.PI / 2;
+    this.pumps = level.pumps.map((p) => {
+      const flow = new Dial(assets, painted, 0.13, { title: 'FLOW', marks: [], most: 1, green: [0.25, 1] });
+      const lamp = uniform(new THREE.Color());
+      const glass = new THREE.MeshBasicNodeMaterial({ fog: false });
+      glass.colorNode = lamp;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), glass);
+      bulb.position.set(0.21, 0, 0.02);
+      const back = new Timber(171);
+      back.block([-0.18, -0.17, -0.09], [0.29, 0.17, -0.05], '#6b5642');
+      back.block([-0.02, -0.5, -0.1], [0.04, -0.15, -0.06], '#33323a', IRON);
+      back.shape(new THREE.TorusGeometry(0.05, 0.014, 8, 20), place(0.21, 0, 0), '#a8742f', BRASS, 0.6);
+      // It faces whoever is at the crank, over the top of the pump.
+      const stand = new THREE.Group();
+      stand.position.set(p.x + Math.sin(p.yaw) * -0.42, p.y + 0.4, p.z + Math.cos(p.yaw) * -0.42);
+      stand.rotation.y = p.yaw;
+      stand.add(flow.group, bulb, mesh(back));
+      this.group.add(stand);
+      return { flow, lamp };
+    });
     this.group.add(mesh(stands), desk, this.depth.group, this.scope.mesh, this.keel.group, this.noise.group, this.below.group, this.bottom.group, this.steam.group, ...this.compasses.map((c) => c.group));
   }
 
@@ -157,6 +179,14 @@ export class Works {
     this.below.point(depthOf(c) / 200 + shiver * 0.3, dt);
     this.steam.point(c.fire + shiver * powerOf(c), dt);
     this.noise.point(Math.min(1.03, c.noise) + shiver * 2, dt);
+    for (const [i, { flow, lamp }] of this.pumps.entries()) {
+      const p = sub.pumps[i]!;
+      const wet = p.flow > DRY_AT;
+      flow.point(p.on ? Math.max(0.02, p.flow) + (wet ? shiver * 5 : 0) : 0, dt);
+      // Green while water moves, red on air, and amber when there is something waiting to be pumped.
+      const [tint, bright] = p.on ? (wet ? ['#35ff6a', 2.2] : ['#ff2a18', 1.6 + Math.sin(time * 14)]) : p.left > 1 ? ['#ffa320', 0.9 + Math.sin(time * 3) * 0.5] : ['#241c18', 1];
+      lamp.value.set(tint as string).multiplyScalar(bright as number);
+    }
     const near = this.scope.mesh.position.distanceTo(eye) < 11;
     if (near) this.scope.update(c, time);
     this.chart.update(sub, time, near);
@@ -166,7 +196,7 @@ export class Works {
 interface Face { title: string; marks: number[]; most: number; /** From here on is painted red. */ red?: number; /** This much of it is painted green. */ green?: [number, number]; compass?: boolean }
 
 /** A brass dial with a painted face. */
-class Dial {
+export class Dial {
   readonly group = new THREE.Group();
   private readonly needle: THREE.Mesh;
   private readonly plate: THREE.Mesh;

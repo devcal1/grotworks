@@ -3,7 +3,7 @@ import type { Patch } from '../sim/damage.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {

@@ -14,7 +14,7 @@ The lasting server (`HOSTING.md`) needs none of step 1: open its host link and g
    Their first visit can take up to a minute to load, because it all comes from your PC.
 3. Everyone gets on Discord and presses **Go aboard**.
 
-The music has a slider in the Esc menu, and M switches it off.
+Music, sounds and mouse speed are under Settings in the Esc menu, and M switches the music off.
 
 **First dive.** Explain nothing. Do not help, even when they are stuck; what they get stuck on is what
 we need to know. Whoever knows the game best should not take the wheel. If the sub is lost, go again.
