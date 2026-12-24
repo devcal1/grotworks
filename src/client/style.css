@@ -55,6 +55,17 @@ input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
 #help kbd { margin-right: 0.2rem; }
 #prompt kbd, #loss kbd, #home kbd, #help kbd { font: inherit; padding: 0 0.4rem; border: 1px solid #d9a96a; border-radius: 3px; background: #2b1b16b3; }
 #prompt i { position: absolute; left: 0; bottom: -0.2rem; height: 3px; background: #ffb45e; border-radius: 2px; }
+#breath { position: fixed; left: 50%; bottom: 13vh; transform: translateX(-50%); display: flex; align-items: center; gap: 0.8rem; pointer-events: none; text-shadow: 0 1px 4px #000; }
+#breath[hidden] { display: none; }
+#breath span { display: flex; gap: 0.35rem; }
+#breath i { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid #bfe9e4; background: radial-gradient(circle at 35% 30%, #fff 0 12%, #7fd0cb 30%, #2b7f86cc 75%); box-shadow: 0 0 8px #0009; transition: transform 0.18s, opacity 0.18s; }
+#breath i.gone { transform: scale(1.7); opacity: 0; }
+#breath b { min-width: 3.2rem; font-size: 1.5rem; }
+#breath.low i { border-color: #ff9a7a; background: radial-gradient(circle at 35% 30%, #fff 0 12%, #ff8a66 30%, #a3301ccc 75%); }
+#breath.low { animation: gasp 0.5s infinite alternate; }
+#breath.low b { color: #ff9a7a; }
+@keyframes gasp { to { transform: translateX(-50%) scale(1.07); } }
+@media (prefers-reduced-motion: reduce) { #breath.low { animation: none; } }
 #dark, #peep, #blink { position: fixed; inset: 0; pointer-events: none; }
 #dark { opacity: 0; background: radial-gradient(ellipse at center, #02060700 0%, #020607d9 60%, #020607 85%); box-shadow: inset 0 0 0 100vmax #02060766; }
 /* Looking out through the bunghole of the spare-crew barrel. */

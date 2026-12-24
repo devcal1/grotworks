@@ -64,6 +64,11 @@ export function setSea(c: Craft, h: Hunter, now: number): void {
   faced = { heading: h.heading, at: now };
 }
 
+/** How far the sub is rolled to starboard and pitched bow up, in radians, so the sea outside stays level. */
+const tilt = uniform(new THREE.Vector2());
+export const setTilt = (roll: number, pitch: number) => void tilt.value.set(roll, pitch);
+const upright = (v: Colour): Colour => vec3(v.x.sub(v.y.mul(tilt.y)), v.y.add(v.x.mul(tilt.y)).sub(v.z.mul(tilt.x)), v.z.add(v.y.mul(tilt.x)));
+
 let ground: THREE.DataTexture | undefined;
 /** The very heights the simulation collides with, and the outline of the wreck. */
 function groundTexture(): THREE.DataTexture {
@@ -100,7 +105,7 @@ function sea(p: Mount & { radius: number }): THREE.Material {
   const out = vec3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
 
   material.colorNode = Fn(() => {
-    const look = positionWorld.sub(cameraPosition).normalize().toVar();
+    const look = upright(positionWorld.sub(cameraPosition).normalize()).toVar();
     const ahead = max(look.dot(out), 0.12);
     const drift = vec2(look.dot(right), look.y).div(ahead).toVar();
     const start = vec2(positionWorld.dot(right), positionWorld.y).toVar();
@@ -125,7 +130,7 @@ function sea(p: Mount & { radius: number }): THREE.Material {
 
     // The canyon itself, found by walking along the line of sight until it goes into the ground.
     const swing = (v: Colour): Colour => vec3(v.x.mul(facing.x).sub(v.z.mul(facing.y)), v.y, v.x.mul(facing.y).add(v.z.mul(facing.x)));
-    const from = swing(positionWorld.sub(vec3(MIDDLE.x, MIDDLE.y, MIDDLE.z))).add(where).toVar();
+    const from = swing(upright(positionWorld.sub(vec3(MIDDLE.x, MIDDLE.y, MIDDLE.z)))).add(where).toVar();
     const ray = swing(look).toVar();
     const height = (spot: Colour): Scalar => texture(groundTexture(), spot.xz.sub(vec2(GRID.x0, GRID.z0)).div(GRID.cell).add(0.5).div(vec2(GRID.wide, GRID.deep))).level(float(0)).r;
     const reach = float(0.2).toVar();

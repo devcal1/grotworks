@@ -4,9 +4,15 @@ import type { Assets } from './assets.ts';
 
 /**
  * Height below which a thing is dark and shiny with water: the `y` of its `userData.wet`, which
- * everything in one room can share.
+ * everything in one room can share. In a leaning sub it rises by `sx` and `sz` for each metre along and across.
  */
-const wetLine = uniform(-10).onObjectUpdate(({ object }) => (object?.userData.wet as { y: number } | undefined)?.y ?? -10);
+interface Wet { y: number; sx?: number; sz?: number }
+const wetPlane = uniform(new THREE.Vector3(-10, 0, 0)).onObjectUpdate(({ object }) => {
+  const wet = object?.userData.wet as Wet | undefined;
+  return soaked.set(wet?.y ?? -10, wet?.sx ?? 0, wet?.sz ?? 0);
+});
+const soaked = new THREE.Vector3();
+const wetLine = wetPlane.x.add(positionWorld.x.mul(wetPlane.y)).add(positionWorld.z.mul(wetPlane.z));
 /** Where the main lantern's flame is, so thin ears can glow when it is behind them. */
 export const flameAt = uniform(new THREE.Vector3());
 /** Brightness of the baked light, so it can breathe with the lanterns. */

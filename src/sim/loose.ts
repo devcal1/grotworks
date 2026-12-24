@@ -46,6 +46,11 @@ export function stepLoose(items: Loose[], bodies: Iterable<Body>, around: Surrou
       wantZ = current.z + Math.cos(time * 0.19 + i * 1.7) * 0.12;
       item.yaw += (0.12 * Math.sin(time * 0.3 + i) + (item.vx - item.vz) * 0.3) * STEP;
     }
+    const steep = Math.hypot(around.slope.x, around.slope.z);
+    if (!item.afloat && steep > TUNING.lean.slideAt) {
+      wantX = around.slope.x * TUNING.lean.slide;
+      wantZ = around.slope.z * TUNING.lean.slide;
+    }
     const grip = 1 - Math.exp(-(item.afloat ? 1.6 : 7) * STEP);
     item.vx += (wantX - item.vx) * grip;
     item.vz += (wantZ - item.vz) * grip;

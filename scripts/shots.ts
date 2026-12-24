@@ -72,6 +72,8 @@ type Spot = { at: [number, number, number]; yaw: number; pitch: number };
 interface Tour extends Spot {
   /** Water standing in rooms, by name: depth over the floor in metres. */
   wet?: Record<string, number>;
+  /** How the sub leans, held there. */
+  slope?: { x: number; z: number };
   shut?: number[];
   leaks?: { panel: number; along: number; up: number; size: number; fixed?: number }[];
   /** Goblins standing somewhere, looking somewhere, holding buttons. */
@@ -111,7 +113,7 @@ const there = (x: number, y: number, z: number, to: [number, number, number]) =>
   yaw: Math.atan2(x - to[0], z - to[2]), pitch: Math.atan2(to[1] - y - 1, Math.hypot(to[0] - x, to[2] - z)),
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 const TOURS: Record<string, Tour> = {
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
@@ -182,7 +184,19 @@ const TOURS: Record<string, Tour> = {
   levers: { at: [7.4, 1.5, 1.1], yaw: -WEST + 0.62, pitch: -0.3, craft: { throttle: 0.8, ballast: -0.7, wheel: 0.5 } },
   sonar: { at: [-5.6, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 3400, craft: { x: 70, y: -36, z: 0, heading: -0.4 } },
   'own-sonar': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },
+  engineer: { at: [0, 0, 0], yaw: WEST, pitch: -0.02, own: [-3.95, LOW, 0.86], me: { post: 2, task: 'station' }, ping: true, wait: 2500, craft: { x: 70, y: -36, z: 0, throttle: 0.7, ballast: -0.6, fire: 0.7 } },
+  firebox: { at: [0, 0, 0], yaw: WEST, pitch: -0.3, own: [-3.3, LOW, -1.15], me: { post: -1 }, craft: { fire: 0.6 } },
+  'fire-roaring': { at: [-2.8, -1.5, 0.3], yaw: WEST - 0.45, pitch: -0.2, craft: { fire: 1, throttle: 1 } },
+  'fire-out': { at: [-2.8, -1.5, 0.3], yaw: WEST - 0.45, pitch: -0.2, craft: { fire: 0 } },
+  binnacle: { at: [0, 0, 0], yaw: -WEST + 0.75, pitch: -0.25, own: [7.9, 0, 0], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6 } },
+  chart: { at: [0, 0, 0], yaw: WEST - 1.0, pitch: 0.03, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3400, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },
+  'sonar-compass': { at: [0, 0, 0], yaw: WEST + 0.8, pitch: 0.0, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, craft: { x: 95, y: -38, z: -14, heading: 0.9 } },
+  'own-breath': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [1.5, 0, 0.6], wet: { helm: 1.9, hold: 1.9, lock: 9, stores: 9, engine: 4.4 }, me: { post: -1, breath: 0.55 }, wait: 1500 },
   flywheel: { at: [-3.4, -1.5, -1.0], yaw: WEST + 0.35, pitch: -0.2, craft: { turns: 0.1 } },
+  'lean-bow': { at: [4.6, 1.3, 0.9], yaw: -WEST + 0.1, pitch: -0.1, wait: 2500, wet: { helm: 0.45, hold: 0.1 }, slope: { x: 0.15, z: 0.06 }, craft: { x: 64, y: -36, z: 0, heading: -0.45 } },
+  'lean-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, wait: 2500, wet: { hold: 0.3, lock: 1.2, engine: 1.8 }, slope: { x: -0.14, z: -0.1 }, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
+  'lean-engine': { at: [-2.9, 1.15, -1.5], yaw: WEST + 0.35, pitch: -0.36, wet: { engine: 1.2 }, slope: { x: -0.15, z: 0.1 }, wait: 3000 },
+  'lean-under': { at: [3.0, 0.5, 0.9], yaw: WEST - 0.1, pitch: 0.12, wet: { helm: 1.9, hold: 1.5, lock: 9, stores: 9, engine: 4.4 }, slope: { x: 0.12, z: 0.08 }, wait: 3000 },
   leaning: { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, wait: 2500, wet: { hold: 0.6, helm: 0.5, lock: 9, stores: 9 }, craft: { turning: 0.13, vy: 1.4 } },
   // The thing that listens. The sub points along +X here, so its places are easy to work out.
   'hunter-window': { at: [2.3, 1.3, -2.7], yaw: 0, pitch: -0.05, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 27, y: -26, z: -9.6, heading: 0, mood: 'hunting', act: 'pass' }, wait: 3000 },
@@ -363,6 +377,8 @@ try {
         Object.assign(acts[i]!, { yaw: place.yaw - (out ? world.craft.heading : 0), pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
       }
       const player = await page.evaluate('window.grotworks.session.id') as number;
+      Object.assign(world.slope, { x: 0, z: 0 }, tour.slope);
+      if (tour.slope) held.push([world.slope, tour.slope]);
       if (tour.world) held.push([world, tour.world]);
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);

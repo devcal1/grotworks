@@ -29,12 +29,13 @@ const manning = (w: World, post: number) => {
   return p;
 };
 
-test('the pilot stands still, works all three controls, and lets go with E', () => {
+test('the pilot stands still, works wheel and throttle, and lets go with E', () => {
   const w = quiet();
   const p = manning(w, 0);
   const { craft } = w;
   run(w, 1.5, () => BUTTON.forward | BUTTON.right | BUTTON.jump);
-  assert.ok(craft.throttle > 0.6 && craft.wheel === 1 && craft.ballast > 0.6);
+  assert.ok(craft.throttle > 0.6 && craft.wheel === 1);
+  assert.equal(craft.ballast, 0, 'the ballast is not up here');
   assert.ok(Math.abs(p.x - SUB.posts[0]!.x) < 0.01);
   run(w, 2);
   assert.equal(craft.wheel, 0, 'a loose wheel comes back');
@@ -44,6 +45,48 @@ test('the pilot stands still, works all three controls, and lets go with E', () 
   assert.equal(p.post, -1);
   run(w, 0.5, () => BUTTON.back);
   assert.ok(p.x < SUB.posts[0]!.x - 0.5, 'walks away');
+});
+
+test('the engineer works the ballast beside the engine, and it drifts level when let go', () => {
+  const w = quiet();
+  manning(w, 2);
+  const { craft } = w;
+  run(w, 1.5, () => BUTTON.forward);
+  assert.ok(craft.ballast > 0.6);
+  run(w, 2);
+  assert.ok(craft.ballast > 0.6, 'stays while held');
+  run(w, 0.3, () => BUTTON.use);
+  run(w, 9);
+  assert.equal(craft.ballast, 0);
+  run(w, 0.3, () => 0);
+});
+
+test('nothing moves until coal goes in; then the sub slows as the fire burns down', () => {
+  const w = quiet();
+  const { craft } = w;
+  craft.fire = 0;
+  craft.throttle = 1;
+  const p = Object.assign(w.addPlayer(), { x: SUB.firebox.x + 0.75, y: LOW, z: SUB.firebox.z, yaw: Math.PI / 2, pitch: -0.3 });
+  run(w, 10);
+  assert.equal(craft.x, 0, 'a cold engine goes nowhere');
+  run(w, 7, () => BUTTON.use);
+  assert.ok(craft.fire > 0.7, `${craft.fire}`);
+  assert.ok(w.tally.get(p.id)!.stoked >= 7);
+  run(w, 14);
+  const fast = Math.hypot(craft.vx, craft.vz);
+  assert.ok(fast > 2, `${fast}`);
+  run(w, 3, () => BUTTON.lamp);
+  assert.ok(craft.fire < 0.45, `F rakes it out, ${craft.fire}`);
+  Object.assign(craft, { x: 0, z: 0, heading: 0, fire: 0.1 });
+  run(w, 8);
+  assert.ok(Math.hypot(craft.vx, craft.vz) < fast * 0.7, 'weak with little fire');
+  run(w, 40);
+  assert.equal(craft.fire, 0);
+  // Water over the coals puts them out at once.
+  craft.fire = 1;
+  w.volumes[2] = 40;
+  run(w, 9);
+  assert.equal(craft.fire, 0);
 });
 
 test('two goblins cannot hold one wheel', () => {
@@ -60,8 +103,12 @@ test('the sub waits at anchor, then steers, climbs, and sinks when flooded', () 
   const { craft } = w;
   run(w, 20);
   assert.equal(craft.x, 0);
-  Object.assign(craft, { moored: false, throttle: 0.7, ballast: 0.5 });
-  run(w, 12);
+  Object.assign(craft, { moored: false, throttle: 0.7 });
+  for (let i = 0; i < 12; i++) {
+    // As if somebody held it there.
+    craft.ballast = 0.5;
+    run(w, 1);
+  }
   assert.ok(craft.x > 12 && craft.y > -22, `${craft.x}, ${craft.y}`);
   Object.assign(craft, { throttle: 0, ballast: 0, vy: 0 });
   w.volumes[1] = 160;

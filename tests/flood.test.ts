@@ -7,7 +7,7 @@ import { LOW, MID, SUB } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { eyeHeight } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
-import { capacity, levelOf, volumeAt } from '../src/sim/water.ts';
+import { capacity, heightAt, levelOf, surfaceMid, volumeAt } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { besides, seeded } from './crew.ts';
 
@@ -44,6 +44,40 @@ test('levels and volumes agree in rounded rooms', () => {
   }
 });
 
+test('water in a sloping room lies in its low end, and there is as much of it as before', () => {
+  const room = SUB.rooms[HELM]!;
+  const slope = { x: 0.14, z: 0 };
+  const long = room.x1 - room.x0;
+  for (const deep of [0.05, 0.2, 0.6, 1.4, 2.1]) {
+    const level = room.floor + deep;
+    let sum = 0;
+    for (let i = 0; i < 400; i++) sum += Math.max(0, Math.min(room.ceiling, surfaceMid(room, level, slope) + slope.x * ((i + 0.5) / 400 - 0.5) * long) - room.floor) / 400;
+    assert.ok(Math.abs(sum - deep) < 0.01, `${deep} became ${sum}`);
+  }
+  const state = { levels: SUB.rooms.map((r) => r.floor + 0.1), slope };
+  assert.equal(heightAt(SUB, state, HELM, room.x0 + 0.2, 0), room.floor, 'dry at the high end');
+  assert.ok(heightAt(SUB, state, HELM, room.x1 - 0.2, 0) > room.floor + 0.25, 'deep at the low end');
+});
+
+test('the sub leans towards the water in it, and that drags goblins downhill', () => {
+  const w = quiet();
+  const p = Object.assign(w.addPlayer(), { x: 6, y: MID, z: 1.2, yaw: 0 });
+  w.open.fill(false);
+  w.volumes[HELM] = 25;
+  w.addLeak(spotOn(SUB.panels[1]!, 0.5, 0.5))!.size = 0.3;
+  run(w, 25);
+  assert.ok(w.slope.x > 0.08, `bow down, ${w.slope.x}`);
+  assert.ok(w.slope.z > 0.01, `over to starboard, where it came in, ${w.slope.z}`);
+  w.volumes.fill(0);
+  w.leaks.length = 0;
+  Object.assign(p, { x: 6, y: MID, z: 0.6, vx: 0, vz: 0, down: 0 });
+  Object.assign(w.slope, { x: 0.15, z: 0 });
+  run(w, 1);
+  assert.ok(p.x > 6.05, `${p.x}`);
+  run(w, 40);
+  assert.ok(Math.abs(w.slope.x) < 0.01, 'level again once dry');
+});
+
 test('water let in high up runs down and fills the sub from the bottom', () => {
   const w = quiet();
   w.addPlayer();
@@ -71,8 +105,10 @@ test('connected rooms settle level', () => {
   w.volumes[HOLD] = 90;
   w.volumes[HELM] = 20;
   run(w, 200);
-  const levels = w.flooding().levels;
-  assert.ok(Math.abs(levels[HOLD]! - levels[HELM]!) < 0.05, levels.join());
+  // Level across the doorway between them, that is, however the sub leans.
+  const door = SUB.hatches[0]!;
+  const [aft, fore] = [heightAt(SUB, w.flooding(), HOLD, door.x0, 0), heightAt(SUB, w.flooding(), HELM, door.x1, 0)];
+  assert.ok(Math.abs(aft - fore) < 0.07, `${aft} ${fore}`);
   // And then stays put instead of sloshing.
   const before = [...w.volumes];
   run(w, 1);
@@ -154,8 +190,8 @@ test('deep water lifts a goblin, carries props, and full rooms submerge both', (
   // Everything under it full, or it would only drain away.
   for (const i of [LOCK, STORES]) w.volumes[i] = capacity(SUB.rooms[i]!);
   run(w, 4, () => press(w, p, 0));
-  assert.ok(Math.abs(p.y - (w.flooding().levels[HOLD]! - TUNING.goblin.floatDepth)) < 0.05, `floats at ${p.y}`);
-  assert.ok(w.loose.filter((l) => l.x > -2 && l.x < 3.8 && l.y > 0 && l.y < 2.3).every((l) => l.afloat && l.y > 1.2));
+  assert.ok(Math.abs(p.y - (heightAt(SUB, w.flooding(), HOLD, p.x, p.z) - TUNING.goblin.floatDepth)) < 0.05, `floats at ${p.y}`);
+  assert.ok(w.loose.filter((l) => l.x > -2 && l.x < 3.8 && l.y > 0 && l.y < 2.3).every((l) => l.afloat && l.y > 0.9));
   w.volumes[HOLD] = capacity(SUB.rooms[HOLD]!);
   run(w, 4, () => press(w, p, BUTTON.jump));
   assert.ok(p.y + eyeHeight(false) < SUB.rooms[HOLD]!.ceiling, 'eyes under water');

@@ -4,7 +4,7 @@ import {
   positionView, positionWorld, screenUV, sin, smoothstep, texture, uniform, vec2, vec3, viewportDepthTexture, viewportSharedTexture,
 } from 'three/tsl';
 import { type Hatch, type Level, type Room, reachOf } from '../../sim/level.ts';
-import { brimming, type Flooding, shutAt, waterAt } from '../../sim/water.ts';
+import { brimming, type Flooding, heightAt, shutAt, surfaceMid, waterAt } from '../../sim/water.ts';
 import { Falls } from './falls.ts';
 import { noiseTexture } from './noise.ts';
 
@@ -29,6 +29,11 @@ const lamps = [0, 1].map((which) => ({
 /** How deep the water being drawn is over the floor it last covered. Films get little foam. */
 const standing = uniform(1).onObjectUpdate(({ object }) => (object?.userData.standing as number | undefined) ?? 1);
 
+/** The floor and ceiling of whichever room it is in. A sloping surface runs on through both, and must not be seen there. */
+const between = uniform(new THREE.Vector2(-99, 99)).onObjectUpdate(({ object }) => (object?.userData.between as THREE.Vector2 | undefined) ?? ANYWHERE);
+const ANYWHERE = new THREE.Vector2(-99, 99);
+const inside = () => positionWorld.y.greaterThan(between.x).and(positionWorld.y.lessThan(between.y)).select(float(1), float(0));
+
 /** All the water inside the sub: a surface in every room, one in every doorway, what pours between decks, and its underside. */
 export class Flood {
   readonly group = new THREE.Group();
@@ -52,6 +57,7 @@ export class Flood {
       const mesh = new THREE.Mesh(surfaceGeometry(level, room, i), material);
       mesh.position.set((room.x0 + room.x1) / 2, room.floor, 0);
       mesh.userData.lamps = lamps[i];
+      mesh.userData.between = new THREE.Vector2(room.floor + 0.006, room.ceiling);
       return mesh;
     });
     this.plugs = level.openings.map((o) => {
@@ -68,6 +74,7 @@ export class Flood {
     });
     this.under = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), undersideMaterial());
     this.under.visible = false;
+    this.under.userData.between = new THREE.Vector2(-99, 99);
     for (const mesh of [...this.surfaces, ...this.plugs, ...this.doorways, this.under]) {
       mesh.renderOrder = 5;
       this.group.add(mesh);
@@ -80,17 +87,19 @@ export class Flood {
     const { rooms, hatches, openings } = this.level;
     for (const [i, mesh] of this.surfaces.entries()) {
       const y = state.levels[i]!;
-      mesh.position.y = y;
+      const { slope } = state;
+      mesh.position.y = surfaceMid(rooms[i]!, y, slope);
       mesh.userData.standing = Math.max(0.01, y - rooms[i]!.floor);
-      // The surface leans as one, never so far that it bares the floor or climbs the walls.
+      // It lies level however the sub leans. On top of that it sloshes as one, though never so far as to bare the floor or climb the walls.
       const most = Math.min(0.13, (mesh.userData.standing as number) * 0.4);
       const lean = (angle: number, half: number) => Math.max(-most / half, Math.min(most / half, angle));
-      mesh.rotation.x = lean(slosh.x, this.halves[i]!);
-      mesh.rotation.z = lean(slosh.z, (rooms[i]!.x1 - rooms[i]!.x0) / 2);
+      mesh.rotation.x = lean(slosh.x, this.halves[i]!) - Math.atan(slope.z);
+      mesh.rotation.z = lean(slosh.z, (rooms[i]!.x1 - rooms[i]!.x0) / 2) + Math.atan(slope.x);
+      mesh.scale.set(1 / Math.cos(mesh.rotation.z), 1, 1 / Math.cos(mesh.rotation.x));
       // A film on the boards would only flicker; and from below, the underside is drawn instead.
       mesh.visible = !diver && y > rooms[i]!.floor + 0.012 && y < rooms[i]!.ceiling - 0.01;
     }
-    this.falls.update(now, state.levels, !!diver);
+    this.falls.update(now, state.levels, (r, x, z) => heightAt(this.level, state, r, x, z), !!diver);
     for (const [i, o] of openings.entries()) {
       const above = this.surfaces[o.rooms[1]]!;
       const plug = this.plugs[i]!;
@@ -105,13 +114,16 @@ export class Flood {
     this.under.visible = !!diver;
     if (diver) {
       // The surface overhead may belong to a room on a higher deck.
-      const y = waterAt(this.level, state.levels, diver.x, diver.y, diver.z);
-      const r = rooms.find((q, i) => state.levels[i] === y && diver.x > q.x0 - 0.4 && diver.x < q.x1 + 0.4) ?? rooms[0]!;
-      this.under.position.set((r.x0 + r.x1) / 2, y, 0);
-      this.under.scale.set(r.x1 - r.x0, 1, 9);
+      const y = waterAt(this.level, state, diver.x, diver.y, diver.z);
+      const r = rooms.find((q, i) => heightAt(this.level, state, i, diver.x, diver.z) === y && diver.x > q.x0 - 0.4 && diver.x < q.x1 + 0.4) ?? rooms[0]!;
+      const { slope } = state;
+      this.under.position.set((r.x0 + r.x1) / 2, y + slope.x * ((r.x0 + r.x1) / 2 - diver.x) - slope.z * diver.z, 0);
+      this.under.rotation.set(-Math.atan(slope.z), 0, Math.atan(slope.x));
+      this.under.scale.set((r.x1 - r.x0) * 1.02, 1, 9);
+      (this.under.userData.between as THREE.Vector2).set(r.floor, r.ceiling);
     }
     for (const [i, hatch] of hatches.entries()) {
-      const levels = hatch.rooms.map((r) => state.levels[r]!) as [number, number];
+      const levels = hatch.rooms.map((r, side) => heightAt(this.level, state, r, side ? hatch.x1 : hatch.x0, 0)) as [number, number];
       const mesh = this.doorways[i]!;
       mesh.visible = !diver && Math.max(...levels) > hatch.y0 + 0.004;
       if (mesh.visible) shapeSheet(mesh.geometry, hatch, levels, state.open[i]!, hatch.rooms.map((r) => rooms[r]!.floor) as [number, number]);
@@ -185,6 +197,7 @@ function undersideMaterial(): THREE.Material {
   const quick = texture(noiseTexture(), flat.mul(0.4).add(slow.rg.mul(0.2)).sub(vec2(time.mul(0.017), 0)));
   const veins = smoothstep(0.62, 0.95, quick.g).mul(slow.r);
   material.colorNode = mix(color('#06262b'), color('#3f9a90'), veins.mul(0.7).add(slow.b.mul(0.15)));
+  material.maskNode = inside().greaterThan(0.5);
   return material;
 }
 
@@ -284,6 +297,6 @@ function waterMaterial(): THREE.Material {
     return mix(paint, lit.mul(0.85).add(vec3(0.03, 0.05, 0.06)).mul(color('#a9cfc4')), foam.clamp(0, 1));
   });
   material.colorNode = surface();
-  material.opacityNode = float(1);
+  material.opacityNode = inside();
   return material;
 }

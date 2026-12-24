@@ -1,5 +1,5 @@
 import { TUNING } from '../tuning.ts';
-import { type Craft, type Hands, handle, launch, listen, MIDDLE, sendPing, stepCraft, type Strike } from './craft.ts';
+import { burn, type Craft, type Hands, handle, launch, listen, MIDDLE, powerOf, sendPing, stepCraft, type Strike } from './craft.ts';
 import { findSpot, inflow, inJet, type Leak, type Patch, spotOn } from './damage.ts';
 import { Director } from './director.ts';
 import { outOf } from './hull.ts';
@@ -14,7 +14,7 @@ import { findTarget } from './use.ts';
 import { ASHORE } from './hull.ts';
 import { SALVAGE } from './salvage.ts';
 import { blankTally, type Tally, type Trip, Voyage } from './voyage.ts';
-import { crammed, flow, roomAt, type Flooding, levelOf, shutBox, surroundings } from './water.ts';
+import { crammed, flow, roomAt, type Flooding, levelOf, shutBox, surroundings, type Slope } from './water.ts';
 
 export interface Player extends Body {
   id: number;
@@ -105,6 +105,7 @@ export interface WorldOptions {
 const laidOut = (level: Level): Loose[] => level.loose.map((l, i) => ({ ...l, yaw: i * 2.1, afloat: false, vx: 0, vz: 0 }));
 const round = (n: number, places = 1000) => Math.round(n * places) / places;
 const N = TUNING.net;
+const ENGINE = SUB.rooms.findIndex((r) => r.name === 'engine');
 const LOCK = SUB.rooms.findIndex((r) => r.name === 'lock');
 
 interface InputQueue {
@@ -136,6 +137,10 @@ export class World {
   /** Cubic metres of water in each room. */
   readonly volumes: number[];
   crank = 0;
+  /** How the sub leans under the weight of that water. */
+  readonly slope: Slope = { x: 0, z: 0 };
+  /** Which side the water came in on: -1 port, 1 starboard, and anywhere between. */
+  private lopsided = 0;
   /** Turn off to keep new leaks from starting. For tests and pictures. */
   leaking = true;
   /** Turn off to keep goblins from running out of breath. For tests and pictures. */
@@ -169,7 +174,7 @@ export class World {
   private racket = 0;
   private bustle = 0;
   private knockRest = 0;
-  /** What the pilot's hands did this step. */
+  /** What the pilot's and the engineer's hands did this step. */
   private hands: Hands | null = null;
   private around: Surroundings;
   private nextLeak: number;
@@ -197,7 +202,7 @@ export class World {
     this.loose = laidOut(level);
     if (docked) {
       this.voyage.is.phase = 'dock';
-      this.craft = launch(TUNING.voyage.top);
+      this.craft = launch(TUNING.voyage.top, 0);
     }
   }
 
@@ -216,7 +221,7 @@ export class World {
   }
 
   flooding(): Flooding {
-    return { open: this.open, levels: this.level.rooms.map((r, i) => round(levelOf(r, this.volumes[i]!), 1e4)) };
+    return { open: this.open, slope: { x: round(this.slope.x, 1e4), z: round(this.slope.z, 1e4) }, levels: this.level.rooms.map((r, i) => round(levelOf(r, this.volumes[i]!), 1e4)) };
   }
 
   /** What browsers are sent. Rounded, because most of a long number is wasted on the wire. */
@@ -253,7 +258,7 @@ export class World {
 
   private craftSent(): Craft {
     const c = this.craft;
-    const fine = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, turns: 0, strain: 0, noise: 0 };
+    const fine = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, turns: 0, fire: 0, strain: 0, noise: 0 };
     for (const k of Object.keys(fine) as (keyof typeof fine)[]) fine[k] = round(c[k], 1e4);
     return { ...c, ...fine, ping: c.ping && { ...c.ping, age: round(c.ping.age) }, heard: c.heard.map((h) => ({ ...h, bearing: round(h.bearing, 100), loud: round(h.loud, 100) })) };
   }
@@ -506,7 +511,7 @@ export class World {
     this.dive++;
     this.diveStart = this.tick;
     this.nextLeak = this.docked ? TUNING.voyage.grace : TUNING.leaks.first;
-    this.craft = launch(this.docked ? TUNING.voyage.top : undefined);
+    this.craft = this.docked ? launch(TUNING.voyage.top, 0) : launch();
     this.voyage.reset();
     this.trip.phase = ashore && this.docked ? 'dock' : 'dive';
     if (this.trip.phase === 'dock') this.trip.job = -1;
@@ -518,6 +523,8 @@ export class World {
     this.racket = this.knockRest = 0;
     this.open.fill(true);
     this.volumes.fill(0);
+    Object.assign(this.slope, { x: 0, z: 0 });
+    this.lopsided = 0;
     this.loose.splice(0, Infinity, ...laidOut(level));
     for (const p of this.players.values()) {
       const spawns = this.trip.phase === 'dock' ? level.dock.spawns : level.spawns;
@@ -575,15 +582,17 @@ export class World {
   private stepSub(): void {
     const c = this.craft;
     const N = TUNING.noise;
-    handle(c, this.hands);
+    handle(c, this.hands, [...this.players.values()].some((p) => p.post >= 0 && this.level.posts[p.post]!.kind === 'ballast'));
+    burn(c, this.flooding().levels[ENGINE]! > this.level.rooms[ENGINE]!.floor + TUNING.craft.douse);
     const flooded = this.volumes.reduce((sum, v) => sum + v, 0);
-    const strike = stepCraft(c, flooded, this.voyage.cargo);
+    const strike = stepCraft(c, flooded, this.voyage.cargo, this.slope.x);
     this.knockRest = Math.max(0, this.knockRest - STEP);
     if (strike && this.knockRest === 0 && strike.hard > 0.25) this.knock(strike);
     if (c.ping) c.ping = { ...c.ping, age: c.ping.age + STEP };
 
     this.racket *= Math.exp(-STEP / N.fade);
-    const engine = c.running ? N.idle + N.engine * Math.abs(c.throttle) : 0;
+    const power = powerOf(c);
+    const engine = power * (N.idle + N.engine * Math.abs(c.throttle)) + (c.running ? N.roar * Math.max(0, (c.fire - TUNING.craft.roarAt) / (1 - TUNING.craft.roarAt)) : 0);
     const now = engine + this.bustle + this.racket;
     c.noise += (now - c.noise) * (1 - Math.exp(-4 * STEP));
     if (this.tick % 10 === 0) c.heard = listen(c, this.hunter);
@@ -648,10 +657,31 @@ export class World {
     for (const leak of this.leaks) {
       const before = volumes[leak.room]!;
       volumes[leak.room] = Math.min(crammed(rooms[leak.room]!), before + inflow(leak) * TUNING.crewed.pour[this.crew() - 1]! * this.dials.water * STEP);
-      this.harm.get(leak.id)!.tonnes += volumes[leak.room]! - before;
+      const fresh = volumes[leak.room]! - before;
+      this.harm.get(leak.id)!.tonnes += fresh;
+      this.lopsided += (Math.sign(leak.z) - this.lopsided) * (fresh / (fresh + volumes.reduce((sum, v) => sum + v, 1)));
     }
-    flow(this.level, volumes, this.open, STEP);
+    flow(this.level, volumes, this.open, STEP, this.slope);
+    for (const { rooms: [low, high] } of this.level.openings) {
+      const room = rooms[low]!;
+      if (low === high || levelOf(room, volumes[low]!) > room.ceiling - 0.05) continue;
+      const moved = Math.min(volumes[high]!, TUNING.water.scupper * STEP);
+      volumes[high]! -= moved;
+      volumes[low]! += moved;
+    }
+    this.lean();
     for (const i of rooms.keys()) this.drain(i, TUNING.water.seep);
+  }
+
+  /** Settle towards however the water inside is pulling. */
+  private lean(): void {
+    const L = TUNING.lean;
+    const { rooms } = this.level;
+    const forward = this.volumes.reduce((sum, v, i) => sum + v * ((rooms[i]!.x0 + rooms[i]!.x1) / 2), 0);
+    const all = this.volumes.reduce((sum, v) => sum + v, 0);
+    const ease = 1 - Math.exp(-L.settle * STEP);
+    this.slope.x += (L.trim * Math.tanh(forward / L.trimAt) - this.slope.x) * ease;
+    this.slope.z += (L.list * Math.tanh((all * this.lopsided) / L.listAt) - this.slope.z) * ease;
   }
 
   private drain(room: number, rate: number): void {
@@ -716,8 +746,11 @@ export class World {
       return this.rest(player);
     }
     if (player.post >= 0) return this.manPost(player, buttons, using);
-    const target = using && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), { trip: this.trip, craft: this.craft, id: player.id }) : null;
+    // Coal comes out with the lantern key, which means nothing else without a suit.
+    const raking = lamp && !using && player.suit < 0;
+    const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), { trip: this.trip, craft: this.craft, id: player.id }) : null;
     if (player.out) this.handle(player, target);
+    if (raking && target?.kind !== 'fire') return this.rest(player);
     if (!target || (player.out && target.kind !== 'pot')) {
       this.rest(player);
       if (player.load) player.task = 'carry';
@@ -770,6 +803,18 @@ export class World {
       return;
     }
     player.task = 'station';
+    if (target.kind === 'fire') {
+      const C = TUNING.craft;
+      const { craft } = this;
+      if (raking ? craft.fire <= 0 : craft.fire >= 1) return this.rest(player);
+      this.bustle += TUNING.noise.stoke;
+      player.work += STEP / C.stokeSeconds;
+      if (player.work < 1) return;
+      player.work = 0;
+      craft.fire = Math.max(0, Math.min(1, craft.fire + (raking ? -C.shovelful : C.shovelful)));
+      if (!raking) this.did(player).stoked++;
+      return;
+    }
     if (target.kind === 'engine') {
       player.work += STEP / TUNING.hatch.seconds;
       if (player.work < 1) return;
@@ -835,7 +880,7 @@ export class World {
     return [...this.players.values()].some((p) => p.lock !== 0);
   }
 
-  /** At the helm or the sonar. E again lets go, and so does deep water. */
+  /** At the helm, the sonar or the ballast. E again lets go, and so does deep water. */
   private manPost(player: Player, buttons: number, using: boolean): void {
     const afloat = this.around.waterAt(player.x, player.y, player.z) - player.y > TUNING.goblin.swimDepth;
     if (player.down > 0 || afloat || (using && !this.spent.has(player.id))) {
@@ -845,11 +890,14 @@ export class World {
     }
     player.task = 'station';
     const on = (bit: number) => Number((buttons & bit) !== 0);
-    if (this.level.posts[player.post]!.kind === 'helm') {
+    const { kind } = this.level.posts[player.post]!;
+    if (kind === 'helm') {
       this.did(player).steered += STEP;
-      this.hands = {
-        wheel: on(BUTTON.right) - on(BUTTON.left), throttle: on(BUTTON.forward) - on(BUTTON.back), ballast: on(BUTTON.jump) - on(BUTTON.crouch),
-      };
+      this.hands = { ballast: 0, ...this.hands, wheel: on(BUTTON.right) - on(BUTTON.left), throttle: on(BUTTON.forward) - on(BUTTON.back) };
+    } else if (kind === 'ballast') {
+      const up = on(BUTTON.jump) || on(BUTTON.forward);
+      const down = on(BUTTON.crouch) || on(BUTTON.back);
+      this.hands = { wheel: 0, throttle: 0, ...this.hands, ballast: up - down };
     } else if (on(BUTTON.jump) && this.ping()) this.did(player).pings++;
   }
 

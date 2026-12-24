@@ -13,6 +13,8 @@ export type Target =
   | { kind: 'hatch'; index: number }
   | { kind: 'pump' }
   | { kind: 'engine' }
+  /** The firebox: coal goes in with E and comes out with F. */
+  | { kind: 'fire' }
   | { kind: 'post'; index: number }
   | { kind: 'suit'; index: number }
   | { kind: 'pot' }
@@ -63,6 +65,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   consider({ kind: 'pump' }, level.pump.x, level.pump.y, level.pump.z, 1.05, 0.7);
   const { flywheel: f } = level;
   consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
+  consider({ kind: 'fire' }, level.firebox.x, level.firebox.y, level.firebox.z, 1.02, 0.75);
   consider({ kind: 'winch' }, level.winch.x, level.winch.y, level.winch.z, 1, 0.75);
   consider({ kind: 'dump' }, level.dump.x, level.dump.y, level.dump.z, 1, 0.9);
   for (const [index, { at }] of level.posts.entries()) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);

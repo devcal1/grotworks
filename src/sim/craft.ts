@@ -41,10 +41,12 @@ export interface Craft {
   wheel: number;
   throttle: number;
   ballast: number;
-  /** Is the engine lit? And how many times it has turned, for drawing it. */
+  /** Coal alight in the firebox, 0 to 1. The engine is only as strong as its fire. */
+  fire: number;
+  /** Is the flywheel let go? And how many times it has turned, for drawing it. */
   running: boolean;
   turns: number;
-  /** At anchor until somebody first touches the throttle or ballast. */
+  /** At anchor until the engine first pulls or somebody touches the ballast. */
   moored: boolean;
   /** 0 in shallow water, 1 where the hull was never meant to go. */
   strain: number;
@@ -75,10 +77,21 @@ for (const x of [-10.6, -8, -4, 0, 4, 8, 10.6]) {
 }
 PROBES.push([HULL.long + SKIN, 0, 0], [-HULL.long - SKIN, 0, 0]);
 
-export const launch = (y = START.y): Craft => ({
-  ...START, y, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, running: true, turns: 0, moored: true,
+/** With no `fire` it lies dead in the water until somebody shovels coal. */
+export const launch = (y = START.y, fire = 0.7): Craft => ({
+  ...START, y, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, fire, running: true, turns: 0, moored: true,
   strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 }, heard: [], through: false, blown: false,
 });
+
+/** What share of its strength the engine has: all of it over a good fire, and none over a dead one. */
+export const powerOf = (c: Pick<Craft, 'fire' | 'running'>) => (c.running ? Math.min(1, c.fire / C.fullSteam) ** 0.7 : 0);
+
+/** Burn some coal. `drowned` is whether water has reached the firebox. */
+export function burn(c: Craft, drowned: boolean): void {
+  const [idle, full] = C.burnSeconds as [number, number];
+  const hard = c.running ? Math.abs(c.throttle) : 0;
+  c.fire = Math.max(0, c.fire - STEP * (1 / idle + hard * (1 / full - 1 / idle) + (drowned ? C.doused : 0)));
+}
 
 export const depthOf = (craft: Pick<Craft, 'y'>) => -craft.y;
 export const strainAt = (depth: number) => Math.max(0, (depth - C.safeDepth) / (C.crushDepth - C.safeDepth));
@@ -86,11 +99,12 @@ export const strainAt = (depth: number) => Math.max(0, (depth - C.safeDepth) / (
 const toward = (from: number, to: number, most: number) => from + Math.max(-most, Math.min(most, to - from));
 const approach = (from: number, to: number, rate: number) => to + (from - to) * Math.exp(-rate * STEP);
 
-/** What a pilot asks of the controls this step: each -1, 0 or 1. */
+/** What the pilot and the engineer ask of the controls this step: each -1, 0 or 1. */
 export interface Hands { wheel: number; throttle: number; ballast: number }
 
-/** Heave on the controls for one step. With nobody at the wheel it swings back to the middle. */
-export function handle(craft: Craft, hands: Hands | null): void {
+/** Heave on the controls for one step. With nobody at the wheel it swings back to the middle, and so, slowly, does a ballast lever left alone. */
+export function handle(craft: Craft, hands: Hands | null, trimmed = true): void {
+  if (!trimmed) craft.ballast = toward(craft.ballast, 0, C.trimReturn * STEP);
   craft.wheel = hands?.wheel ? toward(craft.wheel, hands.wheel, C.wheelRate * STEP) : toward(craft.wheel, 0, C.wheelReturn * STEP);
   for (const lever of ['throttle', 'ballast'] as const) {
     const least = lever === 'throttle' ? -C.reverse : -1;
@@ -98,7 +112,7 @@ export function handle(craft: Craft, hands: Hands | null): void {
     if (push) craft[lever] = Math.max(least, Math.min(1, craft[lever] + push * C.leverRate * STEP));
     // A notch in the middle, so a lever let go nearly upright stands upright.
     else if (Math.abs(craft[lever]) < C.notch) craft[lever] = toward(craft[lever], 0, 0.3 * STEP);
-    if (push) craft.moored = false;
+    if (push && (lever === 'ballast' || powerOf(craft) > 0.1)) craft.moored = false;
   }
 }
 
@@ -106,10 +120,13 @@ export function handle(craft: Craft, hands: Hands | null): void {
 export interface Strike { x: number; y: number; z: number; hard: number }
 
 /** Move the sub for one step, carrying some tonnes of water it should not have, and of salvage. */
-export function stepCraft(craft: Craft, flooded: number, cargo = 0): Strike | null {
+export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0): Strike | null {
   const c = craft;
-  const drive = c.running ? c.throttle : 0;
-  c.turns += (c.running ? C.idleTurns + Math.abs(c.throttle) * C.fullTurns : 0) * STEP;
+  const power = powerOf(c);
+  const drive = c.throttle * power;
+  c.turns += (C.idleTurns + Math.abs(c.throttle) * C.fullTurns) * power * STEP;
+  // A throttle left open pulls away as soon as there is steam.
+  if (Math.abs(drive) > 0.1) c.moored = false;
   c.strain = strainAt(depthOf(c));
   if (c.moored) return null;
 
@@ -125,7 +142,7 @@ export function stepCraft(craft: Craft, flooded: number, cargo = 0): Strike | nu
   const heavy = Math.min(C.sinkMost, flooded * C.sinkPerTonne);
   // A full hold does not drag it down, but makes a slow business of going up.
   const lift = c.ballast > 0 ? 1 - V.burden * Math.min(1, cargo / V.fullLoad) : 1;
-  c.vy = approach(c.vy, c.blown ? V.blown : c.ballast * C.rise * lift - heavy, C.lift);
+  c.vy = approach(c.vy, c.blown ? V.blown : c.ballast * C.rise * lift - heavy - ahead * nose, C.lift);
   // The rudder needs water moving over it, though the screw helps a little.
   const bite = Math.max(-0.6, Math.min(1, ahead / (C.speed * 0.6) + drive * 0.25));
   c.turning = approach(c.turning, c.wheel * C.turn * bite, C.swing);

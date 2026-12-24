@@ -71,10 +71,42 @@ function surfaceArea(room: Room, head: number): number {
   return (table[i + 1]! - table[i]!) / SLICE;
 }
 
+/** Which way is down inside the sub: how much deeper level water stands for each metre towards the bow, and to starboard. */
+export interface Slope { x: number; z: number }
+export const LEVEL: Slope = { x: 0, z: 0 };
+
+/** Half a room's mean width. */
+const widths = new WeakMap<Room, number>();
+function widthOf(room: Room): number {
+  let wide = widths.get(room);
+  if (!wide) widths.set(room, wide = capacity(room) / ((room.x1 - room.x0) * (room.ceiling - room.floor)));
+  return wide;
+}
+
+/**
+ * Where the surface crosses the middle of a room, given how high the same water would stand if the
+ * sub were level. When the low end is deep and the high end dry, that can be under the floor.
+ */
+export function surfaceMid(room: Room, level: number, slope: Slope): number {
+  const fall = Math.abs(slope.x) * (room.x1 - room.x0) + Math.abs(slope.z) * widthOf(room);
+  if (fall < 1e-4) return level;
+  const [deep, spare] = [level - room.floor, room.ceiling - level];
+  // A wedge of water in the low corner, or a wedge of air in the high one.
+  if (deep < fall / 2) return room.floor + Math.sqrt(2 * fall * Math.max(0, deep)) - fall / 2;
+  if (spare < fall / 2) return room.ceiling - Math.sqrt(2 * fall * Math.max(0, spare)) + fall / 2;
+  return level;
+}
+
 /** Let water find its way through open hatches and down openings for one step. Changes `volumes`. */
-export function flow(level: Level, volumes: number[], open: boolean[], seconds: number): void {
-  const pass = ([a, b]: [number, number], sill: number, rateAt: (high: number, low: number, drop: number) => number) => {
-    const heads = [headOf(level.rooms[a]!, volumes[a]!), headOf(level.rooms[b]!, volumes[b]!)] as const;
+export function flow(level: Level, volumes: number[], open: boolean[], seconds: number, slope = LEVEL): void {
+  const pass = ([a, b]: [number, number], at: { x: number; z: number }, sill: number, rateAt: (high: number, low: number, drop: number) => number) => {
+    const heads = [a, b].map((i) => {
+      const room = level.rooms[i]!;
+      const head = headOf(room, volumes[i]!);
+      const over = slope.x * (at.x - (room.x0 + room.x1) / 2) + slope.z * at.z;
+      if (head >= room.ceiling) return head + over;
+      return Math.max(room.floor, Math.min(room.ceiling, surfaceMid(room, head, slope) + over));
+    }) as [number, number];
     const [from, to] = heads[0] > heads[1] ? [a, b] : [b, a];
     const [high, low] = [Math.max(...heads), Math.min(...heads)];
     const drop = high - Math.max(low, sill);
@@ -84,7 +116,8 @@ export function flow(level: Level, volumes: number[], open: boolean[], seconds: 
     const fromArea = surfaceArea(fromRoom, high);
     // Falling on a room that is not yet up to the sill cannot overshoot.
     const settle = low < sill - 0.1 ? Infinity : drop * (fromArea * surfaceArea(toRoom, low)) / (fromArea + surfaceArea(toRoom, low)) * 0.5;
-    const spare = volumes[from]! - volumeAt(fromRoom, sill);
+    // On a slope, a room can pour from its low end while its water would lie below the sill if level.
+    const spare = Math.max(volumes[from]! - volumeAt(fromRoom, sill), slope === LEVEL ? 0 : volumes[from]! * Math.min(1, (high - sill) / Math.max(0.05, high - fromRoom.floor)) * 0.5);
     const moved = Math.max(0, Math.min(rateAt(high, low, drop) * seconds, settle, spare, crammed(toRoom) - volumes[to]!));
     volumes[from]! -= moved;
     volumes[to]! += moved;
@@ -94,11 +127,11 @@ export function flow(level: Level, volumes: number[], open: boolean[], seconds: 
     if (o.rooms[0] === o.rooms[1]) continue;
     const [wide, long] = [o.x1 - o.x0, o.z1 - o.z0];
     // Over the rim on all four sides, until the whole hole runs full.
-    pass(o.rooms, o.y1, (_, __, drop) => W.fall * Math.min(2 * (wide + long) * drop, wide * long) * Math.sqrt(2 * GRAVITY * drop));
+    pass(o.rooms, { x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2 }, o.y1, (_, __, drop) => W.fall * Math.min(2 * (wide + long) * drop, wide * long) * Math.sqrt(2 * GRAVITY * drop));
   }
   for (const [i, h] of level.hatches.entries()) {
     if (!open[i]) continue;
-    pass(h.rooms, h.y0, (high, low, drop) => {
+    pass(h.rooms, { x: (h.x0 + h.x1) / 2, z: 0 }, h.y0, (high, low, drop) => {
       // Falling freely over the sill, plus pushed through below the lower surface.
       const free = Math.max(0, Math.min(high, h.y1) - Math.max(low, h.y0));
       const under = Math.max(0, Math.min(low, h.y1) - h.y0);
@@ -113,6 +146,8 @@ export interface Flooding {
   levels: number[];
   /** Is each hatch open? */
   open: boolean[];
+  /** How the sub leans, and so how the water in it lies. */
+  slope: Slope;
 }
 
 const LEAF = 0.16;
@@ -132,17 +167,25 @@ export const roomAt = (level: Level, x: number, y: number, z: number): number =>
 /** Is water standing over an opening, rather than falling through it? */
 export const brimming = (level: Level, levels: number[], o: Opening) => levels[o.rooms[0]]! >= level.rooms[o.rooms[0]]!.ceiling - 0.03;
 
+/** Height of a room's own water over a place in it; its floor where that is dry. */
+export function heightAt(level: Level, { levels, slope }: Pick<Flooding, 'levels' | 'slope'>, room: number, x: number, z: number): number {
+  const r = level.rooms[room]!;
+  const mid = surfaceMid(r, levels[room]!, slope);
+  return Math.max(r.floor, Math.min(r.ceiling, mid + slope.x * (x - (r.x0 + r.x1) / 2) + slope.z * z));
+}
+
 /** Height of the surface over a place, or -Infinity where there is no water. */
-export function waterAt(level: Level, levels: number[], x: number, y: number, z: number): number {
+export function waterAt(level: Level, state: Pick<Flooding, 'levels' | 'slope'>, x: number, y: number, z: number): number {
   const room = roomAt(level, x, y, z);
   if (room >= 0) {
     // A full room under a wet one is all one depth of water, as far as anyone in it can tell.
-    let surface = levels[room]!;
+    const { levels } = state;
+    let surface = heightAt(level, state, room, x, z);
     for (let below = room, i = 0; i < level.openings.length; i++) {
       const o = level.openings[i]!;
       if (o.rooms[0] !== below || o.rooms[1] === below || !brimming(level, levels, o) || levels[o.rooms[1]]! < o.y1 + 0.01) continue;
       below = o.rooms[1];
-      surface = levels[below]!;
+      surface = heightAt(level, state, below, x, z);
       i = -1;
     }
     return surface;
@@ -151,7 +194,7 @@ export function waterAt(level: Level, levels: number[], x: number, y: number, z:
   if (!h) return -Infinity;
   const part = (x - h.x0) / (h.x1 - h.x0);
   // Below the sill there is no water in the doorway, whatever stands either side.
-  const [a, b] = h.rooms.map((r) => Math.max(levels[r]!, h.y0)) as [number, number];
+  const [a, b] = h.rooms.map((r) => Math.max(heightAt(level, state, r, x, z), h.y0)) as [number, number];
   const surface = a + (b - a) * part;
   return surface > h.y0 + 1e-3 ? surface : -Infinity;
 }
@@ -160,13 +203,13 @@ const NOWHERE: Pose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turni
 
 /** The server and every browser build this from the same state, so predictions agree. */
 export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Surroundings {
-  const { levels, open } = state;
+  const { levels, open, slope } = state;
   const boxes = level.boxes.concat(level.hatches.filter((_, i) => !open[i]).map(shutBox));
 
   /** Currents near each open doorway: strongest in it, fading with distance. */
   const doors = level.hatches.flatMap((h, i) => {
     if (!open[i]) return [];
-    const [aft, fore] = [levels[h.rooms[0]]!, levels[h.rooms[1]]!];
+    const [aft, fore] = [heightAt(level, state, h.rooms[0], h.x0, 0), heightAt(level, state, h.rooms[1], h.x1, 0)];
     const above = Math.max(aft, fore) - h.y0;
     const drop = Math.max(aft, fore) - Math.max(Math.min(aft, fore), h.y0);
     if (above < 0.08 || drop < 0.01) return [];
@@ -175,7 +218,7 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Su
   });
   /** And towards openings that water is falling down. */
   const drains = level.openings.flatMap((o) => {
-    const deep = levels[o.rooms[1]]! - o.y1;
+    const deep = heightAt(level, state, o.rooms[1], (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) - o.y1;
     if (o.rooms[0] === o.rooms[1] || deep < 0.08 || brimming(level, levels, o)) return [];
     return [{ speed: Math.min(W.pull, 1.2 * Math.sqrt(2 * GRAVITY * deep)) * Math.min(deep / 0.4, 1), x: (o.x0 + o.x1) / 2, y: o.y1, z: (o.z0 + o.z1) / 2 }];
   });
@@ -186,7 +229,8 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Su
     posts: level.posts,
     ladders: level.ladders,
     craft,
-    waterAt: (x, y, z) => waterAt(level, levels, x, y, z),
+    waterAt: (x, y, z) => waterAt(level, state, x, y, z),
+    slope,
     currentAt(x, y, z) {
       const total = { x: 0, z: 0 };
       const near = (c: { y: number }) => y > c.y - 0.5 && y < c.y + 2;

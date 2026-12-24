@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { float, length, positionLocal, sin, smoothstep, uniform, vec3 } from 'three/tsl';
+import { float, length, positionLocal, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { halfAt, HULL, inwardAt, type Mount, radiusAt } from '../../sim/hull.ts';
 import { type Box, type Hatch, type Level, LOW, MID, type Room, THICK } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
@@ -234,6 +234,8 @@ function pipes(t: Timber, room: Room, open: boolean): void {
   run(0.035, high + 0.1, 1, 0.12, '#33323a');
 }
 
+/** How much fire there is under the boiler, 0 to 1. */
+export const fireGlow = uniform(1);
 /** Something that glows by itself. */
 function glowing(geometry: THREE.BufferGeometry, colour: THREE.Node<'vec3'>): THREE.Mesh {
   const material = new THREE.MeshBasicNodeMaterial();
@@ -311,10 +313,48 @@ function furnish(t: Timber, group: THREE.Group, b: Box, assets: Assets, painted:
       t.shape(new THREE.TorusGeometry(0.21, 0.04, 6, 20), place(front, b.y0 + 0.5, z, 0, Math.PI / 2), '#2d2a30', IRON, 0.5);
       const flicker = sin(time.mul(7)).mul(0.12).add(sin(time.mul(11.3)).mul(0.1)).add(0.9);
       const bars = smoothstep(0.25, 0.4, sin(positionLocal.x.mul(70)).abs());
-      const fire = glowing(new THREE.CircleGeometry(0.2, 24), vec3(3.4, 0.95, 0.16).mul(flicker).mul(bars).mul(smoothstep(0.24, 0.02, length(positionLocal.xy)).add(float(0.12))));
+      const fire = glowing(new THREE.CircleGeometry(0.2, 24), vec3(3.4, 0.95, 0.16).mul(flicker).mul(smoothstep(0, 0.7, fireGlow).mul(0.95).add(0.05)).mul(bars).mul(smoothstep(0.24, 0.02, length(positionLocal.xy)).add(float(0.12))));
       fire.position.set(front + 0.015, b.y0 + 0.5, z);
       fire.rotation.y = Math.PI / 2;
       group.add(fire);
+      return;
+    }
+    case 'firebox': {
+      const y = b.y0;
+      t.block([b.x0, y, b.z0], [b.x1, y + 0.12, b.z1], '#2b2a30', IRON);
+      t.block([b.x0 + 0.03, y + 0.12, b.z0 + 0.03], [b.x1 - 0.03, b.y1 - 0.06, b.z1 - 0.03], '#3f3a3f', IRON);
+      t.block([b.x0 - 0.02, b.y1 - 0.06, b.z0 - 0.02], [b.x1 + 0.03, b.y1, b.z1 + 0.02], '#2d2a30', IRON);
+      // A flue across to the boiler.
+      t.beam(at((b.x0 + x - 3) / 2, b.y1 - 0.22, z + 0.02), at(1, 0, 0), at(0, 1, 0), [3 - w / 2, 0.2, 0.2], '#2d2a30', { finish: IRON });
+      const [face, mid] = [b.x1 - 0.02, y + 0.6];
+      const [half, tall] = [0.23, 0.17];
+      for (const s of [-1, 1]) {
+        t.block([face, mid - tall - 0.06, z + s * (half + 0.03) - 0.035], [face + 0.05, mid + tall + 0.06, z + s * (half + 0.03) + 0.035], '#8f6330', BRASS);
+        t.block([face, mid + s * (tall + 0.03) - 0.035, z - half - 0.06], [face + 0.05, mid + s * (tall + 0.03) + 0.035, z + half + 0.06], '#8f6330', BRASS);
+      }
+      // The door hangs open, flat against the front.
+      t.block([face + 0.01, mid - tall - 0.42, z - half], [face + 0.04, mid - tall - 0.08, z + half], '#33323a', IRON);
+      // Coals, banked higher and brighter as there are more of them, with flames licking over the top.
+      const p = positionLocal.xy.div(vec2(half, tall));
+      const lump = sin(p.x.mul(9).add(sin(p.y.mul(7)).mul(2))).mul(sin(p.y.mul(8).add(p.x.mul(3)))).mul(0.5).add(0.5);
+      const lick = sin(p.x.mul(8).add(time.mul(5))).mul(0.16).add(sin(p.x.mul(17).sub(time.mul(9))).mul(0.1));
+      const banked = fireGlow.mul(1.25).sub(1);
+      const coals = smoothstep(0.05, -0.05, p.y.sub(banked));
+      const flames = smoothstep(0.75, 0, p.y.sub(banked).add(lick)).mul(smoothstep(0, 0.12, fireGlow));
+      const beat = sin(time.mul(3).add(lump.mul(6))).mul(0.2).add(0.85);
+      const glow = vec3(3.6, 0.85, 0.12).mul(lump.mul(0.8).add(0.35)).mul(beat).mul(coals).add(vec3(3.2, 1.35, 0.25).mul(flames).mul(coals.oneMinus())).mul(smoothstep(0, 0.25, fireGlow));
+      const fire = glowing(new THREE.PlaneGeometry(half * 2, tall * 2), glow.add(vec3(0.012, 0.008, 0.01)));
+      fire.position.set(face + 0.012, mid, z);
+      fire.rotation.y = Math.PI / 2;
+      group.add(fire);
+      // The heap it comes from, against the hull, and a shovel stuck in it.
+      for (let i = 0; i < 46; i++) {
+        const [u, v] = [Math.abs(Math.sin(i * 12.99) * 43758.5) % 1, Math.abs(Math.sin(i * 78.2) * 12543.1) % 1];
+        const [cx, cz] = [b.x1 + 0.1 + u * 0.95, b.z0 - 0.38 + v * 0.42];
+        const heap = 0.3 * Math.max(0, 1 - Math.abs(u - 0.5) * 1.7) * (1 - v * 0.8);
+        t.shape(new THREE.IcosahedronGeometry(0.055 + (i % 5) * 0.013, 0), place(cx, y + 0.03 + heap * ((i % 7) / 6), cz, i, i * 2), i % 6 ? '#17151b' : '#2a2833', IRON, 0.35);
+      }
+      t.beam(at(b.x1 + 0.62, y + 0.5, b.z0 - 0.22), at(0.16, 1, -0.12).normalize(), at(1, 0, 0), [0.95, 0.04, 0.04], '#96784f');
       return;
     }
     case 'pump': {

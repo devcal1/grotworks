@@ -59,6 +59,8 @@ test('a dead goblin lies limp, then its player climbs out of the barrel and can 
   assert.equal(p.dead, 'drowned');
   drain(w);
   run(w, 2);
+  // On a level deck, that is. On a sloping one they slide.
+  Object.assign(w.slope, { x: 0, z: 0 });
   const lay = { x: p.x, z: p.z };
   run(w, 3, () => BUTTON.forward);
   assert.ok(Math.hypot(p.x - lay.x, p.z - lay.z) < 0.05, 'the dead do not walk');

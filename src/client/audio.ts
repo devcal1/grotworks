@@ -10,6 +10,7 @@ import { MOUTH, toLocal } from '../sim/diving.ts';
 import type { Trip } from '../sim/voyage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import type { Breath } from './breathing.ts';
+import { powerOf } from '../sim/craft.ts';
 import { TUNING } from '../tuning.ts';
 
 type Spot = { x: number; y: number; z: number };
@@ -44,6 +45,9 @@ export class Sound {
   private turns = 0;
   private engine!: GainNode;
   private engineTone!: BiquadFilterNode;
+  private fire!: { gain: GainNode; tone: BiquadFilterNode };
+  private coal: number | null = null;
+  private spit = 0;
   private pinged = 0;
   private jolted: number | null = null;
   private omen = '';
@@ -84,6 +88,7 @@ export class Sound {
     // The sea leaning on the hull, and water moving about inside it.
     this.rumble = this.hum(90, 0.16);
     this.slosh = this.hum(420, 0);
+    this.fire = this.torrent(this.level.firebox);
     this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
 
     // The engine's drone. Its beat is struck separately, turn by turn.
@@ -307,7 +312,22 @@ export class Sound {
   private craft(self: Player, sub: Sub, dt: number): void {
     const c = sub.craft;
     const now = this.context!.currentTime;
-    const push = c.running ? 0.25 + Math.abs(c.throttle) * 0.75 : 0;
+    const push = powerOf(c) * (0.25 + Math.abs(c.throttle) * 0.75);
+    const { firebox } = this.level;
+    this.fire.gain.gain.setTargetAtTime(c.fire * 0.22 + Math.max(0, c.fire - TUNING.craft.roarAt) * 1.6, now, 0.3);
+    this.fire.tone.frequency.setTargetAtTime(170 + c.fire * 330, now, 0.3);
+    if (c.fire > 0.03 && (this.spit -= dt) <= 0) {
+      this.spit = (0.08 + Math.random() * 0.7) / (0.3 + c.fire);
+      this.puff(firebox, { pitch: 1400 + Math.random() * 2600, loud: 0.12 + Math.random() * 0.2, long: 0.03, q: 2 });
+    }
+    // A shovel goes in with a scrape and a whoosh. A rake drags it out again.
+    if (this.coal !== null && Math.abs(c.fire - this.coal) > 0.05) {
+      const into = c.fire > this.coal;
+      this.puff(firebox, { pitch: into ? 2300 : 1300, to: into ? 1200 : 2100, loud: 0.5, long: 0.2, q: 2.2 });
+      for (let i = 0; i < 6; i++) this.puff(firebox, { pitch: 420 + Math.random() * 500, loud: 0.45, long: 0.05, q: 1.5, after: 0.16 + i * 0.035 });
+      if (into) this.puff(firebox, { pitch: 260, to: 520, loud: 0.7, long: 0.55, type: 'lowpass', after: 0.26 });
+    }
+    this.coal = c.fire;
     this.engine.gain.setTargetAtTime(push * 0.3, now, 0.4);
     this.engineTone.frequency.setTargetAtTime(90 + push * 190, now, 0.4);
     const { flywheel } = this.level;
@@ -603,7 +623,7 @@ export class Sound {
   }
 
   private goblin(p: Player, sub: Sub, dt: number): void {
-    const depth = p.out ? 3 : waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
+    const depth = p.out ? 3 : waterAt(this.level, sub, p.x, p.y, p.z) - p.y;
     let w = this.walkers.get(p.id);
     if (!w) this.walkers.set(p.id, w = { travelled: 0, grounded: true, wet: false, swing: 0, down: false, dead: !!p.dead, climbing: false, gasp: 0.5 });
     const feet = { x: p.x, y: p.y, z: p.z };

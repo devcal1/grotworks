@@ -81,7 +81,7 @@ export const TUNING = {
   },
   /** By how many are aboard, one to four: how often leaks come, how fast they pour, and what a ram does. */
   crewed: {
-    pace: [0.5, 0.7, 1, 1.3],
+    pace: [0.4, 0.55, 1, 1.3],
     pour: [0.8, 1, 1.1, 1.2],
     /** Leaks the hunter's ram opens. */
     rammed: [1, 2, 2, 3],
@@ -130,10 +130,29 @@ export const TUNING = {
     fall: 0.6,
     /** Cubic metres a second that trickle out of each room unaided, and that a crewed pump lifts. */
     seep: 0.012,
+    /** And that find their way through the boards to the deck below, so that no corner of a leaning sub stays wet for ever. */
+    scupper: 0.09,
     pump: 0.7,
     /** Fastest a doorway's current carries anyone, and how far from it the pull is felt. */
     pull: 3.2,
     pullReach: 1.6,
+  },
+  /** How the sub leans under the water inside it. All of the slopes are metres down for each metre along. */
+  lean: {
+    /** The steepest it goes by the bow or stern, and over to one side. */
+    trim: 0.15,
+    list: 0.13,
+    /** Tonnes times metres forward or aft for about three quarters of that, and tonnes on one side for the same. */
+    trimAt: 150,
+    listAt: 22,
+    /** How quickly it settles, in shares a second. */
+    settle: 0.22,
+    /** How much a goblin walks faster downhill and slower uphill, and how steep makes one slide standing still. */
+    pull: 5,
+    slip: 0.1,
+    /** Loose things start to slide sooner than this many metres a second for each unit of slope. */
+    slide: 13,
+    slideAt: 0.045,
   },
   craft: {
     /** Metres a second at full throttle, and the share of the throttle's travel that goes astern. */
@@ -151,7 +170,21 @@ export const TUNING = {
     wheelRate: 0.9,
     wheelReturn: 0.7,
     leverRate: 0.55,
+    /** How fast the ballast lever settles back to level once nobody has hold of it. */
+    trimReturn: 0.1,
     notch: 0.07,
+    /** Below this much fire the engine weakens; at none it stops. */
+    fullSteam: 0.55,
+    /** Seconds a full firebox lasts with the engine idling, and flat out. */
+    burnSeconds: [420, 170],
+    /** Seconds to shovel in one load of coal, or rake one out, and how much of the firebox it is. */
+    stokeSeconds: 0.9,
+    shovelful: 0.12,
+    /** More fire than this roars, up to so much extra noise. */
+    roarAt: 0.8,
+    /** Metres of water in the engine room that reach the fire, and how much it loses a second then. */
+    douse: 0.55,
+    doused: 0.12,
     /** Turns of the flywheel a second. */
     idleTurns: 0.5,
     fullTurns: 2.2,
@@ -194,6 +227,8 @@ export const TUNING = {
   noise: {
     idle: 0.12,
     engine: 0.4,
+    roar: 0.14,
+    stoke: 0.04,
     hammer: 0.12,
     pump: 0.07,
     winch: 0.1,

@@ -82,10 +82,16 @@ export class Salvors extends Crew {
     if (this.hanging) this.note(`stop ${this.stop}`);
     const outside = [...world.players.values()].some((p) => p.out || p.lock);
     if (done && !outside) this.note('homeward');
+    this.leaving = done && !outside;
+    this.trim = this.wish().ballast;
 
     // Silence while hiding, and while hanging still with people out: an idling engine and one hammer are enough to call it.
     const quiet = !loud && (this.hush || this.hanging || (done && outside));
     const stoker = world.craft.running === quiet ? hands.filter((p) => p.suit < 0).at(-1) ?? hands.at(-1) : undefined;
+    // With nobody else aboard, the pilot leaves the wheel to see to the lever.
+    const below = hands.filter((p) => p !== pilot && p !== stoker && p.suit < 0);
+    const dry = below.filter((p) => !divers.includes(p));
+    const engineer = this.engineer(dry.length ? dry : this.hanging || !below.length ? hands.filter((p) => p === pilot && p !== stoker) : below, !quiet && !this.leaving);
     const taken = new Map<string, number>();
     const spot = (key: string, x: number, y: number, z: number, look: Place, post?: number): Job => ({ key, x, y, z, look, post });
     for (const p of [first!, ...rest]) {
@@ -93,6 +99,7 @@ export class Salvors extends Crew {
       const leaking = world.leaks.some((l) => l.size > 0.3) || world.volumes.reduce((a, b) => a + b, 0) > 20;
       const steering = (!this.hanging && !(done && outside)) || (done && !outside);
       let job: Job | null = null;
+      if (p === engineer?.who) { this.jobs.set(p.id, engineer.job); continue; }
       if (p === stoker) { this.jobs.set(p.id, { key: 'engine', x: SUB.flywheel.x + 0.9, y: LOW, z: SUB.flywheel.z, look: SUB.flywheel }); continue; }
       if (trip.stowed.length >= this.panicAt && p === hands.at(-1) && !c.blown) job = spot('dump', 3.0, MID, 0.95, SUB.dump);
       else if (p === pilot && steering) job = spot('post 0', SUB.posts[0]!.x, MID, 0, SUB.posts[0]!.at, 0);
@@ -133,12 +140,12 @@ export class Salvors extends Crew {
     return way({ x: plank.x, y: 2, z: plank.z }, p.z < plank.z - 1.2 ? BUTTON.forward : this.world.tick % 6 < 3 ? BUTTON.use : 0);
   }
 
-  /** The pilot, once there: over to the next stop and hang still, or up and home. */
-  private hold(): number {
+  /** Once there: over to the next stop and hang still, or up and home. */
+  protected override wish() {
     const c = this.world.craft;
+    if (!c.through) return super.wish();
     const goal = this.stops[this.stop]?.at;
-    const lever = (now: number, want: number, up: number, down: number) => (Math.abs(want - now) < 0.05 ? 0 : want > now ? up : down);
-    if (!goal) return lever(c.throttle, 0, BUTTON.forward, BUTTON.back) | lever(c.ballast, 1, BUTTON.jump, BUTTON.crouch);
+    if (!goal) return { wheel: 0, throttle: 0, ballast: this.leaving ? 1 : 0 };
     const [dx, dz] = [goal.x - c.x, goal.z - c.z];
     const far = Math.hypot(dx, dz);
     const turn = Math.atan2(dz, dx) - c.heading;
@@ -149,13 +156,22 @@ export class Salvors extends Crew {
     const along = far * Math.cos(off);
     // Clear of the shelf before going down past it.
     const depth = far > 14 ? Math.max(goal.y, SHELF.at.y - 3) : goal.y;
-    const level = Math.max(-1, Math.min(1, (depth - c.y) * 0.25 - c.vy * 0.8));
+    const ballast = Math.max(-1, Math.min(1, (depth - c.y) * 0.25 - c.vy * 0.8));
     // Over the lip only once high enough.
     const high = c.y > goal.y - 4 || far < 12;
-    const speed = !high || far < 2.5 ? -way * 0.4 : Math.max(-0.45, Math.min(0.6, (along * 0.09 - way * 0.35)));
+    const throttle = !high || far < 2.5 ? -way * 0.4 : Math.max(-0.45, Math.min(0.6, (along * 0.09 - way * 0.35)));
     const swing = (astern ? -Math.atan2(Math.sin(off - Math.PI), Math.cos(off - Math.PI)) : off) - c.turning * 2.5;
-    return lever(c.throttle, speed, BUTTON.forward, BUTTON.back) | lever(c.ballast, level, BUTTON.jump, BUTTON.crouch)
-      | (Math.abs(swing) < 0.06 || far < 3 ? 0 : swing > 0 ? BUTTON.right : BUTTON.left);
+    return { wheel: Math.abs(swing) < 0.06 || far < 3 ? 0 : Math.sign(swing), throttle, ballast };
+  }
+  /** Finished, and everyone back aboard. */
+  private leaving = false;
+
+  /** The pilot's own keys. */
+  private hold(): number {
+    const { throttle } = this.world.craft;
+    const want = this.wish();
+    const push = Math.abs(want.throttle - throttle) < 0.05 ? 0 : want.throttle > throttle ? BUTTON.forward : BUTTON.back;
+    return push | (want.wheel > 0 ? BUTTON.right : want.wheel < 0 ? BUTTON.left : 0);
   }
 
   private swim(p: Player): Act {

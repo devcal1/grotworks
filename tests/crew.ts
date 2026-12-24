@@ -120,6 +120,9 @@ export class Crew {
   /** Times the hunter has come. */
   visits = 0;
   protected helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
+  /** Where the crew wants the ballast lever, as shouted down to the engine room. */
+  protected trim = 0;
+  private trimming = false;
   protected readonly jobs = new Map<number, Job | null>();
   /** Seconds a goblin stands about before each new job, as people do, and the smallest leak it bothers with. */
   dither = 0;
@@ -171,10 +174,16 @@ export class Crew {
     const busy = world.leaks.some((l) => l.size > 0.15) || world.volumes.reduce((a, b) => a + b, 0) > 12;
     // A pair shares: whoever mends runs back for a ping before the last one is too old to steer by.
     const blind = (world.craft.ping?.age ?? 99) > 12 && !world.leaks.some((l) => l.size > 0.7);
+    if (sails) this.trim = this.wish().ballast;
     // One goes below to stop the engine, and later to start it again.
     const stoker = sails && c.running === this.hush ? hands.at(-1) : undefined;
-    const ears = pilot && !this.hush && (hands.length > 2 || !busy || blind) ? hands[1] : undefined;
+    const ears = pilot && !this.hush && (hands.length > 3 || !busy || blind) ? hands[1] : undefined;
+    const engineer = sails ? this.engineer(hands.filter((p) => p !== pilot && p !== stoker && (hands.length < 4 || p !== ears)), !this.hush && !still) : null;
     for (const p of world.players.values()) {
+      if (engineer && p === engineer.who) {
+        this.jobs.set(p.id, engineer.job);
+        continue;
+      }
       if (p === stoker && p !== pilot) {
         this.jobs.set(p.id, { key: 'engine', x: SUB.flywheel.x + 0.9, y: LOW, z: SUB.flywheel.z, look: SUB.flywheel });
         continue;
@@ -187,6 +196,29 @@ export class Crew {
       }
       this.jobs.set(p.id, this.chore(p, taken));
     }
+  }
+
+  /** What the pilot would do with every control, knowing what the crew knows. */
+  protected wish(): Hands & { ballast: number } {
+    return this.hush ? { wheel: 0, throttle: 0, ballast: level(this.world.craft) } : { ...this.helm, ballast: depthWish(this.world.craft, this.stopping) };
+  }
+
+  /** Whoever looks after the fire and the ballast, if either wants it. */
+  protected engineer(free: Player[], going: boolean): { who: Player; job: Job } | null {
+    const c = this.world.craft;
+    const who = free.at(-1);
+    if (!who) return null;
+    // A jet comes before anything when there is nobody else to see to it.
+    if (free.length < 2 && this.world.leaks.some((l) => l.size > 0.4) && c.fire > 0.1) return null;
+    // Once at it, fill the firebox properly, but not so that it roars.
+    const stoking = this.jobs.get(who.id)?.key === 'fire';
+    if (going && c.fire < (stoking ? 0.75 : 0.3)) return { who, job: { key: 'fire', x: SUB.firebox.x + 0.75, y: LOW, z: SUB.firebox.z, look: SUB.firebox } };
+    const off = Math.abs(this.trim - c.ballast);
+    // The lever does not stay where it is put, so a climb or a dive means staying with it.
+    this.trimming = off > 0.28 || Math.abs(this.trim) > (this.trimming ? 0.1 : 0.28);
+    if (!this.trimming) return null;
+    const { x, y, z, at: look } = SUB.posts[2]!;
+    return { who, job: { key: 'post 2', x, y, z, look, post: 2 } };
   }
 
   /** The most pressing leak this goblin could see to, or the pump. */
@@ -233,11 +265,14 @@ export class Crew {
       // Let go of the wrong post, or work the right one.
       const tap = this.world.tick % 6 < 3 ? BUTTON.use : 0;
       if (job.post !== p.post) return { ...still, buttons: tap };
+      if (job.post === 2) {
+        const off = this.trim - this.world.craft.ballast;
+        return { ...still, buttons: Math.abs(off) < 0.05 ? 0 : off > 0 ? BUTTON.jump : BUTTON.crouch };
+      }
       if (job.post === 1) return { ...still, buttons: (this.world.craft.ping?.age ?? 99) > 7 ? BUTTON.jump : 0 };
       if (this.world.tick % 6 === 0) this.helm = this.hush ? drift(this.world.craft) : steer(this.world.craft, this.stopping);
-      const { wheel, throttle, ballast } = this.helm;
-      const buttons = (wheel > 0 ? BUTTON.right : wheel < 0 ? BUTTON.left : 0) | (throttle > 0 ? BUTTON.forward : throttle < 0 ? BUTTON.back : 0)
-        | (ballast > 0 ? BUTTON.jump : ballast < 0 ? BUTTON.crouch : 0);
+      const { wheel, throttle } = this.helm;
+      const buttons = (wheel > 0 ? BUTTON.right : wheel < 0 ? BUTTON.left : 0) | (throttle > 0 ? BUTTON.forward : throttle < 0 ? BUTTON.back : 0);
       return { ...still, buttons };
     }
     const face = (t: { x: number; z: number }) => Math.atan2(-(t.x - p.x), -(t.z - p.z));
@@ -274,7 +309,7 @@ export class Crew {
       }
     }
     let buttons: number = BUTTON.forward;
-    const water = waterAt(SUB, this.world.flooding().levels, p.x, p.y, p.z);
+    const water = waterAt(SUB, this.world.flooding(), p.x, p.y, p.z);
     // Duck under the lintel when the water is up to it.
     const door = SUB.hatches.find((h) => Math.hypot((h.x0 + h.x1) / 2 - p.x, (h.z0 + h.z1) / 2 - p.z) < 1.3 && p.y > h.y0 - 0.5 && p.y < h.y1);
     if (isSwimming(p, water) && door && p.y + TUNING.goblin.height > door.y1 - 0.05) buttons |= BUTTON.crouch;
@@ -283,8 +318,23 @@ export class Crew {
 }
 
 const nudge = (now: number, want: number) => (Math.abs(want - now) < 0.06 ? 0 : Math.sign(want - now));
-/** Hands off: no thrust, and ballast to hang where it is. */
-const drift = (c: Craft): Hands => ({ wheel: 0, throttle: nudge(c.throttle, 0), ballast: nudge(c.ballast, Math.max(-0.5, Math.min(0.6, -c.vy * 1.5))) });
+/** Ballast to hang where it is. */
+const level = (c: Craft) => Math.max(-0.5, Math.min(0.6, -c.vy * 1.5));
+/** Hands off: no thrust. */
+const drift = (c: Craft): Hands => ({ wheel: 0, throttle: nudge(c.throttle, 0), ballast: 0 });
+
+/** Whether the pilot last saw something low enough to rise over. */
+const climbs = new WeakMap<Craft, boolean>();
+const sounded = new WeakMap<Craft, { id: number; y: number }>();
+/** Where the ballast lever ought to be, going by the last ping. */
+export function depthWish(c: Craft, stop = false): number {
+  if (!c.ping) return 0;
+  // Knows how far it has risen or sunk since, but not how the bottom has changed.
+  if (sounded.get(c)?.id !== c.ping.id) sounded.set(c, { id: c.ping.id, y: c.y });
+  if (c.ping.age > 14) return 0;
+  const under = c.ping.under + c.y - sounded.get(c)!.y;
+  return stop ? 0.15 : climbs.get(c) ? 0.8 : under < 7 ? 0.6 : under > 15 ? -0.6 : 0;
+}
 
 /**
  * A pilot being told what is on the sonar. Knows only the last ping, the bell's bearing, its own
@@ -292,7 +342,7 @@ const drift = (c: Craft): Hands => ({ wheel: 0, throttle: nudge(c.throttle, 0), 
  */
 export function steer(c: Craft, stop = false): Hands {
   const lever = (now: number, want: number) => (Math.abs(want - now) < 0.06 ? 0 : Math.sign(want - now));
-  if (!c.ping) return { wheel: 0, throttle: lever(c.throttle, 0), ballast: lever(c.ballast, 0) };
+  if (!c.ping) return { wheel: 0, throttle: lever(c.throttle, 0), ballast: 0 };
   const { ping } = c;
   const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
   const rocks = ping.echoes.flatMap((echo, i) => {
@@ -324,7 +374,7 @@ export function steer(c: Craft, stop = false): Hands {
   const way = c.vx * cos + c.vz * sin;
   const speed = stale || stop ? (way > 0.9 ? -0.4 : 0) : ahead < 26 ? 0.25 : ahead < 45 ? 0.5 : 0.8;
   const climb = free(best, 7, true) < free(best, 7, false) - 4;
-  const want = stop ? 0.15 : climb ? 0.8 : ping.under < 7 ? 0.6 : ping.under > 15 ? -0.6 : 0;
+  climbs.set(c, climb);
   const swing = best - c.turning * 2.5;
-  return { wheel: Math.abs(swing) < 0.05 ? 0 : Math.sign(swing), throttle: lever(c.throttle, speed), ballast: lever(c.ballast, want) };
+  return { wheel: Math.abs(swing) < 0.05 ? 0 : Math.sign(swing), throttle: lever(c.throttle, speed), ballast: 0 };
 }

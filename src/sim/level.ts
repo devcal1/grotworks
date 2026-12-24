@@ -13,7 +13,7 @@ import { halfAt, type Mount, mountAt } from './hull.ts';
  * after changing that. The rest is drawn in plain timber by the browser, straight from this file.
  */
 export type BoxKind = 'shell' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel'
-  | 'engine' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever' | 'pot' | 'pen' | 'winch' | 'quay' | 'rope' | 'plank';
+  | 'engine' | 'firebox' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever' | 'pot' | 'pen' | 'winch' | 'quay' | 'rope' | 'plank';
 
 export interface Box {
   kind: BoxKind;
@@ -22,7 +22,7 @@ export interface Box {
 }
 
 /** Somewhere to take hold of controls: where to stand, which way to face, and what to look at. */
-export interface Post { kind: 'helm' | 'sonar'; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
+export interface Post { kind: 'helm' | 'sonar' | 'ballast'; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
 export interface Fittings {
   /** Round windows, and the way each faces into the room. */
@@ -79,7 +79,11 @@ export interface Level {
   posts: Post[];
   /** The engine's flywheel, where it is stopped and started. */
   flywheel: { x: number; y: number; z: number };
-  /** The helm's levers: the foot of each stand. */
+  /** The foot of the sonar operator's chart stand. */
+  chart: { x: number; z: number };
+  /** The middle of the firebox's door, which faces the bow. */
+  firebox: { x: number; y: number; z: number };
+  /** The throttle in the helm and the ballast in the engine room: the foot of each stand. */
   levers: Record<'throttle' | 'ballast', { x: number; y: number; z: number }>;
   /** The barrel that new goblins climb out of: the middle of its lid, its foot, and the way it faces. */
   spares: { x: number; y: number; z: number; foot: number; yaw: number };
@@ -202,8 +206,12 @@ export const HELM = {
 };
 
 const SPARES = { x: 3.6, y: TOP + 0.95, z: -1.5, foot: TOP, yaw: Math.PI };
-/** Either side of whoever is at the wheel. */
-const LEVERS = { throttle: { x: 8.45, y: 0, z: 0.8 }, ballast: { x: 8.45, y: 0, z: -0.8 } };
+/** One beside the wheel, and one down in the engine room beside the flywheel. */
+const LEVERS = { throttle: { x: 8.45, y: 0, z: 0.8 }, ballast: { x: -4.5, y: LOW, z: 0.98 } };
+const FIREBOX = { x0: -4.75, x1: -4.15, z0: -1.5, z1: -0.84, top: LOW + 1.05 };
+/** The pilot's compass, where the ballast lever once stood. */
+export const BINNACLE = { x: 8.45, y: 0.86, z: -0.8 };
+const CHART = { x: -6.0, z: -1.3 };
 /** Against the forward wall of the hold, to starboard. Everyone who passes sees what is in it. */
 const PEN = { x0: 2.2, x1: 3.86, y0: MID, y1: MID + 0.72, z0: 1.3, z1: 3.1 };
 const WINCH = { x: 3.4, y: MID, z: -1.45 };
@@ -214,11 +222,12 @@ const ENGINE = { x0: -7.1, x1: -4.7 };
 export const SUB: Level = {
   boxes: [
     ...HELM.boxes,
+    standing('lever', BINNACLE.x, 0, BINNACLE.z, 0.26, BINNACLE.y, 0.26),
     ...Object.values(LEVERS).map((l) => standing('lever', l.x, l.y, l.z, 0.2, 0.7, 0.16)),
     // Decks, then walls from stern to bow.
     box('shell', -11.5, LOW - 0.6, -WIDE, 11.5, LOW, WIDE),
     ...deck(MID, LEDGE, 11.5, [AFT, MAIN, FORE]),
-    ...deck(TOP, -11.5, 11.5, [MAIN]),
+    ...deck(TOP, -11.5, 11.5, [AFT, MAIN]),
     box('shell', -11.5, LOW, -WIDE, -9.3, TOP - THICK, WIDE),
     box('shell', -11.5, TOP, -WIDE, -7.6, 5.2, WIDE),
     ...bulkhead(-2.4, -2.1, LOW, 5.2, [MID, TOP]),
@@ -230,6 +239,7 @@ export const SUB: Level = {
 
     // Engine room. A rail along the gallery's edge, low enough to vault.
     box('engine', ENGINE.x0, LOW, -0.75, ENGINE.x1, LOW + 1.5, 0.75),
+    box('firebox', FIREBOX.x0, LOW, FIREBOX.z0, FIREBOX.x1, FIREBOX.top, FIREBOX.z1),
     box('boiler', -8.65, LOW, -0.55, -7.55, 0.4, 0.55),
     box('rail', LEDGE, MID, -WIDE, LEDGE + 0.08, MID + 0.7, WIDE),
 
@@ -251,6 +261,7 @@ export const SUB: Level = {
 
     // Sonar nest and crew loft.
     box('console', -6.75, TOP, -0.85, -6.05, TOP + 0.85, 0.85),
+    standing('lever', CHART.x - 0.04, TOP, CHART.z - 0.08, 0.16, 1.4, 0.3),
     standing('spares', SPARES.x, TOP, SPARES.z, 0.72, 0.95, 0.72),
     box('bunk', 4.6, TOP, 1.6, 6.6, TOP + 0.4, 2.5),
     box('bunk', -1.6, TOP, 1.9, 0.4, TOP + 0.4, 2.8),
@@ -300,11 +311,12 @@ export const SUB: Level = {
     opening([1, 6], MAIN, TOP),
     opening([4, 0], FORE, MID),
     opening([2, 2], AFT, MID),
+    opening([2, 5], AFT, TOP),
   ],
   ladders: [
     { ...MAIN, y0: LOW, y1: TOP, stops: [MID, TOP] },
     { ...FORE, y0: LOW, y1: MID, stops: [MID] },
-    { ...AFT, y0: LOW, y1: MID, stops: [MID] },
+    { ...AFT, y0: LOW, y1: TOP, stops: [MID, TOP] },
   ],
   // Only where a goblin can stand in front and nothing hangs in the way.
   panels: [
@@ -313,7 +325,7 @@ export const SUB: Level = {
     { room: 0, side: -1, x0: 5.6, x1: 6.3, y0: 0.4, y1: 1.5 },
     { room: 1, side: -1, x0: -0.9, x1: 1.9, y0: 0.4, y1: 1.6 },
     { room: 1, side: 1, x0: -0.5, x1: 1.8, y0: 0.4, y1: 1.6 },
-    { room: 2, side: -1, x0: -5.5, x1: -3.0, y0: -2.25, y1: -1.8 },
+    { room: 2, side: -1, x0: -3.9, x1: -3.0, y0: -2.25, y1: -1.8 },
     { room: 2, side: 1, x0: -5.5, x1: -4.2, y0: -2.25, y1: -1.8 },
     { room: 2, side: -1, x0: -3.7, x1: -2.8, y0: 0.4, y1: 1.6 },
     { room: 3, side: -1, x0: -1.4, x1: 1.6, y0: -2.25, y1: -1.8 },
@@ -329,9 +341,12 @@ export const SUB: Level = {
   posts: [
     { kind: 'helm', x: 7.9, y: MID, z: 0, yaw: -WEST, at: { x: 8.5, y: 0.85, z: 0 } },
     { kind: 'sonar', x: -5.62, y: TOP, z: 0, yaw: WEST, at: { x: -6.35, y: TOP + 1.2, z: 0 } },
+    { kind: 'ballast', x: -3.88, y: LOW, z: 0.86, yaw: WEST, at: { x: LEVERS.ballast.x, y: LOW + 1.0, z: LEVERS.ballast.z } },
   ],
   flywheel: { x: ENGINE.x1 + 0.02, y: LOW + 0.74, z: 0 },
+  firebox: { x: FIREBOX.x1 + 0.02, y: LOW + 0.62, z: (FIREBOX.z0 + FIREBOX.z1) / 2 },
   levers: LEVERS,
+  chart: CHART,
   spares: SPARES,
   gauge: { x: -2.1, y: 1.6, z: 1.6, radius: 0.32 },
   pegs: [{ x: -1.7, y: LOW + 0.95, z: -1.05 }, { x: -1.7, y: LOW + 0.95, z: 1.05 }],
@@ -348,7 +363,7 @@ export const SUB: Level = {
   loose: [
     { kind: 'bucket', x: 6.4, y: MID, z: -2.6 }, { kind: 'bottle', x: 8.2, y: MID, z: 1.6 }, { kind: 'box', x: 4.8, y: MID, z: -1.8 },
     { kind: 'keg', x: 0.3, y: MID, z: 3.1 }, { kind: 'keg', x: -0.4, y: MID, z: -2.9 }, { kind: 'box', x: 1.9, y: MID, z: -1.9 },
-    { kind: 'bucket', x: -4.4, y: LOW, z: -1.2 }, { kind: 'keg', x: -1.2, y: LOW, z: 1.2 }, { kind: 'bottle', x: 1.9, y: LOW, z: -1.3 },
+    { kind: 'bucket', x: -2.9, y: LOW, z: -1.5 }, { kind: 'keg', x: -1.2, y: LOW, z: 1.2 }, { kind: 'bottle', x: 1.9, y: LOW, z: -1.3 },
     { kind: 'keg', x: 4.6, y: LOW, z: 1.2 }, { kind: 'bucket', x: 3.4, y: LOW, z: -1.2 },
     { kind: 'bottle', x: -4.2, y: TOP, z: 1.6 }, { kind: 'bucket', x: 2.6, y: TOP, z: 1.9 },
   ],

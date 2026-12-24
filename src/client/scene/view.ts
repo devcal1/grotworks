@@ -6,7 +6,7 @@ import { type Body, eyeHeight, groundBelow } from '../../sim/movement.ts';
 import { launch } from '../../sim/craft.ts';
 import { fromSub, menace, Prowler } from '../../sim/hunter.ts';
 import type { Patch } from '../../sim/damage.ts';
-import { roomAt, waterAt } from '../../sim/water.ts';
+import { roomAt, waterAt, surfaceMid } from '../../sim/water.ts';
 import { DIALS, type Player, type Sub } from '../../sim/world.ts';
 import { BLACKOUT } from '../fate.ts';
 import { type Breath, Breathing } from '../breathing.ts';
@@ -28,7 +28,7 @@ import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.t
 import { Motion } from './motion.ts';
 import { Outside } from './outside.ts';
 import { Pot } from './pot.ts';
-import { Porthole, setSea } from './porthole.ts';
+import { Porthole, setSea, setTilt } from './porthole.ts';
 import { buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
@@ -46,7 +46,7 @@ const SEALIGHT = new THREE.Color('#5fb5ac');
 const FAR = { in: 60, out: 150 };
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.floor), open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
 });
 
 const nobody: Omit<Player, 'id'> = {
@@ -87,7 +87,7 @@ export class View {
   /** Who was dead last frame, and when each goblin next lets out a breath. */
   private readonly gasps = new Map<number, { dead: boolean; next: number; out?: boolean }>();
   /** The water height each room's things are wet to, and its lamps for the water to reflect. */
-  private readonly wet: { y: number }[];
+  private readonly wet: { y: number; sx: number; sz: number }[];
   private readonly lamps: Lamp[][];
   private readonly fogColour = uniform(GLOOM.clone());
   private readonly fogDensity = uniform(0.025);
@@ -124,7 +124,7 @@ export class View {
     this.flesh = fleshMaterial(assets);
     const painted = this.painted = paintedMaterial(assets);
     this.lanterns = level.fittings.lanterns.map((at, i) => new Lantern(at, i, assets, painted));
-    this.wet = level.rooms.map((r) => ({ y: r.floor }));
+    this.wet = level.rooms.map((r) => ({ y: r.floor, sx: 0, sz: 0 }));
     const soak = (o: THREE.Object3D, room: number) => o.traverse((c) => { c.userData.wet = this.wet[room]; });
     const inside = (at: { x: number; y: number; z: number; rope?: number }) => roomAt(level, at.x, at.y - (at.rope ?? 0), at.z);
     const inRoom = (room: number) => this.lanterns.filter((_, i) => inside(level.fittings.lanterns[i]!) === room);
@@ -228,7 +228,9 @@ export class View {
   }
 
   draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number, sub: Sub = calm(this.level), patches: Patch[] = []): void {
-    this.motion.update(sub.craft, time, dt);
+    this.motion.update(sub.craft, sub.slope, time, dt);
+    const tipped = this.motion.tilt;
+    setTilt(tipped.roll, tipped.pitch);
     // Flames sink and gutter when it is close, much as they do for want of air.
     this.dread = ease(this.dread, menace(sub.hunter, sub.craft), 1.5, dt);
     const flames = THREE.MathUtils.smoothstep(sub.air, 0, 0.22) * (1 - this.dread * 0.62);
@@ -238,8 +240,11 @@ export class View {
     bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
     flameAt.value.copy(main.flame);
     setGlowTime(time);
-    const surface = (x: number, y: number, z: number) => Math.max(waterAt(this.level, sub.levels, x, y, z), groundBelow(this.level.boxes, x, z, y));
-    for (const [i, wet] of this.wet.entries()) wet.y = sub.levels[i]! + 0.01;
+    const surface = (x: number, y: number, z: number) => Math.max(waterAt(this.level, sub, x, y, z), groundBelow(this.level.boxes, x, z, y));
+    for (const [i, wet] of this.wet.entries()) {
+      const { x0, x1 } = this.level.rooms[i]!;
+      Object.assign(wet, { y: surfaceMid(this.level.rooms[i]!, sub.levels[i]!, sub.slope) - (sub.slope.x * (x0 + x1)) / 2 + 0.01, sx: sub.slope.x, sz: sub.slope.z });
+    }
     for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt);
     this.crank.rotation.z = sub.crank * Math.PI * 2;
     this.leaks.update(sub.leaks, patches, surface, time, dt);
@@ -281,7 +286,7 @@ export class View {
       const home = player.out ? this.outside.scene : this.scene;
       if (goblin.group.parent !== home) home.add(goblin.group);
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, sub);
-      goblin.wet.y = player.out ? -100 : waterAt(this.level, sub.levels, player.x, player.y, player.z);
+      goblin.wet.y = player.out ? -100 : waterAt(this.level, sub, player.x, player.y, player.z);
       goblin.update(player, time, dt);
       if (!goblin.landed) continue;
       // Everyone but the one who landed.
@@ -352,8 +357,8 @@ export class View {
 
   /** Lean the camera a little with the sub, and rattle it after a knock. */
   private sway(time: number): void {
-    const { roll, pitch, shake } = this.motion;
-    this.tilt.setFromEuler(new THREE.Euler(-roll * 0.55, 0, -pitch * 0.55));
+    const { shake, tilt: { roll, pitch } } = this.motion;
+    this.tilt.setFromEuler(new THREE.Euler(-roll, 0, -pitch));
     this.camera.quaternion.premultiply(this.tilt);
     if (shake < 0.001) return;
     this.camera.position.x += Math.sin(time * 71) * shake * 0.5;
@@ -378,7 +383,7 @@ export class View {
   /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
   private moodOf(p: Player, sub: Sub): Mood {
     if (p.out) return { down: p.down > 0, dead: !!p.dead, afloat: true, fear: Math.max(1 - p.breath, this.dread) };
-    const depth = waterAt(this.level, sub.levels, p.x, p.y, p.z) - p.y;
+    const depth = waterAt(this.level, sub, p.x, p.y, p.z) - p.y;
     const gasping = !p.dead && p.breath < 0.6;
     return {
       task: gasping && !p.task ? 'choke' : p.task ?? undefined,
@@ -401,7 +406,7 @@ export class View {
       else if (this.pot.surface !== null && p.lock && valve.y < this.pot.surface) this.bubbles.blow(valve, this.pot.surface, 9);
       return;
     }
-    const top = waterAt(this.level, sub.levels, p.x, p.y, p.z);
+    const top = waterAt(this.level, sub, p.x, p.y, p.z);
     let gasp = this.gasps.get(p.id);
     if (!gasp) this.gasps.set(p.id, gasp = { dead: !!p.dead, next: time });
     const died = !!p.dead && !gasp.dead;
@@ -435,7 +440,7 @@ export class View {
     const { x, y, z } = this.camera.position;
     // In the pot there is only the pot's own water.
     const potted = !!self?.lock && !this.still && Math.hypot(x - POT.x, z - POT.z) < POT.radius;
-    const depth = (potted ? this.pot.surface ?? -10 : waterAt(this.level, sub.levels, x, y, z)) - y;
+    const depth = (potted ? this.pot.surface ?? -10 : waterAt(this.level, sub, x, y, z)) - y;
     this.under = depth > 0.01;
     submerged.value = this.under ? 1 : 0;
     this.fogColour.value.copy(this.under ? MURK : GLOOM);

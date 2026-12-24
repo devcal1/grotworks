@@ -8,7 +8,8 @@ import type { Player, Sub } from '../sim/world.ts';
 
 const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
 const HELP: Record<string, string> = {
-  helm: [key('A', '') + key('D', 'steer'), key('W', '') + key('S', 'throttle'), key('Space', 'rise'), key('C', 'sink'), key('E', 'let go')].join(' &ensp; '),
+  helm: [key('A', '') + key('D', 'steer'), key('W', '') + key('S', 'throttle'), key('E', 'let go')].join(' &ensp; '),
+  ballast: [key('W', 'rise'), key('S', 'sink'), key('E', 'let go'), 'It drifts level when nobody holds it.'].join(' &ensp; '),
   sonar: [key('Space', 'ping'), key('E', 'let go')].join(' &ensp; '),
   ladder: [key('W', 'climb'), key('Space', 'on up'), key('C', 'down')].join(' &ensp; '),
   suit: ['The suit is heavy. The copper pot leads out.', key('F', 'lantern')].join(' &ensp; '),
@@ -28,9 +29,15 @@ export class Prompt {
   private readonly help = document.getElementById('help')!;
   private helpFor = '';
   private helpUntil = 0;
+  private post = -1;
+  private keysUntil = 0;
 
   /** Which keys do what at a post, on a ladder or in a suit, for a few seconds after taking it. What `news` there is comes before any of that. */
   advise(me: Player | null, news: string, now: number): void {
+    // Whoever has just taken hold of something needs its keys more than advice.
+    const post = me && !me.dead ? me.post : -1;
+    if (post !== this.post) [this.post, this.keysUntil] = [post, post >= 0 ? now + 7000 : 0];
+    if (now < this.keysUntil) news = '';
     const what = news ? `news ${news}` : !me ? '' : me.out ? 'out' : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? SUB.posts[me.post]!.kind : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
@@ -56,8 +63,12 @@ export class Prompt {
     } else if (target?.kind === 'engine') {
       words = sub?.craft.running ? 'Stop engine' : 'Start engine';
       done = work;
+    } else if (target?.kind === 'fire') {
+      const fire = sub?.craft.fire ?? 0;
+      words = fire >= 1 ? 'The firebox is full. Hold F to rake coal out' : `Hold to shovel coal${fire > TUNING.craft.roarAt ? '. It is roaring already' : fire < 0.02 ? '. The fire is out' : ''}${fire > 0.02 && me && me.suit < 0 ? '. F rakes it out' : ''}`;
+      done = work;
     } else if (target?.kind === 'post') {
-      if (!taken.posts.has(target.index)) words = SUB.posts[target.index]!.kind === 'helm' ? 'Take the wheel' : 'Work the sonar';
+      if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast' }[SUB.posts[target.index]!.kind];
     } else if (target?.kind === 'suit') {
       if (!taken.suits.has(target.index)) {
         const air = Math.round((sub?.suits[target.index] ?? 0) * 100);

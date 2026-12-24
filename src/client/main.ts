@@ -7,6 +7,7 @@ import { TUNING } from '../tuning.ts';
 import { Sound } from './audio.ts';
 import { Fate } from './fate.ts';
 import { Guide } from './guide.ts';
+import { BreathMeter } from './breath.ts';
 import { Controls } from './input.ts';
 import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
@@ -68,6 +69,7 @@ const sound = new Sound(SUB);
 const prompt = new Prompt();
 const fate = new Fate();
 const guide = new Guide();
+const breath = new BreathMeter();
 const panel = host ? new TuningPanel((dials) => session.tune(host, dials)) : null;
 const menu: Menu = new Menu({
   start: () => session.join(),
@@ -160,6 +162,7 @@ async function run(): Promise<void> {
     const going = latest?.trip.going;
     const news = !able ? '' : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, now);
     prompt.advise(me && !me.dead && (able || me.lock) ? me : null, news, now);
+    breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching);
     if (!controls.captured) panel?.update(session.status === 'playing' ? latest?.dials : undefined);
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view, elapsed / 1000);

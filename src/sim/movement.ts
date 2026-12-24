@@ -1,6 +1,6 @@
 import { TUNING } from '../tuning.ts';
 import { type Pose, stepDiver, stepLock } from './diving.ts';
-import { confine, holds } from './hull.ts';
+import { ASHORE, confine, holds } from './hull.ts';
 import type { Box, Ladder } from './level.ts';
 
 export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64, lamp: 128 } as const;
@@ -48,6 +48,8 @@ export interface Surroundings {
   craft: Pose;
   /** Height of the water's surface over a place; -Infinity where there is none. */
   waterAt(x: number, y: number, z: number): number;
+  /** Which way is downhill: metres down for each metre towards the bow, and to starboard. */
+  slope: { x: number; z: number };
   /** How fast the water there is moving. */
   currentAt(x: number, y: number, z: number): { x: number; z: number };
 }
@@ -188,6 +190,14 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     const carried = swimming || body.down > 0 ? 1 : 0.6 * wading;
     wantX += current.x * carried;
     wantZ += current.z * carried;
+  }
+  if (body.grounded && body.x < ASHORE) {
+    // Downhill is easy and uphill is not. On a steep deck, feet slide unless hands have hold of something.
+    const { slope } = around;
+    const steep = Math.hypot(slope.x, slope.z);
+    const loose = body.down > 0 ? 1.5 : ahead || side ? 1 : on(BUTTON.use) ? 0 : Math.max(0, 1 - TUNING.lean.slip / Math.max(steep, 1e-6));
+    wantX += slope.x * TUNING.lean.pull * loose;
+    wantZ += slope.z * TUNING.lean.pull * loose;
   }
   body.vx += (wantX - body.vx) * grip;
   body.vz += (wantZ - body.vz) * grip;

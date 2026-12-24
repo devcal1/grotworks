@@ -8,7 +8,7 @@ import { TUNING } from '../src/tuning.ts';
 
 const { boxes } = SUB;
 const open = SUB.hatches.map(() => true);
-const dry = surroundings(SUB, { open, levels: SUB.rooms.map((r) => r.floor) });
+const dry = surroundings(SUB, { open, slope: { x: 0, z: 0 }, levels: SUB.rooms.map((r) => r.floor) });
 const at = (x: number, y: number, z: number, yaw = 0): Body => ({
   x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
 });
@@ -104,7 +104,7 @@ test('random play never leaves the sub or ends up inside anything, dry or floode
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const depth of [-3, -1.9, -0.5, 0.9, 2.1, 3.4, 5]) {
-    const around = surroundings(SUB, { open, levels: SUB.rooms.map((r, i) => Math.min(r.ceiling, Math.max(r.floor, depth - i * 0.05))) });
+    const around = surroundings(SUB, { open, slope: { x: 0, z: 0 }, levels: SUB.rooms.map((r, i) => Math.min(r.ceiling, Math.max(r.floor, depth - i * 0.05))) });
     for (const [x, y, z] of [[7, MID, 0], [-1, MID, 1], [-4.2, LOW, 0.5], [0, LOW, 0.8], [4.5, LOW, 0], [-4, TOP, 0], [2, TOP, 0]] as const) {
       const b = at(x, y, z);
       for (let i = 0; i < 500; i++) {

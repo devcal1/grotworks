@@ -1,15 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { positionLocal, smoothstep, texture, vec3 } from 'three/tsl';
 import type { Craft } from '../../sim/craft.ts';
-import { depthOf } from '../../sim/craft.ts';
+import { depthOf, powerOf } from '../../sim/craft.ts';
 import { HULL } from '../../sim/hull.ts';
 import { fromSub } from '../../sim/hunter.ts';
-import type { Level } from '../../sim/level.ts';
+import { BINNACLE, type Level } from '../../sim/level.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
+import { Chart } from './chart.ts';
 import { ease } from './goblin.ts';
-import { BRASS, IRON, Timber } from './timber.ts';
+import { fireGlow } from './quarters.ts';
+import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
@@ -20,7 +22,13 @@ export class Works {
   private readonly arms: Record<'throttle' | 'ballast', THREE.Group>;
   private readonly flywheel: THREE.Mesh;
   private readonly depth: Dial;
-  private readonly compass: Dial;
+  /** Over the window, beside the wheel, and at the sonar. */
+  private readonly compasses: Dial[];
+  /** For the engineer: how deep, how far to the bottom, and how good a fire. */
+  private readonly below: Dial;
+  private readonly bottom: Dial;
+  private readonly steam: Dial;
+  private readonly chart = new Chart();
   private readonly keel: Dial;
   private readonly noise: Dial;
   private readonly scope: Scope;
@@ -68,13 +76,15 @@ export class Works {
     board.block([bow + 0.02, 1.7, -0.72], [bow + 0.09, 2.06, 0.72], '#6b5642');
     board.block([bow - 0.02, 2.06, -0.8], [bow + 0.13, 2.13, 0.8], '#7a6048');
     for (const z of [-0.66, 0.66]) board.block([bow + 0.03, 2.1, z - 0.04], [bow + 0.1, level.rooms[0]!.ceiling, z + 0.04], '#33323a', IRON);
-    for (const z of [-0.66, -0.12, 0.2, 0.66]) for (const y of [1.75, 2.01]) board.shape(new THREE.SphereGeometry(0.016, 8, 6), place(bow + 0.015, y, z), '#8f6330', BRASS, 0.7);
+    for (const z of [-0.66, 0.4, 0.66]) for (const y of [1.75, 2.01]) board.shape(new THREE.SphereGeometry(0.016, 8, 6), place(bow + 0.015, y, z), '#8f6330', BRASS, 0.7);
     this.group.add(mesh(board));
     this.depth = new Dial(assets, painted, 0.2, { title: 'DEPTH', marks: [0, 50, 100, 150, 200], most: deepest, red: TUNING.craft.crushDepth });
     this.depth.group.position.set(bow - 0.02, 1.86, -0.39);
-    this.compass = new Dial(assets, painted, 0.15, { title: '', marks: [], most: 1, compass: true });
-    this.compass.group.position.set(bow - 0.02, 1.87, 0.02);
-    for (const d of [this.depth, this.compass]) d.group.rotation.y = -Math.PI / 2;
+    const compass = (radius: number) => new Dial(assets, painted, radius, { title: '', marks: [], most: 1, compass: true });
+    this.compasses = [compass(0.19), compass(0.25), compass(0.22)];
+    const [high, near, aft] = this.compasses as [Dial, Dial, Dial];
+    high.group.position.set(bow - 0.02, 1.87, 0.12);
+    for (const d of [this.depth, high]) d.group.rotation.y = -Math.PI / 2;
 
     const console = level.boxes.find((b) => b.kind === 'console')!;
     const z = (console.z0 + console.z1) / 2;
@@ -82,35 +92,84 @@ export class Works {
     this.scope.mesh.position.set(console.x0 + 0.41, console.y1 + 0.42, z);
     this.keel = new Dial(assets, painted, 0.16, { title: 'UNDER KEEL', marks: [0, 10, 20, 30, 40], most: 40 });
     this.keel.group.position.set(console.x0 + 0.07, console.y1 + 0.45, z + 0.8);
-    this.noise = new Dial(assets, painted, 0.16, { title: 'OUR NOISE', marks: [], most: 1, red: 0.65, green: TUNING.hunter.quiet });
+    this.noise = new Dial(assets, painted, 0.16, { title: 'OUR NOISE', marks: [], most: 1, red: 0.65, green: [0, TUNING.hunter.quiet] });
     this.noise.group.position.set(console.x0 + 0.07, console.y1 + 0.45, z - 0.8);
     for (const o of [this.scope.mesh, this.keel.group, this.noise.group]) o.rotation.y = Math.PI / 2;
-    this.group.add(this.depth.group, this.compass.group, this.scope.mesh, this.keel.group, this.noise.group);
+
+    // The binnacle, tipped towards whoever steers.
+    const stands = new Timber(161);
+    const { x: bx, y: by, z: bz } = BINNACLE;
+    stands.shape(new THREE.CylinderGeometry(0.09, 0.14, by - 0.1, 10), place(bx, (by - 0.1) / 2, bz), '#7a5b40', WOOD);
+    stands.shape(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 16), place(bx, 0.025, bz), '#5f5046', WOOD);
+    near.group.position.set(bx, by + 0.12, bz);
+    near.group.lookAt(pilot + 0.05, 1.5, 0);
+    const bowl = new Timber(167);
+    bowl.shape(new THREE.SphereGeometry(0.27, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.8, 1), place(0, 0, -0.03, Math.PI / 2), '#a8742f', BRASS, 0.5);
+    near.group.add(mesh(bowl));
+
+    // The chart and the compass stand either side of the operator, turned to face them.
+    const { x: ox, y: oy } = level.posts.find((p) => p.kind === 'sonar')!;
+    const eye = [ox, oy + 1.1, 0] as const;
+    const desk = new THREE.Group();
+    desk.position.set(level.chart.x, oy + 1.08, level.chart.z);
+    desk.lookAt(...eye);
+    const [w, h] = Chart.size;
+    const frame = new Timber(163);
+    frame.block([-w / 2 - 0.04, -h / 2 - 0.04, -0.05], [w / 2 + 0.04, h / 2 + 0.04, -0.012], '#6b5642');
+    for (const s of [-1, 1]) {
+      frame.block([-w / 2 - 0.06, (s * (h + 0.05)) / 2 - 0.03, -0.03], [w / 2 + 0.06, (s * (h + 0.05)) / 2 + 0.03, 0.02], '#8a6c4c');
+      frame.block([(s * (w + 0.05)) / 2 - 0.03, -h / 2 - 0.05, -0.03], [(s * (w + 0.05)) / 2 + 0.03, h / 2 + 0.05, 0.02], '#8a6c4c');
+    }
+    desk.add(mesh(frame), this.chart.mesh);
+    stands.block([level.chart.x - 0.08, oy, level.chart.z - 0.12], [level.chart.x, desk.position.y, level.chart.z - 0.04], '#5f5046');
+    aft.group.position.set(console.x0 + 0.32, oy + 1.12, 1.22);
+    aft.group.lookAt(...eye);
+    stands.shape(new THREE.CylinderGeometry(0.035, 0.05, 1.1, 10), place(console.x0 + 0.29, oy + 0.55, 1.25), '#33323a', IRON, 0.4);
+
+    // The engineer's dials: two on a board over the ballast lever, one on top of the firebox.
+    const { x: lx, y: ly, z: lz } = level.levers.ballast;
+    const [front, up] = [lx - 0.32, ly + 1.4];
+    stands.block([front - 0.08, up - 0.24, lz - 0.46], [front - 0.02, up + 0.24, lz + 0.44], '#6b5642');
+    for (const z of [lz - 0.4, lz + 0.38]) stands.block([front - 0.1, ly, z - 0.035], [front - 0.03, up + 0.3, z + 0.035], '#33323a', IRON);
+    this.below = new Dial(assets, painted, 0.18, { title: 'DEPTH', marks: [0, 50, 100, 150, 200], most: deepest, red: TUNING.craft.crushDepth });
+    this.below.group.position.set(front + 0.03, up, lz - 0.22);
+    this.bottom = new Dial(assets, painted, 0.17, { title: 'UNDER KEEL', marks: [0, 10, 20, 30, 40], most: 40 });
+    this.bottom.group.position.set(front + 0.03, up, lz + 0.22);
+    this.steam = new Dial(assets, painted, 0.17, { title: 'FIRE', marks: [], most: 1, green: [TUNING.craft.fullSteam, TUNING.craft.roarAt], red: TUNING.craft.roarAt });
+    this.steam.group.position.set(level.firebox.x - 0.16, level.firebox.y + 0.66, level.firebox.z);
+    for (const d of [this.below, this.bottom, this.steam]) d.group.rotation.y = Math.PI / 2;
+    this.group.add(mesh(stands), desk, this.depth.group, this.scope.mesh, this.keel.group, this.noise.group, this.below.group, this.bottom.group, this.steam.group, ...this.compasses.map((c) => c.group));
   }
 
   /** `eye` is where the camera is; the sonar is only drawn for someone near it. */
   update(sub: Sub, eye: THREE.Vector3, time: number, dt: number): void {
     const c = sub.craft;
     this.arms.throttle.rotation.z = -c.throttle * 0.75;
-    // Pulled back to rise.
-    this.arms.ballast.rotation.z = c.ballast * 0.75;
+    // Pulled back to rise, by somebody facing aft.
+    this.arms.ballast.rotation.z = -c.ballast * 0.75;
+    fireGlow.value = c.fire;
     this.flywheel.rotation.x = c.turns * Math.PI * 2;
     const shiver = Math.sin(time * 27) * 0.004;
     this.depth.point(depthOf(c) / 200 + shiver * (0.3 + c.strain), dt);
     // North is towards -Z in the world.
-    this.compass.turn(-Math.PI / 2 - c.heading + Math.sin(time * 0.9) * 0.02);
-    this.keel.point(c.ping ? Math.min(1.03, c.ping.under / 40) : 0, dt);
+    for (const [i, d] of this.compasses.entries()) d.turn(Math.PI / 2 + c.heading + Math.sin(time * 0.9 + i) * 0.02);
+    for (const d of [this.keel, this.bottom]) d.point(c.ping ? Math.min(1.03, c.ping.under / 40) : 0, dt);
+    this.below.point(depthOf(c) / 200 + shiver * 0.3, dt);
+    this.steam.point(c.fire + shiver * powerOf(c), dt);
     this.noise.point(Math.min(1.03, c.noise) + shiver * 2, dt);
-    if (this.scope.mesh.position.distanceTo(eye) < 11) this.scope.update(c, time);
+    const near = this.scope.mesh.position.distanceTo(eye) < 11;
+    if (near) this.scope.update(c, time);
+    this.chart.update(sub, time, near);
   }
 }
 
-interface Face { title: string; marks: number[]; most: number; /** From here on is painted red. */ red?: number; /** Up to here is painted green. */ green?: number; compass?: boolean }
+interface Face { title: string; marks: number[]; most: number; /** From here on is painted red. */ red?: number; /** This much of it is painted green. */ green?: [number, number]; compass?: boolean }
 
 /** A brass dial with a painted face. */
 class Dial {
   readonly group = new THREE.Group();
   private readonly needle: THREE.Mesh;
+  private readonly plate: THREE.Mesh;
   private shown = 0;
 
   constructor(assets: Assets, painted: THREE.Material, radius: number, face: Face) {
@@ -125,12 +184,21 @@ class Dial {
     const card = new THREE.MeshStandardNodeMaterial({ map, roughness: 0.8 });
     // A lick of glowing paint, so it can be read in the gloom.
     card.emissiveNode = texture(map).rgb.mul(vec3(0.16, 0.13, 0.08));
-    const plate = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), card);
+    const plate = this.plate = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), card);
     plate.position.z = 0.008;
     this.needle = new THREE.Mesh(assets.props.get('needle')!, painted);
     this.needle.scale.setScalar(radius / 0.11);
     this.needle.position.z = 0.02;
-    this.group.add(rim, plate, this.needle);
+    this.group.add(rim, plate);
+    if (!face.compass) {
+      this.group.add(this.needle);
+      return;
+    }
+    // The card turns under a fixed red pointer: whatever letter it touches is where the bow points.
+    const lubber = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.17, 3), new THREE.MeshBasicNodeMaterial({ color: '#d8401f' }));
+    lubber.rotation.z = -Math.PI / 2;
+    lubber.position.set(0, radius * 0.93, 0.016);
+    this.group.add(lubber);
   }
 
   /** 0 to 1 round the dial. */
@@ -139,9 +207,9 @@ class Dial {
     this.needle.rotation.z = Math.PI * (0.75 - this.shown * 1.5);
   }
 
-  /** Radians clockwise from straight up. */
-  turn(angle: number): void {
-    this.needle.rotation.z = -angle;
+  /** Swing a compass card to a bearing, in radians clockwise from north. */
+  turn(bearing: number): void {
+    this.plate.rotation.z = bearing;
   }
 }
 
@@ -171,11 +239,26 @@ function drawFace(face: Face): HTMLCanvasElement {
   };
   c.strokeStyle = c.fillStyle = '#2b1a10';
   if (face.compass) {
-    for (let i = 0; i < 24; i++) tick((i / 12) * Math.PI, i % 6 ? 16 : 34, i % 6 ? 5 : 10);
-    // The bow, straight up.
-    c.beginPath();
-    c.moveTo(0, -128); c.lineTo(26, -76); c.lineTo(-26, -76);
-    c.fill();
+    for (let i = 0; i < 24; i++) tick((i / 12) * Math.PI, i % 3 ? 14 : 26, i % 3 ? 5 : 9);
+    for (const [i, name] of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].entries()) {
+      c.save();
+      c.rotate((i / 4) * Math.PI);
+      c.fillStyle = i ? '#2b1a10' : '#a3301c';
+      c.font = `700 ${i % 2 ? 36 : 74}px Georgia, serif`;
+      c.fillText(name, 0, i % 2 ? -122 : -108);
+      c.restore();
+    }
+    // A star in the middle.
+    for (let i = 0; i < 8; i++) {
+      c.save();
+      c.rotate((i / 4) * Math.PI);
+      const long = i % 2 ? 34 : 62;
+      c.fillStyle = i ? '#2b1a10' : '#a3301c';
+      c.beginPath();
+      c.moveTo(0, -long); c.lineTo(11, -9); c.lineTo(-11, -9);
+      c.fill();
+      c.restore();
+    }
     return canvas;
   }
   const band = (from: number, to: number, paint: string) => {
@@ -188,7 +271,7 @@ function drawFace(face: Face): HTMLCanvasElement {
     c.strokeStyle = '#2b1a10';
   };
   if (face.red !== undefined) band(face.red, face.most, '#a3301c');
-  if (face.green !== undefined) band(0, face.green, '#4d7a3a');
+  if (face.green !== undefined) band(...face.green, '#4d7a3a');
   for (let i = 0; i <= 20; i++) tick(angle(i / 20), i % 5 ? 14 : 30, i % 5 ? 5 : 9);
   c.font = '700 48px Georgia, serif';
   for (const m of face.marks) {

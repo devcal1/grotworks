@@ -348,6 +348,7 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
   return {
     ...b,
     levels: b.levels.map((level, i) => mix(a.levels[i]!, level)),
+    slope: { x: mix(a.slope.x, b.slope.x), z: mix(a.slope.z, b.slope.z) },
     crank: mix(a.crank, b.crank),
     craft: blendCraft(a, b, t),
     hunter: blendHunter(a, b, t),
@@ -385,7 +386,7 @@ function blendCraft(a: Sub, b: Sub, t: number): Sub['craft'] {
   if (a.dive !== b.dive) return b.craft;
   const [from, to] = [a.craft, b.craft];
   const mixed = { ...to };
-  for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'heading', 'turning', 'wheel', 'throttle', 'ballast', 'turns', 'strain', 'noise'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'heading', 'turning', 'wheel', 'throttle', 'ballast', 'turns', 'fire', 'strain', 'noise'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
   if (to.ping && from.ping?.id === to.ping.id) mixed.ping = { ...to.ping, age: from.ping.age + (to.ping.age - from.ping.age) * t };
   return mixed;
 }

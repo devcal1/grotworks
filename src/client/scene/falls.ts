@@ -40,15 +40,16 @@ export class Falls {
     });
   }
 
-  update(now: number, levels: number[], diver: boolean): void {
+  update(now: number, levels: number[], heightIn: (room: number, x: number, z: number) => number, diver: boolean): void {
     time.value = now;
     for (const f of this.each) {
       const { opening: o, pour } = f;
-      const deep = levels[o.rooms[1]]! - o.y1;
+      const [x, z] = [(o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2];
+      const deep = heightIn(o.rooms[1], x, z) - o.y1;
       const running = !diver && deep > 0.004 && !brimming(this.level, levels, o);
       f.curtain.visible = f.splash.visible = running;
       if (!running) continue;
-      const bottom = levels[o.rooms[0]]!;
+      const bottom = heightIn(o.rooms[0], x, z);
       pour.amount = Math.min(1, 0.12 + deep * 2.2);
       pour.drop = o.y1 - bottom;
       f.splash.position.y = bottom + 0.02;

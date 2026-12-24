@@ -17,7 +17,9 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boole
   { key: 'look', words: 'Good salvage glints. The best of it is further down the trench.', when: (_, me) => me.out },
   { key: 'suit', words: 'This is the wreck. Hang the sub over it, stop the engine, and get a suit on in the lock below the hold.', when: ({ craft }, me) => craft.through && me.suit < 0 && canLeave(craft) },
   { key: 'wreck', words: 'You have reached the bell. The wreck is on the shelf below, and a trench beside it.', when: ({ craft }) => craft.through },
-  { key: 'steer', words: 'One of you takes the wheel, in the bow. Another works the sonar, up the ladder aft.', when: (_, me) => me.post < 0 && !me.out },
+  { key: 'coal', words: 'The engine is cold. Go aft and down the ladder, and shovel coal into the firebox.', when: ({ craft }, me) => craft.fire < 0.2 && me.post < 0 && !me.out },
+  { key: 'steer', words: 'One of you takes the wheel, in the bow. Another works the sonar, at the very top of the ladder aft.', when: (_, me) => me.post < 0 && !me.out },
+  { key: 'ballast', words: 'The lever beside the engine takes the sub up and down. Somebody has to hold it there.', when: ({ craft }) => craft.fire > 0.2 && !craft.moored },
   { key: 'bell', words: 'Follow the bell on the sonar down the canyon. Silent water means nothing has heard you yet.', when: ({ craft }) => !!craft.ping },
 ];
 const STAYS = 11_000;
