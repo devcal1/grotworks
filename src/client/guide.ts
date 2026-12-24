@@ -31,7 +31,7 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boole
 ];
 /** The same for the sailing ship, once she is out. */
 const AT_SEA: typeof LINES = [
-  { key: 'ship', words: 'She is only at anchor for now. Have a look round, and ring the bell by the cabin door to go home.', when: () => true },
+  { key: 'ship', words: 'There is a storm coming. She slides about underfoot, so hold E to keep your feet. The bell by the cabin door takes you home.', when: () => true },
 ];
 const STAYS = 11_000;
 const REST = 2500;

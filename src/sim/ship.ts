@@ -8,7 +8,8 @@
  *   powder   |      gun deck                 spare crew |
  *            |  bottom room: pump, shot      |
  *
- * Bare for now: nothing leaks, floods or sails until the later stages in docs/SHIP.md.
+ * She rides the waves in ocean.ts, but nothing leaks, floods or sails until the later stages in docs/SHIP.md.
+ * She sits low and her rail is open, so that the sea is in view from everywhere on deck.
  */
 import { box, standing } from './boxes.ts';
 import { BERTHS, GATHER, shoreFor } from './dock.ts';
@@ -16,13 +17,17 @@ import { type Hull, within } from './hull.ts';
 import { bulkhead, deck, hatch, opening, type ShipLevel, THICK, WIDE } from './level.ts';
 
 /** The four floors she has, her keel, the top of her rail, and the floor of the crow's nest. */
-export const DECKS = { low: -2.3, gun: 0, top: 2.4, wheel: 4.5 };
+export const DECKS = { low: -2.3, gun: 0, top: 2.05, wheel: 4.1 };
 export const KEEL = -2.95;
-export const RAIL = 3.3;
-export const NEST = 9.9;
+export const RAIL = DECKS.top + 0.74;
+export const NEST = 9.5;
+/** How high her solid sides stand above a deck. Above that there are only posts and a rail to see through. */
+export const BULWARK = 0.2;
+/** Where the sea stands against her side when it is calm. */
+export const FLOAT = 0.6;
 /** From her stern to the tip of her bow. */
 export const ENDS = { aft: -11, fore: 11.6 };
-const WIDEST = 3.9;
+export const WIDEST = 3.9;
 
 /** Half her width at the main deck. */
 export function beamAt(x: number): number {
@@ -35,8 +40,9 @@ function taper(x: number): number {
   const part = Math.min(x / ENDS.fore, 1);
   return -(WIDEST / 1.7) * Math.max(1 - part ** 2.4, 1e-3) ** (1 / 1.7 - 1) * (2.4 / ENDS.fore) * part ** 1.4;
 }
-/** How much of that is left lower down. From a metre above the gun deck her sides are upright. */
-const narrow = (y: number) => (y <= KEEL ? 0 : Math.min(1, ((y - KEEL) / (1 - KEEL)) ** 0.38));
+/** How much of that is left lower down. From here up, a metre above the gun deck, her sides are upright. */
+export const narrowTo = 1;
+const narrow = (y: number) => (y <= KEEL ? 0 : Math.min(1, ((y - KEEL) / (narrowTo - KEEL)) ** 0.38));
 const halfAt = (x: number, y: number) => beamAt(x) * narrow(y);
 
 /** Open above. Her sides hold goblins in at any height, so nobody falls overboard yet. */
@@ -76,7 +82,7 @@ export const SHIP: ShipLevel = {
     box('shell', -11.5, WHEEL - THICK, -WIDE, -5, WHEEL, WIDE),
     box('shell', -11.5, LOW, -WIDE, -6, GUN - THICK, WIDE),
     box('shell', 7.6, LOW, -WIDE, 12, GUN - THICK, WIDE),
-    box('shell', -11.5, GUN, -WIDE, -10.6, WHEEL + 0.9, WIDE),
+    box('shell', -11.5, GUN, -WIDE, -10.6, WHEEL + 0.74, WIDE),
     box('shell', 9.4, GUN, -WIDE, 12, TOP - THICK, WIDE),
     ...bulkhead(-5.3, -5, GUN, TOP - THICK, [GUN]),
     ...bulkhead(-5.3, -5, TOP, WHEEL - THICK, [TOP]),
@@ -92,7 +98,7 @@ export const SHIP: ShipLevel = {
     standing('wheel', -7.2, WHEEL, 0, 0.3, 1.3, 0.7),
     standing('gun', 9.45, TOP, 0, 0.3, 1.1, 0.3),
     standing('tabletop', -9.6, TOP, 0, 0.9, 0.8, 1.6),
-    ...[-1.9, 4.3].flatMap((x) => [-1, 1].map((side) => standing('cannon', x, GUN, side * 2.65, 0.75, 0.8, 1.5))),
+    ...[-1.9, 4.3].flatMap((x) => [-1, 1].map((side) => standing('cannon', x, GUN, side * 2.65, 0.75, 1.1, 1.5))),
     standing('powder', -8.4, GUN, 0.3, 2, 0.9, 1),
     standing('spares', SPARES.x, GUN, SPARES.z, 0.72, 0.95, 0.72),
     standing('pump', -3.25, LOW, 0, 0.5, 0.85, 0.5),
@@ -134,10 +140,10 @@ export const SHIP: ShipLevel = {
     portholes: [],
     lanterns: [
       { x: -7.6, y: WHEEL - THICK, z: 0.9, rope: 0.5, live: false },
-      { x: -7.6, y: TOP - THICK, z: -0.8, rope: 0.4, live: false },
-      { x: -2.4, y: TOP - THICK, z: -0.9, rope: 0.45, live: false },
-      { x: 5.0, y: TOP - THICK, z: 0.7, rope: 0.45, live: false },
-      { x: 1.0, y: GUN - THICK, z: 0.6, rope: 0.4, live: false },
+      { x: -7.6, y: TOP - THICK, z: -0.8, rope: 0.3, live: false },
+      { x: -2.4, y: TOP - THICK, z: -0.9, rope: 0.3, live: false },
+      { x: 5.0, y: TOP - THICK, z: 0.7, rope: 0.3, live: false },
+      { x: 1.0, y: GUN - THICK, z: 0.6, rope: 0.3, live: false },
     ],
   },
 };

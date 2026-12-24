@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Session } from '../src/client/session.ts';
 import { startServer } from '../src/server/server.ts';
-import { BERTHS } from '../src/sim/dock.ts';
+import { BERTHS, GANGWAY } from '../src/sim/dock.ts';
 import { ASHORE } from '../src/sim/hull.ts';
 import { vesselOf } from '../src/sim/levels.ts';
 import { BUTTON, eyeHeight } from '../src/sim/movement.ts';
+import { seaAt } from '../src/sim/ocean.ts';
+import type { Ship } from '../src/sim/race.ts';
 import { DECKS, SHIP } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
 
@@ -43,7 +45,7 @@ test('two players take the race, board the ship, walk her deck, and are cleared 
     };
     const { plank } = BERTHS.race;
     const goAboard = async (p: typeof a) => {
-      Object.assign(world.players.get(p.session.id)!, { x: plank.x, y: 1.8, z: plank.z - 0.9 });
+      Object.assign(world.players.get(p.session.id)!, { x: plank.x, y: GANGWAY, z: plank.z - 0.9 });
       Object.assign(p, { yaw: Math.PI, pitch: -0.4 });
       await press(p);
       await until(() => p.session.self(1)!.x < ASHORE);
@@ -78,6 +80,26 @@ test('two players take the race, board the ship, walk her deck, and are cleared 
     assert.ok(real.x > -1.5, 'it walked');
     for (const p of [mine, seen]) assert.ok(Math.hypot(p.x - real.x, p.y - real.y, p.z - real.z) < 0.05, 'everyone agrees where');
     assert.ok(a.session.worstCorrection < 0.02, `prediction was off by ${a.session.worstCorrection}`);
+
+    // The same again in the worst of a storm, with the deck tipping under them.
+    world.racing.weather = 1;
+    await sleep(1500);
+    a.session.worstCorrection = 0;
+    a.buttons = BUTTON.forward;
+    for (let i = 0; i < 40; i++) {
+      a.yaw = Math.floor(i / 10) * 1.6;
+      await sleep(75);
+      const now = performance.now();
+      const [one, two] = [a, b].map((p) => p.session.scene(now)!.sub.ship!) as [Ship, Ship];
+      assert.equal(one.storm, 1);
+      for (const [x, z] of [[14, 0], [0, -9], [-20, 6]] as const) {
+        const [mine, theirs] = [one, two].map((s) => seaAt(s.x + x, s.z + z, s.clock, s.storm) - s.y) as [number, number];
+        assert.ok(Math.abs(mine - theirs) < 0.25, `the same wave stands ${(mine - theirs).toFixed(2)} higher for one of them`);
+      }
+      assert.ok(Math.abs(one.pitch - two.pitch) < 0.04 && Math.abs(one.roll - two.roll) < 0.04, 'and she leans the same');
+    }
+    a.buttons = 0;
+    assert.ok(a.session.worstCorrection < 0.06, `in a storm, prediction was off by ${a.session.worstCorrection}`);
   } finally {
     timers.forEach(clearInterval);
     for (const { session } of players) session.leave();

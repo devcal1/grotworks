@@ -1,0 +1,202 @@
+import * as THREE from 'three/webgpu';
+import { attribute, color, float, Fn, mix, modelWorldMatrix, normalize, positionGeometry, positionWorld, reflect, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { PEAKED, WAVES } from '../../sim/ocean.ts';
+import { DECKS, ENDS, KEEL, narrowTo, WIDEST } from '../../sim/ship.ts';
+import type { Ship } from '../../sim/race.ts';
+import { noiseTexture } from './noise.ts';
+import { clock, flash, haze, sky, storm, SUNWARD, WIND } from './weather.ts';
+
+type Scalar = THREE.Node<'float'>;
+type Vec = THREE.Node<'vec3'>;
+
+/** Out to here the sea is drawn. The air hides the rest. */
+const EDGE = 700;
+/** Where each wave stands now at the ship, kept small so that the graphics card does not lose count. */
+const phases = WAVES.map(() => uniform(0));
+const heights = WAVES.map((w) => mix(w.calm, w.storm, storm));
+
+/** Half the ship's width at a place on her, as in ship.ts. Below nothing where there is no ship. */
+export function beamHere(p: Vec): Scalar {
+  const fore = p.x.div(ENDS.fore).clamp(0, 1);
+  const aft = p.x.div(ENDS.aft).clamp(0, 1);
+  const beam = p.x.lessThan(0).select(float(WIDEST).sub(aft.pow(2.6).mul(1.5)), float(WIDEST).mul(fore.pow(2.4).oneMinus().max(1e-5).pow(1 / 1.7)));
+  const low = p.y.sub(KEEL).div(narrowTo - KEEL).clamp(1e-4, 1).pow(0.38);
+  const past = p.x.lessThan(ENDS.aft - 0.1).or(p.x.greaterThan(ENDS.fore));
+  return past.select(float(-1), beam.mul(low));
+}
+
+/** Rings of points about the ship, close together near her and wide apart far out. */
+function rings(): THREE.BufferGeometry {
+  const around = 320;
+  const at: number[] = [];
+  const faces: number[] = [];
+  let count = 0;
+  for (let r = 0.05; ; r += Math.max(0.36, r * 0.026)) {
+    const out = Math.min(r, EDGE);
+    // Every other ring is turned half a step, which hides the pattern.
+    for (let i = 0; i < around; i++) {
+      const a = ((i + (count % 2) / 2) / around) * Math.PI * 2;
+      at.push(Math.cos(a) * out, 0, Math.sin(a) * out);
+    }
+    count++;
+    if (r >= EDGE) break;
+  }
+  for (let ring = 0; ring < count - 1; ring++) for (let i = 0; i < around; i++) {
+    const [a, b] = [ring * around + i, ring * around + ((i + 1) % around)];
+    const [c, d] = [a + around, b + around];
+    if (ring % 2) faces.push(a, b, d, a, d, c);
+    else faces.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setIndex(faces);
+  return g;
+}
+
+/**
+ * The sea round the ship. It is built in directions that stay put, about the point she floats over,
+ * and its parent tips it the other way from her. `eye` is the camera in those same directions.
+ */
+export class Swell {
+  readonly mesh: THREE.Mesh;
+
+  constructor(eye: Vec) {
+    const material = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide });
+    const flat = positionGeometry;
+    const angleAt = (i: number, p: THREE.Node<'vec2'>): Scalar => p.dot(vec2(WAVES[i]!.x, WAVES[i]!.z)).mul(WAVES[i]!.k).add(phases[i]!);
+    // Far out, waves too short for the wide mesh are left to the shading.
+    const spread = flat.xz.length();
+    const moved = Fn(() => {
+      const sum = vec3(0).toVar();
+      for (const [i, w] of WAVES.entries()) {
+        const a = heights[i]!.mul(smoothstep(w.long * 7, w.long * 13, spread).oneMinus());
+        const angle = angleAt(i, flat.xz).toVar();
+        const pull = angle.sin().mul(a).mul(-PEAKED);
+        sum.addAssign(vec3(pull.mul(w.x), angle.cos().mul(a), pull.mul(w.z)));
+      }
+      return sum;
+    })();
+    const spot = flat.add(moved);
+    material.positionNode = spot;
+    const p = varying(spot) as Vec;
+    const rest = varying(flat.xz) as THREE.Node<'vec2'>;
+    // The scene is in the ship's coordinates, so this is where the water is on her.
+    const beam = beamHere(positionWorld);
+    const clear = positionWorld.z.abs().sub(beam);
+    material.maskNode = beam.lessThan(0).or(clear.greaterThan(0.04));
+
+    material.colorNode = Fn(() => {
+      const toSea = p.sub(eye).toVar();
+      const far = toSea.length().toVar();
+      const sight = toSea.div(far).toVar();
+
+      // The slope of all the waves at this spot, and how hard they press together there.
+      const tilt = vec2(0).toVar();
+      const press = float(0).toVar();
+      const wake = float(0).toVar();
+      for (const [i, w] of WAVES.entries()) {
+        const angle = angleAt(i, rest).toVar();
+        const steep = heights[i]!.mul(w.k).mul(smoothstep(w.long * 16, w.long * 42, far).oneMinus()).toVar();
+        tilt.addAssign(vec2(w.x, w.z).mul(angle.sin().mul(steep)));
+        press.addAssign(angle.cos().mul(steep));
+        // The back of each crest, where it has just broken.
+        wake.addAssign(angle.add(0.95).cos().mul(steep));
+      }
+      press.mulAssign(PEAKED);
+      wake.mulAssign(PEAKED);
+
+      const drift = vec2(WIND.x, WIND.z).mul(clock);
+      const chop = texture(noiseTexture(), rest.mul(0.085).sub(drift.mul(0.045)));
+      const ripple = texture(noiseTexture(), rest.mul(vec2(0.31, 0.27)).sub(drift.mul(0.09)).add(0.37));
+      const close = texture(noiseTexture(), rest.mul(vec2(0.83, 0.97)).add(drift.mul(0.11)).add(0.71));
+      const rough = mix(0.36, 0.66, storm).div(far.mul(0.022).add(1));
+      const small = vec2(chop.b.sub(0.5).mul(0.6).add(ripple.r.sub(0.5).mul(0.55)).add(close.r.sub(0.5).mul(0.6)), chop.r.sub(0.5).mul(0.6).add(ripple.b.sub(0.5).mul(0.55)).add(close.b.sub(0.5).mul(0.5))).mul(rough);
+      const n = normalize(vec3(tilt.x.add(small.x), press.oneMinus().max(0.25), tilt.y.add(small.y))).toVar();
+
+      const facing = sight.dot(n).negate().clamp(0, 1).toVar();
+      const shine = facing.oneMinus().pow(5).mul(0.86).add(0.035);
+      const bounced = reflect(sight, n);
+      const mirrored = sky(normalize(vec3(bounced.x, bounced.y.abs().add(0.03), bounced.z)), true);
+
+      // Light comes through the thin tops of waves, most of all looking towards it.
+      const tall = heights.reduce<Scalar>((sum, h) => sum.add(h), float(0));
+      const lift = p.y.div(tall).mul(0.5).add(0.5).clamp(0, 1).toVar();
+      const toward = sight.dot(SUNWARD).max(0).pow(3);
+      const deep = mix(color('#06222d'), color('#07222a'), storm);
+      const thin = mix(color('#1c7a70'), color('#1d5a55'), storm);
+      const glow = lift.pow(2.5).mul(press.mul(1.1).add(0.3).clamp(0, 1)).mul(toward.mul(mix(1.6, 0.6, storm)).add(0.55));
+      const body = deep.add(thin.mul(glow.mul(mix(0.75, 0.95, storm)))).add(vec3(0.05, 0.16, 0.19).mul(flash).mul(lift.add(0.3)));
+      // Troughs are dark and tops catch the sky, which is what gives waves their size.
+      const water = mix(body, mirrored, shine).mul(mix(1, lift.mul(lift).mul(1.05).add(0.42), storm.mul(0.85).add(0.15))).toVar();
+      const spark = bounced.dot(SUNWARD).max(0).pow(180).mul(smoothstep(0.45, 0, storm)).mul(3.2);
+      water.addAssign(vec3(1, 0.62, 0.32).mul(spark));
+
+      // Foam: solid on breaking crests, torn into lace behind them, drawn out in streaks by the wind.
+      // Its holes are pulled about, or they would look like a giraffe.
+      const pulled = rest.add(vec2(ripple.r, ripple.b).sub(0.5).mul(1.7)).add(vec2(chop.b, chop.r).sub(0.5).mul(2.6));
+      const lace = texture(noiseTexture(), pulled.mul(0.17).sub(drift.mul(0.012)));
+      const fine = texture(noiseTexture(), pulled.mul(0.52).add(0.2));
+      // Only some of a crest is breaking at any time.
+      const patchy = texture(noiseTexture(), rest.mul(0.019).sub(drift.mul(0.006))).b.sub(0.5).mul(mix(0.1, 0.42, storm));
+      const break_ = press.add(patchy).add(chop.r.sub(0.5).mul(0.24)).add(fine.b.sub(0.5).mul(0.16));
+      const solid = smoothstep(0.38, 0.6, break_);
+      const net = smoothstep(0.45, 0.95, lace.g.mul(0.62).add(fine.g.mul(0.5)));
+      const torn = smoothstep(0.1, 0.42, wake.add(patchy.mul(0.7)).add(chop.r.sub(0.5).mul(0.24))).mul(net);
+      const along = vec2(rest.dot(vec2(WIND.x, WIND.z)), rest.dot(vec2(-WIND.z, WIND.x)));
+      const streaks = smoothstep(0.66, 0.86, texture(noiseTexture(), along.mul(vec2(0.012, 0.03))).a).mul(fine.r).mul(smoothstep(0.35, 1, storm)).mul(0.5);
+      // Where she sits in it, it is never still.
+      const washed = clear.sub(0.16).max(0);
+      const beside = beam.greaterThan(0).select(washed.mul(mix(-1.9, -0.8, storm)).exp(), float(0));
+      const wash = smoothstep(0.52, 0.8, beside.mul(0.75).add(fine.g.mul(0.2)).add(fine.r.mul(0.24))).mul(mix(0.6, 0.95, storm));
+      const foam = solid.max(torn.mul(0.75)).max(streaks).max(wash).mul(smoothstep(520, 90, far)).clamp(0, 1);
+      const lit = mix(vec3(0.62, 0.5, 0.46), vec3(0.33, 0.42, 0.44), smoothstep(0, 0.7, storm)).mul(n.y.mul(0.5).add(0.5)).mul(fine.r.mul(0.5).add(0.72)).add(vec3(0.62, 0.72, 0.95).mul(flash.mul(0.8)));
+      water.assign(mix(water, lit, foam.mul(0.93)));
+
+      return mix(water, sky(normalize(vec3(sight.x, 0.012, sight.z))), haze(far));
+    })();
+    this.mesh = new THREE.Mesh(rings(), material);
+    this.mesh.frustumCulled = false;
+  }
+
+  update(ship: Ship): void {
+    const turn = Math.PI * 2;
+    for (const [i, w] of WAVES.entries()) phases[i]!.value = (w.k * (w.x * ship.x + w.z * ship.z) - w.w * ship.clock + w.phase) % turn;
+  }
+}
+
+const DROPS = 9000;
+/** Metres across and up of the block of rain that follows the eye. */
+const BLOCK = { wide: 26, tall: 15 };
+
+/** Rain, driven by the wind. It falls true, whatever the ship is doing, and not under her decks. */
+export function buildRain(eye: Vec): THREE.Mesh {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: DROPS * 4 }, () => Math.random()), 4));
+  g.instanceCount = DROPS;
+  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const seed = attribute<'vec4'>('seed', 'vec4');
+  const fall = vec3(WIND.x * 7.5, -13, WIND.z * 7.5);
+  const placed = Fn(() => {
+    const size = vec3(BLOCK.wide, BLOCK.tall, BLOCK.wide);
+    const free = seed.xyz.mul(size).add(fall.mul(clock.mul(seed.w.mul(0.3).add(0.85)))).sub(eye);
+    // Wrapped round the eye, so there is always a blockful.
+    const about = free.sub(free.div(size).floor().mul(size)).sub(size.mul(0.5)).toVar();
+    const way = normalize(fall);
+    const across = normalize(way.cross(about)).mul(about.length().mul(0.00055).add(0.0009));
+    return eye.add(about).add(across.mul(positionGeometry.x)).add(way.mul(positionGeometry.y.mul(seed.w.mul(0.4).add(0.4))));
+  })();
+  material.positionNode = placed;
+  const aboard = modelWorldMatrix.mul(vec4(placed, 1)).xyz;
+  // Under the main deck, or under the wheel's.
+  const roof = aboard.x.lessThan(-5).select(float(DECKS.wheel), float(DECKS.top));
+  const wet = aboard.y.greaterThan(roof).or(aboard.z.abs().greaterThan(beamHere(aboard).add(0.1))).select(float(1), float(0));
+  const near = smoothstep(0.5, 2, placed.sub(eye).length()).mul(smoothstep(13, 7, placed.sub(eye).length()));
+  material.opacityNode = varying(wet.mul(near)).mul(smoothstep(0.25, 0.85, storm)).mul(flash.mul(0.5).add(0.2));
+  material.colorNode = mix(vec3(0.42, 0.52, 0.56), vec3(0.9, 0.95, 1.1), flash);
+  const rain = new THREE.Mesh(g, material);
+  rain.frustumCulled = false;
+  rain.renderOrder = 7;
+  return rain;
+}

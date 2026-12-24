@@ -23,6 +23,7 @@ import type { Shark } from '../src/sim/sharks.ts';
 import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
 import { LOW, POT, SUB } from '../src/sim/level.ts';
+import { DECKS, NEST } from '../src/sim/ship.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
 import { heldAt, type Trip } from '../src/sim/voyage.ts';
@@ -88,6 +89,8 @@ interface Tour extends Spot {
   /** Fields of the player, and of the world, held as they are for the picture. */
   me?: object;
   world?: object;
+  /** The weather on a race, 0 to 1, how long the sea has been going, and the ship's heading. `stopped` holds the sea at that moment. */
+  sea?: { storm: number; clock?: number; heading?: number; stopped?: boolean };
   /** Where the sub is and what it is doing, and whether it has just pinged. */
   craft?: Partial<Craft>;
   ping?: boolean;
@@ -316,19 +319,31 @@ const TOURS: Record<string, Tour> = {
   'dock-sub': { at: [0, 0, 0], yaw: Math.PI + 0.15, pitch: 0.05, own: [199.2, 0, -2.2], trip: { phase: 'dock', job: 0 }, crew: [{ x: 201.2, y: 0, z: 1.6, yaw: -2.6 }, { x: 202, y: 0.8, z: 5.6, yaw: Math.PI, hold: { x: 202, y: 0.8, z: 5.6 } }] },
   'dock-wide': { at: [0, 0, 0], yaw: -2.2, pitch: 0.02, own: [194.6, 0, -2.0], trip: { phase: 'dock', job: 0 }, crew: [{ x: 198.6, y: 0, z: 0.6, yaw: 0.6 }, { x: 201, y: 0, z: 1.6, yaw: 1.4 }] },
   'wing-arch': { at: [0, 0, 0], yaw: -Math.PI / 2 + 0.1, pitch: 0.06, own: [201.4, 0, 0.8], trip: { phase: 'dock', job: 0 }, crew: [{ x: 204.6, y: 0, z: 0.4, yaw: -1.6 }] },
-  wing: { at: [0, 0, 0], yaw: -2.0, pitch: 0.04, own: [208, 0, -1.8], trip: { phase: 'dock', job: 0, mission: 'race' }, crew: [{ x: 214, y: 0, z: 1.2, yaw: 1.2 }, { x: 226, y: 1.2, z: 5.7, yaw: Math.PI, hold: { x: 226, y: 1.2, z: 5.7 } }] },
+  wing: { at: [0, 0, 0], yaw: -2.0, pitch: 0.04, own: [208, 0, -1.8], trip: { phase: 'dock', job: 0, mission: 'race' }, crew: [{ x: 214, y: 0, z: 1.2, yaw: 1.2 }, { x: 226, y: 0.32, z: 5.7, yaw: Math.PI, hold: { x: 226, y: 0.32, z: 5.7 } }] },
   'wing-board': { at: [218, 1.4, -1.2], yaw: 0, pitch: -0.02, trip: { phase: 'dock', job: 0, mission: 'race' } },
   'wing-ship': { at: [0, 0, 0], yaw: Math.PI + 0.1, pitch: 0.2, own: [222.5, 0, -2.4], trip: { phase: 'dock', job: 0, mission: 'race' } },
   'wing-gnomes': { at: [0, 0, 0], yaw: Math.PI - 0.25, pitch: 0.1, own: [212.4, 0, 2.7], trip: { phase: 'dock', job: 0, mission: 'race' } },
   'wing-roped': { at: [0, 0, 0], yaw: Math.PI - 0.4, pitch: 0.02, own: [224.6, 0, 0], trip: { phase: 'dock', job: 0 } },
-  'ship-deck': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.02, own: [-4.2, 2.4, -0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: 4.4, y: 2.4, z: 1.2, yaw: 1.4 }, { x: -0.4, y: 2.4, z: 1.6, yaw: 0.6 }] },
-  'ship-aft': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.1, pitch: 0.06, own: [5.4, 2.4, 1.4], trip: { mission: 'race', job: 0 }, crew: [{ x: -7.8, y: 4.5, z: 0, yaw: -1.6 }, { x: -3.2, y: 2.4, z: -1.2, yaw: 1.4 }] },
-  'ship-wheel': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.12, own: [-8.8, 4.5, 0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: 0, y: 2.4, z: -1.4, yaw: 1.4 }] },
-  'ship-nest': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.2, pitch: -0.75, own: [1.3, 9.9, 0.3], trip: { mission: 'race', job: 0 }, crew: [{ x: -7.8, y: 4.5, z: 0, yaw: -1.6 }] },
+  'ship-deck': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.02, own: [-4.2, DECKS.top, -0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: 4.4, y: DECKS.top, z: 1.2, yaw: 1.4 }, { x: -0.4, y: DECKS.top, z: 1.6, yaw: 0.6 }] },
+  'ship-aft': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.1, pitch: 0.06, own: [5.4, DECKS.top, 1.4], trip: { mission: 'race', job: 0 }, crew: [{ x: -7.8, y: DECKS.wheel, z: 0, yaw: -1.6 }, { x: -3.2, y: DECKS.top, z: -1.2, yaw: 1.4 }] },
+  'ship-wheel': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.12, own: [-8.8, DECKS.wheel, 0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: 0, y: DECKS.top, z: -1.4, yaw: 1.4 }] },
+  'ship-nest': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.2, pitch: -0.75, own: [1.3, NEST, 0.3], trip: { mission: 'race', job: 0 }, crew: [{ x: -7.8, y: DECKS.wheel, z: 0, yaw: -1.6 }] },
   'ship-guns': { at: [0, 0, 0], yaw: Math.PI / 2 + 0.1, pitch: -0.05, own: [8.4, 0, -0.6], trip: { mission: 'race', job: 0 }, crew: [{ x: 1.2, y: 0, z: 0.9, yaw: -1.4 }] },
   'ship-powder': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.2, pitch: -0.1, own: [-5.9, 0, -1.2], trip: { mission: 'race', job: 0 } },
-  'ship-cabin': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: -0.08, own: [-5.8, 2.4, 0.6], trip: { mission: 'race', job: 0 } },
+  'ship-cabin': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: -0.08, own: [-5.8, DECKS.top, 0.6], trip: { mission: 'race', job: 0 } },
   'ship-bottom': { at: [0, 0, 0], yaw: Math.PI / 2 + 0.05, pitch: -0.05, own: [4.2, -2.3, 0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: -2.6, y: -2.3, z: 0, yaw: Math.PI / 2, buttons: BUTTON.use }] },
+  // The sea from her deck: in fair weather, rising, and at its worst.
+  'sea-calm': { at: [0, 0, 0], yaw: -0.7, pitch: -0.02, own: [2.6, DECKS.top, -1.5], trip: { mission: 'race', job: 0 }, sea: { storm: 0 } },
+  'sea-swell': { at: [0, 0, 0], yaw: -Math.PI / 2 + 0.25, pitch: 0, own: [0.6, DECKS.top, -1.6], trip: { mission: 'race', job: 0 }, sea: { storm: 0.45 }, crew: [{ x: 5.4, y: DECKS.top, z: 1.2, yaw: -1.4 }, { x: 7.6, y: DECKS.top, z: -0.6, yaw: -0.6 }] },
+  'sea-storm': { at: [0, 0, 0], yaw: -Math.PI / 2 + 0.2, pitch: 0.03, own: [0.6, DECKS.top, -1.6], trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, crew: [{ x: 5.4, y: DECKS.top, z: 1.2, yaw: -1.4, buttons: BUTTON.use }, { x: 7.6, y: DECKS.top, z: -0.6, yaw: -0.6, buttons: BUTTON.use }] },
+  'sea-lightning': { at: [0, 0, 0], yaw: -Math.PI / 2 + 0.3, pitch: 0.06, own: [2.9, DECKS.top, -1.5], trip: { mission: 'race', job: 0 }, sea: { storm: 1, clock: 40.5, stopped: true }, crew: [{ x: 6.6, y: DECKS.top, z: 0.6, yaw: -1.4, buttons: BUTTON.use }] },
+  'sea-storm-side': { at: [0, 0, 0], yaw: 0.1, pitch: 0, own: [2.4, DECKS.top, -1.4], trip: { mission: 'race', job: 0 }, sea: { storm: 1 } },
+  'sea-storm-wheel': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [-8.4, DECKS.wheel, 0.9], trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, crew: [{ x: 0, y: DECKS.top, z: -1.4, yaw: 1.4, buttons: BUTTON.use }] },
+  'sea-storm-nest': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.35, own: [1.3, NEST, 0.3], trip: { mission: 'race', job: 0 }, sea: { storm: 1 } },
+  'sea-storm-beam': { at: [0, 0, 0], yaw: -0.2, pitch: 0, own: [2.4, DECKS.top, 1.4], trip: { mission: 'race', job: 0 }, sea: { storm: 1, heading: 1.57 } },
+  'sea-storm-guns': { at: [0, 0, 0], yaw: Math.PI / 2 + 0.1, pitch: -0.05, own: [8.4, 0, -0.6], trip: { mission: 'race', job: 0 }, sea: { storm: 1 } },
+  'sea-storm-out': { at: [16, 5, -15], yaw: Math.PI - 0.75, pitch: -0.14, trip: { mission: 'race', job: 0 }, sea: { storm: 1 } },
+  'sea-calm-out': { at: [16, 5, -15], yaw: Math.PI - 0.75, pitch: -0.14, trip: { mission: 'race', job: 0 }, sea: { storm: 0 } },
   'ship-side': { at: [9, 6, -13], yaw: Math.PI - 0.6, pitch: -0.25, trip: { mission: 'race', job: 0 } },
   'dock-water': { at: [0, 0, 0], yaw: Math.PI - 0.55, pitch: 0.02, own: [204.6, 0, 2.6], trip: { phase: 'dock', job: 0 } },
   // The wreck, and what is round it.
@@ -474,6 +489,9 @@ try {
         id: performance.now() * 10 + i, species, x: world.craft.x + ahead * cos - aside * sin, y: world.craft.y + up, z: world.craft.z + ahead * sin + aside * cos, heading: heading + world.craft.heading, pitch: 0, size: 1, cries: 0, afraid: false,
       }));
       if (tour.ping) world.ping();
+      Object.assign(world.racing, { weather: tour.sea?.storm ?? 0 });
+      Object.assign(world.racing.is, { heading: tour.sea?.heading ?? 0, ...(tour.sea?.clock === undefined ? {} : { clock: tour.sea.clock }) });
+      if (tour.sea?.stopped) held.push([world.racing.is, { clock: tour.sea.clock }]);
       for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false, armed: false, jab: 0 });
       world.octopuses.all.splice(0, Infinity, ...(tour.clinging ?? []).map(([seat, far, hurt], i) => ({ id: performance.now() * 10 + i, seat, far, hurt: hurt ?? 0, mood: far ? 'coming' as const : 'clinging' as const })));
       sharks = (tour.sharks ?? []).map(([ahead, up, aside, heading, mood], i) => ({ id: performance.now() * 10 + i, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), heading: heading + world.craft.heading, pitch: 0, mood, prey: 0 }));

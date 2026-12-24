@@ -374,6 +374,7 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
       return was ? { ...s, x: mix(was.x, s.x), y: mix(was.y, s.y), z: mix(was.z, s.z), heading: mix(was.heading, s.heading), pitch: mix(was.pitch, s.pitch) } : s;
     }),
     trip: blendTrip(a, b, t),
+    ship: blendShip(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;
       // Picking up and putting down are jumps, which afloat.ts smooths.
@@ -381,6 +382,14 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
       return { ...item, x: mix(was.x, item.x), y: mix(was.y, item.y), z: mix(was.z, item.z), yaw: mix(was.yaw, item.yaw) };
     }),
   };
+}
+
+function blendShip(a: Sub, b: Sub, t: number): Sub['ship'] {
+  const [from, to] = [a.ship, b.ship];
+  if (!from || !to || a.dive !== b.dive) return to;
+  const mixed = { ...to };
+  for (const k of ['clock', 'storm', 'x', 'z', 'heading', 'y', 'pitch', 'roll'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  return mixed;
 }
 
 function blendTrip(a: Sub, b: Sub, t: number): Sub['trip'] {

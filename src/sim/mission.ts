@@ -1,5 +1,6 @@
 import type { Cause } from './lungs.ts';
 import type { Target } from './use.ts';
+import type { Slope } from './water.ts';
 import type { Harm, Player } from './world.ts';
 
 /**
@@ -13,6 +14,10 @@ export interface Mission {
   step(): void;
   /** How hard the hull is strained, how trouble is paced, and what to blame for a new leak. Null if she does not leak. */
   wear(): { strain: number; pace: number; by: Harm } | null;
+  /** Time passing at the dock, for whatever does not wait. */
+  idle?(): void;
+  /** How the deck slopes, if more than the water aboard decides it. */
+  readonly slope?: Slope;
   /** Look after the air, before anyone breathes it. */
   air(everyone: Player[]): void;
   /** One living goblin's breath, given whether its head is under water. What kills it, if anything does. */

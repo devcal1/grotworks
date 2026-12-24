@@ -486,6 +486,32 @@ export const TUNING = {
     spares: 6,
     /** Seconds of ringing the bell to go home. */
     bellSeconds: 1.2,
+    /** Seconds of fair weather once she is out, and then how long the storm takes to reach its worst. */
+    fairSeconds: 60,
+    buildSeconds: 240,
+    /** How much of the deck's true lean pulls at goblins and loose things. */
+    tips: 0.8,
+  },
+  /** The open sea, for ships. See ocean.ts. */
+  ocean: {
+    /**
+     * Each wave's way (radians clockwise from +X), length, and half its height in fair weather and in the
+     * worst. They come mostly from ahead of a ship pointing along +X, and near lengths beat into sets.
+     */
+    waves: [
+      { way: 3.0, long: 88, calm: 0.55, storm: 3.1 },
+      { way: 3.45, long: 66, calm: 0.34, storm: 1.6 },
+      { way: 2.6, long: 41, calm: 0.17, storm: 0.7 },
+      { way: 3.7, long: 24, calm: 0.09, storm: 0.36 },
+      { way: 2.9, long: 13, calm: 0.05, storm: 0.2 },
+      { way: 2.2, long: 8.3, calm: 0.035, storm: 0.13 },
+      { way: 3.9, long: 5.1, calm: 0.02, storm: 0.07 },
+    ],
+    peaked: 0.8,
+    /** How briskly a ship answers in each way, in radians a second, and how soon she settles. */
+    ride: { y: { quick: 5, damp: 0.45 }, pitch: { quick: 4.5, damp: 0.45 }, roll: { quick: 3, damp: 0.35 } },
+    /** No flashes in weather milder than this. Then one at most in so many seconds, and how often there is one. */
+    lightning: { from: 0.45, every: 7, often: 0.8 },
   },
   /** What spaces trouble out. */
   director: {

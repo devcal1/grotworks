@@ -26,9 +26,9 @@ export const fireLevel = uniform(1);
  *
  * With `baked`, the surface takes its ambient and fixed light from the light map, and only
  * `live` lights are added on top. With `only`, those are all the lights it sees, which keeps other
- * rooms' lanterns from shining through walls. With neither, every light in the scene falls on it.
+ * rooms' lanterns from shining through walls. `rain` is how wet the weather makes it, 0 to 1. With neither of the first two, every light in the scene falls on it.
  */
-export function paintedMaterial(assets: Assets, { baked, only }: { baked?: { live: THREE.Light[]; light: Cabin['light']; fire?: Cabin['fire'] }; only?: THREE.Light[] } = {}): THREE.MeshStandardNodeMaterial {
+export function paintedMaterial(assets: Assets, { baked, only, rain }: { baked?: { live: THREE.Light[]; light: Cabin['light']; fire?: Cabin['fire'] }; only?: THREE.Light[]; rain?: THREE.Node<'float'> } = {}): THREE.MeshStandardNodeMaterial {
   const material = new THREE.MeshStandardNodeMaterial();
   const tintWear = attribute<'vec4'>('_tint', 'vec4');
   const kind = attribute<'vec4'>('_mat', 'vec4');
@@ -60,7 +60,8 @@ export function paintedMaterial(assets: Assets, { baked, only }: { baked?: { liv
   const pale = mix(tint.mul(1.7).add(vec3(0.05, 0.036, 0.022)), tint.mul(2.2).add(vec3(0.05)), metal);
   const painted = mix(mixed, pale, rubbed.mul(0.75)).mul(crack.mul(0.8).oneMinus());
 
-  const wet = smoothstep(0.1, -0.02, positionWorld.y.sub(wetLine).add(stroke.mul(0.12)));
+  const sunk = smoothstep(0.1, -0.02, positionWorld.y.sub(wetLine).add(stroke.mul(0.12)));
+  const wet = rain ? sunk.max(rain) : sunk;
   material.colorNode = painted.mul(mix(vec3(1), vec3(0.42, 0.5, 0.52), wet));
   material.roughnessNode = mix(kind.y.sub(stroke.mul(0.3)).sub(rubbed.mul(0.12)), float(0.22), wet.mul(0.8)).clamp(0.12, 1);
   // Nothing here reflects a sky, so full metal would go black.

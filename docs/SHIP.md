@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: R2.** Todd approved the layout the same day. R1 is built: both vessels, both boards, and a bare ship at anchor. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: R3.** Todd approved the layout the same day. R1 and R2 are built: both vessels, both boards, and a bare ship riding out a storm at anchor. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -55,6 +55,9 @@ carrier and spills if they fall. One bailer should shift about a third of what t
 nearly as much as the pump.
 
 ## The ship
+
+An old pirate ship, held together with goblin ingenuity: a once-proud wreck of a thing, patched with whatever came to hand. (Todd, 2026-12-24.)
+She sits low, with an open rail, so that the waves are in view from everywhere on deck. The waves are a big part of how the game feels. (Todd, the same day.)
 
 About as long as the sub, so that it is known ground, with an open top. The layout Todd approved is drawn, with
 measurements, in `reference/ship-layout/ship-proposal.html` (its script has the numbers). In short:
@@ -190,7 +193,7 @@ Done on 2026-12-24. Decided on the way:
 - Her sides hold goblins in at any height. Falling overboard comes with R3. Nothing leaks, and the pump has nothing to lift.
 - Each vessel's dock is the same boxes in that vessel's own coordinates, so boarding changes no coordinates.
 
-#### [ ] R2: The sea
+#### [x] R2: The sea
 
 *Goal: settle the riskiest piece early. Standing on deck in a storm should be frightening.*
 
@@ -199,6 +202,17 @@ Done on 2026-12-24. Decided on the way:
 *Clear point: the ship rides the waves, and two players on deck agree about them.*
 
 **Done when** pictures of calm, swell and storm hold up beside the finished sub, at 60 fps. Claude sends Todd pictures.
+
+Done on 2026-12-24. Decided on the way:
+
+- **She sits lower than the approved drawing**, at Todd's request: the main deck is about 1.45 metres above a calm sea instead of 2.75. To fit, the gun deck's ceiling
+  came down 0.35 metres, and the cannons and their ports went up, so that the ports are still just above the water. Her solid sides are only 0.2 metres high on deck, with posts and a rail above.
+- In the worst weather the longest waves are over six metres from trough to top. Crests reach the rail, and stand over it for a few hundredths of the time. R3 turns that into water aboard.
+- On screen the horizon stays nearly level and the deck tips: the eye leans with her by only about a quarter. A player who feels sick would want that adjustable; it is `SEALEGS` in `view.ts`.
+- The deck drags goblins and loose things downhill. Holding E keeps one's feet, which R3's holding on can build on.
+- Until there is a course, the weather is fair for a minute after casting off and then takes four to reach its worst.
+- Lightning is worked out from the clock, so everyone sees the same flash and nothing is sent. Rogue waves are left to R3, where they can do something.
+- No new sounds: wind, waves and thunder come with R7.
 
 #### [ ] R3: Keeping her afloat
 

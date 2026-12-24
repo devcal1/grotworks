@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { ARCH, BERTHS, DOCK, WING } from '../../sim/dock.ts';
+import { ARCH, BERTHS, DOCK, GANGWAY, WING } from '../../sim/dock.ts';
 import { RACES } from '../../sim/race.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import type { Assets } from './assets.ts';
 import { paintNote } from './dock.ts';
+import { FLOAT } from '../../sim/ship.ts';
 import { Sign, slate } from './signs.ts';
 import { Timber, WOOD } from './timber.ts';
 import { buildShip, shipLadders, THEIRS } from './vessel.ts';
@@ -13,18 +14,18 @@ const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 
 const { z0, z1 } = DOCK;
-const { x0, x1, plank, steps, tread } = WING;
+const { x0, x1, plank, steps, tread, rise } = WING;
 const LONG = steps * tread;
 /** Our ship alongside, and the gnomes' across the water, bow the other way. */
-const OURS_AT = { x: 226, y: -0.6, z: z1 + LONG + 0.1 + 4.15 };
-const THEIRS_AT = { x: 219, y: -0.55, z: 27, size: 0.88 };
+const OURS_AT = { x: 226, z: z1 + LONG + 0.1 + 4.15 };
+const THEIRS_AT = { x: 219, z: 27, size: 0.88 };
 
 /** The sailing wing of the dock, in plain shapes: its board, its gangplank, and the two ships. */
 export class Wing {
   readonly group = new THREE.Group();
   private readonly note: Sign;
   private readonly ropes: Record<Trip['mission'], THREE.Object3D>;
-  private readonly ships: THREE.Object3D[] = [];
+  private readonly ships: { ship: THREE.Object3D; y: number }[] = [];
 
   constructor(assets: Assets, boards: THREE.Material, lit: THREE.Light[], hull: THREE.BufferGeometry, tide: number) {
     const t = new Timber(655);
@@ -53,11 +54,11 @@ export class Wing {
     for (const [i, x] of posts.entries()) if (i && i !== 5) for (const y of [0.95, 0.55]) rope(v3(posts[i - 1]!, y, z1), v3(x, y, z1), 0.2);
     for (const s of [-1, 1]) {
       const x = plank + s * 0.58;
-      t.beam(v3(x, 2.35, z1 + LONG), v3(0, 1, 0), v3(1, 0, 0), [1.3, 0.08, 0.08], '#6b5642');
-      rope(v3(plank + s * 0.75, 1.0, z1), v3(x, 2.85, z1 + LONG), 0.12);
-      t.beam(v3(x, 0.8, z1 + LONG / 2), v3(0, 1.8, LONG), v3(1, 0, 0), [Math.hypot(1.8, LONG) + 0.1, 0.09, 0.14], '#5b4636');
+      t.beam(v3(x, GANGWAY + 0.45, z1 + LONG), v3(0, 1, 0), v3(1, 0, 0), [1.3, 0.08, 0.08], '#6b5642');
+      rope(v3(plank + s * 0.75, 1.0, z1), v3(x, GANGWAY + 1.0, z1 + LONG), 0.12);
+      t.beam(v3(x, GANGWAY / 2 - 0.1, z1 + LONG / 2), v3(0, GANGWAY, LONG), v3(1, 0, 0), [Math.hypot(GANGWAY, LONG) + 0.1, 0.09, 0.14], '#5b4636');
     }
-    for (let i = 0; i < steps * 2; i++) t.beam(v3(plank, 0.1 + (i / steps) * 0.9, z1 + 0.12 + i * tread / 2), v3(1, t.random(-0.02, 0.02), 0), v3(0, 1, -0.47), [1.14, 0.05, 0.2], i % 5 === 3 ? '#96784f' : '#7a6048');
+    for (let i = 0; i < steps * 2; i++) t.beam(v3(plank, 0.01 + (i * rise) / 2, z1 + 0.12 + i * tread / 2), v3(1, t.random(-0.02, 0.02), 0), v3(0, 1, -rise / tread), [1.14, 0.05, 0.2], i % 5 === 3 ? '#96784f' : '#7a6048');
 
     const { x } = BERTHS.race;
     t.block([x - 0.95, 0.72, z0], [x + 0.95, 1.86, z0 + 0.03], '#4c5a4c');
@@ -99,12 +100,13 @@ export class Wing {
     for (const [geometry, spot, turn, size] of [[hull, OURS_AT, 0, 1], [buildShip(977, THEIRS), THEIRS_AT, Math.PI, THEIRS_AT.size]] as const) {
       const ship = new THREE.Group();
       ship.add(new THREE.Mesh(geometry, boards), shipLadders(boards));
-      ship.position.set(spot.x, spot.y, spot.z);
+      const y = tide - FLOAT * size;
+      ship.position.set(spot.x, y, spot.z);
       ship.rotation.y = turn;
       ship.scale.setScalar(size);
       ship.traverse((o) => { o.userData.wet = { y: tide + 0.25 }; });
       this.group.add(ship);
-      this.ships.push(ship);
+      this.ships.push({ ship, y });
     }
   }
 
@@ -113,8 +115,8 @@ export class Wing {
     this.ropes.race.visible = trip.mission !== 'race';
     const taken = trip.mission === 'race' && trip.job === 0;
     this.note.write(`${taken}`, (g, w, h) => paintNote(g, w, h, RACES[0]!, 0, taken));
-    for (const [i, ship] of this.ships.entries()) {
-      ship.position.y = [OURS_AT, THEIRS_AT][i]!.y + Math.sin(time * 0.55 + i * 2) * 0.03;
+    for (const [i, { ship, y }] of this.ships.entries()) {
+      ship.position.y = y + Math.sin(time * 0.55 + i * 2) * 0.03;
       ship.rotation.x = Math.sin(time * 0.43 + i) * 0.008;
     }
   }

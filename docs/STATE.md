@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
-across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, boarded and walked about, but does nothing yet.
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 and R2 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
+across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen and boarded, and rides out a rising storm at anchor, but cannot be sailed or sunk yet.
 
 ## Running it
 
@@ -25,7 +25,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
 - Through an archway is the sailing wing, in plain shapes, with a board of its own. The board a job was taken from decides the vessel for the whole crew:
   its gangplank is lit and the other is roped off. Taking a job on the other board changes it, and clears anyone aboard back to the quay.
-- The sailing ship: main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest, at anchor on a flat sea. The bell by the
+- The sailing ship: an old, patched pirate ship with a main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest. She lies low at anchor in a real swell.
+  A minute after casting off the weather turns, and four minutes later it is night, with six-metre waves, foam, spray, rain and lightning. She heaves and tips, and slides goblins about; hold E to stay put. The bell by the
   cabin door takes the crew home. The gnomes' ship is moored across the water. Her barrel holds six spare goblins, and uses no air.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
@@ -160,7 +161,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   specks, jellies and shoals, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
   anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows four of the sub's lights, because every light costs the same wherever it is.
-- `aloft.ts` is the sailing ship and the sea round her, a third scene with its own pipeline, drawn while the camera is aboard her. `vessel.ts` builds both ships
+- `src/sim/ocean.ts` is the sea's surface: one formula of place, clock and how wild the weather is. `ride` floats a ship on it, and `lightning` is there too. `Sub.ship` carries
+  the clock, the weather and how she lies; nothing else about the sea is sent. `World.racing.weather` holds the weather still, for tests and pictures.
+- `aloft.ts` is the sailing ship and the air round her, a third scene with its own pipeline, drawn while the camera is aboard her. She stays level there, and its `world` group, with the sea, sky, rain
+  and spray, is tipped the other way. `swell.ts` draws the sea (and cuts the ship's shape out of it, so none shows in her rooms) and the rain, `weather.ts` the sky and lightning, and `spray.ts` the spray. `vessel.ts` builds both ships
   in code, and `wing.ts` is the dock's sailing wing.
 - Each room's timbers have a layer of their own (`roomLayer`), so a lantern redraws shadows only of the room it hangs in.
 - `subshell.ts` planks the hull and `art/rigging.py` makes everything fixed to it. `SUB.riding` is where its lamps hang.
@@ -181,6 +185,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
+- The storm has no sounds of its own yet, and nothing the waves throw aboard does anything until R3.
 - The ship and the sailing wing are plain shapes until R7. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.

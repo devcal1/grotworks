@@ -169,7 +169,7 @@ export class Timber {
       const count = Math.ceil((b - a) / step);
       return [...Array.from({ length: count + 1 }, (_, i) => a + ((b - a) * i) / count), ...edges].filter((n) => n >= a && n <= b).sort((x, y) => x - y);
     };
-    const us = lines(area.u0, area.u1, 0.5, holes.flatMap((q) => [q.u0, q.u1]));
+    const us = lines(area.u0, area.u1, Math.min(0.5, options.long?.[0] ?? 0.5), holes.flatMap((q) => [q.u0, q.u1]));
     const vs = lines(area.v0, area.v1, 0.4, holes.flatMap((q) => [q.v0, q.v1]));
     for (let i = 1; i < us.length; i++) for (let j = 1; j < vs.length; j++) {
       const [a, b, c, d] = [us[i - 1]!, us[i]!, vs[j - 1]!, vs[j]!];

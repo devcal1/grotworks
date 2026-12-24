@@ -305,10 +305,15 @@ export class World {
       suits: this.suits.map((s) => round(s)),
       trip: this.tripSent(),
       dials: this.dials,
-      ship: this.trip.mission === 'race' ? { ...this.racing.is } : null,
+      ship: this.trip.mission === 'race' ? this.shipSent() : null,
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
       loose: this.loose,
     };
+  }
+
+  private shipSent(): Ship {
+    const { is } = this.racing;
+    return { ...is, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4) };
   }
 
   private tripSent(): Trip {
@@ -438,6 +443,7 @@ export class World {
   private stepDock(): void {
     const { trip } = this;
     const V = TUNING.voyage;
+    this.mission.idle?.();
     const awake = [...this.players.values()].filter((p) => p.awake);
     const ashore = awake.filter((p) => p.x > ASHORE).length;
     if (trip.job < 0 || ashore === awake.length) return void (trip.going = null);
@@ -675,6 +681,8 @@ export class World {
 
   /** Settle towards however the water inside is pulling. */
   private lean(): void {
+    const { slope } = this.mission;
+    if (slope) return void Object.assign(this.slope, slope);
     const L = TUNING.lean;
     const { rooms } = this.level;
     const forward = this.volumes.reduce((sum, v, i) => sum + v * ((rooms[i]!.x0 + rooms[i]!.x1) / 2), 0);

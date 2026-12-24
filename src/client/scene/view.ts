@@ -8,6 +8,7 @@ import { type Body, eyeHeight, groundBelow } from '../../sim/movement.ts';
 import { launch } from '../../sim/craft.ts';
 import { fromSub, menace, Prowler } from '../../sim/hunter.ts';
 import type { Patch } from '../../sim/damage.ts';
+import type { Ship } from '../../sim/race.ts';
 import { laid } from '../../sim/loose.ts';
 import { roomAt, waterAt, surfaceMid } from '../../sim/water.ts';
 import { DIALS, type Player, type Sub } from '../../sim/world.ts';
@@ -50,7 +51,9 @@ const GLOOM = new THREE.Color('#120b12');
 const MURK = new THREE.Color('#07282c');
 /** How far the camera draws, in the sub and out of it. */
 const SEALIGHT = new THREE.Color('#5fb5ac');
-const FAR = { in: 60, out: 150 };
+const FAR = { in: 60, out: 150, aloft: 900 };
+/** How much of a ship's lean the horizon keeps out of. The rest tips the eye with her, as a goblin's own legs do. */
+const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: SubLevel): Sub => ({
   levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS }, ship: null,
@@ -378,12 +381,13 @@ export class View {
       this.camera.rotation.set(-0.08, -1.22 + Math.sin(time * 0.15) * 0.06, 0);
       this.floor = null;
     }
-    if (!this.abroad) this.sway(time);
+    if (this.sailing && given.ship) this.heave(given.ship);
+    else if (!this.abroad) this.sway(time);
     this.camera.updateMatrixWorld();
     if (!racing) this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt);
     this.showHands(self, given, time, dt);
     this.wear(self, sub, time, dt);
-    const far = this.abroad || this.sailing ? FAR.out : FAR.in;
+    const far = this.sailing ? FAR.aloft : this.abroad ? FAR.out : FAR.in;
     if (this.camera.far !== far) {
       this.camera.far = far;
       this.camera.updateProjectionMatrix();
@@ -452,6 +456,12 @@ export class View {
     this.camera.position.x += Math.sin(time * 71) * shake * 0.5;
     this.camera.position.y += Math.sin(time * 83 + 1) * shake;
     this.camera.position.z += Math.sin(time * 67 + 2) * shake * 0.5;
+  }
+
+  /** Aboard a ship the horizon stays nearly level, and it is she who tips. */
+  private heave(ship: Ship): void {
+    this.tilt.setFromEuler(new THREE.Euler(-ship.roll * SEALEGS, 0, -ship.pitch * SEALEGS));
+    this.camera.quaternion.premultiply(this.tilt);
   }
 
   /** Every ear turns to the side a call came from. */

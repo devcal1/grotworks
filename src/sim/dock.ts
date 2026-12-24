@@ -16,8 +16,10 @@ export type MissionKind = 'dive' | 'race';
 export interface Berth { x: number; notes: { x: number; y: number; z: number }[]; plank: { x: number; y: number; z: number } }
 
 export const DOCK = { x: 200, x0: 193.6, x1: 206.4, z0: -3.4, z1: 3.4, plank: 202 };
-/** The sailing wing carries on eastwards along the same quay. Its gangplank is longer, for the ship stands higher. */
-export const WING = { x: 218, x0: 206.7, x1: 231.5, plank: 226, steps: 9, tread: 0.42 };
+/** The sailing wing carries on eastwards along the same quay. Its gangplank barely climbs, for the ship lies low. */
+export const WING = { x: 218, x0: 206.7, x1: 231.5, plank: 226, steps: 9, tread: 0.42, rise: 0.056 };
+/** How high its end is. */
+export const GANGWAY = WING.steps * WING.rise;
 /** The way between them. */
 export const ARCH = { z0: -0.9, z1: 1.9, top: 2.9 };
 
@@ -30,7 +32,7 @@ export const BERTHS: Record<MissionKind, Berth> = {
   race: {
     x: WING.x,
     notes: [{ x: WING.x, y: 1.25, z: DOCK.z0 + 0.04 }],
-    plank: { x: WING.plank, y: 2.4, z: DOCK.z1 + WING.steps * WING.tread + 0.3 },
+    plank: { x: WING.plank, y: GANGWAY + 0.6, z: DOCK.z1 + WING.steps * WING.tread + 0.3 },
   },
 };
 
@@ -71,10 +73,10 @@ const SHORE: Box[] = [
   box('quay', WING.x1, 0, z0, WING.x1 + 0.3, 4, z1),
   box('rope', WING.x0, 0, z1 - 0.1, WING.plank - 0.65, 1.1, z1),
   box('rope', WING.plank + 0.65, 0, z1 - 0.1, WING.x1, 1.1, z1),
-  ...Array.from({ length: WING.steps }, (_, i) => box('plank', WING.plank - 0.55, -0.3, z1 + i * WING.tread, WING.plank + 0.55, 0.2 * (i + 1), z1 + (i + 1) * WING.tread)),
-  box('rope', WING.plank - 0.65, 0, z1, WING.plank - 0.55, 3, z1 + LONG + 0.1),
-  box('rope', WING.plank + 0.55, 0, z1, WING.plank + 0.65, 3, z1 + LONG + 0.1),
-  box('rope', WING.plank - 0.65, 0, z1 + LONG, WING.plank + 0.65, 3, z1 + LONG + 0.1),
+  ...Array.from({ length: WING.steps }, (_, i) => box('plank', WING.plank - 0.55, -0.3, z1 + i * WING.tread, WING.plank + 0.55, WING.rise * (i + 1), z1 + (i + 1) * WING.tread)),
+  box('rope', WING.plank - 0.65, 0, z1, WING.plank - 0.55, 2, z1 + LONG + 0.1),
+  box('rope', WING.plank + 0.55, 0, z1, WING.plank + 0.65, 2, z1 + LONG + 0.1),
+  box('rope', WING.plank - 0.65, 0, z1 + LONG, WING.plank + 0.65, 2, z1 + LONG + 0.1),
   standing('barrel', WING.x1 - 0.6, 0, -2.8, 0.62, 0.85, 0.62),
   standing('barrel', WING.x1 - 1.3, 0, -2.95, 0.62, 0.85, 0.62),
   standing('crate', WING.x0 + 0.8, 0, -2.7, 1.1, 0.9, 1.1),

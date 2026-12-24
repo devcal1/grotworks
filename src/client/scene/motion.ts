@@ -1,7 +1,7 @@
 import type { Craft } from '../../sim/craft.ts';
 
 /** A value on a spring. */
-class Spring {
+export class Spring {
   at = 0;
   speed = 0;
   step(target: number, dt: number, stiff: number, damp: number): void {
