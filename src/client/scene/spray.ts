@@ -57,6 +57,22 @@ export class Spray {
     if (this.live.length < MOST) this.live.push(d);
   }
 
+  /** A bucketful, thrown one way from a place, both in the ship's coordinates. */
+  splash(from: THREE.Vector3, way: THREE.Vector3, out: THREE.Matrix4): void {
+    const at = from.clone().applyMatrix4(out);
+    const go = way.clone().transformDirection(out);
+    const any = (low: number, high: number) => low + Math.random() * (high - low);
+    for (let i = 0; i < 60; i++) {
+      const power = any(2, 5.5);
+      const fine = Math.random() < 0.25;
+      this.throw({
+        x: at.x + any(-0.1, 0.1), y: at.y + any(-0.1, 0.1), z: at.z + any(-0.1, 0.1),
+        vx: go.x * power + any(-0.6, 0.6), vy: go.y * power + any(0.2, 1.7), vz: go.z * power + any(-0.6, 0.6),
+        size: fine ? any(0.25, 0.5) : any(0.05, 0.16), age: 0, life: any(0.4, 0.95), thick: fine ? any(0.15, 0.3) : any(0.6, 1),
+      });
+    }
+  }
+
   update(ship: Ship, out: THREE.Matrix4, dt: number): void {
     const { clock, storm: wild } = ship;
     // The sea's clock, not the page's, so it hangs still when the sea does.
@@ -70,7 +86,7 @@ export class Spray {
 
     for (const [i, [x, side]] of SIDES.entries()) {
       at.set(x, FLOAT, side * (SHEER.halfAt(x, FLOAT) + 0.25)).applyMatrix4(out);
-      const up = seaAt(ship.x + at.x, ship.z + at.z, clock, wild) - at.y;
+      const up = seaAt(ship.x + at.x, ship.z + at.z, clock, wild, ship.rogue) - at.y;
       const rush = step > 0 ? (up - this.was[i]!) / Math.max(step, 0.008) : 0;
       this.was[i] = up;
       const hard = rush * (x > 5 ? 1.35 : 0.8) - 1.1;
@@ -98,7 +114,7 @@ export class Spray {
       if (Math.random() > step * 60) continue;
       const press = PEAKED * WAVES.reduce((sum, w) => sum + heightOf(w, wild) * w.k * Math.cos(w.k * (w.x * (ship.x + x) + w.z * (ship.z + z)) - w.w * clock + w.phase), 0);
       if (press < 0.36) continue;
-      this.throw({ x, y: seaAt(ship.x + x, ship.z + z, clock, wild) + 0.15, z, vx: WIND.x * any(6, 12), vy: any(0.3, 1.8), vz: WIND.z * any(6, 12), size: any(0.8, 2.4), age: 0, life: any(0.7, 1.6), thick: any(0.12, 0.34) });
+      this.throw({ x, y: seaAt(ship.x + x, ship.z + z, clock, wild, ship.rogue) + 0.15, z, vx: WIND.x * any(6, 12), vy: any(0.3, 1.8), vz: WIND.z * any(6, 12), size: any(0.8, 2.4), age: 0, life: any(0.7, 1.6), thick: any(0.12, 0.34) });
     }
 
     let n = 0;

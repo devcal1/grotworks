@@ -99,7 +99,8 @@ test('a goblin with hold of something keeps its feet in the storm, and one witho
     const world = new World({ random: () => 0.5 });
     const p = world.addPlayer();
     world.choose('race');
-    world.racing.weather = 1;
+    // Only the lean of her, with no waves to sweep the deck.
+    Object.assign(world.racing, { weather: 1, breaking: false });
     Object.assign(p, SHIP.spawns[0]);
     let [seq, far] = [0, 0];
     for (let i = 0; i < 30 / STEP; i++) {

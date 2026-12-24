@@ -4,9 +4,12 @@ import {
   positionView, positionWorld, screenUV, sin, smoothstep, texture, uniform, uv, vec2, vec3, viewportDepthTexture, viewportSharedTexture,
 } from 'three/tsl';
 import { DOOR, type Hatch, type Level, type Room, reachOf } from '../../sim/level.ts';
-import { brimming, type Flooding, heightAt, type Passage, passages, running, shutAt, surfaceMid, waterAt } from '../../sim/water.ts';
+import { brimming, covered, type Flooding, heightAt, type Passage, passages, running, shutAt, surfaceMid, waterAt } from '../../sim/water.ts';
 import { Falls } from './falls.ts';
 import { noiseTexture } from './noise.ts';
+import { DECKS } from '../../sim/ship.ts';
+import { beamHere } from './swell.ts';
+import { flash, storm } from './weather.ts';
 
 type Scalar = THREE.Node<'float'>;
 type Pair = THREE.Node<'vec2'>;
@@ -36,9 +39,10 @@ const runs = [0, 1].map((which) => uniform(new THREE.Vector3()).onObjectUpdate((
 /** The floor and ceiling of whichever room it is in. A sloping surface runs on through both, and must not be seen there. */
 const between = uniform(new THREE.Vector2(-99, 99)).onObjectUpdate(({ object }) => (object?.userData.between as THREE.Vector2 | undefined) ?? ANYWHERE);
 const ANYWHERE = new THREE.Vector2(-99, 99);
+const aboard = () => positionWorld.z.abs().lessThan(beamHere(positionWorld).add(0.06));
 const inside = () => positionWorld.y.greaterThan(between.x).and(positionWorld.y.lessThan(between.y)).select(float(1), float(0));
 
-/** All the water inside the sub: a surface in every room, one in every doorway, what pours between decks, and its underside. */
+/** All the water inside a vessel: a surface in every room, one in every doorway, what pours between decks, and its underside. */
 export class Flood {
   readonly group = new THREE.Group();
   private readonly level: Level;
@@ -58,7 +62,8 @@ export class Flood {
     this.halves = level.rooms.map(reachOf);
     this.falls = new Falls(level);
     this.group.add(this.falls.group);
-    const material = waterMaterial();
+    // Under a ship's curved side, flat sheets would stick out through her planks.
+    const material = waterMaterial(level.kind === 'ship');
     this.surfaces = level.rooms.map((room, i) => {
       const mesh = new THREE.Mesh(surfaceGeometry(level, room, i), material);
       mesh.position.set((room.x0 + room.x1) / 2, room.floor, 0);
@@ -80,7 +85,7 @@ export class Flood {
       mesh.userData.lamps = [lamps[h.rooms[0]]![0], lamps[h.rooms[1]]![0]].filter(Boolean);
       return mesh;
     });
-    this.under = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), undersideMaterial());
+    this.under = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), undersideMaterial(level.kind === 'ship'));
     this.under.visible = false;
     this.under.userData.between = new THREE.Vector2(-99, 99);
     this.spouts = passages(level, level.hatches.map(() => true)).map((way, i) => {
@@ -112,7 +117,7 @@ export class Flood {
     }
     // Water landing from a ladder's hole spreads out too, and is drawn to the next one.
     for (const o of this.level.openings) {
-      if (o.rooms[0] === o.rooms[1] || brimming(this.level, state.levels, o)) continue;
+      if (o.rooms[0] === o.rooms[1] || brimming(this.level, state.levels, o) || covered(this.level, state.open, o)) continue;
       const [x, z] = [(o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2];
       const deep = heightAt(this.level, state, o.rooms[1], x, z) - o.y1;
       if (deep < 0.01) continue;
@@ -151,11 +156,11 @@ export class Flood {
       mesh.visible = !diver && y > rooms[i]!.floor + 0.012 && y < rooms[i]!.ceiling - 0.01;
     }
     this.stream(state, !!diver);
-    this.falls.update(now, state.levels, (r, x, z) => heightAt(this.level, state, r, x, z), !!diver);
+    this.falls.update(now, state.levels, state.open, (r, x, z) => heightAt(this.level, state, r, x, z), !!diver);
     for (const [i, o] of openings.entries()) {
       const above = this.surfaces[o.rooms[1]]!;
       const plug = this.plugs[i]!;
-      plug.visible = o.rooms[0] !== o.rooms[1] && above.visible && brimming(this.level, state.levels, o);
+      plug.visible = o.rooms[0] !== o.rooms[1] && above.visible && (brimming(this.level, state.levels, o) || covered(this.level, state.open, o));
       if (!plug.visible) continue;
       // It rocks as part of the surface round it.
       const [dx, dz] = [plug.position.x - above.position.x, plug.position.z];
@@ -284,19 +289,19 @@ function shapeSheet(g: THREE.BufferGeometry, h: Hatch, [low, high]: [number, num
 }
 
 /** The surface seen by someone beneath it: a dim, shifting mirror. */
-function undersideMaterial(): THREE.Material {
+function undersideMaterial(sheer: boolean): THREE.Material {
   const material = new THREE.MeshBasicNodeMaterial();
   const flat = positionWorld.xz;
   const slow = texture(noiseTexture(), flat.mul(0.13).add(vec2(time.mul(0.013), time.mul(0.009))));
   const quick = texture(noiseTexture(), flat.mul(0.4).add(slow.rg.mul(0.2)).sub(vec2(time.mul(0.017), 0)));
   const veins = smoothstep(0.62, 0.95, quick.g).mul(slow.r);
   material.colorNode = mix(color('#06262b'), color('#3f9a90'), veins.mul(0.7).add(slow.b.mul(0.15)));
-  material.maskNode = inside().greaterThan(0.5);
+  material.maskNode = sheer ? inside().greaterThan(0.5).and(aboard()) : inside().greaterThan(0.5);
   return material;
 }
 
 /** Standing floodwater: murky teal, with painted ripples and torn foam wherever it meets something. */
-function waterMaterial(): THREE.Material {
+function waterMaterial(sheer: boolean): THREE.Material {
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   const noise = noiseTexture();
   const flat = positionWorld.xz;
@@ -347,6 +352,8 @@ function waterMaterial(): THREE.Material {
     const patch = texture(noise, flat.mul(vec2(0.07, 0.11)).add(slope.mul(0.01)).add(vec2(time.mul(0.003), 0))).r;
     const tone = smoothstep(0.38, 0.62, patch);
     let lit: THREE.Node<'vec3'> = vec3(0.16, 0.15, 0.24);
+    // On an open deck there is the sky, such as it is.
+    if (sheer) lit = lit.add(mix(vec3(0.62, 0.6, 0.6), vec3(0.34, 0.44, 0.46), storm).add(flash.mul(0.8)).mul(smoothstep(DECKS.top - 0.05, DECKS.top, positionWorld.y)).mul(smoothstep(-5.1, -5, positionWorld.x)));
     let glint: THREE.Node<'vec3'> = vec3(0);
     const mirror = view.reflect(normal).toVar();
     const facing = vec2(view.x, view.z).normalize().toVar();
@@ -407,5 +414,6 @@ function waterMaterial(): THREE.Material {
   });
   material.colorNode = surface();
   material.opacityNode = inside();
+  if (sheer) material.maskNode = aboard();
   return material;
 }

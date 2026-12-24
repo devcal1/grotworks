@@ -52,6 +52,9 @@ export interface Opening extends Omit<Box, 'kind'> {
   rooms: [number, number];
 }
 
+/** What shuts an opening: neither goblins nor water get past it. `opening` is which. */
+export interface Cover extends Omit<Box, 'kind'> { opening: number }
+
 /** A grating low in a wall with no door, which nobody can shut. `rooms` are aft and forward of it. */
 export interface Drain extends Omit<Box, 'kind'> { rooms: [number, number] }
 
@@ -77,6 +80,8 @@ interface Vessel {
   rooms: Room[];
   hatches: Hatch[];
   openings: Opening[];
+  /** Covers come after hatches wherever there is a list of which are open. */
+  covers: Cover[];
   drains: Drain[];
   ladders: Ladder[];
   panels: Panel[];
@@ -120,6 +125,8 @@ export interface SubLevel extends Vessel {
 /** See ship.ts. */
 export interface ShipLevel extends Vessel {
   kind: 'ship';
+  /** Coils of rope at the rail, for whoever falls overboard. */
+  lines: { x: number; y: number; z: number }[];
   /** Rung to go home. */
   bell: { x: number; y: number; z: number };
   mast: { x: number; z: number; top: number };
@@ -300,6 +307,7 @@ export const SUB: SubLevel = {
     opening([2, 2], AFT, MID),
     opening([2, 5], AFT, TOP),
   ],
+  covers: [],
   // Either side of the suits, between the engine room and the lock, which have no door between them.
   drains: [-1, 1].map((side) => ({ rooms: [2, 3], x0: -2.4, x1: -2.1, y0: LOW, y1: LOW + 0.24, z0: side < 0 ? -2.05 : 1.62, z1: side < 0 ? -1.62 : 2.05 })),
   ladders: [

@@ -150,10 +150,10 @@ export class Goblin {
     rig.bone('head').scale.setScalar(suited ? SQUEEZE : 1);
     for (const { side } of this.ears) rig.bone(`ear${side}`).scale.setScalar(suited ? 0.001 : 1);
     this.lantern.group.visible = suited && (p.out || p.lamp);
-    this.swim = ease(this.swim, p.out && !p.dead ? 1 : 0, 3, dt);
+    this.swim = ease(this.swim, (p.out || p.adrift) && !p.dead ? 1 : 0, 3, dt);
 
     const climbing = p.climbing > 0;
-    const speed = climbing || p.dead || p.out ? 0 : Math.hypot(p.vx, p.vz);
+    const speed = climbing || p.dead || p.out || p.adrift ? 0 : Math.hypot(p.vx, p.vz);
     const ahead = -Math.sin(p.yaw) * p.vx - Math.cos(p.yaw) * p.vz;
     const left = -Math.cos(p.yaw) * p.vx + Math.sin(p.yaw) * p.vz;
     const back = ahead < -0.15 * speed ? -1 : 1;
@@ -162,14 +162,14 @@ export class Goblin {
     this.squat = ease(this.squat, p.crouched ? 1 : 0, 13, dt);
     this.sleep = ease(this.sleep, p.awake ? 0 : 1, 4, dt);
     this.landed = 0;
-    if (p.out) this.fall = 0;
+    if (p.out || p.adrift) this.fall = 0;
     else if (!p.grounded && p.ladder < 0) this.fall = Math.max(0, -p.vy);
     else if (this.fall > 0) {
       this.landed = this.fall > 2 ? this.fall : 0;
       this.fall = 0;
     }
     // Only a real jump or fall throws the arms up, not the lip of a step.
-    this.air = ease(this.air, p.grounded || climbing || p.ladder >= 0 || p.out ? 0 : 1, p.grounded ? 16 : 11, dt);
+    this.air = ease(this.air, p.grounded || climbing || p.ladder >= 0 || p.out || p.adrift ? 0 : 1, p.grounded ? 16 : 11, dt);
 
     // One stride position shared by every gait, so blending between them keeps feet in step.
     const cycle = THREE.MathUtils.lerp(THREE.MathUtils.lerp(STRIDE.walk, STRIDE.run, this.running), STRIDE.creep, this.squat);

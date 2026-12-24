@@ -15,6 +15,8 @@ export interface Loose {
   vx: number; vy: number; vz: number;
   /** Who threw it, until it lands. Browsers are not told. */
   thrown: number;
+  /** A bucket with water in it. */
+  full: boolean;
   /** Lying still, so there is little to work out. Browsers are not told. */
   still: boolean;
 }
@@ -48,7 +50,7 @@ export const SHAPE: Record<LooseKind, Shape> = {
 };
 
 export const laid = (item: { kind: LooseKind; x: number; y: number; z: number }, i: number): Loose =>
-  ({ ...item, yaw: i * 2.1, afloat: false, by: 0, vx: 0, vy: 0, vz: 0, thrown: 0, still: false });
+  ({ ...item, yaw: i * 2.1, afloat: false, by: 0, vx: 0, vy: 0, vz: 0, thrown: 0, full: false, still: false });
 
 /** Where a carried thing is: hugged to the chest. */
 export function carriedAt(p: { x: number; y: number; z: number; yaw: number; crouched: boolean }, kind: LooseKind): { x: number; y: number; z: number } {
@@ -58,7 +60,7 @@ export function carriedAt(p: { x: number; y: number; z: number; yaw: number; cro
 }
 
 /** Can a goblin go on carrying something? */
-export const canCarry = (p: Body & { dead?: unknown }) => !p.out && !p.lock && !p.dead && p.down === 0 && p.climbing === 0 && p.post < 0;
+export const canCarry = (p: Body & { dead?: unknown }) => !p.out && !p.adrift && !p.lock && !p.dead && p.down === 0 && p.climbing === 0 && p.post < 0;
 
 /** Send it off the way its carrier is looking, a little upwards. */
 export function hurl(item: Loose, p: Body & { id: number }): void {
@@ -227,9 +229,9 @@ export function stepLoose(items: Loose[], bodies: (Body & { id: number; dead?: u
 
 /** A thing's place and state as a few whole numbers, since there are dozens of them in every snapshot. */
 export const packLoose = (items: Loose[]): number[] =>
-  items.flatMap((l) => (l.by === BURNT ? [0, 0, 0, 0, -1] : [Math.round(l.x * 100), Math.round(l.y * 100), Math.round(l.z * 100), Math.round(l.yaw * 100), l.by * 2 + Number(l.afloat)]));
+  items.flatMap((l) => (l.by === BURNT ? [0, 0, 0, 0, -1] : [Math.round(l.x * 100), Math.round(l.y * 100), Math.round(l.z * 100), Math.round(l.yaw * 100), l.by * 4 + Number(l.full) * 2 + Number(l.afloat)]));
 
 export const unpackLoose = (kinds: { kind: LooseKind }[], packed: number[]): Loose[] => kinds.map(({ kind }, i) => {
   const [x, y, z, yaw, state] = packed.slice(i * 5, i * 5 + 5) as [number, number, number, number, number];
-  return { kind, x: x / 100, y: y / 100, z: z / 100, yaw: yaw / 100, afloat: state > 0 && state % 2 === 1, by: state < 0 ? BURNT : state >> 1, vx: 0, vy: 0, vz: 0, thrown: 0, still: false };
+  return { kind, x: x / 100, y: y / 100, z: z / 100, yaw: yaw / 100, afloat: state > 0 && state % 2 === 1, by: state < 0 ? BURNT : state >> 2, full: state > 0 && (state & 2) > 0, vx: 0, vy: 0, vz: 0, thrown: 0, still: false };
 });

@@ -491,6 +491,51 @@ export const TUNING = {
     buildSeconds: 240,
     /** How much of the deck's true lean pulls at goblins and loose things. */
     tips: 0.8,
+    /** Metres she settles for each tonne of water in her. */
+    settles: 0.0075,
+    /** How freely the sea comes over her low sides, how freely it runs off again, and through the slots at the deck's edge. */
+    ships: 2.5,
+    /** Metres higher than the sea itself that its splashing reaches in the worst weather. */
+    splash: 0.86,
+    sheds: 1.7,
+    scuppers: 0.9,
+    /** A wave this deep over her side throws open the covers near it. Shut, each still lets this many tonnes a second through under a metre of water. */
+    bursts: 1.1,
+    seams: 0.12,
+    /** The same by how many are aboard, one to four. */
+    crewed: [0.65, 0.78, 1, 1.1],
+    /** How often leaks come, against the sub. The storm strains her as depth does the sub. */
+    leaks: 0.8,
+    /** Share of the gun deck that is full when she founders, how fast she then goes down, and seconds until she has gone. */
+    founders: 0.8,
+    sinks: 0.55,
+    sinkSeconds: 9,
+    /** A wave this far over her side sweeps goblins off their feet: metres a second, more for each metre, the most, and seconds on their backs. */
+    sweep: { at: 0.4, speed: 3, perMetre: 3, most: 7.5, seconds: 1.5 },
+    /** How near the rail or the mast one must be to hang on to it. */
+    grasp: 0.75,
+    /** Overboard: metres a second one is carried off and can paddle, and how far away is lost for good. */
+    drift: 1.15,
+    paddle: 0.6,
+    lost: 30,
+    /** How deep one floats out there, thrashing: higher than in a flooded room. */
+    bobs: 0.66,
+    /** The ropes at the rail: how far one can be thrown, seconds until it is there, and metres a second hauled by each goblin. */
+    rope: { reach: 26, throwSeconds: 0.9, haul: 3.4, slack: 0.5 },
+  },
+  /** For bailing. */
+  bucket: {
+    /** Tonnes one holds. They are goblin buckets. */
+    holds: 2.5,
+    /** How deep the water must stand to fill it, how far a throw of it goes, and seconds between doing either. */
+    dips: 0.1,
+    flies: 1.9,
+    seconds: 0.45,
+    /** What it does to a friend's face. */
+    downSeconds: 1,
+    push: 3,
+    /** How far a goblin can hand something on, which is far enough up a ladder's hole. */
+    passes: 2.6,
   },
   /** The open sea, for ships. See ocean.ts. */
   ocean: {
@@ -510,6 +555,12 @@ export const TUNING = {
     peaked: 0.8,
     /** How briskly a ship answers in each way, in radians a second, and how soon she settles. */
     ride: { y: { quick: 5, damp: 0.45 }, pitch: { quick: 4.5, damp: 0.45 }, roll: { quick: 3, damp: 0.35 } },
+    /**
+     * Rogue waves: how wild the weather must be, seconds until the first and between the rest, how long
+     * before it strikes one can be seen, how high, how long from front to back and side to side, how
+     * fast, and how far to either side of dead ahead one may come from.
+     */
+    rogue: { from: 0.5, first: 20, every: [55, 95], warning: 17, high: 5.2, long: 11, broad: 95, speed: 15, aside: 0.8 },
     /** No flashes in weather milder than this. Then one at most in so many seconds, and how often there is one. */
     lightning: { from: 0.45, every: 7, often: 0.8 },
   },

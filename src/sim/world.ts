@@ -18,9 +18,10 @@ import type { Mission } from './mission.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
 import { Racing, type Ship } from './race.ts';
 import { holdToRepair, type Repair } from './repair.ts';
-import { findTarget } from './use.ts';
+import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
+import { findTarget, type Outlook } from './use.ts';
 import { blankTally, type Tally, type Trip, Voyage } from './voyage.ts';
-import { crammed, flow, roomAt, type Flooding, levelOf, shutBox, surroundings, type Slope } from './water.ts';
+import { covered, crammed, flow, lidBox, roomAt, type Flooding, levelOf, shutBox, surroundings, type Slope } from './water.ts';
 
 export interface Player extends Body {
   id: number;
@@ -33,7 +34,7 @@ export interface Player extends Body {
   /** Last input applied, so the player's browser knows which predictions are settled. */
   seq: number;
   /** What its hands are doing. */
-  task: 'hammer' | 'station' | 'carry' | null;
+  task: 'hammer' | 'station' | 'carry' | 'hold' | null;
   /** How far through heaving a hatch it is, 0 to 1. */
   work: number;
   /** 1 with full lungs, 0 is death. */
@@ -49,8 +50,8 @@ export interface Player extends Body {
   jab: number;
 }
 
-/** What opened a leak: old age, the weight of the sea, a rock, the hunter, or an octopus. */
-export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms';
+/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, or a storm. */
+export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves';
 
 /** How one of the pumps is doing. */
 export interface Pumping {
@@ -90,6 +91,8 @@ export interface Loss {
   worst: { room: number; tonnes: number; seconds: number; mended: boolean; by: Harm } | null;
   /** Brass that was in the hold. */
   sunk: number;
+  /** Tonnes of sea that came over the ship's sides. */
+  shipped: number;
   /** Who has asked for another dive, and whether anyone would sooner go back to the dock. */
   ready: number[];
   ashore: boolean;
@@ -219,7 +222,7 @@ export class World {
     this.random = random;
     this.repair = repair;
     this.undersea = new Diving(this, random);
-    this.racing = new Racing(this);
+    this.racing = new Racing(this, random);
     this.around = this.fit();
     if (docked) this.voyage.is.phase = 'dock';
   }
@@ -227,7 +230,7 @@ export class World {
   /** A vessel dry and whole, with everything in its place. */
   private fit(): Surroundings {
     const { level } = this;
-    this.open = level.hatches.map(() => true);
+    this.open = [...level.hatches, ...level.covers].map(() => true);
     this.volumes = level.rooms.map(() => 0);
     this.cranks = level.pumps.map(() => 0);
     this.pumps = level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 }));
@@ -249,7 +252,7 @@ export class World {
     const { spawns } = this.level.dock;
     for (const p of this.players.values()) {
       if (this.trip.phase !== 'dock' || (p.x > ASHORE && onQuay(p))) continue;
-      Object.assign(p, spawns[p.look % spawns.length]!, { vx: 0, vy: 0, vz: 0, grounded: true, crouched: false, pitch: 0, post: -1, ladder: -1, load: 0 });
+      Object.assign(p, spawns[p.look % spawns.length]!, { vx: 0, vy: 0, vz: 0, grounded: true, crouched: false, pitch: 0, post: -1, ladder: -1, load: 0, adrift: false });
       this.rest(p);
     }
   }
@@ -284,7 +287,7 @@ export class World {
   }
 
   flooding(): Flooding {
-    return { open: this.open, slope: { x: round(this.slope.x, 1e4), z: round(this.slope.z, 1e4) }, levels: this.level.rooms.map((r, i) => round(levelOf(r, this.volumes[i]!), 1e4)) };
+    return { open: this.open, slope: { x: round(this.slope.x, 1e4), z: round(this.slope.z, 1e4) }, levels: this.level.rooms.map((r, i) => round(levelOf(r, this.volumes[i]!), 1e4)), ...(this.trip.mission === 'race' && { drift: this.racing.drift }) };
   }
 
   /** What browsers are sent. Rounded, because most of a long number is wasted on the wire. */
@@ -313,7 +316,7 @@ export class World {
 
   private shipSent(): Ship {
     const { is } = this.racing;
-    return { ...is, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4) };
+    return { ...is, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
   }
 
   private tripSent(): Trip {
@@ -333,7 +336,7 @@ export class World {
     const player: Player = {
       id: this.nextId++, look, name: '', awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
-      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
+      yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
       task: null, work: 0, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0,
     };
     this.players.set(player.id, player);
@@ -403,7 +406,7 @@ export class World {
   /** Everything lying about, being carried or in the air, and whoever is in the way. */
   private stepThings(): void {
     const T = TUNING.throwing;
-    for (const { item, id, speed, vx, vz } of stepLoose(this.loose, [...this.players.values()].filter((p) => !p.out), this.around, this.tick * STEP)) {
+    for (const { item, id, speed, vx, vz } of stepLoose(this.loose, [...this.players.values()].filter((p) => !p.out && !p.adrift), this.around, this.tick * STEP)) {
       this.racket += speed * T.noise * (SHAPE[item.kind].heavy ? 1.6 : 1);
       const hit = id !== null && this.players.get(id);
       if (!hit || (this.mercy.get(hit.id) ?? 0) > 0) continue;
@@ -414,6 +417,7 @@ export class World {
       this.mercy.set(hit.id, hit.down + Math.round(TUNING.leaks.mercySeconds / STEP));
       this.rest(hit);
     }
+    for (const l of this.loose) if (l.full && !l.by) this.spill(l, l);
     for (const p of this.players.values()) if (p.load === 4 && !this.loose.some((l) => l.by === p.id)) p.load = 0;
   }
 
@@ -421,22 +425,82 @@ export class World {
   private carry(player: Player, item: Loose, buttons: number): void {
     this.rest(player);
     player.task = 'carry';
-    player.load = SHAPE[item.kind].heavy ? 4 : 0;
+    player.load = SHAPE[item.kind].heavy || item.full ? 4 : 0;
     if (buttons & BUTTON.throw) {
+      if (item.kind === 'bucket' && this.level.kind === 'ship' && this.bail(player, item)) return;
       hurl(item, player);
       player.load = 0;
       return this.rest(player);
     }
     if (!(buttons & BUTTON.use) || this.spent.has(player.id)) return;
     this.spent.add(player.id);
-    const target = findTarget(this.level, this.leaks, player, { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose, octopuses: this.octopuses.all });
+    const target = findTarget(this.level, this.leaks, player, this.outlook(player));
     player.load = 0;
     this.rest(player);
     if (target?.kind === 'burn') {
       item.by = BURNT;
       this.craft.fire = Math.min(1, this.craft.fire + SHAPE[item.kind].burns!);
       this.did(player).stoked++;
+    } else if (target?.kind === 'pass') {
+      item.by = target.id;
+      // Whatever E was doing for its new owner, it is not putting this down.
+      this.spent.add(target.id);
     } else Object.assign(item, { by: 0, still: false, vx: player.vx, vy: 0, vz: player.vz });
+  }
+
+  /** What one goblin knows of everything it might lay hands on. */
+  private outlook(player: Player): Outlook {
+    return { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()] };
+  }
+
+  /** When each goblin last filled or emptied a bucket. */
+  private readonly dipped = new Map<number, number>();
+  /** A click with a bucket: fill it from the water one stands in, or throw what is in it. False if there is neither, and the bucket itself goes. */
+  private bail(p: Player, item: Loose): boolean {
+    const B = TUNING.bucket;
+    if ((this.tick - (this.dipped.get(p.id) ?? -Infinity)) * STEP < B.seconds) return true;
+    const room = roomAt(this.level, p.x, p.y, p.z);
+    if (!item.full) {
+      if (room < 0 || this.volumes[room]! < B.holds || this.around.waterAt(p.x, p.y, p.z) - p.y < B.dips) return false;
+      this.volumes[room]! -= B.holds;
+    }
+    this.dipped.set(p.id, this.tick);
+    item.full = !item.full;
+    p.load = item.full ? 4 : 0;
+    if (item.full) return true;
+    // Whoever is in the way gets it first.
+    const [sin, cos] = [-Math.sin(p.yaw), -Math.cos(p.yaw)];
+    for (const q of this.players.values()) {
+      const [dx, dz] = [q.x - p.x, q.z - p.z];
+      const far = Math.hypot(dx, dz);
+      if (q === p || q.dead || q.adrift || far > B.flies + 0.3 || Math.abs(q.y - p.y) > 1.2 || dx * sin + dz * cos < far * 0.85) continue;
+      if (this.floor(q, B.downSeconds, sin * B.push, cos * B.push)) this.did(p).pelted++;
+    }
+    const lands = { x: p.x + sin * B.flies, y: p.y, z: p.z + cos * B.flies };
+    const aloft = p.y > DECKS.top - 0.1 && (room < 0 || room === OPEN_DECK);
+    if (aloft && Math.abs(lands.z) > SHEER.halfAt(lands.x, DECKS.top)) this.did(p).bailed++;
+    else this.spill({ full: false }, aloft ? lands : p);
+    return true;
+  }
+
+  /** A bucketful let go aboard. On deck it runs straight back below. */
+  private spill(bucket: { full: boolean }, at: { x: number; y: number; z: number }): void {
+    bucket.full = false;
+    const { level } = this;
+    let room = roomAt(level, at.x, at.y, at.z);
+    if (room < 0) room = OPEN_DECK;
+    if (room === OPEN_DECK && level.covers.some((c) => !covered(level, this.open, level.openings[c.opening]!))) room = GUNS;
+    this.volumes[room]! += TUNING.bucket.holds;
+  }
+
+  /** Knock a goblin off its feet, unless it has only just got up. */
+  floor(p: Player, seconds: number, vx: number, vz: number): boolean {
+    if ((this.mercy.get(p.id) ?? 0) > 0) return false;
+    if (!p.dead) this.did(p).floored++;
+    Object.assign(p, { post: -1, down: Math.round(seconds / STEP), vx: p.vx + vx, vz: p.vz + vz });
+    this.mercy.set(p.id, p.down + Math.round(TUNING.leaks.mercySeconds / STEP));
+    this.rest(p);
+    return true;
   }
 
   /** Waiting to cast off: a job taken, and goblins aboard. */
@@ -489,7 +553,7 @@ export class World {
         continue;
       }
       if (p.climbing > 0) continue;
-      const cause = this.mission.breathe(p, headUnder(p, this.around.waterAt(p.x, p.y, p.z)));
+      const cause = this.mission.breathe(p, !p.adrift && headUnder(p, this.around.waterAt(p.x, p.y, p.z)));
       if (cause) this.kill(p, cause);
     }
     if (this.loss) return;
@@ -516,7 +580,7 @@ export class World {
     p.lock = 0;
     if (p.suit >= 0) this.suits[p.suit] = 0;
     this.rest(p);
-    this.deaths.push({ look: p.look, cause, room: p.out ? -2 : roomAt(this.level, p.x, p.y, p.z), at: Math.round(this.seconds) });
+    this.deaths.push({ look: p.look, cause, room: p.out || p.adrift ? -2 : roomAt(this.level, p.x, p.y, p.z), at: Math.round(this.seconds) });
   }
 
   /** A new goblin for a dead one's player, on its way out of the barrel. */
@@ -530,7 +594,7 @@ export class World {
       vx: -Math.sin(spares.yaw) * S.hop, vy: 0, vz: -Math.cos(spares.yaw) * S.hop,
       crouched: false, grounded: false, down: 0, climbing: CLIMB_STEPS, breath: 1, dead: null, back: 0,
       // The suit is back on its peg, empty.
-      out: false, lock: 0, suit: -1, lamp: false, load: 0,
+      out: false, adrift: false, lock: 0, suit: -1, lamp: false, load: 0,
     });
   }
 
@@ -539,7 +603,7 @@ export class World {
     const [id, worst] = harms[0] ?? [];
     this.lostAt = this.tick;
     this.loss = {
-      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [], sunk: this.voyage.worth, ashore: false,
+      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [], sunk: this.voyage.worth, shipped: Math.round(this.racing.shipped), ashore: false,
       worst: worst ? {
         room: worst.room, tonnes: Math.round(worst.tonnes), seconds: Math.round(((worst.ended || this.tick) - worst.born) * STEP),
         mended: !this.leaks.some((l) => l.id === id), by: worst.by,
@@ -587,7 +651,7 @@ export class World {
       const spawns = this.trip.phase === 'dock' ? level.dock.spawns : level.spawns;
       Object.assign(p, spawns[p.look % spawns.length]!, {
         pitch: 0, vx: 0, vy: 0, vz: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, breath: 1, dead: null, back: 0,
-        out: false, lock: 0, suit: -1, lamp: false, load: 0, armed: false, jab: 0,
+        out: false, adrift: false, lock: 0, suit: -1, lamp: false, load: 0, armed: false, jab: 0,
       });
       this.rest(p);
       // E is still down from asking for this dive.
@@ -661,8 +725,16 @@ export class World {
     flow(this.level, volumes, this.open, STEP, this.slope);
     for (const { rooms: [low, high] } of this.level.openings) {
       const room = rooms[low]!;
-      if (low === high || levelOf(room, volumes[low]!) > room.ceiling - 0.05) continue;
+      if (low === high || high === OPEN_DECK && this.level.kind === 'ship' || levelOf(room, volumes[low]!) > room.ceiling - 0.05) continue;
       const moved = Math.min(volumes[high]!, TUNING.water.scupper * STEP);
+      volumes[high]! -= moved;
+      volumes[low]! += moved;
+    }
+    // Covers are only boards.
+    for (const c of this.level.covers) {
+      const [low, high] = this.level.openings[c.opening]!.rooms;
+      const moved = Math.min(volumes[high]!, crammed(rooms[low]!) - volumes[low]!, (levelOf(rooms[high]!, volumes[high]!) - rooms[high]!.floor) * TUNING.race.seams * STEP);
+      if (this.open[this.level.hatches.length + this.level.covers.indexOf(c)]) continue;
       volumes[high]! -= moved;
       volumes[low]! += moved;
     }
@@ -709,7 +781,7 @@ export class World {
   private stepJets(): void {
     const L = TUNING.leaks;
     for (const player of this.players.values()) {
-      if (player.dead || player.climbing > 0 || player.out || player.lock) continue;
+      if (player.dead || player.climbing > 0 || player.out || player.adrift || player.lock) continue;
       const mercy = this.mercy.get(player.id) ?? 0;
       if (mercy > 0) {
         this.mercy.set(player.id, mercy - 1);
@@ -755,12 +827,13 @@ export class World {
       this.bustle += TUNING.diver.pot;
       return this.rest(player);
     }
+    if (player.adrift) return this.rest(player);
     if (player.post >= 0) return this.manPost(player, buttons, using);
     const held = this.loose.find((l) => l.by === player.id);
     if (held && canCarry(player)) return this.carry(player, held, buttons);
     // Coal comes out with the lantern key, which means nothing else without a suit.
     const raking = lamp && !using && player.suit < 0;
-    const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose, octopuses: this.octopuses.all }) : null;
+    const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), this.outlook(player)) : null;
     if (player.out) {
       this.undersea.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
@@ -805,7 +878,9 @@ export class World {
       player.work = 0;
       return;
     }
-    if (target.kind !== 'pump' && target.kind !== 'hatch') return this.mission.use(player, target, raking);
+    // Nobody walks about while hanging on.
+    if (target.kind === 'hold' && buttons & (BUTTON.forward | BUTTON.back | BUTTON.left | BUTTON.right | BUTTON.jump)) return this.rest(player);
+    if (target.kind !== 'pump' && target.kind !== 'hatch' && target.kind !== 'cover') return this.mission.use(player, target, raking);
     player.task = 'station';
     if (target.kind === 'pump') {
       this.bustle += TUNING.noise.pump;
@@ -818,14 +893,18 @@ export class World {
       this.lifted[target.index] = (this.lifted[target.index] ?? 0) + before - this.volumes[from]!;
       return;
     }
-    const hatch = this.level.hatches[target.index]!;
-    const [a, b] = hatch.rooms.map((r) => Math.max(this.flooding().levels[r]!, hatch.y0)) as [number, number];
-    player.work += STEP / (TUNING.hatch.seconds + TUNING.hatch.perMetre * Math.abs(a - b));
+    const { hatches } = this.level;
+    const index = target.kind === 'cover' ? hatches.length + target.index : target.index;
+    if (target.kind === 'hatch') {
+      const hatch = hatches[index]!;
+      const [a, b] = hatch.rooms.map((r) => Math.max(this.flooding().levels[r]!, hatch.y0)) as [number, number];
+      player.work += STEP / (TUNING.hatch.seconds + TUNING.hatch.perMetre * Math.abs(a - b));
+    } else player.work += STEP / TUNING.hatch.seconds;
     if (player.work < 1) return;
     player.work = 1;
     // Nobody gets shut in a doorway: it waits for them to move.
-    if (this.open[target.index] && this.blocked(target.index)) return;
-    this.open[target.index] = !this.open[target.index];
+    if (this.open[index] && this.blocked(index)) return;
+    this.open[index] = !this.open[index];
     this.around = surroundings(this.level, this.flooding());
     this.spent.add(player.id);
     this.rest(player);
@@ -845,7 +924,8 @@ export class World {
   }
 
   private blocked(index: number): boolean {
-    const box = shutBox(this.level.hatches[index]!);
+    const { hatches, covers } = this.level;
+    const box = index < hatches.length ? shutBox(hatches[index]!) : lidBox(covers[index - hatches.length]!);
     const near = (x: number, z: number, radius: number) =>
       x > box.x0 - radius && x < box.x1 + radius && z > box.z0 - radius && z < box.z1 + radius;
     return [...this.players.values()].some((p) => !p.dead && !p.out && near(p.x, p.z, TUNING.goblin.radius) && p.y > box.y0 - 1 && p.y < box.y1);

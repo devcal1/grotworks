@@ -6,12 +6,12 @@ import { JOBS, SALVAGE } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
 import { called } from './names.ts';
 
-const place = (level: Level, room: number) => (room === OUTSIDE ? 'the open water' : level.rooms[room] ? `the ${ROOM_NAMES[level.rooms[room]!.name]}` : level.kind === 'ship' ? 'the open air' : 'a doorway');
+const place = (level: Level, room: number) => (room === OUTSIDE ? 'the open water' : level.rooms[room] ? `the ${ROOM_NAMES[level.rooms[room]!.name]}` : level.kind === 'ship' ? 'the rigging' : 'a doorway');
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
 const OUTSIDE = -2;
-const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken', eaten: 'was eaten by a shark' };
+const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken', eaten: 'was eaten by a shark', swept: 'was carried off by the sea', sunk: 'went down with the ship' };
 
 export function lasted(seconds: number): string {
   const [m, s] = [Math.floor(seconds / 60), seconds % 60];
@@ -22,6 +22,7 @@ export function lasted(seconds: number): string {
 /** What killed the crew, in a sentence or two. */
 export function verdict(loss: Loss, level: Level = SUB): { title: string; why: string } {
   const last = loss.deaths.at(-1);
+  if (level.kind === 'ship') return wrecked(loss, level);
   if (last?.cause === 'taken') return { title: 'It took the last of you', why: 'Nobody was left aboard to wake another goblin.' };
   if (last?.room === OUTSIDE) return { title: 'Nobody came back in', why: 'The last goblin died outside, and nobody was left aboard to wake another.' };
   const drowned = last?.cause !== 'choked';
@@ -32,8 +33,19 @@ export function verdict(loss: Loss, level: Level = SUB): { title: string; why: s
   }
   if (!worst || worst.tonnes < 1) return { title: 'The sub flooded', why: 'There was more water inside than goblins could breathe.' };
   const open = worst.mended ? `before it was mended, after ${lasted(worst.seconds)}` : `and was open for ${lasted(worst.seconds)}`;
-  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.' }[worst.by];
+  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.', waves: ' The storm opened it.' }[worst.by];
   return { title: 'The sub flooded', why: `The worst leak was in ${place(level, worst.room)}. It let in ${count(worst.tonnes, 'tonne')} of water ${open}.${cause}` };
+}
+
+/** The same for the ship. */
+function wrecked(loss: Loss, level: Level): { title: string; why: string } {
+  const last = loss.deaths.at(-1)?.cause;
+  const { worst } = loss;
+  const over = `${count(loss.shipped, 'tonne')} of sea came over her sides`;
+  if (last === 'swept') return { title: 'The sea took the last of you', why: 'Nobody was left aboard to throw a rope or wake another goblin.' };
+  const title = last === 'sunk' ? 'She foundered' : 'Nobody was left to bail';
+  if (!worst || worst.tonnes < 1) return { title, why: `${over}, and too little of it went back.` };
+  return { title, why: `${over}. The worst leak, in ${place(level, worst.room)}, let in ${worst.tonnes} more.` };
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -59,7 +71,7 @@ export class Fate {
     $('waiting').hidden = !dead || !!loss || gone < 1;
     if (dead && !loss) {
       const left = Math.ceil(me.back);
-      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
+      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
       const next = !canWake(sub) ? (sub.ship ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }
@@ -76,7 +88,7 @@ export class Fate {
       const recent = loss.deaths.slice(-6);
       $('loss-deaths').replaceChildren(...recent.map((d) => {
         const item = document.createElement('li');
-        item.textContent = `${this.who(d.look, me)} ${ENDS[d.cause]} in ${place(vesselOf(sub!), d.room)}`;
+        item.textContent = `${this.who(d.look, me)} ${ENDS[d.cause]}${d.cause === 'swept' || d.cause === 'sunk' ? '' : ` in ${place(vesselOf(sub!), d.room)}`}`;
         return item;
       }));
     }

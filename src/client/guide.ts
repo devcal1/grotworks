@@ -3,7 +3,7 @@ import { JOBS } from '../sim/salvage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 
 /** What a crew that has never been down is told, one line at a time, each when it first matters. The first that applies wins. */
-const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boolean }[] = [
+const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: Player[]) => boolean }[] = [
   { key: 'job', words: 'Take a note from a board. That is the job. This one is for the sub. Through the archway is one for the sailing ship.', when: ({ trip }) => trip.phase === 'dock' && trip.job < 0 },
   { key: 'plank', words: 'Now over the gangplank. The sub leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' && trip.mission === 'dive' },
   { key: 'ship plank', words: 'Now over the gangplank in the sailing wing. The ship leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' },
@@ -32,6 +32,11 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boole
 /** The same for the sailing ship, once she is out. */
 const AT_SEA: typeof LINES = [
   { key: 'ship', words: 'There is a storm coming. She slides about underfoot, so hold E to keep your feet. The bell by the cabin door takes you home.', when: () => true },
+  { key: 'ship-leak', words: 'She is leaking. Find where, look at it and hold E to hammer boards over it.', when: (sub) => sub.leaks.length > 0 },
+  { key: 'ship-wet', words: 'Water is running below. Hold E at the pump in the bottom, and fill buckets to throw over the side.', when: (sub) => sub.levels[0]! > -2.1 || sub.levels[1]! > 0.12 },
+  { key: 'ship-rogue', words: 'There is a great wave coming! Get below, or hold E at the rail or the mast until it has gone.', when: (sub, me) => !!sub.ship?.rogue && sub.ship.clock < sub.ship.rogue.at && me.y > 1.5 },
+  { key: 'ship-covers', words: 'The ladders\' holes have covers. Shut, they keep most of the sea on deck, until a great wave throws them open.', when: (sub) => (sub.ship?.storm ?? 0) > 0.6 },
+  { key: 'ship-lost', words: 'Someone is overboard! Hold E at the rope on the rail to throw it, and keep holding to haul them in.', when: (_, me, others) => !me.adrift && others.some((p) => p.adrift && !p.dead) },
 ];
 const STAYS = 11_000;
 const REST = 2500;
@@ -46,19 +51,19 @@ export class Guide {
     this.told = new Set(read());
   }
 
-  say(sub: Sub, me: Player, now: number): string {
+  say(sub: Sub, me: Player, others: Player[], now: number): string {
     if (sub.trip.trips > 0 || sub.loss || sub.trip.result || me.dead) return '';
     const lines = sub.trip.mission === 'race' && sub.trip.phase !== 'dock' ? AT_SEA : LINES;
     const line = lines.find((l) => l.key === this.now?.key);
     if (line && this.now) {
       // What to do ashore stays until it is done.
       const ashore = sub.trip.phase === 'dock';
-      if (line.when(sub, me) && (ashore || now - this.now.since < STAYS)) return line.words;
+      if (line.when(sub, me, others) && (ashore || now - this.now.since < STAYS)) return line.words;
       this.now = null;
       this.quietUntil = now + (ashore ? 0 : REST);
     }
     if (now < this.quietUntil) return '';
-    const next = lines.find((l) => (sub.trip.phase === 'dock' || !this.told.has(l.key)) && l.when(sub, me));
+    const next = lines.find((l) => (sub.trip.phase === 'dock' || !this.told.has(l.key)) && l.when(sub, me, others));
     if (!next) return '';
     this.now = { key: next.key, since: now };
     this.told.add(next.key);

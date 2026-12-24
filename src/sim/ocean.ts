@@ -32,8 +32,25 @@ export const PEAKED = O.peaked;
 
 export const heightOf = (w: Wave, storm: number) => w.calm + (w.storm - w.calm) * storm;
 
+/** One great wave by itself, whose crest passes a place at a moment. */
+export interface Rogue { id: number; x: number; z: number; /** The way it travels, as a Wave's. */ way: number; at: number; high: number }
+
+/** How much a rogue wave adds. It has a trough before it. */
+export function rogueAt(r: Rogue, x: number, z: number, time: number): number {
+  const R = O.rogue;
+  const [cos, sin] = [Math.cos(r.way), Math.sin(r.way)];
+  const ahead = ((x - r.x) * cos + (z - r.z) * sin - R.speed * (time - r.at)) / R.long;
+  const aside = ((z - r.z) * cos - (x - r.x) * sin) / R.broad;
+  return r.high * swelled(r, time) * (Math.exp(-ahead * ahead) - 0.3 * Math.exp(-((ahead - 1.9) ** 2))) * Math.exp(-aside * aside);
+}
+/** It grows out of the sea, and sinks back once it has gone by. */
+export function swelled(r: Rogue, time: number): number {
+  const part = Math.max(0, Math.min(1, (time - r.at + O.rogue.warning) / 4, (r.at + 12 - time) / 5));
+  return part * part * (3 - 2 * part);
+}
+
 /** Height of the sea over a place, above its level when calm. */
-export function seaAt(x: number, z: number, time: number, storm: number): number {
+export function seaAt(x: number, z: number, time: number, storm: number, rogue: Rogue | null = null): number {
   let [u, v, y] = [x, z, 0];
   for (let guess = 0; guess < 5; guess++) {
     let [dx, dz] = [0, 0];
@@ -48,7 +65,7 @@ export function seaAt(x: number, z: number, time: number, storm: number): number
     }
     [u, v] = [x - dx, z - dz];
   }
-  return y;
+  return rogue ? y + rogueAt(rogue, x, z, time) : y;
 }
 
 /** Where a ship floats, and how she leans. */
@@ -70,19 +87,19 @@ export interface Sway { y: number; pitch: number; roll: number }
 const ALONG = [-9.5, -5, 0, 5, 9.5];
 const ACROSS = [-3, 0, 3];
 
-/** Float a ship for some seconds. She is heavy: she follows long waves, and cuts through short ones. */
-export function ride(p: Pose, sway: Sway, time: number, storm: number, seconds: number): void {
+/** Float a ship for some seconds. She is heavy: she follows long waves, and cuts through short ones. `low` is how far the water in her has sunk her. */
+export function ride(p: Pose, sway: Sway, time: number, storm: number, seconds: number, low = 0, rogue: Rogue | null = null): void {
   const [cos, sin] = [Math.cos(p.heading), Math.sin(p.heading)];
   let [mean, fore, side, alongs, acrosses] = [0, 0, 0, 0, 0];
   for (const a of ALONG) for (const b of ACROSS) {
-    const h = seaAt(p.x + a * cos - b * sin, p.z + a * sin + b * cos, time, storm);
+    const h = seaAt(p.x + a * cos - b * sin, p.z + a * sin + b * cos, time, storm, rogue);
     mean += h;
     fore += h * a;
     side += h * b;
     alongs += a * a;
     acrosses += b * b;
   }
-  const wanted = { y: mean / (ALONG.length * ACROSS.length), pitch: Math.atan(fore / alongs), roll: -Math.atan(side / acrosses) };
+  const wanted = { y: mean / (ALONG.length * ACROSS.length) - low, pitch: Math.atan(fore / alongs), roll: -Math.atan(side / acrosses) };
   for (const k of ['y', 'pitch', 'roll'] as const) {
     const { quick, damp } = O.ride[k];
     sway[k] += ((wanted[k] - p[k]) * quick * quick - sway[k] * 2 * damp * quick) * seconds;

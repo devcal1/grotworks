@@ -330,7 +330,7 @@ export class Session {
     for (const b of to.players) {
       if (b.id === this.id) continue;
       const a = from.players.find((p) => p.id === b.id) ?? b;
-      const jumped = a.out !== b.out || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2;
+      const jumped = a.out !== b.out || a.adrift !== b.adrift || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2;
       others.push({ ...b, ...blend(jumped ? b : a, b, part) });
     }
     return { others, sub: blendSub(from.sub, to.sub, part) };
@@ -338,8 +338,8 @@ export class Session {
 }
 
 function bodyOf(p: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit, load } = p;
-  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, lock, suit, load };
+  const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, adrift, lock, suit, load } = p;
+  return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, adrift, lock, suit, load };
 }
 
 function blend(a: Body, b: Body, t: number): Body {
@@ -349,7 +349,7 @@ function blend(a: Body, b: Body, t: number): Body {
     x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z),
     vx: mix(a.vx, b.vx), vy: mix(a.vy, b.vy), vz: mix(a.vz, b.vz),
     yaw: a.yaw + turn * t, pitch: mix(a.pitch, b.pitch),
-    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post, ladder: b.ladder, out: b.out, lock: b.lock, suit: b.suit, load: b.load,
+    crouched: b.crouched, grounded: b.grounded, down: b.down, climbing: b.climbing, post: b.post, ladder: b.ladder, out: b.out, adrift: b.adrift, lock: b.lock, suit: b.suit, load: b.load,
   };
 }
 

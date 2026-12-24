@@ -82,7 +82,7 @@ test('two players take the race, board the ship, walk her deck, and are cleared 
     assert.ok(a.session.worstCorrection < 0.02, `prediction was off by ${a.session.worstCorrection}`);
 
     // The same again in the worst of a storm, with the deck tipping under them.
-    world.racing.weather = 1;
+    Object.assign(world.racing, { weather: 1, breaking: false });
     await sleep(1500);
     a.session.worstCorrection = 0;
     a.buttons = BUTTON.forward;
@@ -100,6 +100,16 @@ test('two players take the race, board the ship, walk her deck, and are cleared 
     }
     a.buttons = 0;
     assert.ok(a.session.worstCorrection < 0.06, `in a storm, prediction was off by ${a.session.worstCorrection}`);
+
+    // Overboard, paddling: both see the same goblin in the same place, and in the water.
+    Object.assign(world.players.get(a.session.id)!, { adrift: true, x: 2, z: 7, vx: 0, vz: 0 });
+    a.buttons = BUTTON.forward;
+    await sleep(900);
+    a.buttons = 0;
+    await sleep(300);
+    const [swimmer, watched, truly] = [a.session.self(1)!, b.session.others(performance.now())[0]!, world.players.get(a.session.id)!];
+    assert.ok(swimmer.adrift && watched.adrift && truly.adrift);
+    assert.ok(Math.hypot(swimmer.x - truly.x, swimmer.z - truly.z) < 0.3 && Math.hypot(watched.x - truly.x, watched.z - truly.z) < 0.4, 'everyone agrees where it is');
   } finally {
     timers.forEach(clearInterval);
     for (const { session } of players) session.leave();

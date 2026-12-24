@@ -101,10 +101,6 @@ export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
   for (const z of [-1.6, -0.55, 0.55, 1.6]) t.beam(v3(AFT, wheel + 0.42, z), v3(look.patched ? t.random(-0.1, 0.1) : 0, 1, 0), v3(1, 0, 0), [0.66, 0.09, 0.09], look.trim);
   if (look.patched) patch(t);
   t.beam(v3(-5, wheel - THICK / 2, 0), v3(0, 0, 1), v3(0, 1, 0), [SHEER.halfAt(-5, wheel) * 2, THICK + 0.04, 0.12], look.trim);
-  // The cabin's doorway has no door, so it is lined here.
-  const lined = way(top);
-  for (const z of [lined.u0, lined.u1]) t.beam(v3(-5.15, (lined.v0 + lined.v1) / 2, z), v3(0, 1, 0), v3(0, 0, 1), [lined.v1 - lined.v0, 0.06, 0.42], look.trim);
-  for (const y of [lined.v0, lined.v1]) t.beam(v3(-5.15, y, (lined.u0 + lined.u1) / 2), v3(0, 0, 1), v3(0, 1, 0), [lined.u1 - lined.u0 + 0.1, 0.06, 0.42], look.trim);
 
   // The mast, its nest, and a yard with the sail rolled up on it.
   const { x: mx } = SHIP.mast;

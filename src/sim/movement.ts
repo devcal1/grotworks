@@ -34,6 +34,8 @@ export interface Body {
   lock: number;
   /** Which of the sub's diving suits it wears, or -1. */
   suit: number;
+  /** Fallen overboard? It stays in the ship's coordinates, and floats wherever the sea is. */
+  adrift: boolean;
   /** What it has hold of outside: 0 nothing, 1 a light piece, 2 one end of a heavy one, 3 a heavy one it cannot lift. Inside, 4 is something heavy in its arms. */
   load: number;
 }
@@ -49,6 +51,8 @@ export interface Surroundings {
   craft: Pose;
   /** Height of the water's surface over a place; -Infinity where there is none. */
   waterAt(x: number, y: number, z: number): number;
+  /** How the open sea carries whoever has fallen in it. */
+  drift: { x: number; z: number };
   /** Which way is downhill: metres down for each metre towards the bow, and to starboard. */
   slope: { x: number; z: number };
   /** How fast the water there is moving. */
@@ -135,6 +139,7 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     return stepLock(body, around);
   }
   if (body.out) return stepDiver(body, input, around);
+  if (body.adrift) return stepAdrift(body, input, around);
   const { boxes, hull } = around;
   const on = (bit: number) => body.down === 0 && (input.buttons & bit) !== 0;
   body.yaw = input.yaw;
@@ -219,6 +224,28 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     // Feet on the bottom in deep water still count as swimming.
     if (body.grounded && water - body.y > G.swimDepth * 0.9) body.grounded = false;
   } else moveVertically(body, height, boxes, hull, true);
+}
+
+/** Carried off by the sea, and paddling against it, which only buys time. How high it floats is for whoever knows the waves. */
+function stepAdrift(body: Body, input: Input, { hull, drift }: Surroundings): void {
+  const on = (bit: number) => Number(body.down === 0 && (input.buttons & bit) !== 0);
+  body.yaw = input.yaw;
+  body.pitch = input.pitch;
+  body.ladder = -1;
+  body.grounded = body.crouched = false;
+  if (body.down > 0) body.down--;
+  const [ahead, side] = [on(BUTTON.forward) - on(BUTTON.back), on(BUTTON.right) - on(BUTTON.left)];
+  const paddle = (ahead && side ? Math.SQRT1_2 : 1) * TUNING.race.paddle;
+  const [sin, cos] = [Math.sin(body.yaw), Math.cos(body.yaw)];
+  const grip = 1 - Math.exp(-1.6 * STEP);
+  body.vx += (drift.x + (-sin * ahead + cos * side) * paddle - body.vx) * grip;
+  body.vz += (drift.z + (-cos * ahead - sin * side) * paddle - body.vz) * grip;
+  body.vy = 0;
+  body.x += body.vx * STEP;
+  body.z += body.vz * STEP;
+  // Along her side, never into it.
+  const clear = hull.halfAt(body.x, 2) + G.radius + 0.35;
+  if (clear > 1 && Math.abs(body.z) < clear) body.z = (Math.sign(body.z) || 1) * clear;
 }
 
 /** Close enough to a deck to step off a ladder onto it. */

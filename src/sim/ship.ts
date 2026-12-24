@@ -8,13 +8,15 @@
  *   powder   |      gun deck                 spare crew |
  *            |  bottom room: pump, shot      |
  *
- * She rides the waves in ocean.ts, but nothing leaks, floods or sails until the later stages in docs/SHIP.md.
+ * She rides the waves in ocean.ts, takes them over her sides, leaks, and sinks. She sails from R4 in docs/SHIP.md.
  * She sits low and her rail is open, so that the sea is in view from everywhere on deck.
  */
+import { TUNING } from '../tuning.ts';
 import { box, standing } from './boxes.ts';
 import { BERTHS, GATHER, shoreFor } from './dock.ts';
 import { type Hull, within } from './hull.ts';
-import { bulkhead, deck, hatch, opening, type ShipLevel, THICK, WIDE } from './level.ts';
+import { bulkhead, deck, hatch, opening, type Panel, type ShipLevel, THICK, WIDE } from './level.ts';
+import { type Pose, type Rogue, seaAt } from './ocean.ts';
 
 /** The four floors she has, her keel, the top of her rail, and the floor of the crow's nest. */
 export const DECKS = { low: -2.3, gun: 0, top: 2.05, wheel: 4.1 };
@@ -45,7 +47,7 @@ export const narrowTo = 1;
 const narrow = (y: number) => (y <= KEEL ? 0 : Math.min(1, ((y - KEEL) / (narrowTo - KEEL)) ** 0.38));
 const halfAt = (x: number, y: number) => beamAt(x) * narrow(y);
 
-/** Open above. Her sides hold goblins in at any height, so nobody falls overboard yet. */
+/** Open above. Her sides hold goblins in at any height; only a wave takes them over (race.ts). */
 export const SHEER: Hull = {
   halfAt,
   mountAt(x, y, side) {
@@ -67,6 +69,32 @@ const MAST = { x: 2.2, z: 0, top: NEST };
 /** Up to the wheel, and up the front of the mast. */
 const STEPS = { x: -4.55, z: -2.2 };
 const SHROUD = { x: 2.85, z: 0 };
+const HOLES = [opening([0, 1], DOWN, GUN), opening([1, 4], AFT, TOP), opening([1, 4], FORE, TOP)];
+/** Which of her rooms is which. */
+export const BOTTOM = 0;
+export const GUNS = 1;
+export const MAIN = 4;
+/** Where the ropes hang. */
+const LINE = -2.6;
+const both = (p: Omit<Panel, 'side'>): Panel[] => [{ ...p, side: -1 }, { ...p, side: 1 }];
+
+/** The sea a ship is in, and how she lies in it. */
+export interface Sailing extends Pose { clock: number; storm: number; rogue: Rogue | null }
+/** How high the sea stands at a place along and across her, in her own coordinates. */
+export function seaOn(s: Sailing, x: number, z: number): number {
+  const [cos, sin] = [Math.cos(s.heading), Math.sin(s.heading)];
+  return FLOAT + seaAt(s.x + x * cos - z * sin, s.z + x * sin + z * cos, s.clock, s.storm, s.rogue) - s.y - x * Math.sin(s.pitch) + z * Math.sin(s.roll);
+}
+
+/** Is there something here to hang on to: the rail, the mast, or the nest? */
+export function graspable(x: number, y: number, z: number): boolean {
+  const { grasp } = TUNING.race;
+  if (y < TOP - 0.1) return false;
+  if (y > NEST - 0.2) return true;
+  if (x < -5 && y < WHEEL - 0.1) return false;
+  return Math.hypot(x - MAST.x, z - MAST.z) < grasp + 0.3 || halfAt(x, TOP) - Math.abs(z) < grasp;
+}
+
 const SPARES = { x: 8, y: GUN + 0.95, z: 0.5, foot: GUN, yaw: WEST };
 
 export const SHIP: ShipLevel = {
@@ -107,15 +135,20 @@ export const SHIP: ShipLevel = {
   ],
   spawns: [0, 1, 2, 3].map((i) => ({ x: -1.9 + (i % 2) * 0.9, y: TOP, z: -0.6 + Math.floor(i / 2) * 1.2, yaw: -WEST })),
   aboard: [0, 1, 2, 3].map((i) => ({ x: -1.9 + (i % 2) * 0.9, y: TOP, z: -0.6 + Math.floor(i / 2) * 1.2, yaw: -WEST })),
-  // The main deck is no room: nothing closes it in, and what falls on it runs off.
   rooms: [
     { name: 'bottom', x0: -6, x1: 7.6, floor: LOW, ceiling: GUN - THICK, hull: SHEER },
     { name: 'guns', x0: -5, x1: 9.4, floor: GUN, ceiling: TOP - THICK, hull: SHEER },
     { name: 'powder', x0: -10.6, x1: -5.3, floor: GUN, ceiling: TOP - THICK, hull: SHEER },
     { name: 'cabin', x0: -10.6, x1: -5.3, floor: TOP, ceiling: WHEEL - THICK, hull: SHEER },
+    // Open to the sky. Water stands on it only until it finds its way off or below.
+    { name: 'deck', x0: -5, x1: 11, floor: TOP, ceiling: TOP + 1.3, hull: SHEER },
   ],
-  hatches: [hatch([2, 1], 1, -5.3, -5, GUN)],
-  openings: [opening([0, 1], DOWN, GUN)],
+  hatches: [hatch([2, 1], 1, -5.3, -5, GUN), hatch([3, 4], -1, -5.3, -5, TOP)],
+  openings: HOLES,
+  covers: [1, 2].map((opening) => {
+    const { x0, x1, y0, y1, z0, z1 } = HOLES[opening]!;
+    return { opening, x0, x1, y0, y1, z0, z1 };
+  }),
   drains: [],
   ladders: [
     { ...DOWN, y0: LOW, y1: GUN, stops: [GUN] },
@@ -124,7 +157,16 @@ export const SHIP: ShipLevel = {
     { ...STEPS, y0: TOP, y1: WHEEL, stops: [WHEEL] },
     { ...SHROUD, y0: TOP, y1: NEST, stops: [NEST] },
   ],
-  panels: [],
+  // Clear of the cannons, the barrel and the powder.
+  panels: [
+    ...both({ room: 0, x0: -5.2, x1: -4.2, y0: -1.95, y1: -1.5 }),
+    ...both({ room: 0, x0: -1.8, x1: 3.6, y0: -1.95, y1: -1.5 }),
+    ...both({ room: 1, x0: -4.4, x1: -3.2, y0: 0.35, y1: 1.4 }),
+    ...both({ room: 1, x0: -0.6, x1: 3.0, y0: 0.35, y1: 1.4 }),
+    ...both({ room: 1, x0: 5.6, x1: 6.8, y0: 0.35, y1: 1.4 }),
+    ...both({ room: 2, x0: -7.0, x1: -5.9, y0: 0.35, y1: 1.4 }),
+  ],
+  lines: [-1, 1].map((side) => ({ x: LINE, y: TOP + 0.62, z: side * (halfAt(LINE, TOP) - 0.1) })),
   pumps: [{ x: -3.6, y: LOW + 0.84, z: 0, yaw: -WEST, room: 0 }],
   posts: [],
   spares: SPARES,

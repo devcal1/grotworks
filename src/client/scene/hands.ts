@@ -79,7 +79,7 @@ export class Hands {
     this.lit = ease(this.lit, self.suit >= 0 && self.lamp ? 1 : 0, 6, dt);
     this.lantern.group.visible = this.lit > 0.3;
     this.ladder = ease(this.ladder, self.ladder >= 0 ? 1 : 0, 10, dt);
-    this.air = ease(this.air, self.grounded || self.ladder >= 0 || self.out ? 0 : 1, 10, dt);
+    this.air = ease(this.air, self.grounded || self.ladder >= 0 || self.out || self.adrift ? 0 : 1, 10, dt);
     this.stride += (speed * dt) / (self.crouched ? 0.567 : 1.278) + (self.ladder >= 0 ? (self.vy * dt) / 0.9 : 0);
 
     rig.reset();

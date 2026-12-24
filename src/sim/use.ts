@@ -3,7 +3,9 @@ import type { Leak } from './damage.ts';
 import { MOUTH, type Place, toLocal, WAIST } from './diving.ts';
 import { BERTHS, type MissionKind } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
-import { type Loose, SHAPE } from './loose.ts';
+import { canCarry, type Loose, SHAPE } from './loose.ts';
+import { graspable } from './ship.ts';
+import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
 import { SALVAGE } from './salvage.ts';
 import type { Craft } from './craft.ts';
@@ -13,7 +15,7 @@ import type { Trip } from './voyage.ts';
 /** Something a goblin can do with its hands from where it stands. */
 export type Target =
   | { kind: 'leak'; id: number }
-  | { kind: 'hatch'; index: number }
+  | { kind: 'hatch' | 'cover'; index: number }
   | { kind: 'pump'; index: number }
   | { kind: 'engine' }
   /** The firebox: coal goes in with E and comes out with F. */
@@ -34,11 +36,14 @@ export type Target =
   /** Ashore. */
   | { kind: 'note'; index: number; mission: MissionKind }
   | { kind: 'plank'; mission: MissionKind }
-  /** The ship's. */
-  | { kind: 'bell' };
+  /** The ship's: hand what one carries to a friend, haul on a rope, or simply hang on. */
+  | { kind: 'pass'; id: number }
+  | { kind: 'line'; index: number }
+  | { kind: 'bell' }
+  | { kind: 'hold' };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; id: number; loose: Loose[]; octopuses: Octopus[] }
+export interface Outlook { trip: Trip; craft: Craft; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -53,10 +58,10 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   const look = { x: -Math.sin(body.yaw) * flat, y: Math.sin(body.pitch), z: -Math.cos(body.yaw) * flat };
   let best: Target | null = null;
   let bestScore = 0;
-  const consider = (target: Target, x: number, y: number, z: number, favour: number, leeway: number) => {
+  const consider = (target: Target, x: number, y: number, z: number, favour: number, leeway: number, reach: number = TUNING.repair.reach) => {
     const [dx, dy, dz] = [x - body.x, y - eye, z - body.z];
     const far = Math.hypot(dx, dy, dz);
-    if (far > TUNING.repair.reach) return;
+    if (far > reach) return;
     const straight = far < 0.3 ? 1 : (dx * look.x + dy * look.y + dz * look.z) / far;
     if (straight < leeway) return;
     const score = straight * favour;
@@ -76,6 +81,12 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     // Hands full.
     const f = level.kind === 'sub' && level.firebox;
     if (f && SHAPE[on!.loose[mine]!.kind].burns && on!.craft.fire < 1) consider({ kind: 'burn', index: mine }, f.x, f.y, f.z, 1, 0.75);
+    if (level.kind === 'ship') for (const p of on!.crew ?? []) {
+      if (p.id === on!.id || !canCarry(p) || on!.loose.some((l) => l.by === p.id)) continue;
+      const chest = { x: p.x, y: p.y + 0.75, z: p.z };
+      // A leg reached for will do, or a head, if the edge of a deck is in the way.
+      if ([0.25, 0.75, 1.05].some((up) => clear(level.boxes, { x: body.x, y: eye, z: body.z }, { ...chest, y: p.y + up }))) consider({ kind: 'pass', id: p.id }, chest.x, chest.y, chest.z, 1, 0.8, TUNING.bucket.passes);
+          }
     return best ?? { kind: 'put', index: mine };
   }
   for (const leak of leaks) consider({ kind: 'leak', id: leak.id }, leak.x, leak.y, leak.z, 1.15, 0.72);
@@ -84,8 +95,11 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   }
   for (const [index, p] of level.pumps.entries()) consider({ kind: 'pump', index }, p.x, p.y, p.z, 1.05, 0.7);
   for (const [index, { at }] of level.posts.entries()) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);
-  if (level.kind === 'ship') consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
-  else {
+  if (level.kind === 'ship') {
+    consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
+    for (const [index, c] of level.covers.entries()) consider({ kind: 'cover', index }, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2, 0.95, 0.8);
+    for (const [index, l] of level.lines.entries()) consider({ kind: 'line', index }, l.x, l.y, l.z, 1.05, 0.6);
+  } else {
     const { flywheel: f } = level;
     consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
     consider({ kind: 'fire' }, level.firebox.x, level.firebox.y, level.firebox.z, 1.02, 0.75);
@@ -98,7 +112,16 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   }
   // Anything with a use of its own comes before what merely lies about near it.
   for (const [index, l] of (on?.loose ?? []).entries()) if (l.by === 0) consider({ kind: 'loose', index }, l.x, l.y + SHAPE[l.kind].height / 2, l.z, 0.86, 0.86);
-  return best;
+  return best ?? (level.kind === 'ship' && graspable(body.x, body.y, body.z) ? { kind: 'hold' } : null);
+}
+
+/** Can something be handed straight from one place to another, with no deck or wall between? */
+function clear(boxes: Box[], a: Place, b: Place): boolean {
+  for (let i = 1; i < 12; i++) {
+    const [x, y, z] = [a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12, a.z + ((b.z - a.z) * i) / 12];
+    if (boxes.some((q) => q.kind === 'shell' && x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1 && z > q.z0 && z < q.z1)) return false;
+  }
+  return true;
 }
 
 function outside(body: Body, eye: number, on?: Outlook): Target | null {

@@ -3,7 +3,7 @@ import {
   attribute, cameraProjectionMatrix, color, cos, float, fract, max, mix, modelViewMatrix, positionGeometry, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Level, Opening } from '../../sim/level.ts';
-import { brimming } from '../../sim/water.ts';
+import { brimming, covered } from '../../sim/water.ts';
 import { noiseTexture } from './noise.ts';
 
 const DROPS = 160;
@@ -40,13 +40,13 @@ export class Falls {
     });
   }
 
-  update(now: number, levels: number[], heightIn: (room: number, x: number, z: number) => number, diver: boolean): void {
+  update(now: number, levels: number[], open: boolean[], heightIn: (room: number, x: number, z: number) => number, diver: boolean): void {
     time.value = now;
     for (const f of this.each) {
       const { opening: o, pour } = f;
       const [x, z] = [(o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2];
       const deep = heightIn(o.rooms[1], x, z) - o.y1;
-      const running = !diver && deep > 0.004 && !brimming(this.level, levels, o);
+      const running = !diver && deep > 0.004 && !brimming(this.level, levels, o) && !covered(this.level, open, o);
       f.curtain.visible = f.splash.visible = running;
       if (!running) continue;
       const bottom = heightIn(o.rooms[0], x, z);

@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 and R2 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
-across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen and boarded, and rides out a rising storm at anchor, but cannot be sailed or sunk yet.
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 to R3 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
+across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen and boarded, and must be kept afloat through a rising storm at anchor, but cannot be sailed yet.
 
 ## Running it
 
@@ -10,7 +10,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm install` | Once, after cloning. Needs Node 24 or newer |
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
-| `npm run check` | Types, build and all tests at once, about 40 seconds. Run it alone: some tests measure smoothness |
+| `npm run check` | Types, build and all tests at once, about a minute. Run it alone: some tests measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
@@ -28,6 +28,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The sailing ship: an old, patched pirate ship with a main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest. She lies low at anchor in a real swell.
   A minute after casting off the weather turns, and four minutes later it is night, with six-metre waves, foam, spray, rain and lightning. She heaves and tips, and slides goblins about; hold E to stay put. The bell by the
   cabin door takes the crew home. The gnomes' ship is moored across the water. Her barrel holds six spare goblins, and uses no air.
+- Waves break over her rail, sweep goblins along, and pour down the ladder holes to the bottom room, where the only pump is. They open leaks too, mended with planks.
+  Hold E to shut a cover over either hole in the main deck. When the gun deck fills she sinks with everyone.
+- Buckets: a click in water fills one, and another throws the water, over the side or in a friend's face. E passes one to a goblin with empty hands, up a ladder too. A full one slows its carrier.
+- Great waves come now and then, seen 17 seconds off. Get below, or hold E at the rail or mast. A goblin swept overboard drifts away until a friend holds E at a rope on the rail to throw it and haul.
+- Simulated crews of two to four that bail and mend live through 12 minutes of storm, and ones that only pump sink.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
@@ -163,6 +168,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows four of the sub's lights, because every light costs the same wherever it is.
 - `src/sim/ocean.ts` is the sea's surface: one formula of place, clock and how wild the weather is. `ride` floats a ship on it, and `lightning` is there too. `Sub.ship` carries
   the clock, the weather and how she lies; nothing else about the sea is sent. `World.racing.weather` holds the weather still, for tests and pictures.
+- `race.ts` is also the sea coming aboard: waves over the rail, sweeping, going overboard, ropes and sinking. `World.racing.breaking` set to false keeps the sea out, for tests. `Body.adrift` is a goblin in the sea,
+  still in the ship's coordinates. `Level.covers` and `lines` are the hole covers and ropes, which `deckwork.ts` draws.
+- `tests/sailors.ts` is the simulated ship's crew, with habits: hands, menders, pumpers and idle. `tests/storms.ts` puts them through a storm, and `tests/paths.ts` finds the way for every kind of bot.
 - `aloft.ts` is the sailing ship and the air round her, a third scene with its own pipeline, drawn while the camera is aboard her. She stays level there, and its `world` group, with the sea, sky, rain
   and spray, is tipped the other way. `swell.ts` draws the sea (and cuts the ship's shape out of it, so none shows in her rooms) and the rain, `weather.ts` the sky and lightning, and `spray.ts` the spray. `vessel.ts` builds both ships
   in code, and `wing.ts` is the dock's sailing wing.
@@ -185,7 +193,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
-- The storm has no sounds of its own yet, and nothing the waves throw aboard does anything until R3.
+- The storm has no sounds of its own until R7.
 - The ship and the sailing wing are plain shapes until R7. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
@@ -205,7 +213,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage R2 in `SHIP.md`: the sea, its waves and storms, and the ship riding them. The race now goes to a wreck and back, which is built at R5. Stage 13 in `PLAN.md` waits until the race is done.
+Stage R4 in `SHIP.md`: sailing the course, with wheel, sails, wind, gates, a finish and a result. The race goes to a wreck and back, which is built at R5. Stage 13 in `PLAN.md` waits until the race is done.
 
 Stage 12 is complete and released as v0.4.0.
 

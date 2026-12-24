@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: R3.** Todd approved the layout the same day. R1 and R2 are built: both vessels, both boards, and a bare ship riding out a storm at anchor. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: R4.** Todd approved the layout the same day. R1 to R3 are built: both vessels, both boards, and a ship at anchor that a storm can swamp and sink. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -214,13 +214,23 @@ Done on 2026-12-24. Decided on the way:
 - Lightning is worked out from the clock, so everyone sees the same flash and nothing is sent. Rogue waves are left to R3, where they can do something.
 - No new sounds: wind, waves and thunder come with R7.
 
-#### [ ] R3: Keeping her afloat
+#### [x] R3: Keeping her afloat
 
 *Goal: weather against buckets.*
 
 - Waves over the rail, water running below, the one pump, buckets and bucket chains, covers, leaks, holding on, going overboard and the rope.
 
 **Done when** simulated crews of two to four that bail and mend live through a storm, and ones that only pump sink.
+
+Done on 2026-12-24. Decided on the way:
+
+- Simulated crews of two, three and four that bail and mend lived through 12 minutes in all 18 storms tried at the end. Crews that only pump sank in all six tried, after five or six minutes.
+  Mending without bailing sinks three or four goblins, but two can live that way: the sea is gentler on small crews (`crewed` in `tuning.ts`).
+- Only the two holes in the main deck have covers. Hold E to shut or open one, from above or below. A shut one can be walked on, and a great wave throws it open.
+- A great wave comes every minute or so once the storm is half grown, with 17 seconds' warning. Below deck is safe from it, and so is holding E at the rail or mast.
+- Overboard, one floats and drifts off, and paddling at the ship only slows that. Ropes hang on the rail: hold E to throw one, and keep holding to haul. Without one, a goblin is lost in about half a minute or more.
+- She lies lower as she fills. Once the gun deck is full she goes down, and takes everyone with her.
+- Open gun ports wait for R6, with the cannons. There are no new sounds for wind and waves until R7.
 
 #### [ ] R4: Sailing the course
 

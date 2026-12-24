@@ -187,13 +187,13 @@ async function run(): Promise<void> {
     view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
     names.update(scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad);
-    const able = me && latest && controls.captured && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
+    const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) });
+    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     const going = latest?.trip.going;
-    const news = !able ? '' : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, now);
-    prompt.advise(me && !me.dead && (able || me.lock) ? me : null, latest, news, now);
+    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, scene?.others ?? [], now);
+    prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, news, now);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
     if (!controls.captured) panel?.update(session.status === 'playing' ? latest?.dials : undefined);

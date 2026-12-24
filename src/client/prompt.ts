@@ -12,6 +12,7 @@ const HELP: Record<string, string> = {
   helm: [key('A', '') + key('D', 'steer'), key('W', '') + key('S', 'throttle'), key('E', 'let go')].join(' &ensp; '),
   ballast: [key('W', 'rise'), key('S', 'sink'), key('E', 'let go'), 'It drifts level when nobody holds it.'].join(' &ensp; '),
   sonar: [key('Space', 'ping'), key('E', 'let go')].join(' &ensp; '),
+  bucket: [key('Click', 'fill it from the water, or throw what is in it'), key('E', 'put it down, or hand it to a friend')].join(' &ensp; '),
   ladder: [key('W', 'climb'), key('Space', 'on up'), key('C', 'down')].join(' &ensp; '),
   suit: ['The suit is heavy. The copper pot leads out.', key('F', 'lantern')].join(' &ensp; '),
   pot: 'The hatch opens when the pot is full.',
@@ -56,7 +57,7 @@ export class Prompt {
     const post = me && !me.dead ? me.post : -1;
     if (post !== this.post) [this.post, this.keysUntil] = [post, post >= 0 ? now + 7000 : 0];
     if (now < this.keysUntil) news = '';
-    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
+    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : sub?.ship && sub.loose.some((l) => l.by === me.id && l.kind === 'bucket') ? 'bucket' : me.suit >= 0 ? 'suit' : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
       this.helpUntil = news ? Infinity : now + 12_000;
@@ -67,7 +68,7 @@ export class Prompt {
   }
 
   /** `taken` is what other goblins are using: posts, suits, and the pot. */
-  show(target: Target | null, sub: Sub | null, me: Player | null, taken: { posts: Set<number>; suits: Set<number>; pot: boolean; armed: Set<number> }): void {
+  show(target: Target | null, sub: Sub | null, me: Player | null, taken: { posts: Set<number>; suits: Set<number>; pot: boolean; armed: Set<number> }, overboard = false): void {
     const work = me?.work ?? 0;
     let words = '';
     let use = true;
@@ -78,6 +79,10 @@ export class Prompt {
     } else if (target?.kind === 'hatch') {
       words = sub?.open[target.index] ? 'Shut hatch' : 'Open hatch';
       done = work;
+    } else if (target?.kind === 'cover') {
+      const { hatches } = vesselOf(sub!);
+      words = sub!.open[hatches.length + target.index] ? 'Cover the hole' : 'Take the cover off';
+      done = work;
     } else if (target?.kind === 'engine') {
       words = sub?.craft.running ? 'Stop engine' : 'Start engine';
       done = work;
@@ -87,7 +92,17 @@ export class Prompt {
       done = work;
     } else if (target?.kind === 'loose') words = `Pick up the ${NAMES[sub!.loose[target.index]!.kind]}`;
     else if (target?.kind === 'burn') words = `Burn the ${NAMES[sub!.loose[target.index]!.kind]}`;
-    else if (target?.kind === 'put') words = 'Put it down. Click to throw it';
+    else if (target?.kind === 'put') {
+      const item = sub!.loose[target.index]!;
+      words = item.kind !== 'bucket' || !sub!.ship ? 'Put it down. Click to throw it' : item.full ? 'Click to throw the water. Over the rail is best' : 'Put it down. Click in water to fill it';
+      use = !(sub!.ship && item.full);
+    } else if (target?.kind === 'pass') words = `Hand over the ${NAMES[sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'bucket']}`;
+    else if (target?.kind === 'hold') words = 'Hold on';
+    else if (target?.kind === 'line') {
+      const { to = 0, part = 0 } = sub!.ship?.lines[target.index] ?? {};
+      words = to ? (part < 1 ? 'Throwing the rope' : 'Hold to haul them in') : overboard ? 'Hold to throw them the rope' : 'A rope, for when somebody goes overboard';
+      use = !!to || overboard;
+    }
     else if (target?.kind === 'post') {
       if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast' }[vesselOf(sub!).posts[target.index]!.kind];
     } else if (target?.kind === 'suit') {

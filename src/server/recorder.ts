@@ -60,6 +60,7 @@ export class Recorder {
       else if (before.awake !== p.awake) say(p.awake ? 'reconnected' : 'dropped', { look });
       if (before && before.dead !== p.dead) say(p.dead ? 'died' : 'woke', { look, ...(p.dead && { cause: p.dead, room: p.room }) });
       if (before && before.out !== p.out) say(p.out ? 'went out' : 'came in', { look });
+      if (before && before.adrift !== p.adrift) say(p.adrift ? 'overboard' : 'hauled in', { look });
       if (p.floored > (before?.floored ?? 0)) say('floored', { look });
       if (p.pings > (before?.pings ?? 0)) say('pinged', { look });
     }
@@ -73,6 +74,7 @@ export class Recorder {
       if (now.stowed > was.stowed) say('stowed', { piece: world.voyage.is.stowed.at(-1), worth: world.voyage.worth });
       if (now.stowed < was.stowed) say('dumped', { pieces: was.stowed - now.stowed });
     }
+    if (now.rogue && now.rogue !== was.rogue) say('great wave');
     if (now.running !== was.running) say(now.running ? 'engine on' : 'engine off');
     if (now.octopuses !== was.octopuses) say('octopuses', { clinging: now.octopuses });
     if (now.sharks !== was.sharks) say('sharks', { near: now.sharks });
@@ -94,10 +96,10 @@ function glance(world: World) {
   return {
     phase: is.phase as string, job: is.job, mission: is.mission as string, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
     octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
-    running: world.craft.running, mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
+    running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {
       const t = world.tally.get(p.id);
-      return [p.id, { look: p.look, awake: p.awake, dead: p.dead, out: p.out, room: p.out ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0 }] as const;
+      return [p.id, { look: p.look, awake: p.awake, dead: p.dead, out: p.out, adrift: p.adrift, room: p.out || p.adrift ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0 }] as const;
     })),
   };
 }
@@ -110,7 +112,7 @@ function moment(world: World, at: number): Moment {
     leaks: world.leaks.length, tension: round(world.director.tension),
     hunter: h.mood === 'away' ? null : { mood: h.mood, act: h.act, interest: round(h.interest), away: Math.round(Math.hypot(h.x - c.x, h.y - c.y, h.z - c.z)) },
     crew: [...world.players.values()].map((p) => ({
-      look: p.look, x: round(p.x), y: round(p.y), z: round(p.z), room: p.out ? -2 : roomAt(world.level, p.x, p.y, p.z),
+      look: p.look, x: round(p.x), y: round(p.y), z: round(p.z), room: p.out || p.adrift ? -2 : roomAt(world.level, p.x, p.y, p.z),
       post: p.post, task: p.task, breath: round(p.breath), dead: !!p.dead, awake: p.awake,
       yaw: round(p.yaw), keys: world.pressed.get(p.id) ?? 0, down: p.down > 0,
     })),

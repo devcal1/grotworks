@@ -13,5 +13,5 @@ export const canWake = (sub: { air: number; ship: { spares: number } | null }) =
 /** What a goblin would call each room of either. */
 export const ROOM_NAMES: Record<string, string> = {
   helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft',
-  bottom: 'bottom room', guns: 'gun deck', powder: 'powder room', cabin: 'cabin',
+  bottom: 'bottom room', guns: 'gun deck', powder: 'powder room', cabin: 'cabin', deck: 'main deck',
 };

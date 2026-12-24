@@ -1,6 +1,6 @@
 import { TUNING } from '../tuning.ts';
 import type { Pose } from './diving.ts';
-import { type Box, DOOR, type Hatch, type Drain, type Level, type Opening, type Room, THICK } from './level.ts';
+import { type Box, type Cover, DOOR, type Hatch, type Drain, type Level, type Opening, type Room, THICK } from './level.ts';
 import type { Surroundings } from './movement.ts';
 
 const W = TUNING.water;
@@ -123,7 +123,7 @@ export function flow(level: Level, volumes: number[], open: boolean[], seconds: 
   };
   // From the top down, so water does not wait a step on each deck.
   for (const o of [...level.openings].sort((p, q) => q.y1 - p.y1)) {
-    if (o.rooms[0] === o.rooms[1]) continue;
+    if (o.rooms[0] === o.rooms[1] || covered(level, open, o)) continue;
     const [wide, long] = [o.x1 - o.x0, o.z1 - o.z0];
     // Over the rim on all four sides, until the whole hole runs full.
     pass(o.rooms, { x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2 }, o.y1, (_, __, drop) => W.fall * Math.min(2 * (wide + long) * drop, wide * long) * Math.sqrt(2 * GRAVITY * drop));
@@ -137,6 +137,10 @@ export function flow(level: Level, volumes: number[], open: boolean[], seconds: 
     });
   }
 }
+
+/** Is there a cover shut over this opening? */
+export const covered = (level: Level, open: boolean[], o: Opening): boolean =>
+  level.covers.some((c, i) => level.openings[c.opening] === o && open[level.hatches.length + i] === false);
 
 /** A way for water through a wall: a doorway from the deck up, for its lip is a grating, or a drain. `x0` and `x1` are the wall's faces. */
 export interface Passage { rooms: [number, number]; x: number; z: number; x0: number; x1: number; foot: number; top: number; wide: number }
@@ -158,10 +162,12 @@ export function running(level: Level, state: Pick<Flooding, 'levels' | 'slope'>,
 export interface Flooding {
   /** Surface height in each room. */
   levels: number[];
-  /** Is each hatch open? */
+  /** Is each hatch open, and after them each cover? */
   open: boolean[];
   /** How the sub leans, and so how the water in it lies. */
   slope: Slope;
+  /** Which way the sea carries off whoever is in it, in the ship's coordinates. */
+  drift?: { x: number; z: number };
 }
 
 const LEAF = 0.16;
@@ -173,6 +179,9 @@ export function shutBox(hatch: Hatch): Box {
   const middle = shutAt(hatch);
   return { kind: 'hatch', x0: middle - LEAF / 2, x1: middle + LEAF / 2, y0, y1, z0, z1 };
 }
+
+/** The same for a cover: it fills its hole, flush with the deck. */
+export const lidBox = ({ x0, x1, y0, y1, z0, z1 }: Cover): Box => ({ kind: 'cover', x0, x1, y0, y1, z0, z1 });
 
 /** The room a place is in, or -1 in a doorway. The deck under a room counts as part of it. */
 export const roomAt = (level: Level, x: number, y: number, z: number): number =>
@@ -189,7 +198,7 @@ export function heightAt(level: Level, { levels, slope }: Pick<Flooding, 'levels
 }
 
 /** Height of the surface over a place, or -Infinity where there is no water. */
-export function waterAt(level: Level, state: Pick<Flooding, 'levels' | 'slope'>, x: number, y: number, z: number): number {
+export function waterAt(level: Level, state: Pick<Flooding, 'levels' | 'slope' | 'open'>, x: number, y: number, z: number): number {
   const room = roomAt(level, x, y, z);
   if (room >= 0) {
     // A full room under a wet one is all one depth of water, as far as anyone in it can tell.
@@ -197,7 +206,7 @@ export function waterAt(level: Level, state: Pick<Flooding, 'levels' | 'slope'>,
     let surface = heightAt(level, state, room, x, z);
     for (let below = room, i = 0; i < level.openings.length; i++) {
       const o = level.openings[i]!;
-      if (o.rooms[0] !== below || o.rooms[1] === below || !brimming(level, levels, o) || levels[o.rooms[1]]! < o.y1 + 0.01) continue;
+      if (o.rooms[0] !== below || o.rooms[1] === below || !brimming(level, levels, o) || levels[o.rooms[1]]! < o.y1 + 0.01 || covered(level, state.open, o)) continue;
       below = o.rooms[1];
       surface = heightAt(level, state, below, x, z);
       i = -1;
@@ -222,7 +231,7 @@ function solid(level: Level, open: boolean[]): Box[] {
   if (!made) solids.set(level, made = new Map());
   const key = open.map(Number).join('');
   let boxes = made.get(key);
-  if (!boxes) made.set(key, boxes = level.boxes.concat(level.hatches.filter((_, i) => !open[i]).map(shutBox)));
+  if (!boxes) made.set(key, boxes = level.boxes.concat(level.hatches.filter((_, i) => !open[i]).map(shutBox), level.covers.filter((_, i) => open[level.hatches.length + i] === false).map(lidBox)));
   return boxes;
 }
 
@@ -244,7 +253,7 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Su
   /** And towards openings that water is falling down. */
   const drains = level.openings.flatMap((o) => {
     const deep = heightAt(level, state, o.rooms[1], (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) - o.y1;
-    if (o.rooms[0] === o.rooms[1] || deep < 0.08 || brimming(level, levels, o)) return [];
+    if (o.rooms[0] === o.rooms[1] || deep < 0.08 || brimming(level, levels, o) || covered(level, open, o)) return [];
     return [{ speed: Math.min(W.pull, 1.2 * Math.sqrt(2 * GRAVITY * deep)) * Math.min(deep / 0.4, 1), x: (o.x0 + o.x1) / 2, y: o.y1, z: (o.z0 + o.z1) / 2 }];
   });
   const fade = (away: number) => Math.max(0, 1 - Math.max(0, away - 0.4) / W.pullReach);
@@ -257,6 +266,7 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Su
     craft,
     waterAt: (x, y, z) => waterAt(level, state, x, y, z),
     slope,
+    drift: state.drift ?? LEVEL,
     currentAt(x, y, z) {
       const total = { x: 0, z: 0 };
       const near = (c: { y: number }) => y > c.y - 0.5 && y < c.y + 2;

@@ -1,103 +1,23 @@
 /** Simulated goblins that walk, swim, hammer and pump through the same buttons as people. */
 import { aboard, MOUTH, type Place, toLocal, WAIST } from '../src/sim/diving.ts';
-import { HULL, outOf } from '../src/sim/hull.ts';
+import { HULL } from '../src/sim/hull.ts';
 import { octopusAt } from '../src/sim/octopus.ts';
 import { LOW, MID, POT, SUB, TOP } from '../src/sim/level.ts';
-import { BUTTON, eyeHeight, hasRoom, isSwimming, STEP } from '../src/sim/movement.ts';
+import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
 import { type Craft, type Hands } from '../src/sim/craft.ts';
 import type { Leak } from '../src/sim/damage.ts';
-import { waterAt } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
+import { CELL, facing, Paths, type Spot } from './paths.ts';
 
 export function seeded(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-const CELL = 0.25;
-const X0 = -9.5;
-const Z0 = -4;
-const WIDE = Math.round(21 / CELL);
-const DEEP = Math.round(8 / CELL);
-const DECK = WIDE * DEEP;
-const DECKS = [LOW, MID, TOP];
-const at = (i: number) => ({ x: X0 + ((i % WIDE) + 0.5) * CELL, z: Z0 + (Math.floor((i % DECK) / WIDE) + 0.5) * CELL });
-const deckOf = (y: number) => (y < MID - 0.7 ? 0 : y < TOP - 0.7 ? 1 : 2);
-const cellOf = (x: number, y: number, z: number) =>
-  Math.max(0, Math.min(WIDE - 1, Math.floor((x - X0) / CELL))) + WIDE * Math.max(0, Math.min(DEEP - 1, Math.floor((z - Z0) / CELL))) + DECK * deckOf(y);
-
-/** Height of the floor in each square of each deck, or null where nobody can stand. */
-const FLOOR = Array.from({ length: DECK * DECKS.length }, (_, i) => {
-  const { x, z } = at(i);
-  const deck = DECKS[Math.floor(i / DECK)]!;
-  // The foot of a ladder is in the way of anyone walking aft: they would only climb it.
-  if (SUB.ladders.some((l) => l.y0 === deck && x < l.x - 0.2 && x > l.x - 0.8 && Math.abs(l.z - z) < 0.5)) return null;
-  // Walking across a ladder's hole works, since goblins catch hold and step off the other side.
-  const over = SUB.ladders.some((l) => l.y1 >= deck && Math.abs(l.x - x) < 0.45 && Math.abs(l.z - z) < 0.45);
-  let y = over ? deck : -Infinity;
-  for (const b of SUB.boxes) if (b.y1 <= deck + 0.3 && b.y1 > y && b.y1 > deck - 0.1 && x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) y = b.y1;
-  return Number.isFinite(y) && hasRoom(SUB.boxes, x, y, z, TUNING.goblin.height) ? y : null;
-});
-/** The squares at each deck a ladder serves, lowest first. */
-const LADDERS = SUB.ladders.map((l) => [l.y0, ...l.stops].map((y) => cellOf(l.x, y + 0.1, l.z)));
-const maps = new Map<number, Int16Array>();
-
-/** Steps from every square to one of them. */
-function mapTo(goal: number): Int16Array {
-  let map = maps.get(goal);
-  if (map) return map;
-  maps.set(goal, map = new Int16Array(FLOOR.length).fill(-1));
-  map[goal] = 0;
-  const queue = [goal];
-  const reach = (j: number, from: number) => {
-    if (map[j] !== -1) return;
-    map[j] = map[from]! + 1;
-    queue.push(j);
-  };
-  for (let q = 0; q < queue.length; q++) {
-    const i = queue[q]!;
-    for (const ends of LADDERS) {
-      const n = ends.indexOf(i);
-      if (n >= 0) for (const j of [ends[n - 1], ends[n + 1]]) if (j !== undefined) reach(j, i);
-    }
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const [cx, cz] = [(i % WIDE) + dx, Math.floor((i % DECK) / WIDE) + dz];
-      if (cx < 0 || cz < 0 || cx >= WIDE || cz >= DEEP) continue;
-      const j = i + dx + dz * WIDE;
-      // Walking from j to i: up no more than a step.
-      if (FLOOR[j] === null || (FLOOR[i] ?? FLOOR[j]!) - FLOOR[j]! > TUNING.goblin.stepHeight) continue;
-      reach(j, i);
-    }
-  }
-  return map;
-}
-
-/** Steps left from a place, which may be in a tight spot between squares. -1 if there is no way. */
-function stepsFrom(map: Int16Array, p: { x: number; y: number; z: number }): number {
-  const here = map[cellOf(p.x, p.y, p.z)]!;
-  if (here >= 0) return here;
-  const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => map[cellOf(p.x + dx * CELL, p.y, p.z + dz * CELL)]!)).filter((n) => n >= 0);
-  return near.length ? Math.min(...near) + 1 : -1;
-}
-
+const paths = new Paths(SUB, [LOW, MID, TOP], -9.5, 21);
 /** Can someone walk and climb from one place to another? */
-export const canReach = (from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }) =>
-  stepsFrom(mapTo(cellOf(to.x, to.y, to.z)), from) >= 0;
-
-/** Places to stand and hammer at a leak, out of its jet: one each side. */
-export function besides(leak: Leak): { x: number; y: number; z: number }[] {
-  const n = outOf(leak);
-  const floor = DECKS[deckOf(leak.y)]!;
-  return [0.5, -0.5].flatMap((aside) => {
-    // Where the hull slopes, there is no standing right against it.
-    for (let out = 0.6; out < 1.7; out += 0.1) {
-      const [x, z] = [leak.x + n.x * out + n.z * aside, leak.z + n.z * out - n.x * aside];
-      const near = Math.hypot(x - leak.x, floor + eyeHeight(false) - leak.y, z - leak.z) < TUNING.repair.reach;
-      if (near && hasRoom(SUB.boxes, x, floor, z, TUNING.goblin.height)) return [{ x, y: floor, z }];
-    }
-    return [];
-  });
-}
+export const canReach = (from: Spot, to: Spot) => paths.steps(from, to) >= 0;
+export const besides = (leak: Leak) => paths.besides(leak);
 
 /** A place to stand, and what to look at from there. */
 export interface Job { key: string; x: number; y: number; z: number; look: { x: number; y: number; z: number }; post?: number }
@@ -307,7 +227,7 @@ export class Crew {
         if (leak.size < this.shrugs) continue;
         const key = `leak ${leak.id}`;
         for (const spot of besides(leak)) {
-          const far = stepsFrom(mapTo(cellOf(spot.x, spot.y, spot.z)), p);
+          const far = paths.steps(p, spot);
           if (far < 0) continue;
           // Whoever has started on one sees it through.
           const mine = this.jobs.get(p.id)?.key === key ? 5 : 0;
@@ -357,45 +277,8 @@ export class Crew {
       const buttons = (wheel > 0 ? BUTTON.right : wheel < 0 ? BUTTON.left : 0) | (throttle > 0 ? BUTTON.forward : throttle < 0 ? BUTTON.back : 0);
       return { ...still, buttons };
     }
-    const face = (t: { x: number; z: number }) => Math.atan2(-(t.x - p.x), -(t.z - p.z));
-    const away = Math.hypot(job.x - p.x, job.z - p.z);
-    if (away < 0.3 && deckOf(job.y) === deckOf(p.y)) {
-      const { look } = job;
-      const pitch = Math.atan2(look.y - p.y - eyeHeight(p.crouched), Math.hypot(look.x - p.x, look.z - p.z));
-      return { buttons: job.post !== undefined && this.world.tick % 6 < 3 ? 0 : BUTTON.use, yaw: face(look), pitch };
-    }
-    const map = mapTo(cellOf(job.x, job.y, job.z));
-    const here = cellOf(p.x, p.y, p.z);
-    // Is the way on up or down the ladder here?
-    const ladder = SUB.ladders.findIndex((l) => Math.abs(l.x - p.x) < 0.5 && Math.abs(l.z - p.z) < 0.5 && p.y > l.y0 - 0.1 && p.y < l.y1 + 0.1);
-    if (ladder >= 0) {
-      const ends = LADDERS[ladder]!;
-      const costs = ends.map((c) => map[c]!);
-      const want = costs.indexOf(Math.min(...costs));
-      const goal = [SUB.ladders[ladder]!.y0, ...SUB.ladders[ladder]!.stops][want]!;
-      if (p.grounded && goal < p.y - 0.15) return { ...still, yaw: face(SUB.ladders[ladder]!), buttons: BUTTON.forward };
-      if (Math.abs(goal - p.y) > (want ? 0.15 : 0.005)) return { ...still, yaw: Math.PI / 2, buttons: goal > p.y ? BUTTON.jump : BUTTON.crouch };
-    }
-    let next: { x: number; z: number } = job;
-    if (map[here]! > 1 || map[here] === -1) {
-      // The best of the squares round about, looking two ahead so corners are cut.
-      let least = Infinity;
-      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
-        const j = cellOf(p.x + dx * CELL, p.y, p.z + dz * CELL);
-        const cost = map[j]!;
-        if (cost < 0 || cost + Math.hypot(dx, dz) * 0.2 >= least) continue;
-        const middle = cellOf(p.x + dx * CELL / 2, p.y, p.z + dz * CELL / 2);
-        if (FLOOR[middle] === null) continue;
-        least = cost + Math.hypot(dx, dz) * 0.2;
-        next = at(j);
-      }
-    }
-    let buttons: number = BUTTON.forward;
-    const water = waterAt(SUB, this.world.flooding(), p.x, p.y, p.z);
-    // Duck under the lintel when the water is up to it.
-    const door = SUB.hatches.find((h) => Math.hypot((h.x0 + h.x1) / 2 - p.x, (h.z0 + h.z1) / 2 - p.z) < 1.3 && p.y > h.y0 - 0.5 && p.y < h.y1);
-    if (isSwimming(p, water) && door && p.y + TUNING.goblin.height > door.y1 - 0.05) buttons |= BUTTON.crouch;
-    return { buttons, yaw: face(next), pitch: 0 };
+    if (paths.arrived(p, job)) return facing(p, job.look, job.post !== undefined && this.world.tick % 6 < 3 ? 0 : BUTTON.use);
+    return paths.toward(p, job, this.world.flooding());
   }
 }
 

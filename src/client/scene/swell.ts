@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, float, Fn, mix, modelWorldMatrix, normalize, positionGeometry, positionWorld, reflect, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { PEAKED, WAVES } from '../../sim/ocean.ts';
-import { DECKS, ENDS, KEEL, narrowTo, WIDEST } from '../../sim/ship.ts';
+import { PEAKED, swelled, WAVES } from '../../sim/ocean.ts';
+import { TUNING } from '../../tuning.ts';
+import { BULWARK, DECKS, ENDS, KEEL, narrowTo, WIDEST } from '../../sim/ship.ts';
 import type { Ship } from '../../sim/race.ts';
 import { noiseTexture } from './noise.ts';
 import { clock, flash, haze, sky, storm, SUNWARD, WIND } from './weather.ts';
@@ -14,6 +15,20 @@ const EDGE = 700;
 /** Where each wave stands now at the ship, kept small so that the graphics card does not lose count. */
 const phases = WAVES.map(() => uniform(0));
 const heights = WAVES.map((w) => mix(w.calm, w.storm, storm));
+
+/** The great wave, if one is about: the way it goes, where its crest is ahead of her and its middle beside her, and how high. As in ocean.ts. */
+const rogue = { way: uniform(new THREE.Vector2(1, 0)), ahead: uniform(0), aside: uniform(0), high: uniform(0) };
+const { long: LONG, broad: BROAD, speed: SPEED } = TUNING.ocean.rogue;
+/** Its height at a place, and how that changes along its way. */
+function rogueHere(p: THREE.Node<'vec2'>): { high: Scalar; steep: Scalar; crest: Scalar } {
+  const ahead = p.dot(rogue.way).add(rogue.ahead).div(LONG).toVar();
+  const aside = p.dot(vec2(rogue.way.y.negate(), rogue.way.x)).add(rogue.aside).div(BROAD);
+  const across = aside.mul(aside).negate().exp().mul(rogue.high).toVar();
+  const crest = ahead.mul(ahead).negate().exp().toVar();
+  const before = ahead.sub(1.9).toVar();
+  const trough = before.mul(before).negate().exp().mul(0.3).toVar();
+  return { high: crest.sub(trough).mul(across), steep: ahead.mul(crest).sub(before.mul(trough)).mul(-2 / LONG).mul(across), crest: crest.mul(across) };
+}
 
 /** Half the ship's width at a place on her, as in ship.ts. Below nothing where there is no ship. */
 export function beamHere(p: Vec): Scalar {
@@ -74,7 +89,7 @@ export class Swell {
         const pull = angle.sin().mul(a).mul(-PEAKED);
         sum.addAssign(vec3(pull.mul(w.x), angle.cos().mul(a), pull.mul(w.z)));
       }
-      return sum;
+      return sum.add(vec3(0, rogueHere(flat.xz).high, 0));
     })();
     const spot = flat.add(moved);
     material.positionNode = spot;
@@ -83,7 +98,9 @@ export class Swell {
     // The scene is in the ship's coordinates, so this is where the water is on her.
     const beam = beamHere(positionWorld);
     const clear = positionWorld.z.abs().sub(beam);
-    material.maskNode = beam.lessThan(0).or(clear.greaterThan(0.04));
+    // None of it is in her, but what stands higher than her sides goes right over her.
+    const brim = positionWorld.x.lessThan(-5).select(float(DECKS.wheel + BULWARK), float(DECKS.top + BULWARK)).add(0.12);
+    material.maskNode = beam.lessThan(0).or(clear.greaterThan(0.04)).or(positionWorld.y.greaterThan(brim));
 
     material.colorNode = Fn(() => {
       const toSea = p.sub(eye).toVar();
@@ -102,6 +119,8 @@ export class Swell {
         // The back of each crest, where it has just broken.
         wake.addAssign(angle.add(0.95).cos().mul(steep));
       }
+      const great = rogueHere(rest);
+      tilt.subAssign(rogue.way.mul(great.steep));
       press.mulAssign(PEAKED);
       wake.mulAssign(PEAKED);
 
@@ -138,14 +157,16 @@ export class Swell {
       const fine = texture(noiseTexture(), pulled.mul(0.52).add(0.2));
       // Only some of a crest is breaking at any time.
       const patchy = texture(noiseTexture(), rest.mul(0.019).sub(drift.mul(0.006))).b.sub(0.5).mul(mix(0.1, 0.42, storm));
-      const break_ = press.add(patchy).add(chop.r.sub(0.5).mul(0.24)).add(fine.b.sub(0.5).mul(0.16));
+      // The great one is breaking all along its top.
+      const break_ = press.add(great.crest.mul(0.075)).add(patchy).add(chop.r.sub(0.5).mul(0.24)).add(fine.b.sub(0.5).mul(0.16));
       const solid = smoothstep(0.38, 0.6, break_);
       const net = smoothstep(0.45, 0.95, lace.g.mul(0.62).add(fine.g.mul(0.5)));
       const torn = smoothstep(0.1, 0.42, wake.add(patchy.mul(0.7)).add(chop.r.sub(0.5).mul(0.24))).mul(net);
       const along = vec2(rest.dot(vec2(WIND.x, WIND.z)), rest.dot(vec2(-WIND.z, WIND.x)));
       const streaks = smoothstep(0.66, 0.86, texture(noiseTexture(), along.mul(vec2(0.012, 0.03))).a).mul(fine.r).mul(smoothstep(0.35, 1, storm)).mul(0.5);
       // Where she sits in it, it is never still.
-      const washed = clear.sub(0.16).max(0);
+      // Over her, as she goes under, there is only a ring of it.
+      const washed = clear.lessThan(0).select(clear.mul(-1.6), clear.sub(0.16).max(0));
       const beside = beam.greaterThan(0).select(washed.mul(mix(-1.9, -0.8, storm)).exp(), float(0));
       const wash = smoothstep(0.52, 0.8, beside.mul(0.75).add(fine.g.mul(0.2)).add(fine.r.mul(0.24))).mul(mix(0.6, 0.95, storm));
       const foam = solid.max(torn.mul(0.75)).max(streaks).max(wash).mul(smoothstep(520, 90, far)).clamp(0, 1);
@@ -161,6 +182,13 @@ export class Swell {
   update(ship: Ship): void {
     const turn = Math.PI * 2;
     for (const [i, w] of WAVES.entries()) phases[i]!.value = (w.k * (w.x * ship.x + w.z * ship.z) - w.w * ship.clock + w.phase) % turn;
+    const r = ship.rogue;
+    rogue.high.value = r ? r.high * swelled(r, ship.clock) : 0;
+    if (!r) return;
+    const [cos, sin] = [Math.cos(r.way), Math.sin(r.way)];
+    rogue.way.value.set(cos, sin);
+    rogue.ahead.value = (ship.x - r.x) * cos + (ship.z - r.z) * sin - SPEED * (ship.clock - r.at);
+    rogue.aside.value = (ship.z - r.z) * cos - (ship.x - r.x) * sin;
   }
 }
 

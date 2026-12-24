@@ -4,7 +4,7 @@ import { type Level, SUB } from '../sim/level.ts';
 import { canWake, vesselOf } from '../sim/levels.ts';
 import { potWater } from '../sim/diving.ts';
 import { headUnder } from '../sim/lungs.ts';
-import { brimming, passages, running, roomAt, waterAt } from '../sim/water.ts';
+import { brimming, covered, passages, running, roomAt, waterAt } from '../sim/water.ts';
 import { POT, LOW } from '../sim/level.ts';
 import { SALVAGE } from '../sim/salvage.ts';
 import { MOUTH, toLocal } from '../sim/diving.ts';
@@ -593,7 +593,7 @@ export class Sound {
       if (o.rooms[0] === o.rooms[1]) continue;
       const bottom = sub.levels[o.rooms[0]]!;
       const deep = sub.levels[o.rooms[1]]! - o.y1;
-      const loud = deep > 0.004 && !brimming(this.level, sub.levels, o) ? Math.min(1, 0.12 + deep * 2.2) : 0;
+      const loud = deep > 0.004 && !brimming(this.level, sub.levels, o) && !covered(this.level, sub.open, o) ? Math.min(1, 0.12 + deep * 2.2) : 0;
       this.fall(i, { x: (o.x0 + o.x1) / 2, y: bottom, z: (o.z0 + o.z1) / 2 }, loud * 0.7 * Math.min(1, 0.3 + (o.y1 - bottom) * 0.5), 1300 - loud * 700);
     }
     for (const [i, way] of this.ways.entries()) {
@@ -722,8 +722,8 @@ export class Sound {
     this.open ??= sub.open;
     for (const [i, open] of sub.open.entries()) {
       if (open === this.open[i]) continue;
-      const h = this.level.hatches[i]!;
-      const spot = { x: (h.x0 + h.x1) / 2, y: h.y0 + 0.9, z: (h.z0 + h.z1) / 2 };
+      const h = [...this.level.hatches, ...this.level.covers][i]!;
+      const spot = { x: (h.x0 + h.x1) / 2, y: 'opening' in h ? h.y1 : h.y0 + 0.9, z: (h.z0 + h.z1) / 2 };
       this.ring(spot, { pitch: open ? 190 : 260, to: open ? 330 : 170, loud: 0.13, long: 0.5, type: 'sawtooth', attack: 0.15 });
       this.puff(spot, { pitch: 160, to: 60, loud: 1.4, long: 0.3, type: 'lowpass', after: open ? 0.45 : 0.4 });
       this.ring(spot, { pitch: 410, to: 395, loud: 0.12, long: 0.5, type: 'triangle', after: 0.42 });

@@ -1,15 +1,20 @@
 import * as THREE from 'three/webgpu';
-import { normalize, normalWorld, pass, positionLocal, positionWorld, smoothstep, uniform } from 'three/tsl';
+import { densityFogFactor, fog, normalize, normalWorld, pass, positionLocal, positionWorld, smoothstep, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import type { Patch } from '../../sim/damage.ts';
+import { groundBelow } from '../../sim/movement.ts';
 import type { Ship } from '../../sim/race.ts';
-import { DECKS, FLOAT, SHIP } from '../../sim/ship.ts';
-import { roomAt } from '../../sim/water.ts';
+import { DECKS, FLOAT, seaOn, SHEER, SHIP } from '../../sim/ship.ts';
+import { roomAt, waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { Afloat } from './afloat.ts';
 import type { Assets } from './assets.ts';
-import { grade } from './grade.ts';
+import { Flood } from './flood.ts';
+import { Deckwork } from './deckwork.ts';
+import { grade, submerged } from './grade.ts';
 import { throughGlass, wearHelmet } from './helmet.ts';
 import { Lantern } from './lantern.ts';
+import { Leaks } from './leaks.ts';
 import { Spring } from './motion.ts';
 import { flameAt, paintedMaterial } from './painted.ts';
 import { HatchDoor } from './quarters.ts';
@@ -20,7 +25,9 @@ import { buildShip, OURS, shipLadders } from './vessel.ts';
 import { Bolt, buildSky, setWeather, storm, SUN } from './weather.ts';
 
 const DRY = { y: -100 };
-const CALM: Ship = { spares: 0, clock: 0, storm: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0 };
+const MURK = new THREE.Color('#07282c');
+const LEVEL = { x: 0, z: 0 };
+const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0 };
 const FAIR = { sun: new THREE.Color('#ffc890'), above: new THREE.Color('#8fa3c8'), below: new THREE.Color('#4a4048') };
 const FOUL = { sun: new THREE.Color('#a9c4e6'), above: new THREE.Color('#6d8796'), below: new THREE.Color('#1e2a30') };
 
@@ -47,7 +54,13 @@ export class Aloft {
   private readonly swingX = new Spring();
   private readonly swingZ = new Spring();
   private readonly lanterns: Lantern[];
-  private readonly door: HatchDoor;
+  private readonly doors: HatchDoor[];
+  private readonly flood: Flood;
+  private readonly leaks: Leaks;
+  private readonly deckwork: Deckwork;
+  /** Which buckets were full, to see one emptied. */
+  private full: boolean[] = [];
+  private readonly murk = uniform(0);
   private readonly spares: Spares;
   private readonly crank: THREE.Mesh;
   private readonly afloat: Afloat;
@@ -62,7 +75,13 @@ export class Aloft {
     const ship = new THREE.Mesh(this.hull, weathered);
     ship.castShadow = ship.receiveShadow = true;
     this.lanterns = SHIP.fittings.lanterns.map((l, i) => new Lantern(l, i + 9, assets, painted));
-    this.door = new HatchDoor(SHIP.hatches[0]!, 9, assets, painted);
+    this.doors = SHIP.hatches.map((h, i) => new HatchDoor(h, 9 + i, assets, painted));
+    this.leaks = new Leaks(assets, painted);
+    this.deckwork = new Deckwork(painted);
+    const lit = SHIP.fittings.lanterns.map((l) => roomAt(SHIP, l.x, l.y - l.rope, l.z));
+    this.flood = new Flood(SHIP, SHIP.rooms.map((_, room) => this.lanterns.filter((_, i) => lit[i] === room).map((l) => ({ at: l.flame, strength: 1 }))));
+    // The air is clear; only under water is there anything between the eye and what it sees.
+    this.scene.fogNode = fog(uniform(MURK), densityFogFactor(this.murk));
     this.spares = new Spares(SHIP, assets, painted);
     this.afloat = new Afloat(assets, painted);
     const pump = SHIP.pumps[0]!;
@@ -79,7 +98,7 @@ export class Aloft {
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
-    this.scene.add(ship, shipLadders(painted), this.door.group, this.spares.group, this.crank, this.afloat.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
+    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.spares.group, this.crank, this.afloat.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
     this.sky = buildSky(normalize(positionLocal));
     this.swell = new Swell(this.eye);
     this.rain = buildRain(this.eye);
@@ -93,7 +112,7 @@ export class Aloft {
   }
 
   /** `self` is the player's own goblin, if it is being looked out of. */
-  update(sub: Sub, crew: Player[], self: Player | null, camera: THREE.PerspectiveCamera, time: number, dt: number): void {
+  update(sub: Sub, crew: Player[], self: Player | null, camera: THREE.PerspectiveCamera, patches: Patch[], time: number, dt: number): boolean {
     const at = sub.ship ?? CALM;
     this.sail(at, camera, dt);
     // Lamps hang true while she tips, and overshoot a little. Their own sums make more of a swing than there is.
@@ -106,13 +125,28 @@ export class Aloft {
     // The nearest flame, for light through thin ears.
     const near = this.lanterns.reduce((a, b) => (a.flame.distanceTo(camera.position) < b.flame.distanceTo(camera.position) ? a : b));
     flameAt.value.copy(near.flame);
-    this.door.update(sub.open[0]!, dt);
+    for (const [i, door] of this.doors.entries()) door.update(sub.open[i]!, dt);
+    const eye = camera.position;
+    const under = waterAt(SHIP, sub, eye.x, eye.y, eye.z) - eye.y > 0.01 || (eye.y > DECKS.top && eye.x > -5 || Math.abs(eye.z) > SHEER.halfAt(eye.x, eye.y)) && seaOn(at, eye.x, eye.z) - eye.y > 0.03;
+    submerged.value = under ? 1 : 0;
+    this.murk.value = under ? 0.34 : 0;
+    this.world.visible = !under;
+    this.scene.background = under ? MURK : null;
+    this.flood.update(time, sub, under ? eye : null, LEVEL);
+    this.leaks.update(sub.leaks, patches, (x, y, z) => Math.max(waterAt(SHIP, sub, x, y, z), groundBelow(SHIP.boxes, x, z, y)), time, dt);
+    this.deckwork.update(sub, crew, time, dt);
     this.spares.update(sub, crew, time, dt);
     this.crank.rotation.z = sub.cranks[0]! * Math.PI * 2;
     this.afloat.update(sub.loose, crew, self, camera, (x, y, z) => {
       const room = roomAt(SHIP, x, y, z);
       return room < 0 ? DRY : { y: sub.levels[room]! + 0.01 };
     }, time, dt);
+    for (const [i, l] of sub.loose.entries()) {
+      const by = this.full[i] && !l.full && l.by ? crew.find((p) => p.id === l.by) : undefined;
+      if (by) this.spray.splash(new THREE.Vector3(by.x, by.y + 0.75, by.z), new THREE.Vector3(-Math.sin(by.yaw), 0.15, -Math.cos(by.yaw)), this.out);
+      this.full[i] = l.full;
+    }
+    return under;
   }
 
   /** Put the sea and sky where they are round her, and light her by them. */

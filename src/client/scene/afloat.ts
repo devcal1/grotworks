@@ -17,6 +17,8 @@ export class Afloat {
   private readonly items: { mesh: THREE.Mesh; lift: number; by: number; slip: THREE.Vector3; last: THREE.Vector3; tumble: number; spin: number }[] = [];
   private readonly shapes: Record<LooseKind, THREE.BufferGeometry>;
   private readonly painted: THREE.Material;
+  /** What shows in a full bucket. */
+  private readonly brim = new THREE.Mesh(new THREE.CircleGeometry(0.135, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#2b6a68', roughness: 0.12, metalness: 0.1 }));
 
   constructor(assets: Assets, painted: THREE.Material) {
     const prop = (name: string) => assets.props.get(name)!;
@@ -34,11 +36,17 @@ export class Afloat {
         mesh.rotation.order = 'YXZ';
         mesh.scale.setScalar(SIZE[item.kind] ?? 1);
         own = this.items[i] = { mesh, lift: 0, by: item.by, slip: new THREE.Vector3(), last: new THREE.Vector3(item.x, item.y, item.z), tumble: 0, spin: 0 };
+        if (item.kind === 'bucket') {
+          const water = this.brim.clone();
+          water.position.y = 0.215;
+          mesh.add(water);
+        }
         this.group.add(mesh);
       }
       const { mesh } = own;
       mesh.visible = item.by !== BURNT;
       if (!mesh.visible) continue;
+      if (mesh.children[0]) mesh.children[0].visible = item.full;
       const mine = !!self && item.by === self.id;
       const holder = mine ? self : item.by ? crew.find((p) => p.id === item.by) : undefined;
       const spot = new THREE.Vector3(item.x, item.y, item.z);

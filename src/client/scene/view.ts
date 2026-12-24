@@ -9,6 +9,7 @@ import { launch } from '../../sim/craft.ts';
 import { fromSub, menace, Prowler } from '../../sim/hunter.ts';
 import type { Patch } from '../../sim/damage.ts';
 import type { Ship } from '../../sim/race.ts';
+import { seaOn } from '../../sim/ship.ts';
 import { laid } from '../../sim/loose.ts';
 import { roomAt, waterAt, surfaceMid } from '../../sim/water.ts';
 import { DIALS, type Player, type Sub } from '../../sim/world.ts';
@@ -62,7 +63,7 @@ const calm = (level: SubLevel): Sub => ({
 const RACING = { trip: { mission: 'race' as const } };
 
 const nobody: Omit<Player, 'id'> = {
-  look: 0, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
+  look: 0, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
   name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0,
 };
 
@@ -269,7 +270,7 @@ export class View {
     this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01);
     this.outside.render();
     this.aloft.scene.add(goblin.group, hands.group);
-    this.aloft.update({ ...sub, loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, 0, 0.01);
+    this.aloft.update({ ...sub, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01);
     this.everything(this.aloft.scene, () => this.aloft.render());
     this.aloft.scene.remove(goblin.group, hands.group);
     goblin.dispose();
@@ -301,6 +302,8 @@ export class View {
     this.vessel = vesselOf(given);
     // The rooms below are the sub's, whichever vessel the crew has.
     const sub: Sub = racing ? { ...this.rest, trip: given.trip } : given;
+    // Whoever is in the sea goes up and down with the waves as they are drawn.
+    if (given.ship) for (const p of [...others, ...(self ? [self] : [])]) if (p.adrift) p.y = seaOn(given.ship, p.x, p.z) - TUNING.race.bobs;
     this.motion.update(sub.craft, sub.slope, time, dt);
     const tipped = this.motion.tilt;
     setTilt(tipped.roll, tipped.pitch);
@@ -393,9 +396,7 @@ export class View {
       this.camera.updateProjectionMatrix();
     }
     if (this.sailing) {
-      this.under = false;
-      submerged.value = 0;
-      this.aloft.update(given, everyone, this.still || this.watching ? null : self, this.camera, time, dt);
+      this.under = this.aloft.update(given, everyone, this.still || this.watching ? null : self, this.camera, patches, time, dt);
       this.aloft.render();
       return;
     }
@@ -481,10 +482,11 @@ export class View {
   /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
   private moodOf(p: Player, sub: Sub): Mood {
     if (p.out) return { down: p.down > 0, dead: !!p.dead, afloat: true, fear: Math.max(1 - p.breath, this.dread) };
+    if (p.adrift) return { down: false, dead: !!p.dead, afloat: true, fear: 1 };
     const depth = waterAt(this.vessel, sub, p.x, p.y, p.z) - p.y;
     const gasping = !p.dead && p.breath < 0.6;
     return {
-      task: gasping && !p.task ? 'choke' : p.task ?? undefined,
+      task: gasping && !p.task ? 'choke' : p.task === 'hold' ? 'station' : p.task ?? undefined,
       down: p.down > 0, dead: !!p.dead, afloat: depth > 0.6,
       fear: Math.max(THREE.MathUtils.smoothstep(depth, 0.45, 1.1), 1 - p.breath, this.dread * 0.95),
     };
@@ -597,7 +599,7 @@ export class View {
     const sway = Math.min(speed / 3.3, 1);
     this.camera.position.set(self.x, this.floor + this.eye - Math.abs(Math.sin(this.bob)) * 0.022 * sway, self.z);
     this.camera.rotation.set(look.pitch, look.yaw, Math.cos(this.bob) * 0.003 * sway + this.roll);
-    if (!self.out) return;
+    if (!self.out && !self.adrift) return;
     // Hung in the swell, never quite level.
     this.adrift += dt;
     this.camera.position.y += Math.sin(this.adrift * 0.9) * 0.03;

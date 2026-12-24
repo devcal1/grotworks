@@ -79,6 +79,10 @@ interface Tour extends Spot {
   /** How the sub leans, held there. */
   slope?: { x: number; z: number };
   shut?: number[];
+  /** Lets waves come aboard. */
+  boards?: boolean;
+  /** Seconds until a great wave strikes. */
+  rogue?: number;
   /** Which loose thing somebody carries, and who: -1 for the player. */
   holds?: [number, number];
   leaks?: { panel: number; along: number; up: number; size: number; fixed?: number }[];
@@ -89,6 +93,8 @@ interface Tour extends Spot {
   /** Fields of the player, and of the world, held as they are for the picture. */
   me?: object;
   world?: object;
+  /** Is what they carry a bucket with water in it? */
+  full?: boolean;
   /** The weather on a race, 0 to 1, how long the sea has been going, and the ship's heading. `stopped` holds the sea at that moment. */
   sea?: { storm: number; clock?: number; heading?: number; stopped?: boolean };
   /** Where the sub is and what it is doing, and whether it has just pinged. */
@@ -131,7 +137,7 @@ const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wi
   craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 const TOURS: Record<string, Tour> = {
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
@@ -344,6 +350,22 @@ const TOURS: Record<string, Tour> = {
   'sea-storm-guns': { at: [0, 0, 0], yaw: Math.PI / 2 + 0.1, pitch: -0.05, own: [8.4, 0, -0.6], trip: { mission: 'race', job: 0 }, sea: { storm: 1 } },
   'sea-storm-out': { at: [16, 5, -15], yaw: Math.PI - 0.75, pitch: -0.14, trip: { mission: 'race', job: 0 }, sea: { storm: 1 } },
   'sea-calm-out': { at: [16, 5, -15], yaw: Math.PI - 0.75, pitch: -0.14, trip: { mission: 'race', job: 0 }, sea: { storm: 0 } },
+  // Keeping her afloat.
+  'wet-guns': { at: [0, 0, 0], yaw: WEST + 0.1, pitch: -0.12, own: [4.4, 0, -0.6], trip: { mission: 'race', job: 0 }, wet: { guns: 0.35, bottom: 1.2, deck: 0.1 }, sea: { storm: 0.8 }, leaks: [{ panel: 7, along: 0.4, up: 0.8, size: 0.9 }, { panel: 6, along: 0.3, up: 0.6, size: 0.5, fixed: 0.5 }], crew: [{ x: -2.4, y: 0, z: 1.4, yaw: 0.9 }], holds: [0, 0] },
+  'wet-bottom': { at: [0, 0, 0], yaw: WEST + 0.05, pitch: -0.08, own: [3.6, -2.3, 0.7], trip: { mission: 'race', job: 0 }, wet: { bottom: 0.7, guns: 0.15 }, sea: { storm: 0.8 }, crew: [{ x: -2.6, y: -2.3, z: 0, yaw: WEST, buttons: BUTTON.use }] },
+  'wet-under': { at: [0, 0, 0], yaw: WEST, pitch: 0.1, own: [3.6, -2.3, 0.7], trip: { mission: 'race', job: 0 }, wet: { bottom: 1.9 }, sea: { storm: 0.8 } },
+  'wet-deck': { at: [0, 0, 0], yaw: -WEST + 0.1, pitch: -0.22, own: [-4.2, DECKS.top, 0.2], trip: { mission: 'race', job: 0 }, wet: { deck: 0.3 }, sea: { storm: 1 }, crew: [{ x: 1.4, y: DECKS.top, z: 3.2, yaw: Math.PI, buttons: BUTTON.use, pitch: 0.6 }, { x: 4, y: DECKS.top, z: 0.6, yaw: 1.4, down: true }] },
+  covers: { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [3] },
+  'covers-shut': { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [2, 3, 1] },
+  'cabin-door': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-1.6, DECKS.top, -0.4], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [1] },
+  'great-wave': { at: [0, 0, 0], yaw: -WEST, pitch: 0.08, own: [-2.2, DECKS.top, -1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, rogue: 6, crew: [{ x: 5.4, y: DECKS.top, z: 1.2, yaw: -1.4 }] },
+  'great-wave-near': { at: [0, 0, 0], yaw: -WEST, pitch: 0.12, own: [-2.2, DECKS.top, -1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, rogue: 2.7, crew: [{ x: 5.4, y: DECKS.top, z: 1.2, yaw: -1.4 }] },
+  'great-wave-over': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2.2, DECKS.top, -1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, rogue: 1.3, boards: true },
+  'great-wave-out': { at: [16, 7, -17], yaw: Math.PI - 0.75, pitch: -0.14, trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, rogue: 1.6, boards: true },
+  overboard: { at: [0, 0, 0], yaw: 0.35, pitch: 0.05, own: [-1, 0, 9], me: { adrift: true, x: -1, z: 9 }, trip: { mission: 'race', job: 0 }, sea: { storm: 0.6 }, crew: [{ x: -2.6, y: DECKS.top, z: 3.0, yaw: Math.PI, buttons: BUTTON.use, pitch: -0.55 }], wait: 1800 },
+  'overboard-rope': { at: [0, 0, 0], yaw: Math.PI + 0.35, pitch: -0.25, own: [-1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.6 }, crew: [{ x: -2.6, y: DECKS.top, z: 3.0, yaw: Math.PI, buttons: BUTTON.use, pitch: -0.55 }, { x: -4, y: 0, z: 11, yaw: 0, hold: { adrift: true, x: -4, z: 9 } }], wait: 1700 },
+  foundering: { at: [16, 11, -15], yaw: Math.PI - 0.75, pitch: -0.4, trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, wet: { bottom: 2, guns: 1.75, deck: 0.5, powder: 1.6 }, wait: 3400 },
+  bucket: { at: [0, 0, 0], yaw: WEST + 0.6, pitch: -0.35, own: [-1.4, 0, 1.4], trip: { mission: 'race', job: 0 }, wet: { guns: 0.25 }, holds: [0, -1], full: true, sea: { storm: 0.5 } },
   'ship-side': { at: [9, 6, -13], yaw: Math.PI - 0.6, pitch: -0.25, trip: { mission: 'race', job: 0 } },
   'dock-water': { at: [0, 0, 0], yaw: Math.PI - 0.55, pitch: 0.02, own: [204.6, 0, 2.6], trip: { phase: 'dock', job: 0 } },
   // The wreck, and what is round it.
@@ -489,18 +511,22 @@ try {
         id: performance.now() * 10 + i, species, x: world.craft.x + ahead * cos - aside * sin, y: world.craft.y + up, z: world.craft.z + ahead * sin + aside * cos, heading: heading + world.craft.heading, pitch: 0, size: 1, cries: 0, afraid: false,
       }));
       if (tour.ping) world.ping();
+      world.racing.reset();
       Object.assign(world.racing, { weather: tour.sea?.storm ?? 0 });
       Object.assign(world.racing.is, { heading: tour.sea?.heading ?? 0, ...(tour.sea?.clock === undefined ? {} : { clock: tour.sea.clock }) });
+      // The sea stays outside unless it is what the picture is of.
+      Object.assign(world.racing, { breaking: !!tour.boards });
+      world.racing.is.rogue = tour.rogue === undefined ? null : { id: performance.now(), x: 0, z: 0, way: 3, at: world.racing.is.clock + tour.rogue, high: 5.2 };
       if (tour.sea?.stopped) held.push([world.racing.is, { clock: tour.sea.clock }]);
-      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false, armed: false, jab: 0 });
+      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false, armed: false, jab: 0, adrift: false });
       world.octopuses.all.splice(0, Infinity, ...(tour.clinging ?? []).map(([seat, far, hurt], i) => ({ id: performance.now() * 10 + i, seat, far, hurt: hurt ?? 0, mood: far ? 'coming' as const : 'clinging' as const })));
       sharks = (tour.sharks ?? []).map(([ahead, up, aside, heading, mood], i) => ({ id: performance.now() * 10 + i, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), heading: heading + world.craft.heading, pitch: 0, mood, prey: 0 }));
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;
       for (const [i, room] of level.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));
       for (const l of tour.leaks ?? []) {
-        const p = SUB.panels[l.panel]!;
-        Object.assign(world.addLeak(spotOn(p, l.along, l.up))!, { size: l.size, fixed: l.fixed ?? 0 });
+        const p = level.panels[l.panel]!;
+        Object.assign(world.addLeak(spotOn(p, l.along, l.up, level.hull))!, { size: l.size, fixed: l.fixed ?? 0 });
       }
       for (const [i, bot] of bots.entries()) {
         const place: NonNullable<Tour['crew']>[number] = tour.crew?.[i] ?? (level.kind === 'ship' ? { x: -8 - i, y: 0, z: 1.6, yaw: 0 } : { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 });
@@ -514,7 +540,7 @@ try {
       const player = await page.evaluate('window.grotworks.session.id') as number;
       Object.assign(world.slope, { x: 0, z: 0 }, tour.slope);
       if (tour.slope) held.push([world.slope, tour.slope]);
-      for (const [i, l] of world.loose.entries()) Object.assign(l, laid(level.loose[i]!, i), i === tour.holds?.[0] ? { by: tour.holds[1] < 0 ? player : bots[tour.holds[1]]!.id } : {});
+      for (const [i, l] of world.loose.entries()) Object.assign(l, laid(level.loose[i]!, i), i === tour.holds?.[0] ? { by: tour.holds[1] < 0 ? player : bots[tour.holds[1]]!.id, full: !!tour.full } : {});
       if (tour.world) held.push([world, tour.world]);
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);
