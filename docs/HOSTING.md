@@ -4,7 +4,7 @@ The game runs on Todd's Umbrel as an app, and players reach it through a Cloudfl
 
 - This repository is also an Umbrel community app store: `umbrel-app-store.yml`, and the app in `grotworks-game/`.
 - `Dockerfile` makes the server's container. Pushing a tag such as `v0.1.0` has GitHub build it (`.github/workflows/image.yml`).
-- Umbrel's own login guards the app's page on the home network. The tunnel goes straight to the container, so players need no login.
+- The tunnel goes straight to the container, so players need no Umbrel login. Todd has also switched off Umbrel's login for the app's page on the home network.
 - `HOST_KEY` is the password Umbrel shows for the app. `MOST_CREWS` caps crews at once. Recordings are in the app's data folder.
 
 ## Setting it up

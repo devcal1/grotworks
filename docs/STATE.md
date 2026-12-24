@@ -159,5 +159,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 10: Todd holds the session in `PLAYTEST.md`. Then take down the five answers, run `npm run review` on the recordings, and tick the stage.
-The public link was tried with two simulated players from this computer, not yet from another network.
+Todd has a second list of changes. Take it down in stage 11 of `PLAN.md`, asking about anything unclear one question at a time, then build it.
+
+The lasting server is live and Todd and friends have reached it from their own networks. It runs v0.1.0. Pushing to `main` does not change it:
+a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.
+
+Watch for: on the temporary link, Todd's goblin once walked by itself with nobody at the keys. The cause was never found, and it has not
+happened on the lasting server. Recordings now note each goblin's `keys` every second, which would show whether a key was being received.
+
+Stage 10's five answers in `PLAYTEST.md` are still wanted.

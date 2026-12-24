@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 10**
+**Next stage: 11, Todd's second list of changes.** Ask Todd for the list first. Stage 10's session has no answers written down yet.
 
 ## How we work
 
@@ -414,6 +414,8 @@ no help, a short break to adjust numbers, and a second dive. Afterwards Todd ans
 - [x] It starts dead still, needs coal, and slows as the fire burns down. The engineer also works the ballast.
 - [x] A compass at the wheel; a chart and a compass at the sonar.
 
+*Todd's second list: asked for on 2026-12-24, after playing on the lasting server. Write it here before building.*
+
 Still to come, from the session's answers:
 
 - Turn the answers and recordings into a short ranked list, then fix the top items.
@@ -481,6 +483,8 @@ clearly from across the sub.
 `/clear`
 
 #### [ ] Stage 16: Online
+
+*Mostly done early, on 2026-12-24: the game runs on Todd's Umbrel at a permanent address. See `HOSTING.md`. The final name is still to choose.*
 
 - Ask Todd for the final name.
 - Compare small servers near the players, with current prices, and let Todd choose. Todd

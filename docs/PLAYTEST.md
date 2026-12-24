@@ -5,6 +5,8 @@ Chrome or Edge.
 
 **Starting**
 
+The lasting server (`HOSTING.md`) needs none of step 1: open its host link and go on from step 2. The steps below use Todd's PC instead.
+
 1. Open **Grotworks Playtest** from the app menu, or run `npm run playtest`. Leave its window open; closing it
    ends the session. Your own page opens by itself in a few seconds, or a minute if the game has changed.
    Start it once and leave it running: asking for many links in a short time makes Cloudflare refuse for a while.
