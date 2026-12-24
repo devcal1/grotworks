@@ -185,10 +185,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Todd's third list of changes is built but not released, so players still have v0.2.1. Ask Todd about a release (`HOSTING.md`). Then put the question at the end of stage 11 in
+Todd's third list of changes is complete and released as v0.3.0. Put the question at the end of stage 11 in
 `PLAN.md` to Todd: is a dive fun enough to dress up? If so, stage 12 is next.
 
-The lasting server is live and Todd and friends have reached it from their own networks. v0.2.1 was released on 2026-12-24, and runs there once Todd
+The lasting server is live and Todd and friends have reached it from their own networks. v0.3.0 was released on 2026-12-24, and runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.
 

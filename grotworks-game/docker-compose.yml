@@ -7,7 +7,7 @@ services:
       APP_PORT: 5173
 
   server:
-    image: ghcr.io/devcal1/grotworks:v0.2.1
+    image: ghcr.io/devcal1/grotworks:v0.3.0
     user: "1000:1000"
     init: true
     restart: on-failure
