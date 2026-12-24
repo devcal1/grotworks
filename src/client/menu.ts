@@ -16,6 +16,7 @@ export interface MenuActions {
   join(code: string): void;
   play(): void;
   leave(): void;
+  rename(name: string): void;
 }
 
 export class Menu {
@@ -30,6 +31,13 @@ export class Menu {
       e.preventDefault();
       const code = $<HTMLInputElement>('code').value.trim();
       if (code) actions.join(code);
+    };
+    const name = $<HTMLInputElement>('name');
+    name.oninput = () => actions.rename(name.value);
+    // Enter only finishes typing.
+    $('who').onsubmit = (e) => {
+      e.preventDefault();
+      name.blur();
     };
     $('copy').onclick = async () => {
       try {
@@ -56,7 +64,7 @@ export class Menu {
 
   fail(text: string): void {
     $('message').textContent = text;
-    $('lobby').hidden = $('aboard').hidden = true;
+    $('lobby').hidden = $('aboard').hidden = $('who').hidden = true;
   }
 
   private draw(): void {

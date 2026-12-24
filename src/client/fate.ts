@@ -3,8 +3,8 @@ import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import { JOBS, SALVAGE } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
+import { called } from './names.ts';
 
-const NAMES = ['The green one', 'The teal one', 'The yellow one', 'The purple one'];
 const PLACES: Record<string, string> = { helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft' };
 const place = (room: number) => (room === OUTSIDE ? 'the open water' : SUB.rooms[room] ? `the ${PLACES[SUB.rooms[room]!.name]}` : 'a doorway');
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
@@ -41,8 +41,14 @@ const $ = (id: string) => document.getElementById(id)!;
 /** What the page itself shows of breath, death and defeat, over the picture. */
 export class Fate {
   private written = '';
+  private crew: Player[] = [];
+  /** Those who have left are remembered only by their colour. */
+  private who(look: number, me: Player): string {
+    return `${called(this.crew.find((p) => p.look === look) ?? { look, name: '' })}${look === me.look ? ' (you)' : ''}`;
+  }
 
-  update(me: Player | null, sub: Sub | null, watching: boolean): void {
+  update(me: Player | null, sub: Sub | null, watching: boolean, crew: Player[]): void {
+    this.crew = crew;
     const dead = !!me?.dead && !!sub;
     const loss = sub?.loss ?? null;
     const gone = dead ? TUNING.spares.seconds - me.back : 0;
@@ -70,7 +76,7 @@ export class Fate {
       const recent = loss.deaths.slice(-6);
       $('loss-deaths').replaceChildren(...recent.map((d) => {
         const item = document.createElement('li');
-        item.textContent = `${NAMES[d.look]}${d.look === me.look ? ' (you)' : ''} ${ENDS[d.cause]} in ${place(d.room)}`;
+        item.textContent = `${this.who(d.look, me)} ${ENDS[d.cause]} in ${place(d.room)}`;
         return item;
       }));
     }
@@ -116,7 +122,7 @@ export class Fate {
       const item = document.createElement('li');
       const title = document.createElement('b');
       title.textContent = a.title;
-      item.append(title, ` ${NAMES[a.look % NAMES.length]}${a.look === me.look ? ' (you)' : ''} ${a.why}.`);
+      item.append(title, ` ${this.who(a.look, me)} ${a.why}.`);
       item.style.animationDelay = `${0.8 + rows.length * 0.22 + i * 0.35}s`;
       return item;
     }));

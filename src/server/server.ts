@@ -134,6 +134,10 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, most
       if (crew && seat && same(message.key, hostKey)) crew.world.dials = message.dials;
       return;
     }
+    if (message.t === 'name') {
+      if (crew && seat) crew.world.rename(seat.playerId, message.name);
+      return;
+    }
     if (seat) return;
     if (message.v !== PROTOCOL) return refuse('version');
 

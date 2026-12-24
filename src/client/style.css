@@ -6,6 +6,11 @@ body { margin: 0; overflow: hidden; background: #0c0809; }
   position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px;
   border-radius: 50%; background: #ffe3b0; opacity: 0.55;
 }
+#names { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+#names span {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 700; will-change: transform, opacity;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000c;
+}
 #menu {
   position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center;
   gap: 1rem; padding: 0 clamp(1.5rem, 8vw, 8rem);
@@ -29,6 +34,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.main { font-size: 1.4rem; background: #a44e1f; border-color: #e08a45; }
 button.main:hover { background: #bd5d28; }
 input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
+#name { width: 13rem; letter-spacing: normal; text-transform: none; }
 .keys { opacity: 0.85; font-size: 1rem; margin-top: 1rem; }
 /* Only for whoever opened the server's own link. */
 #tuning {

@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 11, its last step.** Todd's second list is complete and released as v0.2.0 (2026-12-24). Now Todd decides whether a dive is
+**Next stage: 11, its last step.** Todd's second list is complete and released as v0.2.1 (2026-12-24). Now Todd decides whether a dive is
 fun enough to dress up, which opens stage 12. Stage 10's session has no answers written down yet.
 
 ## How we work
@@ -433,6 +433,7 @@ no help, a short break to adjust numbers, and a second dive. Afterwards Todd ans
 - [x] Ominous boss music when enemies are near, and "Jaws music" when the shark (the hunter) is around.
 - [x] Water aboard flows between rooms.
 - [x] The engine room has its own pump.
+- [x] Players have names, shown above their goblins.
 
 Still to come, from the session's answers:
 

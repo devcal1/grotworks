@@ -167,6 +167,10 @@ const TOURS: Record<string, Tour> = {
   'flow-away': { at: [1.6, 1.35, 1.1], yaw: -WEST - 0.35, pitch: -0.3, wet: { hold: 0.5, helm: 0.05, lock: 9, stores: 9 }, wait: 700 },
   'flow-drain': { at: [0.2, -1.4, 0.9], yaw: WEST + 0.35, pitch: -0.3, wet: { engine: 1.2, lock: 0.06 }, wait: 900 },
   'flow-drain-engine': { at: [-3.9, -1.3, 0.8], yaw: -WEST + 0.4, pitch: -0.4, wet: { lock: 1.0, engine: 0.05 }, wait: 900 },
+  // Names over heads: near and far, out of sight behind a shut hatch, and out in the sea.
+  'names-hold': { at: [3.4, 1.35, 1.0], yaw: WEST - 0.2, pitch: -0.05, crew: [{ x: 1.6, z: 0.4, yaw: -1.2 }, { x: -1.2, z: -0.9, yaw: -1.6 }] },
+  'names-shut': { at: [5.6, 1.35, 0.2], yaw: WEST, pitch: -0.05, shut: [0], crew: [{ x: 1.6, z: 0.1, yaw: -1.2 }, { x: 4.9, z: -0.9, yaw: -1.6 }] },
+  'names-dock': { at: [0, 0, 0], yaw: 0, pitch: 0.02, own: [200, 0, 2.6], trip: { phase: 'dock', job: 0 }, crew: [{ x: 199, y: 0, z: 0, yaw: Math.PI }, { x: 201, y: 0, z: -1, yaw: Math.PI }] },
   falls: { at: [2.9, 1.35, 1.2], yaw: WEST - 0.5, pitch: -0.05, wet: { loft: 0.35, hold: 0.25, lock: 0.7 }, wait: 1500 },
   'falls-below': { at: [2.2, -1.2, -1.7], yaw: WEST + 0.75, pitch: 0.05, wet: { hold: 0.3, lock: 0.5 }, wait: 1500, crew: [{ x: -0.4, y: -2.6, z: 0.9, yaw: -0.9 }] },
   'falls-trickle': { at: [2.2, -1.2, -1.7], yaw: WEST + 0.75, pitch: 0.05, wet: { hold: 0.05, lock: 0.1 }, wait: 1500 },
@@ -396,6 +400,7 @@ try {
       timers.push(setInterval(() => bot.step(act.buttons, act.yaw, act.pitch), 1000 / 30));
     }
     // The player's own goblin waits out of shot.
+    for (const [i, bot] of bots.entries()) bot.rename(['Grizelda', 'Sir Bilgewater'][i]!);
     for (const [name, tour] of Object.entries(TOURS).filter(([name]) => !chosen || chosen.includes(name))) {
       world.leaks.length = 0;
       held = [];

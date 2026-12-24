@@ -51,14 +51,14 @@ const calm = (level: Level): Sub => ({
 
 const nobody: Omit<Player, 'id'> = {
   look: 0, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
-  task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false,
+  name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false,
 };
 
 /** Draws the game. Everyone is given in the sub's coordinates, in it or not. Reads state, never changes it. */
 export class View {
   readonly renderer: THREE.WebGPURenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(75, 1, 0.04, 60);
+  readonly camera = new THREE.PerspectiveCamera(75, 1, 0.04, 60);
   private readonly pipeline: THREE.RenderPipeline;
   private readonly lanterns: Lantern[];
   private readonly flood: Flood;

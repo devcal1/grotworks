@@ -3,7 +3,7 @@ import type { Patch } from '../sim/damage.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -18,6 +18,14 @@ export interface Hello {
    * been noticed as dead. `browser`: only take it if its player is away.
    */
   claim?: 'tab' | 'browser';
+  /** What the player calls itself. May be empty. */
+  name?: string;
+}
+
+/** A change of name while aboard. */
+export interface NameMessage {
+  t: 'name';
+  name: string;
 }
 
 export interface InputMessage {
@@ -32,7 +40,7 @@ export interface TuneMessage {
   dials: Dials;
 }
 
-export type ClientMessage = Hello | InputMessage | TuneMessage;
+export type ClientMessage = Hello | InputMessage | TuneMessage | NameMessage;
 
 export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version' | 'busy';
 
@@ -62,6 +70,11 @@ export function cleanCode(text: string): string {
 export const isCode = (code: string) =>
   code.length === CODE_LENGTH && [...code].every((c) => CODE_LETTERS.includes(c));
 
+export const NAME_LENGTH = 16;
+/** A name fit to show others: one line, nothing invisible or piled up, and not too long. */
+export const cleanName = (text: string): string =>
+  [...text.slice(0, 200).normalize('NFKC').replace(/\s+/gu, ' ').replace(/\p{C}/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').trim()].slice(0, NAME_LENGTH).join('').trim();
+
 /** Parse a message from a browser. Anything malformed returns null; nothing here is trusted. */
 export function readClientMessage(text: string): ClientMessage | null {
   let m: any;
@@ -79,8 +92,10 @@ export function readClientMessage(text: string): ClientMessage | null {
       crew: typeof m.crew === 'string' ? cleanCode(m.crew) : undefined,
       token: typeof m.token === 'string' ? m.token.slice(0, 64) : undefined,
       claim: m.claim === 'tab' ? 'tab' : 'browser',
+      name: typeof m.name === 'string' ? cleanName(m.name) : undefined,
     };
   }
+  if (m.t === 'name') return typeof m.name === 'string' ? { t: 'name', name: cleanName(m.name) } : null;
   if (m.t === 'input' && Array.isArray(m.inputs) && m.inputs.length <= 10) {
     const inputs: Input[] = [];
     for (const i of m.inputs) {

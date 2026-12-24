@@ -9,6 +9,7 @@
 </head>
 <body>
   <canvas id="view"></canvas>
+  <div id="names" aria-hidden="true"></div>
   <div id="dot" hidden></div>
   <div id="breath" role="status" hidden><span></span><b></b></div>
   <div id="prompt" hidden><kbd>E</kbd> <span></span><i></i></div>
@@ -38,6 +39,10 @@
   <main id="menu">
     <h1>Grotworks</h1>
     <p id="message" role="status"></p>
+    <form id="who">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Nameless goblin">
+    </form>
     <section id="lobby">
       <button id="start" class="main">Start a crew</button>
       <form id="join">

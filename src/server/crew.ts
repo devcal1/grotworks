@@ -52,6 +52,7 @@ export class Crew {
       seat = { token: randomUUID(), playerId: this.world.addPlayer().id, socket, droppedAt: 0, patches: -1, dive: 0 };
       this.seats.push(seat);
     }
+    if (hello.name !== undefined) this.world.rename(seat.playerId, hello.name);
     send(socket, { t: 'welcome', id: seat.playerId, token: seat.token, crew: this.code });
     return seat;
   }

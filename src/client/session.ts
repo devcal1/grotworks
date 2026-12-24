@@ -66,7 +66,7 @@ export class Session {
   /** Every mended leak so far. Replaced, never changed, when there are more. */
   patches: Patch[] = [];
   /** What our own goblin is up to beyond moving, by the server's latest word. */
-  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false };
+  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false };
   /** The latest state of the sub, for predicting our own movement in it. */
   private around: Surroundings | null = null;
 
@@ -119,7 +119,7 @@ export class Session {
       const proof = this.token
         ? { token: this.token, claim: 'tab' as const }
         : this.crew ? this.options.tokens?.load(this.crew) : undefined;
-      this.send({ t: 'hello', v: PROTOCOL, crew: this.crew || undefined, ...proof });
+      this.send({ t: 'hello', v: PROTOCOL, crew: this.crew || undefined, name: this.name, ...proof });
     };
     const receive = this.delayed((text: string) => {
       if (socket === this.socket) this.receive(JSON.parse(text));
@@ -151,6 +151,14 @@ export class Session {
   }
 
   private transmit: (text: string) => void = () => {};
+
+  /** What this player wants to be called, on every crew it joins. */
+  name = '';
+  rename(name: string): void {
+    if (name === this.name) return;
+    this.name = name;
+    if (this.status === 'playing') this.send({ t: 'name', name });
+  }
 
   /** Change how hard the game is. The server ignores it without the right key. */
   tune(key: string, dials: Dials): void {
@@ -212,7 +220,7 @@ export class Session {
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
     this.look = me.look;
-    this.own = { task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp };
+    this.own = { name: me.name, task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp };
     const body = bodyOf(me);
     for (const [i, input] of this.pending.entries()) this.advance(body, input, i);
     if (this.body && this.before && this.body.out === body.out && this.before.out === body.out) {

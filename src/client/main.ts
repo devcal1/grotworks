@@ -2,7 +2,7 @@ import { ASHORE } from '../sim/hull.ts';
 import { SUB } from '../sim/level.ts';
 import { aboard } from '../sim/diving.ts';
 import { findTarget } from '../sim/use.ts';
-import { cleanCode } from '../net/protocol.ts';
+import { cleanCode, cleanName } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { Sound } from './audio.ts';
 import { Fate } from './fate.ts';
@@ -11,6 +11,7 @@ import { BreathMeter } from './breath.ts';
 import { Controls } from './input.ts';
 import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
+import { NameTags } from './names.ts';
 import { View } from './scene/view.ts';
 import { Session, type TokenStore } from './session.ts';
 import { hostKey, TuningPanel } from './tuning-panel.ts';
@@ -87,6 +88,13 @@ tunes.oninput = () => setTunes(Number(tunes.value));
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat && controls.captured) setTunes(sound.tunes > 0 ? 0 : unmuted);
 });
+/** The player's name, kept for next time. */
+const nameBox = document.getElementById('name') as HTMLInputElement;
+try {
+  nameBox.value = cleanName(localStorage.getItem('grotworks:name') ?? '');
+} catch { /* Storage is blocked; it has to be typed again. */ }
+session.name = nameBox.value;
+const names = new NameTags(SUB);
 const prompt = new Prompt();
 const fate = new Fate();
 const guide = new Guide();
@@ -98,6 +106,13 @@ const menu: Menu = new Menu({
   play: () => {
     sound.start();
     void controls.capture();
+  },
+  rename: (typed) => {
+    const name = cleanName(typed);
+    session.rename(name);
+    try {
+      localStorage.setItem('grotworks:name', name);
+    } catch { /* As above. */ }
   },
   leave: () => {
     sound.stop();
@@ -176,6 +191,7 @@ async function run(): Promise<void> {
     const look = { yaw: controls.yaw + (me?.out ? scene?.sub.craft.heading ?? 0 : 0), pitch: controls.pitch };
     view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
+    names.update(scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad);
     const able = me && latest && controls.captured && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
@@ -184,7 +200,7 @@ async function run(): Promise<void> {
     const news = !able ? '' : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, now);
     prompt.advise(me && !me.dead && (able || me.lock) ? me : null, news, now);
     breath.update(me, latest, view.under);
-    fate.update(me, latest, view.watching);
+    fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
     if (!controls.captured) panel?.update(session.status === 'playing' ? latest?.dials : undefined);
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view, elapsed / 1000);
     frames++;

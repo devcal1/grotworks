@@ -77,6 +77,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   C dives while swimming, Space rises.
 - One oxygen tank, read from the gauge in the hold. A bell rings at half, a quarter and a tenth, and
   every lantern gutters as it empties.
+- Players type a name in the menu, which the browser remembers, and it floats over their goblin in its colour. It shows only where the
+  goblin itself can be seen. Results and losses use it too. Without one, a goblin goes by its colour. Recordings hold no names.
 - Bubbles on the screen count down held breath.
 - Music, made in the browser. 80s funk while all is well, turning to techno as things go wrong, from 106 to 160 beats a minute.
   After a minute or more of calm at sea the band rests for half a minute or so and only soft ambience is left. While the hunter is about, two low notes
@@ -145,6 +147,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
 - `works.ts` draws levers, dials, compasses, flywheel and the sonar's glass, and `chart.ts` the chart. `motion.ts` is how the lean looks.
 - `Surroundings.slope` is the real lean, worked out in `world.ts`; `heightAt` in `water.ts` is the water's height at a spot on it.
+- `names.ts` puts names over heads, as page text over the picture. `cleanName` in `protocol.ts` is what the server lets through.
 - `music.ts` is the band. `moodOf()` says how things stand, and `Leader` picks the tune on each beat. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
 - `src/client/fate.ts` is everything the page says about breath, death, defeat and coming home. `awards.ts` picks the jokes,
@@ -172,10 +175,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Todd's second list of changes is complete and released as v0.2.0. Put the question at the end of stage 11 in
+Todd's second list of changes is complete and released as v0.2.1. Put the question at the end of stage 11 in
 `PLAN.md` to Todd: is a dive fun enough to dress up? If so, stage 12 is next.
 
-The lasting server is live and Todd and friends have reached it from their own networks. v0.2.0 was released on 2026-12-24, and runs there once Todd
+The lasting server is live and Todd and friends have reached it from their own networks. v0.2.1 was released on 2026-12-24, and runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.
 

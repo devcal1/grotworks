@@ -21,6 +21,8 @@ export interface Player extends Body {
   id: number;
   /** Which of the crew's looks this goblin wears; unique within the crew. */
   look: number;
+  /** What its player goes by, or empty. */
+  name: string;
   /** False while the player's connection is down and the goblin is asleep. */
   awake: boolean;
   /** Last input applied, so the player's browser knows which predictions are settled. */
@@ -281,7 +283,7 @@ export class World {
     const spawns = this.trip.phase === 'dock' ? this.level.dock.spawns : this.level.spawns;
     const spawn = spawns[look % spawns.length]!;
     const player: Player = {
-      id: this.nextId++, look, awake: true, seq: 0,
+      id: this.nextId++, look, name: '', awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
       yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, lock: 0, suit: -1, load: 0,
       task: null, work: 0, breath: 1, dead: null, back: 0, lamp: false,
@@ -289,6 +291,11 @@ export class World {
     this.players.set(player.id, player);
     this.queues.set(player.id, freshQueue());
     return player;
+  }
+
+  rename(id: number, name: string): void {
+    const player = this.players.get(id);
+    if (player) player.name = name;
   }
 
   removePlayer(id: number): void {
