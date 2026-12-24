@@ -8,7 +8,7 @@
  *   powder   |      gun deck                 spare crew |
  *            |  bottom room: pump, shot      |
  *
- * She rides the waves in ocean.ts, takes them over her sides, leaks, and sinks. She sails from R4 in docs/SHIP.md.
+ * She rides the waves in ocean.ts, takes them over her sides, leaks, and sinks. sails.ts drives her round course.ts.
  * She sits low and her rail is open, so that the sea is in view from everywhere on deck.
  */
 import { TUNING } from '../tuning.ts';
@@ -95,6 +95,11 @@ export function graspable(x: number, y: number, z: number): boolean {
   return Math.hypot(x - MAST.x, z - MAST.z) < grasp + 0.3 || halfAt(x, TOP) - Math.abs(z) < grasp;
 }
 
+/** Where the sail's ropes are made fast, each side of her. */
+export const PINS = { x: 1.1, z: 2.6 };
+/** The middle of the yard, clear of whoever is on the mast's ladder. It swings round the mast. A split sail is sewn up from the nest above it. */
+export const YARD = { x: MAST.x + 1.25, y: NEST - 1.3, long: 9.4 };
+
 const SPARES = { x: 8, y: GUN + 0.95, z: 0.5, foot: GUN, yaw: WEST };
 
 export const SHIP: ShipLevel = {
@@ -124,6 +129,7 @@ export const SHIP: ShipLevel = {
     box('rail', 0.82, NEST, 0.75, 2.4, NEST + 0.6, 0.83),
 
     standing('wheel', -7.2, WHEEL, 0, 0.3, 1.3, 0.7),
+    ...[-1, 1].map((side) => standing('pins', PINS.x, TOP, side * PINS.z, 0.9, 0.9, 0.24)),
     standing('gun', 9.45, TOP, 0, 0.3, 1.1, 0.3),
     standing('tabletop', -9.6, TOP, 0, 0.9, 0.8, 1.6),
     ...[-1.9, 4.3].flatMap((x) => [-1, 1].map((side) => standing('cannon', x, GUN, side * 2.65, 0.75, 1.1, 1.5))),
@@ -168,14 +174,18 @@ export const SHIP: ShipLevel = {
   ],
   lines: [-1, 1].map((side) => ({ x: LINE, y: TOP + 0.62, z: side * (halfAt(LINE, TOP) - 0.1) })),
   pumps: [{ x: -3.6, y: LOW + 0.84, z: 0, yaw: -WEST, room: 0 }],
-  posts: [],
+  posts: [
+    { kind: 'wheel', x: -8, y: WHEEL, z: 0, yaw: -WEST, at: { x: -7.05, y: WHEEL + 0.95, z: 0 } },
+    // Beside the pins, looking forward at the sail.
+    ...[-1, 1].map((side) => ({ kind: 'sails' as const, x: PINS.x, y: TOP, z: side * (PINS.z - 0.55), yaw: -WEST + side * 0.35, at: { x: PINS.x, y: TOP + 0.85, z: side * PINS.z } })),
+  ],
   spares: SPARES,
   dock: { ...BERTHS.race, spawns: GATHER },
   loose: [
     { kind: 'bucket', x: -4.4, y: GUN, z: -2.1 }, { kind: 'bucket', x: -4.0, y: GUN, z: -2.4 }, { kind: 'bucket', x: -4.4, y: GUN, z: -2.7 }, { kind: 'bucket', x: -3.6, y: GUN, z: -2.2 },
     { kind: 'cask', x: 7.2, y: GUN, z: -1.6 }, { kind: 'keg', x: 7.8, y: GUN, z: -0.9 }, { kind: 'crate', x: 1.2, y: GUN, z: 2.4 }, { kind: 'duck', x: 0.6, y: GUN, z: -1.6 }, { kind: 'boot', x: 3.1, y: GUN, z: 1.1 },
     { kind: 'crate', x: 3.2, y: LOW, z: -1.1 }, { kind: 'plank', x: 1.2, y: LOW, z: 0.8 }, { kind: 'plank', x: 1.5, y: LOW, z: 0.9 }, { kind: 'fish', x: -1.9, y: LOW, z: 0.7 },
-    { kind: 'cask', x: 0.4, y: TOP, z: 2.9 }, { kind: 'crate', x: 4.6, y: TOP, z: 2.4 }, { kind: 'buoy', x: -2.4, y: TOP, z: -2.8 }, { kind: 'bucket', x: 7.4, y: TOP, z: 1.0 },
+    { kind: 'cask', x: -0.7, y: TOP, z: 2.9 }, { kind: 'crate', x: 4.6, y: TOP, z: 2.4 }, { kind: 'buoy', x: -2.4, y: TOP, z: -2.8 }, { kind: 'bucket', x: 7.4, y: TOP, z: 1.0 },
     { kind: 'bottle', x: -8.6, y: TOP, z: 1.4 }, { kind: 'skull', x: -6.4, y: TOP, z: -1.6 }, { kind: 'keg', x: -9.4, y: GUN, z: -1.3 }, { kind: 'keg', x: -8.8, y: GUN, z: -1.5 },
   ],
   fittings: {

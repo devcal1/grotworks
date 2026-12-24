@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: R4.** Todd approved the layout the same day. R1 to R3 are built: both vessels, both boards, and a ship at anchor that a storm can swamp and sink. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: R5.** Todd approved the layout the same day. R1 to R4 are built: both vessels, both boards, a storm that can swamp and sink the ship, and a course to sail out and home. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -189,7 +189,7 @@ Done on 2026-12-24. Decided on the way:
 
 - With no job taken, the dive is the chosen mission, so the ship's gangplank is the one roped off. Coming home from either goes back to that.
 - Choosing the other board puts anyone already aboard, or on the gangplank, back on the quay.
-- The ship lies at anchor on a flat sea. Ringing the bell by the cabin door brings the crew home, until R4 gives her a finish.
+- The ship lies at anchor on a flat sea. Ringing the bell by the cabin door brings the crew home. R4 gave her a finish, and made the bell the way to give up.
 - Her sides hold goblins in at any height. Falling overboard comes with R3. Nothing leaks, and the pump has nothing to lift.
 - Each vessel's dock is the same boxes in that vessel's own coordinates, so boarding changes no coordinates.
 
@@ -232,11 +232,25 @@ Done on 2026-12-24. Decided on the way:
 - She lies lower as she fills. Once the gun deck is full she goes down, and takes everyone with her.
 - Open gun ports wait for R6, with the cannons. There are no new sounds for wind and waves until R7.
 
-#### [ ] R4: Sailing the course
+#### [x] R4: Sailing the course
 
 - Wheel, sails, wind, gusts, crow's nest, rocks and gates. Start, turn at the far end, finish and result.
 
 **Done when** simulated crews sail out and home in about 12 minutes, and crews that ignore the weather do not.
+
+Done on 2026-12-25. Decided on the way:
+
+- The course is a start line, five gates between rocks, and a lighthouse to round, then the same gates home: 13 marks over about 1.4 kilometres each way. Marks count only in order.
+- Careful simulated crews got home in 13 of 15 races, in 11 to 14 minutes. Both ships lost were sailed by two goblins, after striking a rock.
+  Crews that carry all sail through everything, but do all the other work, lost all six.
+- There is one sail. At the ropes on either side of the mast, W and S set more or less of it and A and D swing it. Straight into the wind she is slow but never stuck, so nobody has to learn to tack.
+- Too much sail in a gust splits it, and in a storm also heels her rail under. A split sail hardly drives her, until somebody sews it up from the crow's nest.
+- Gusts show as dark water some seconds before they arrive. The sail hides the way ahead from the wheel, which is what the lookout is for.
+- She takes less water aboard with some way on her, pointing into the waves or away from them. Side on is worst.
+- Hitting a rock springs a leak, floors everyone and pushes her off again, so she is never stuck.
+- The storm now takes over nine minutes to reach its worst, so it is wildest on the way home.
+- A chart in the cabin shows the course, the ship and the next mark. The wheel has a compass, on which the wind always comes from about north.
+- Finishing pays the job's fee. There is one job, the Lantern Run, until R5 gives a reason for more.
 
 #### [ ] R5: The wreck
 

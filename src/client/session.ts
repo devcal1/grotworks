@@ -388,7 +388,7 @@ function blendShip(a: Sub, b: Sub, t: number): Sub['ship'] {
   const [from, to] = [a.ship, b.ship];
   if (!from || !to || a.dive !== b.dive) return to;
   const mixed = { ...to };
-  for (const k of ['clock', 'storm', 'x', 'z', 'heading', 'y', 'pitch', 'roll'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  for (const k of ['clock', 'storm', 'x', 'z', 'heading', 'y', 'pitch', 'roll', 'speed', 'turning', 'wheel', 'sail', 'brace', 'fray', 'torn'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
   return mixed;
 }
 

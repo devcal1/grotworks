@@ -13,7 +13,6 @@ import { type Octopus, octopusAt, Octopuses } from './octopus.ts';
 import { SALVAGE } from './salvage.ts';
 import { Sharks } from './sharks.ts';
 import type { Target } from './use.ts';
-import type { Tally } from './voyage.ts';
 import { Wildlife } from './wildlife.ts';
 import { type Harm, type Player, round, type World } from './world.ts';
 
@@ -137,13 +136,7 @@ export class Diving implements Mission {
     for (const p of divers) if (p.out && !p.dead) this.world.did(p).outside += STEP;
     this.deepest = Math.min(this.deepest, craft.y);
     if (this.world.loss || craft.y < V.surface || this.deepest > V.deep) return;
-    this.world.lostAt = this.world.tick;
-    voyage.finish({
-      seconds: Math.round(this.world.seconds), mended: this.world.patches.length, woken: this.world.woken,
-      left: divers.filter((p) => p.out && !p.dead).map((p) => p.look),
-      tally: divers.map((p) => this.world.did(p)).map((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])) as unknown as Tally),
-    });
-    for (const p of divers) this.world.spent.add(p.id);
+    this.world.finish((p) => p.out);
   }
   /** Is anyone at the winch this step? */
   private winding = false;

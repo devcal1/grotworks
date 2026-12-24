@@ -6,6 +6,7 @@ import { findTarget } from '../sim/use.ts';
 import { cleanCode, cleanName } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { Sound } from './audio.ts';
+import { Calls } from './calls.ts';
 import { Fate } from './fate.ts';
 import { Guide } from './guide.ts';
 import { BreathMeter } from './breath.ts';
@@ -87,6 +88,7 @@ const names = new NameTags();
 const prompt = new Prompt();
 const fate = new Fate();
 const guide = new Guide();
+const calls = new Calls();
 const breath = new BreathMeter();
 const panel = host ? new TuningPanel((dials) => session.tune(host, dials)) : null;
 const menu: Menu = new Menu({
@@ -190,9 +192,10 @@ async function run(): Promise<void> {
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
+    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0 }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     const going = latest?.trip.going;
-    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, scene?.others ?? [], now);
+    const called = latest ? calls.say(latest, now) : '';
+    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || guide.say(latest, me, scene?.others ?? [], now);
     prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, news, now);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);

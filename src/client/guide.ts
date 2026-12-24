@@ -31,7 +31,11 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
 ];
 /** The same for the sailing ship, once she is out. */
 const AT_SEA: typeof LINES = [
-  { key: 'ship', words: 'There is a storm coming. She slides about underfoot, so hold E to keep your feet. The bell by the cabin door takes you home.', when: () => true },
+  { key: 'ship', words: 'Set the sail, at the ropes either side of the mast. Then somebody takes the wheel, up at the stern.', when: ({ ship }) => !!ship && ship.sail < 0.3 && ship.passed < 1 },
+  { key: 'ship-gates', words: 'Go between each pair of lantern buoys, round the great light at the far end, and home the same way. Miss a pair and you have to turn back for it.', when: ({ ship }) => (ship?.speed ?? 0) > 1 },
+  { key: 'ship-gust', words: 'A gust is coming, as dark water. Take in sail before it gets here, or it will split.', when: ({ ship }) => !!ship?.gust && ship.clock < ship.gust.at && ship.sail > 0.5 },
+  { key: 'ship-nest', words: 'The sail hides the way ahead from the wheel. Send somebody up the mast to look out and shout.', when: ({ ship }) => (ship?.passed ?? 0) >= 1 },
+  { key: 'ship-storm', words: 'The weather is getting up. She slides about underfoot, so hold E to keep your feet, and turn her bow into the great waves.', when: ({ ship }) => (ship?.storm ?? 0) > 0.2 },
   { key: 'ship-leak', words: 'She is leaking. Find where, look at it and hold E to hammer boards over it.', when: (sub) => sub.leaks.length > 0 },
   { key: 'ship-wet', words: 'Water is running below. Hold E at the pump in the bottom, and fill buckets to throw over the side.', when: (sub) => sub.levels[0]! > -2.1 || sub.levels[1]! > 0.12 },
   { key: 'ship-rogue', words: 'There is a great wave coming! Get below, or hold E at the rail or the mast until it has gone.', when: (sub, me) => !!sub.ship?.rogue && sub.ship.clock < sub.ship.rogue.at && me.y > 1.5 },

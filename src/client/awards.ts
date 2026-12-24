@@ -13,6 +13,7 @@ const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: T
   { of: (t) => t.bailed, lot: 15, title: 'Smells of bucket', why: (t) => `threw ${t.bailed} ${t.bailed === 1 ? 'bucket' : 'buckets'} of sea back where it came from` },
   { of: (t) => t.pings, lot: 40, title: 'Told everything where we were', why: (t) => `pinged ${times(t.pings)}` },
   { of: (t) => t.steered, lot: 400, title: 'Blames the current', why: (t) => `had the wheel for ${long(t.steered)}` },
+  { of: (t) => t.hoisted, lot: 90, title: 'Knows the ropes', why: (t) => `pulled ropes for ${long(t.hoisted)}, some of them the right ones` },
   { of: (t) => t.outside, lot: 200, title: 'Prefers it out there', why: (t) => `spent ${long(t.outside)} in the sea` },
 ];
 
@@ -20,10 +21,10 @@ const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times
 const long = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
 
 /** One title for each goblin, no two the same, going to whoever deserves it most. */
-export function awards(result: Pick<Result, 'tally' | 'left'>): { look: number; title: string; why: string }[] {
+export function awards(result: Pick<Result, 'tally' | 'left'>, race = false): { look: number; title: string; why: string }[] {
   const given = new Map<number, { look: number; title: string; why: string }>();
   const { tally, left } = result;
-  for (const [i, t] of tally.entries()) if (left.includes(t.look)) given.set(i, { look: t.look, title: 'Still out there', why: 'was outside when the sub went up, and says it is fine' });
+  for (const [i, t] of tally.entries()) if (left.includes(t.look)) given.set(i, { look: t.look, title: 'Still out there', why: race ? 'was in the sea when we crossed the line, and says it is fine' : 'was outside when the sub went up, and says it is fine' });
   const claims = tally.flatMap((t, i) => TITLES.map((title, k) => ({ i, k, score: title.of(t) / title.lot }))).filter((c) => c.score > 0.12).sort((a, b) => b.score - a.score);
   const used = new Set<number>();
   for (const { i, k } of claims) {
@@ -35,7 +36,12 @@ export function awards(result: Pick<Result, 'tally' | 'left'>): { look: number; 
 }
 
 /** What the harbour makes of it. */
-export function headline(r: Result): string {
+export function headline(r: Result, race = false): string {
+  if (race) {
+    if (r.left.length) return 'Home, more or less';
+    if (r.woken >= 4) return 'Home, with new faces';
+    return r.seconds < 660 ? 'Home, and the paint is still wet' : r.seconds < 840 ? 'Home, and still afloat' : 'Home, in the end';
+  }
   if (!r.stowed.length) return r.dumped ? 'Alive, and poor' : 'You went down there for nothing';
   if (r.dumped) return 'Most of it is still down there';
   if (r.pay && r.worth >= 250) return 'Drinks are on you';

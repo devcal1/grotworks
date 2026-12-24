@@ -70,6 +70,10 @@ test('the weather worsens once she is out, tips her deck, and everyone sees the 
   world.addPlayer();
   world.choose('race');
   const steps = (seconds: number) => { for (let i = 0; i < seconds / STEP; i++) world.step(); };
+  world.racing.hold();
+  // Nobody is keeping her afloat, and this is only about the weather.
+  Object.assign(world, { leaking: false });
+  world.racing.breaking = false;
   steps(5);
   assert.ok(world.racing.is.clock > 4, 'the sea moves at the dock too');
   assert.equal(world.racing.is.storm, 0);

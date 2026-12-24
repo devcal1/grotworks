@@ -30,6 +30,19 @@ function rogueHere(p: THREE.Node<'vec2'>): { high: Scalar; steep: Scalar; crest:
   return { high: crest.sub(trough).mul(across), steep: ahead.mul(crest).sub(before.mul(trough)).mul(-2 / LONG).mul(across), crest: crest.mul(across) };
 }
 
+/** Where the ship is in the world, for whatever must stay behind as she goes. */
+const home = uniform(new THREE.Vector2());
+/** A squall: how far its front has got past her, along the wind, and how strong it is. */
+const gust = { past: uniform(-1e4), strong: uniform(0) };
+const G = TUNING.sailing.gust;
+/** How much of it is blowing over a place, 0 to 1. Its edge is ragged. */
+function gustHere(p: THREE.Node<'vec2'>, rag: Scalar): Scalar {
+  const behind = gust.past.sub(p.dot(vec2(WIND.x, WIND.z))).add(rag.sub(0.5).mul(30));
+  return smoothstep(0, 9, behind).mul(smoothstep(G.speed * G.seconds, G.speed * G.seconds - 40, behind)).mul(gust.strong);
+}
+/** Roughly how high the sea stands at a place, for what stands in it. As it is far out, where only the longer waves are drawn. */
+export const swellAt = (p: THREE.Node<'vec2'>): Scalar => WAVES.slice(0, 3).reduce<Scalar>((sum, w, i) => sum.add(p.dot(vec2(w.x, w.z)).mul(w.k).add(phases[i]!).cos().mul(heights[i]!)), rogueHere(p).high);
+
 /** Half the ship's width at a place on her, as in ship.ts. Below nothing where there is no ship. */
 export function beamHere(p: Vec): Scalar {
   const fore = p.x.div(ENDS.fore).clamp(0, 1);
@@ -125,10 +138,12 @@ export class Swell {
       wake.mulAssign(PEAKED);
 
       const drift = vec2(WIND.x, WIND.z).mul(clock);
-      const chop = texture(noiseTexture(), rest.mul(0.085).sub(drift.mul(0.045)));
-      const ripple = texture(noiseTexture(), rest.mul(vec2(0.31, 0.27)).sub(drift.mul(0.09)).add(0.37));
-      const close = texture(noiseTexture(), rest.mul(vec2(0.83, 0.97)).add(drift.mul(0.11)).add(0.71));
-      const rough = mix(0.36, 0.66, storm).div(far.mul(0.022).add(1));
+      const lie = rest.add(home).toVar();
+      const chop = texture(noiseTexture(), lie.mul(0.085).sub(drift.mul(0.045)));
+      const ripple = texture(noiseTexture(), lie.mul(vec2(0.31, 0.27)).sub(drift.mul(0.09)).add(0.37));
+      const close = texture(noiseTexture(), lie.mul(vec2(0.83, 0.97)).add(drift.mul(0.11)).add(0.71));
+      const blown = gustHere(rest, texture(noiseTexture(), lie.mul(0.011)).r).toVar();
+      const rough = mix(0.36, 0.66, storm).add(blown.mul(0.5)).div(far.mul(0.022).add(1));
       const small = vec2(chop.b.sub(0.5).mul(0.6).add(ripple.r.sub(0.5).mul(0.55)).add(close.r.sub(0.5).mul(0.6)), chop.r.sub(0.5).mul(0.6).add(ripple.b.sub(0.5).mul(0.55)).add(close.b.sub(0.5).mul(0.5))).mul(rough);
       const n = normalize(vec3(tilt.x.add(small.x), press.oneMinus().max(0.25), tilt.y.add(small.y))).toVar();
 
@@ -146,30 +161,32 @@ export class Swell {
       const glow = lift.pow(2.5).mul(press.mul(1.1).add(0.3).clamp(0, 1)).mul(toward.mul(mix(1.6, 0.6, storm)).add(0.55));
       const body = deep.add(thin.mul(glow.mul(mix(0.75, 0.95, storm)))).add(vec3(0.05, 0.16, 0.19).mul(flash).mul(lift.add(0.3)));
       // Troughs are dark and tops catch the sky, which is what gives waves their size.
-      const water = mix(body, mirrored, shine).mul(mix(1, lift.mul(lift).mul(1.05).add(0.42), storm.mul(0.85).add(0.15))).toVar();
+      // Dark water, racing in: its broken surface throws back none of the sky.
+      const water = mix(body, mirrored, shine.mul(blown.mul(0.8).oneMinus())).mul(mix(1, lift.mul(lift).mul(1.05).add(0.42), storm.mul(0.85).add(0.15))).toVar();
       const spark = bounced.dot(SUNWARD).max(0).pow(180).mul(smoothstep(0.45, 0, storm)).mul(3.2);
       water.addAssign(vec3(1, 0.62, 0.32).mul(spark));
+      water.mulAssign(blown.mul(0.42).oneMinus());
 
       // Foam: solid on breaking crests, torn into lace behind them, drawn out in streaks by the wind.
       // Its holes are pulled about, or they would look like a giraffe.
-      const pulled = rest.add(vec2(ripple.r, ripple.b).sub(0.5).mul(1.7)).add(vec2(chop.b, chop.r).sub(0.5).mul(2.6));
+      const pulled = lie.add(vec2(ripple.r, ripple.b).sub(0.5).mul(1.7)).add(vec2(chop.b, chop.r).sub(0.5).mul(2.6));
       const lace = texture(noiseTexture(), pulled.mul(0.17).sub(drift.mul(0.012)));
       const fine = texture(noiseTexture(), pulled.mul(0.52).add(0.2));
       // Only some of a crest is breaking at any time.
-      const patchy = texture(noiseTexture(), rest.mul(0.019).sub(drift.mul(0.006))).b.sub(0.5).mul(mix(0.1, 0.42, storm));
+      const patchy = texture(noiseTexture(), lie.mul(0.019).sub(drift.mul(0.006))).b.sub(0.5).mul(mix(0.1, 0.42, storm));
       // The great one is breaking all along its top.
       const break_ = press.add(great.crest.mul(0.075)).add(patchy).add(chop.r.sub(0.5).mul(0.24)).add(fine.b.sub(0.5).mul(0.16));
       const solid = smoothstep(0.38, 0.6, break_);
       const net = smoothstep(0.45, 0.95, lace.g.mul(0.62).add(fine.g.mul(0.5)));
       const torn = smoothstep(0.1, 0.42, wake.add(patchy.mul(0.7)).add(chop.r.sub(0.5).mul(0.24))).mul(net);
-      const along = vec2(rest.dot(vec2(WIND.x, WIND.z)), rest.dot(vec2(-WIND.z, WIND.x)));
+      const along = vec2(lie.dot(vec2(WIND.x, WIND.z)), lie.dot(vec2(-WIND.z, WIND.x)));
       const streaks = smoothstep(0.66, 0.86, texture(noiseTexture(), along.mul(vec2(0.012, 0.03))).a).mul(fine.r).mul(smoothstep(0.35, 1, storm)).mul(0.5);
       // Where she sits in it, it is never still.
       // Over her, as she goes under, there is only a ring of it.
       const washed = clear.lessThan(0).select(clear.mul(-1.6), clear.sub(0.16).max(0));
       const beside = beam.greaterThan(0).select(washed.mul(mix(-1.9, -0.8, storm)).exp(), float(0));
       const wash = smoothstep(0.52, 0.8, beside.mul(0.75).add(fine.g.mul(0.2)).add(fine.r.mul(0.24))).mul(mix(0.6, 0.95, storm));
-      const foam = solid.max(torn.mul(0.75)).max(streaks).max(wash).mul(smoothstep(520, 90, far)).clamp(0, 1);
+      const foam = solid.max(torn.mul(0.75)).max(streaks).max(wash).max(smoothstep(0.62, 0.82, fine.g.mul(0.5).add(chop.b.mul(0.5))).mul(blown).mul(0.45)).mul(smoothstep(520, 90, far)).clamp(0, 1);
       const lit = mix(vec3(0.62, 0.5, 0.46), vec3(0.33, 0.42, 0.44), smoothstep(0, 0.7, storm)).mul(n.y.mul(0.5).add(0.5)).mul(fine.r.mul(0.5).add(0.72)).add(vec3(0.62, 0.72, 0.95).mul(flash.mul(0.8)));
       water.assign(mix(water, lit, foam.mul(0.93)));
 
@@ -182,6 +199,9 @@ export class Swell {
   update(ship: Ship): void {
     const turn = Math.PI * 2;
     for (const [i, w] of WAVES.entries()) phases[i]!.value = (w.k * (w.x * ship.x + w.z * ship.z) - w.w * ship.clock + w.phase) % turn;
+    home.value.set(ship.x, ship.z);
+    gust.strong.value = ship.gust ? 1 : 0;
+    if (ship.gust) gust.past.value = (ship.clock - ship.gust.at) * G.speed;
     const r = ship.rogue;
     rogue.high.value = r ? r.high * swelled(r, ship.clock) : 0;
     if (!r) return;
@@ -208,7 +228,7 @@ export function buildRain(eye: Vec): THREE.Mesh {
   const fall = vec3(WIND.x * 7.5, -13, WIND.z * 7.5);
   const placed = Fn(() => {
     const size = vec3(BLOCK.wide, BLOCK.tall, BLOCK.wide);
-    const free = seed.xyz.mul(size).add(fall.mul(clock.mul(seed.w.mul(0.3).add(0.85)))).sub(eye);
+    const free = seed.xyz.mul(size).add(fall.mul(clock.mul(seed.w.mul(0.3).add(0.85)))).sub(eye).sub(vec3(home.x, 0, home.y));
     // Wrapped round the eye, so there is always a blockful.
     const about = free.sub(free.div(size).floor().mul(size)).sub(size.mul(0.5)).toVar();
     const way = normalize(fall);

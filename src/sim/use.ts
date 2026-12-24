@@ -4,7 +4,7 @@ import { MOUTH, type Place, toLocal, WAIST } from './diving.ts';
 import { BERTHS, type MissionKind } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
-import { graspable } from './ship.ts';
+import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
 import { SALVAGE } from './salvage.ts';
@@ -40,10 +40,12 @@ export type Target =
   | { kind: 'pass'; id: number }
   | { kind: 'line'; index: number }
   | { kind: 'bell' }
+  /** A split sail, from the nest. */
+  | { kind: 'sew' }
   | { kind: 'hold' };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[] }
+export interface Outlook { trip: Trip; craft: Craft; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -56,6 +58,8 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   if (body.out) return outside(body, eye, on);
   const flat = Math.cos(body.pitch);
   const look = { x: -Math.sin(body.yaw) * flat, y: Math.sin(body.pitch), z: -Math.cos(body.yaw) * flat };
+  // The yard is just under the nest, all round it.
+  if (level.kind === 'ship' && on?.torn && body.y > NEST - 0.3 && !on.loose.some((l) => l.by === on.id)) return { kind: 'sew' };
   let best: Target | null = null;
   let bestScore = 0;
   const consider = (target: Target, x: number, y: number, z: number, favour: number, leeway: number, reach: number = TUNING.repair.reach) => {

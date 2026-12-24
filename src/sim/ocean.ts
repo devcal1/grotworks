@@ -87,8 +87,8 @@ export interface Sway { y: number; pitch: number; roll: number }
 const ALONG = [-9.5, -5, 0, 5, 9.5];
 const ACROSS = [-3, 0, 3];
 
-/** Float a ship for some seconds. She is heavy: she follows long waves, and cuts through short ones. `low` is how far the water in her has sunk her. */
-export function ride(p: Pose, sway: Sway, time: number, storm: number, seconds: number, low = 0, rogue: Rogue | null = null): void {
+/** Float a ship for some seconds. She is heavy: she follows long waves, and cuts through short ones. `low` is how far the water in her has sunk her, and `heel` how far the wind lays her over. */
+export function ride(p: Pose, sway: Sway, time: number, storm: number, seconds: number, low = 0, rogue: Rogue | null = null, heel = 0): void {
   const [cos, sin] = [Math.cos(p.heading), Math.sin(p.heading)];
   let [mean, fore, side, alongs, acrosses] = [0, 0, 0, 0, 0];
   for (const a of ALONG) for (const b of ACROSS) {
@@ -99,7 +99,7 @@ export function ride(p: Pose, sway: Sway, time: number, storm: number, seconds: 
     alongs += a * a;
     acrosses += b * b;
   }
-  const wanted = { y: mean / (ALONG.length * ACROSS.length) - low, pitch: Math.atan(fore / alongs), roll: -Math.atan(side / acrosses) };
+  const wanted = { y: mean / (ALONG.length * ACROSS.length) - low, pitch: Math.atan(fore / alongs), roll: heel - Math.atan(side / acrosses) };
   for (const k of ['y', 'pitch', 'roll'] as const) {
     const { quick, damp } = O.ride[k];
     sway[k] += ((wanted[k] - p[k]) * quick * quick - sway[k] * 2 * damp * quick) * seconds;

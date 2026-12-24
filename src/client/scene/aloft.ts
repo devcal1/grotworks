@@ -4,6 +4,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Patch } from '../../sim/damage.ts';
 import { groundBelow } from '../../sim/movement.ts';
 import type { Ship } from '../../sim/race.ts';
+import { rigged } from '../../sim/sails.ts';
 import { DECKS, FLOAT, seaOn, SHEER, SHIP } from '../../sim/ship.ts';
 import { roomAt, waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
@@ -18,6 +19,9 @@ import { Leaks } from './leaks.ts';
 import { Spring } from './motion.ts';
 import { flameAt, paintedMaterial } from './painted.ts';
 import { HatchDoor } from './quarters.ts';
+import { Rigging } from './rigging.ts';
+import { SeaChart } from './seachart.ts';
+import { Seamarks } from './seamarks.ts';
 import { Spares } from './spares.ts';
 import { Spray } from './spray.ts';
 import { buildRain, Swell } from './swell.ts';
@@ -27,7 +31,7 @@ import { Bolt, buildSky, setWeather, storm, SUN } from './weather.ts';
 const DRY = { y: -100 };
 const MURK = new THREE.Color('#07282c');
 const LEVEL = { x: 0, z: 0 };
-const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0 };
+const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 } };
 const FAIR = { sun: new THREE.Color('#ffc890'), above: new THREE.Color('#8fa3c8'), below: new THREE.Color('#4a4048') };
 const FOUL = { sun: new THREE.Color('#a9c4e6'), above: new THREE.Color('#6d8796'), below: new THREE.Color('#1e2a30') };
 
@@ -49,6 +53,9 @@ export class Aloft {
   private readonly swell: Swell;
   private readonly spray = new Spray();
   private readonly rain: THREE.Mesh;
+  private readonly marks = new Seamarks();
+  private readonly rigging: Rigging;
+  private readonly chart: SeaChart;
   private readonly bolt = new Bolt();
   private readonly air = new THREE.HemisphereLight();
   private readonly swingX = new Spring();
@@ -78,6 +85,12 @@ export class Aloft {
     this.doors = SHIP.hatches.map((h, i) => new HatchDoor(h, 9 + i, assets, painted));
     this.leaks = new Leaks(assets, painted);
     this.deckwork = new Deckwork(painted);
+    this.rigging = new Rigging(assets, painted, OURS);
+    // It faces whoever comes in at the cabin door.
+    this.chart = new SeaChart(painted);
+    this.chart.mesh.position.set(-9.72, DECKS.top + 1.27, 0);
+    this.chart.mesh.rotation.set(0, Math.PI / 2, 0);
+    this.chart.mesh.rotateX(-0.42);
     const lit = SHIP.fittings.lanterns.map((l) => roomAt(SHIP, l.x, l.y - l.rope, l.z));
     this.flood = new Flood(SHIP, SHIP.rooms.map((_, room) => this.lanterns.filter((_, i) => lit[i] === room).map((l) => ({ at: l.flame, strength: 1 }))));
     // The air is clear; only under water is there anything between the eye and what it sees.
@@ -98,12 +111,12 @@ export class Aloft {
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
-    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.spares.group, this.crank, this.afloat.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
+    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.rigging.group, this.chart.mesh, this.spares.group, this.crank, this.afloat.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
     this.sky = buildSky(normalize(positionLocal));
     this.swell = new Swell(this.eye);
     this.rain = buildRain(this.eye);
     this.world.matrixAutoUpdate = false;
-    this.world.add(this.sky, this.swell.mesh, this.bolt.mesh, this.spray.mesh, this.rain);
+    this.world.add(this.sky, this.swell.mesh, this.bolt.mesh, this.spray.mesh, this.rain, this.marks.group);
     this.scene.add(this.world);
 
     this.pipeline = new THREE.RenderPipeline(renderer);
@@ -135,6 +148,8 @@ export class Aloft {
     this.flood.update(time, sub, under ? eye : null, LEVEL);
     this.leaks.update(sub.leaks, patches, (x, y, z) => Math.max(waterAt(SHIP, sub, x, y, z), groundBelow(SHIP.boxes, x, z, y)), time, dt);
     this.deckwork.update(sub, crew, time, dt);
+    this.rigging.update(at, time, dt);
+    this.chart.update(at, time, eye.x < -5.3 && eye.y < DECKS.wheel);
     this.spares.update(sub, crew, time, dt);
     this.crank.rotation.z = sub.cranks[0]! * Math.PI * 2;
     this.afloat.update(sub.loose, crew, self, camera, (x, y, z) => {
@@ -162,6 +177,7 @@ export class Aloft {
     const struck = setWeather(ship);
     this.bolt.update(struck);
     this.swell.update(ship);
+    this.marks.update(ship, this.out, this.eye.value);
     this.spray.update(ship, this.out, dt);
     this.rain.visible = ship.storm > 0.25;
 

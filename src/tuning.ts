@@ -484,11 +484,11 @@ export const TUNING = {
   race: {
     /** Goblins in the barrel at the start. */
     spares: 6,
-    /** Seconds of ringing the bell to go home. */
-    bellSeconds: 1.2,
+    /** Seconds of ringing the bell to give up and go home. */
+    bellSeconds: 3,
     /** Seconds of fair weather once she is out, and then how long the storm takes to reach its worst. */
     fairSeconds: 60,
-    buildSeconds: 240,
+    buildSeconds: 560,
     /** How much of the deck's true lean pulls at goblins and loose things. */
     tips: 0.8,
     /** Metres she settles for each tonne of water in her. */
@@ -498,6 +498,8 @@ export const TUNING = {
     /** Metres higher than the sea itself that its splashing reaches in the worst weather. */
     splash: 0.86,
     sheds: 1.7,
+    /** With full way on her, the share of a wave from dead ahead or astern that her ends throw aside. */
+    flare: 0.7,
     scuppers: 0.9,
     /** A wave this deep over her side throws open the covers near it. Shut, each still lets this many tonnes a second through under a metre of water. */
     bursts: 1.1,
@@ -518,10 +520,77 @@ export const TUNING = {
     drift: 1.15,
     paddle: 0.6,
     lost: 30,
+    /** How much of her own speed leaves them behind. All of it would leave no time for a rope. */
+    outrun: 0.22,
     /** How deep one floats out there, thrashing: higher than in a flooded room. */
     bobs: 0.66,
     /** The ropes at the rail: how far one can be thrown, seconds until it is there, and metres a second hauled by each goblin. */
     rope: { reach: 26, throwSeconds: 0.9, haul: 3.4, slack: 0.5 },
+  },
+  /** The race's course. See course.ts. */
+  course: {
+    /** Each leg out: the way it goes (clockwise from +X), how long it is, and how far to starboard of it a rock lies in the way, if one does. The wind comes from about -0.14. */
+    legs: [
+      { way: 0.76, long: 225 }, { way: 1.15, long: 250, rock: 9 }, { way: 0.62, long: 235 },
+      { way: 1.25, long: 260, rock: -8 }, { way: 0.75, long: 235, rock: 7 }, { way: 1.1, long: 235 },
+    ] as { way: number; long: number; rock?: number }[],
+    /** Metres of open water before the start line. */
+    before: 65,
+    /** Half the width of a gate, and how near the far light she must come to have rounded it. */
+    wide: 17,
+    rounds: 34,
+    /** Striking a rock: the least and most leaks sprung, by speed, the share of her speed left, and seconds before another can hurt. */
+    leaks: [1, 3],
+    keeps: 0.25,
+    mercy: 3,
+    /** A knock harder than this, in metres a second, floors everyone and springs a leak. */
+    hard: 1,
+  },
+  /** How she sails. See sails.ts. */
+  sailing: {
+    /** Metres a second she could never pass, and how readily more wind brings her near it. */
+    top: 7.5,
+    eager: 2,
+    /** Seconds to gather way, and to lose it. */
+    gathers: 7,
+    carries: 10,
+    /** Tonnes of water aboard that halve her speed. */
+    weighs: 130,
+    /** How well she goes with the wind from so many radians off her bow. */
+    drive: [[0, 0.17], [0.5, 0.35], [0.9, 0.7], [1.6, 1], [2.5, 0.95], [Math.PI, 0.8]],
+    /** How far the yard swings each way, how quickly, how much a poor setting matters, and what is left with the worst. */
+    braces: 1,
+    swings: 0.45,
+    fussy: 1.3,
+    flaps: 0.12,
+    /** Seconds to set all of the sail, and to take it all in. */
+    sets: 7,
+    shortens: 4,
+    /** Strength of the wind in fair weather and the worst, and how far it wanders from the way of the waves. */
+    wind: { calm: 0.78, storm: 1.25 },
+    wanders: 0.4,
+    /** The most the sail holds, how fast it goes for each time over that, how fast it recovers, how much a split one draws, and seconds to sew it up. */
+    holds: 0.95,
+    frays: 0.4,
+    rests: 0.12,
+    tatters: 0.04,
+    mendSeconds: 14,
+    /** Squalls: how wild the weather must be, seconds to the first and between the rest, how long before one can be seen, how long it blows, how much it adds, and how fast it comes. */
+    gust: { from: 0.1, first: 8, every: [26, 48], warning: 10, seconds: 7, adds: 0.48, speed: 17 },
+    /** Radians a second at the hardest over, the speed at which she answers fully, what she answers with none, and how soon. */
+    turns: 0.17,
+    answers: 3.2,
+    crawls: 0.22,
+    nimble: 1.1,
+    wheel: 1.6,
+    returns: 1.2,
+    knocks: 0.035,
+    /** How far the wind lays her over; how much further with more on the sail than it holds; and the furthest. */
+    heels: 0.075,
+    presses: 0.16,
+    lies: 0.36,
+    /** Metres a second she is blown sideways and back. */
+    leeway: 0.35,
   },
   /** For bailing. */
   bucket: {

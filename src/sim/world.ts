@@ -316,7 +316,8 @@ export class World {
 
   private shipSent(): Ship {
     const { is } = this.racing;
-    return { ...is, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
+    const { jolt } = is;
+    return { ...is, speed: round(is.speed), turning: round(is.turning, 1e4), wheel: round(is.wheel), sail: round(is.sail), brace: round(is.brace), fray: round(is.fray, 100), torn: round(is.torn), jolt: { ...jolt, x: round(jolt.x), z: round(jolt.z), hard: round(jolt.hard) }, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
   }
 
   private tripSent(): Trip {
@@ -450,7 +451,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()] };
+    return { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0 };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -526,7 +527,21 @@ export class World {
     this.rest(p);
   }
 
+  /** Home. Whoever is `astray` is left out there. */
+  finish(astray: (p: Player) => boolean, purse?: number): void {
+    const everyone = [...this.players.values()];
+    this.lostAt = this.tick;
+    this.voyage.finish({
+      seconds: Math.round(this.seconds), mended: this.patches.length, woken: this.woken,
+      left: everyone.filter((p) => astray(p) && !p.dead).map((p) => p.look),
+      tally: everyone.map((p) => this.did(p)).map((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])) as unknown as Tally),
+    }, purse);
+    for (const p of everyone) this.spent.add(p.id);
+  }
+
   private stepHome(): void {
+    this.mission.idle?.();
+
     const { ready } = this.trip.result!;
     const awake = [...this.players.values()].filter((p) => p.awake);
     if (awake.every((p) => ready.includes(p.id)) || (this.tick - this.lostAt) * STEP > TUNING.wipe.longest * 2) this.restart(true);

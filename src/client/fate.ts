@@ -2,6 +2,7 @@ import { type Level, SUB } from '../sim/level.ts';
 import { canWake, ROOM_NAMES, vesselOf } from '../sim/levels.ts';
 import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
+import { RACES } from '../sim/race.ts';
 import { JOBS, SALVAGE } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
 import { called } from './names.ts';
@@ -108,7 +109,7 @@ export class Fate {
     this.write('home-ready', asked ? 'Waiting for the rest of the crew.' : result.ready.length ? `${result.ready.length} ready` : '');
     if (this.counted === trip.trips) return;
     this.counted = trip.trips;
-    this.write('home-title', headline(result));
+    this.write('home-title', headline(result, trip.mission === 'race'));
     const line = (what: string, brass: string, kind = '') => {
       const row = document.createElement('li');
       const [a, b] = [document.createElement('span'), document.createElement('b')];
@@ -119,7 +120,8 @@ export class Fate {
     // The best of it by name, and the rest in a heap.
     const best = [...result.stowed].sort((a, b) => SALVAGE[b]!.worth - SALVAGE[a]!.worth);
     const rest = best.slice(6);
-    const job = JOBS[trip.job];
+    const race = trip.mission === 'race';
+    const job = (race ? RACES : JOBS)[trip.job];
     const rows = [
       ...best.slice(0, 6).map((i) => line(`The ${SALVAGE[i]!.name}`, String(SALVAGE[i]!.worth))),
       ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + SALVAGE[i]!.worth, 0)))] : []),
@@ -129,8 +131,8 @@ export class Fate {
     ];
     for (const [i, row] of rows.entries()) row.style.animationDelay = `${0.4 + i * 0.22}s`;
     $('home-haul').replaceChildren(...rows);
-    this.write('home-facts', `Down for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.`);
-    $('home-awards').replaceChildren(...awards(result).map((a, i) => {
+    this.write('home-facts', `${race ? 'Out' : 'Down'} for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.`);
+    $('home-awards').replaceChildren(...awards(result, race).map((a, i) => {
       const item = document.createElement('li');
       const title = document.createElement('b');
       title.textContent = a.title;

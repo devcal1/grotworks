@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { GAP, opening, THICK } from '../../sim/level.ts';
-import { BULWARK, DECKS, ENDS, FLOAT, KEEL, NEST, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
+import { BULWARK, DECKS, ENDS, FLOAT, KEEL, NEST, PINS, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
 import { buildLadders } from './quarters.ts';
 import { BRASS, IRON, type Rect, Timber, WOOD } from './timber.ts';
 
@@ -20,7 +20,7 @@ const POOP = wheel + BULWARK;
 /** Her length as the boards run, just short of the ends, where her width falls to nothing. */
 const [AFT, FORE] = [ENDS.aft + 0.02, ENDS.fore - 0.02];
 
-/** A sailing ship in plain shapes, in the coordinates of `ship.ts`: everything about her that does not move. Finished in R7. */
+/** A sailing ship in plain shapes, in the coordinates of `ship.ts`: everything about her that does not move. The rest is in rigging.ts. Finished in R7. */
 export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
   const t = new Timber(seed);
   const big = { wide: [0.3, 0.45] as [number, number], long: [2, 4.2] as [number, number] };
@@ -102,7 +102,7 @@ export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
   if (look.patched) patch(t);
   t.beam(v3(-5, wheel - THICK / 2, 0), v3(0, 0, 1), v3(0, 1, 0), [SHEER.halfAt(-5, wheel) * 2, THICK + 0.04, 0.12], look.trim);
 
-  // The mast, its nest, and a yard with the sail rolled up on it.
+  // The mast and its nest.
   const { x: mx } = SHIP.mast;
   t.shape(new THREE.CylinderGeometry(0.13, 0.19, NEST + 2.4 - low, 16), place(mx, (NEST + 2.4 + low) / 2, 0), look.trim, WOOD, 0.4);
   t.planks({ at: v3(0, NEST, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, 1, 0) }, { u0: 0.9, u1: 2.4, v0: -0.75, v1: 0.75 }, [], look.deck);
@@ -112,10 +112,6 @@ export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
     t.beam(v3(0.86, y, 0), v3(0, 0, 1), v3(0, 1, 0), [1.6, 0.09, 0.06], look.trim);
   }
   for (const [x, z] of [[0.86, -0.79], [0.86, 0.79], [2.38, -0.79], [2.38, 0.79]] as const) t.beam(v3(x, NEST + 0.3, z), v3(0, 1, 0), v3(1, 0, 0), [0.66, 0.07, 0.07], look.trim);
-  t.shape(new THREE.CylinderGeometry(0.08, 0.08, 9.4, 12), place(mx - 0.3, NEST - 1.3, 0, Math.PI / 2), look.trim, WOOD, 0.4);
-  for (let i = -5; i <= 5; i++) t.shape(new THREE.SphereGeometry(0.27, 14, 10).scale(0.9, 0.85, 1.9), place(mx - 0.34 + t.random(-0.03, 0.03), NEST - 1.52 + t.random(-0.05, 0.05), i * 0.82), look.sail, WOOD, 0.25);
-  if (look.patched) blackFlag(t, mx - 0.14, NEST + 1.55);
-  else t.block([mx - 1.2, NEST + 1.85, -0.015], [mx - 0.15, NEST + 2.4, 0.015], look.stripe);
   // Ropes that hold it up, and the pole at her bow.
   const rope = (a: THREE.Vector3, b: THREE.Vector3) => t.shape(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, 0.028, 6), new THREE.Matrix4(), '#a08c62', WOOD, 0.4);
   const head = v3(mx, NEST - 0.3, 0);
@@ -125,14 +121,23 @@ export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
   rope(tip, v3(mx, NEST + 1.7, 0));
   rope(v3(-10.9, wheel + RAIL - top, 0), v3(mx, NEST + 1.7, 0));
 
-  // The wheel, the harpoon gun, the table in the cabin.
+  // What the wheel turns on, the harpoon gun, the table in the cabin.
   t.block([-7.35, wheel, -0.12], [-7.1, wheel + 0.85, 0.12], look.trim);
-  t.shape(new THREE.TorusGeometry(0.42, 0.04, 8, 24), place(-7.02, wheel + 0.95, 0, 0, Math.PI / 2), look.trim, WOOD, 0.6);
-  for (let i = 0; i < 4; i++) t.beam(v3(-7.02, wheel + 0.95, 0), v3(0, Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)), v3(1, 0, 0), [1.16, 0.035, 0.035], look.deck);
   t.shape(new THREE.CylinderGeometry(0.12, 0.17, 0.85, 12), place(9.45, top + 0.42, 0), look.trim, WOOD, 0.5);
   t.shape(new THREE.CylinderGeometry(0.075, 0.1, 1.5, 12), place(9.7, top + 1, 0, 0, 0, -Math.PI / 2 + 0.12), '#34333b', IRON, 0.6);
   t.block([-10.05, top + 0.74, -0.8], [-9.15, top + 0.8, 0.8], look.trim);
   for (const x of [-9.95, -9.25]) for (const z of [-0.7, 0.7]) t.block([x - 0.04, top, z - 0.04], [x + 0.04, top + 0.74, z + 0.04], look.trim);
+
+  // Rails with pins in, where the sail's ropes are made fast.
+  for (const side of [-1, 1]) {
+    const [x, z] = [PINS.x, side * PINS.z];
+    for (const dx of [-0.38, 0.38]) t.block([x + dx - 0.05, top, z - 0.05], [x + dx + 0.05, top + 0.72, z + 0.05], look.trim);
+    t.block([x - 0.46, top + 0.7, z - 0.08], [x + 0.46, top + 0.78, z + 0.08], look.trim);
+    for (let i = -1; i <= 1; i++) {
+      t.shape(new THREE.CylinderGeometry(0.022, 0.016, 0.36, 8), place(x + i * 0.24, top + 0.76, z), look.deck, WOOD, 0.6);
+      for (let k = 0; k < 3; k++) t.shape(new THREE.TorusGeometry(0.07 + k * 0.008, 0.016, 6, 14).scale(0.8, 1.5, 1), place(x + i * 0.24, top + 0.55 - k * 0.03, z - side * (0.1 + k * 0.012)), '#a08c62', WOOD, 0.4);
+    }
+  }
 
   // Cannons at shut ports, and what they eat.
   for (const b of SHIP.boxes) {
@@ -185,7 +190,7 @@ function patch(t: Timber): void {
 }
 
 /** The black flag, sewn by someone who had been told what a skull looks like. */
-function blackFlag(t: Timber, x: number, y: number): void {
+export function blackFlag(t: Timber, x: number, y: number): void {
   const cloth = '#1d1a20';
   const wave = (u: number) => Math.sin(u * 4.2) * 0.07 * u;
   for (let i = 0; i < 9; i++) {

@@ -1,11 +1,13 @@
 /**
- * The race. For now she rides out a rising storm at anchor, and her bell takes the crew home. The sea comes
+ * The race: out through the gates of course.ts, round the light, and home, under a rising storm. The sea comes
  * over her sides, sweeps goblins about and off her, and runs below; she founders once her gun deck fills.
  */
+import { BERTH, MARKS, passes, ROCKS } from './course.ts';
 import { type Cause, breathe } from './lungs.ts';
 import type { Mission } from './mission.ts';
-import { STEP } from './movement.ts';
+import { BUTTON, STEP } from './movement.ts';
 import { ride, type Sway } from './ocean.ts';
+import { type Haul, heelOf, type Rig, rigged, stepRig, windAt } from './sails.ts';
 import { BULWARK, DECKS, GUNS, MAIN, type Sailing, SHEER, SHIP, seaOn } from './ship.ts';
 import type { Target } from './use.ts';
 import { capacity, crammed, heightAt, type Slope } from './water.ts';
@@ -13,7 +15,11 @@ import type { Harm, Player, World } from './world.ts';
 import { TUNING } from '../tuning.ts';
 
 /** What the ship has that the sub does not. Plain data, sent to browsers as it is. */
-export interface Ship extends Sailing {
+export interface Ship extends Sailing, Rig {
+  /** How many of MARKS she has passed. */
+  passed: number;
+  /** The last rock she struck: where on her, and how hard. */
+  jolt: { id: number; x: number; y: number; z: number; hard: number };
   /** Goblins left in the barrel. There is no tank to run out, so they are counted instead. */
   spares: number;
   /** Seconds the sea has been going, which with `storm` says where every wave is. */
@@ -25,12 +31,12 @@ export interface Ship extends Sailing {
   /** Seconds since she began to go down, or 0. */
   sinking: number;
 }
-const afloat = (): Ship => ({ spares: TUNING.race.spares, clock: 0, storm: 0, rogue: null, lines: SHIP.lines.map(() => ({ to: 0, part: 0 })), sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0 });
+const afloat = (): Ship => ({ spares: TUNING.race.spares, clock: 0, storm: 0, rogue: null, lines: SHIP.lines.map(() => ({ to: 0, part: 0 })), sinking: 0, ...BERTH, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 } });
 
 export interface Race { title: string; ask: string; from: string; pay: number }
 /** What is on the race board. */
 export const RACES: Race[] = [
-  { title: 'The Lantern Run', ask: 'Out past the rocks and home, before the gnomes. Bring a bucket.', from: 'The Harbour Committee', pay: 120 },
+  { title: 'The Lantern Run', ask: 'Out through the gates, round the far light, and home. Bring a bucket.', from: 'The Harbour Committee', pay: 120 },
 ];
 
 const R = TUNING.race;
@@ -38,6 +44,8 @@ const R = TUNING.race;
 const RAILS = Array.from({ length: 9 }, (_, i) => -4.1 + i * 1.75);
 const SPAN = 1.75;
 const SILL = DECKS.top + BULWARK;
+/** Circles along her that touch rocks: how far forward, and how wide. */
+const KEELS = [[-8.6, 2.6], [-4.5, 3.5], [0, 3.9], [4.5, 3.6], [8.2, 2.3], [10.6, 0.9]] as const;
 
 export class Racing implements Mission {
   readonly is: Ship = afloat();
@@ -51,10 +59,18 @@ export class Racing implements Mission {
   weather: number | null = null;
   /** Turn off to keep the sea outside. For tests and pictures. */
   breaking = true;
+  /** At anchor, she goes nowhere. */
+  held = false;
   /** Tonnes that have come over her sides. */
   shipped = 0;
   private nextRogue: number = TUNING.ocean.rogue.first;
   private rogues = 0;
+  private nextGust: number = TUNING.sailing.gust.first;
+  private gusts = 0;
+  /** What the hands at the wheel and the ropes ask for this step. */
+  private steer = 0;
+  private readonly hauling: Haul = { set: 0, swing: 0 };
+  private struck = -Infinity;
   /** Who has hold of each rope this step, and for how long nobody has. */
   private readonly haulers: number[] = SHIP.lines.map(() => 0);
   private readonly slack: number[] = SHIP.lines.map(() => 0);
@@ -67,8 +83,16 @@ export class Racing implements Mission {
     this.random = random;
   }
 
+  /** Drop anchor in open water, for tests and pictures. */
+  hold(): void {
+    this.held = true;
+    Object.assign(this.is, { x: 0, z: 0, heading: 0 });
+  }
+
   reset(): void {
-    Object.assign(this.is, afloat());
+    Object.assign(this.is, afloat(), this.held && { heading: 0 });
+    this.nextGust = TUNING.sailing.gust.first;
+    this.struck = -Infinity;
     this.sway = { y: 0, pitch: 0, roll: 0 };
     this.out = 0;
     this.rung = false;
@@ -85,7 +109,7 @@ export class Racing implements Mission {
     const T = TUNING.race;
     const part = Math.max(0, Math.min(1, (this.out - T.fairSeconds) / T.buildSeconds));
     is.storm = this.weather ?? part * part * (3 - 2 * part);
-    ride(is, this.sway, is.clock, is.storm, STEP, this.world.volumes.reduce((sum, v) => sum + v, 0) * R.settles + is.sinking * R.sinks, is.rogue);
+    ride(is, this.sway, is.clock, is.storm, STEP, this.world.volumes.reduce((sum, v) => sum + v, 0) * R.settles + is.sinking * R.sinks, is.rogue, heelOf(is, is.heading, is.clock, is.storm));
   }
 
   get slope(): Slope {
@@ -94,8 +118,12 @@ export class Racing implements Mission {
   }
 
   step(): void {
+    const { is } = this;
     this.out += STEP;
     this.idle();
+    if (!this.held) this.sail();
+    this.squall();
+    if (is.passed >= MARKS.length) return this.world.finish((p) => p.adrift, RACES[Math.max(0, this.world.trip.job)]!.pay);
     if (this.rung) return this.world.restart(true);
     if (this.breaking) {
       this.brew();
@@ -107,6 +135,65 @@ export class Racing implements Mission {
     this.founder();
   }
 
+  /** Wheel, ropes, wind and way; then the rocks, and whatever mark she has passed. */
+  private sail(): void {
+    const { is, world } = this;
+    const from = { x: is.x, z: is.z };
+    const split = stepRig(is, is.heading, is.clock, is.storm, this.steer, this.hauling, world.volumes.reduce((sum, v) => sum + v, 0));
+    this.steer = this.hauling.set = this.hauling.swing = 0;
+    if (split) this.splits++;
+    is.heading += is.turning * STEP;
+    const { way, strong } = windAt(is.clock, is.storm, is.gust);
+    const lee = TUNING.sailing.leeway * strong;
+    is.x += (Math.cos(is.heading) * is.speed + Math.cos(way) * lee) * STEP;
+    is.z += (Math.sin(is.heading) * is.speed + Math.sin(way) * lee) * STEP;
+    this.ground();
+    if (is.passed < MARKS.length && passes(MARKS[is.passed]!, from, is)) is.passed++;
+  }
+  /** Sails lost so far. */
+  splits = 0;
+
+  /** Rock is harder than she is. */
+  private ground(): void {
+    const { is, world } = this;
+    const C = TUNING.course;
+    for (const rock of ROCKS) {
+      if (Math.hypot(rock.x - is.x, rock.z - is.z) > rock.r + 16) continue;
+      const [cos, sin] = [Math.cos(is.heading), Math.sin(is.heading)];
+      for (const [along, wide] of KEELS) {
+        const [dx, dz] = [is.x + cos * along - rock.x, is.z + sin * along - rock.z];
+        const far = Math.hypot(dx, dz);
+        const deep = rock.r + wide - far;
+        if (deep <= 0) continue;
+        const n = { x: dx / Math.max(far, 1e-6), z: dz / Math.max(far, 1e-6) };
+        is.x += n.x * deep;
+        is.z += n.z * deep;
+        // Her bow swings off it, so that nobody is ever stuck for good.
+        is.turning += Math.sign(along * (cos * n.z - sin * n.x)) * 0.5 * STEP;
+        const into = -(cos * n.x + sin * n.z) * is.speed;
+        if (into <= 0) continue;
+        is.speed *= into > C.hard ? C.keeps : 1 - STEP;
+        if (into < C.hard || is.clock - this.struck < C.mercy) continue;
+        this.struck = is.clock;
+        const at = { x: along - (n.x * cos + n.z * sin) * wide, y: DECKS.gun + 0.6, z: (n.x * sin - n.z * cos) * wide };
+        is.jolt = { id: is.jolt.id + 1, ...at, hard: into };
+        const [least, most] = C.leaks as [number, number];
+        if (world.leaking) world.spring(at, Math.min(most, least + Math.floor(into / 2.5)), 0.12 + into * 0.04, 'rock');
+        for (const p of world.players.values()) if (!p.adrift && p.task !== 'hold') world.floor(p, 1.1, 0, 0);
+      }
+    }
+  }
+
+  /** Now and then the wind gets up for a few seconds. It can be seen coming, as dark water. */
+  private squall(): void {
+    const { is } = this;
+    const G = TUNING.sailing.gust;
+    if (is.gust && is.clock > is.gust.at + G.seconds) is.gust = null;
+    if (is.storm < G.from || is.gust || (this.nextGust -= STEP) > 0) return;
+    this.nextGust = G.every[0]! + this.random() * (G.every[1]! - G.every[0]!);
+    is.gust = { id: ++this.gusts, at: is.clock + G.warning };
+  }
+
   /** Now and then one wave much greater than the rest, seen coming for some time before it strikes. */
   private brew(): void {
     const { is } = this;
@@ -116,7 +203,9 @@ export class Racing implements Mission {
     this.nextRogue = W.every[0]! + this.random() * (W.every[1]! - W.every[0]!);
     // Out of the weather, more or less.
     const way = TUNING.ocean.waves[0]!.way + (this.random() * 2 - 1) * W.aside;
-    is.rogue = { id: ++this.rogues, x: is.x, z: is.z, way, at: is.clock + W.warning, high: W.high * (0.55 + 0.45 * is.storm) };
+    // It meets her where she will be by then, if she holds her course.
+    const on = this.held ? 0 : is.speed * W.warning;
+    is.rogue = { id: ++this.rogues, x: is.x + Math.cos(is.heading) * on, z: is.z + Math.sin(is.heading) * on, way, at: is.clock + W.warning, high: W.high * (0.55 + 0.45 * is.storm) };
   }
 
   /** Water over her sides, on to her deck and off it. What finds the ladders' holes or the cabin door is for `flow`. */
@@ -127,7 +216,9 @@ export class Racing implements Mission {
     const share = SHIP.rooms[MAIN]!;
     let gain = 0;
     let loss = 0;
-    const waves = R.ships * R.crewed[world.crew() - 1]! * world.dials.water;
+    // Her bow throws a wave aside, but only with way on her, and only one that it meets.
+    const met = Math.abs(Math.cos(TUNING.ocean.waves[0]!.way - is.heading));
+    const waves = R.ships * (1 - R.flare * met ** 2 * Math.min(1, is.speed / TUNING.sailing.answers)) * R.crewed[world.crew() - 1]! * world.dials.water;
     for (const x of RAILS) for (const side of [-1, 1]) {
       const z = side * SHEER.halfAt(x, DECKS.top);
       const sea = seaOn(is, x, z);
@@ -155,7 +246,7 @@ export class Racing implements Mission {
       const [port, starboard] = [-1, 1].map((side) => seaOn(is, p.x, side * half) - SILL) as [number, number];
       const over = Math.max(port, starboard);
       const caught = this.swept.get(p.id);
-      if (over > S.at && p.task !== 'hold' && p.ladder < 0) {
+      if (over > S.at && p.task !== 'hold' && p.ladder < 0 && p.post < 0) {
         const speed = Math.min(S.most, S.speed + S.perMetre * over);
         // Across her from the higher side, and along with the weather.
         const side = caught && caught.until > is.clock ? caught.side : port > starboard ? 1 : -1;
@@ -174,7 +265,7 @@ export class Racing implements Mission {
   /** The way the sea carries things past her, in her coordinates. */
   get drift(): { x: number; z: number } {
     const way = TUNING.ocean.waves[0]!.way - this.is.heading;
-    return { x: Math.cos(way) * R.drift, z: Math.sin(way) * R.drift };
+    return { x: Math.cos(way) * R.drift - this.is.speed * R.outrun, z: Math.sin(way) * R.drift };
   }
 
   /** Those in the sea bob where it is, until they are out of anyone's reach. */
@@ -271,6 +362,15 @@ export class Racing implements Mission {
       player.work = 0;
       return;
     }
+    if (target.kind === 'sew') {
+      const { is } = this;
+      is.torn = Math.max(0, is.torn - STEP / TUNING.sailing.mendSeconds);
+      player.task = 'hammer';
+      player.work = 1 - is.torn;
+      this.world.did(player).hoisted += STEP;
+      if (!is.torn) this.world.rest(player);
+      return;
+    }
     if (target.kind !== 'bell') return this.world.rest(player);
     player.task = 'station';
     player.work += STEP / TUNING.race.bellSeconds;
@@ -279,5 +379,16 @@ export class Racing implements Mission {
     this.world.rest(player);
   }
 
-  man(): void {}
+  man(player: Player, on: (bit: number) => number): void {
+    const [side, ahead] = [on(BUTTON.right) - on(BUTTON.left), on(BUTTON.forward) - on(BUTTON.back)];
+    if (SHIP.posts[player.post]!.kind === 'wheel') {
+      this.steer = side;
+      this.world.did(player).steered += STEP;
+      return;
+    }
+    // Two may be at the ropes, one each side of her.
+    this.hauling.set = Math.max(-1, Math.min(1, this.hauling.set + ahead));
+    this.hauling.swing = Math.max(-1, Math.min(1, this.hauling.swing + side));
+    if (ahead || side) this.world.did(player).hoisted += STEP;
+  }
 }

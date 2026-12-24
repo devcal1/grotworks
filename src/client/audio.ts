@@ -459,14 +459,15 @@ export class Sound {
       this.ring(spot, { pitch: 740, to: 732, loud: 0.06 + bell.loud * 0.3, long: 2.2, attack: 0.02 }, 4);
     }
 
-    if (this.jolted !== null && c.jolt.id !== this.jolted) {
-      const { hard, ...spot } = c.jolt;
+    const jolt = sub.ship?.jolt ?? c.jolt;
+    if (this.jolted !== null && jolt.id && jolt.id !== this.jolted) {
+      const { hard, ...spot } = jolt;
       const loud = Math.min(1, hard / 2);
       this.puff(spot, { pitch: 110, to: 34, loud: 1.2 + loud * 2, long: 0.5 + loud * 0.5, type: 'lowpass' });
       this.puff(spot, { pitch: 700, to: 240, loud: 0.5 * loud, long: 1.1, q: 1.2, after: 0.05 });
       this.creak(spot, 0.2 + loud * 0.35);
     }
-    this.jolted = c.jolt.id;
+    this.jolted = jolt.id;
 
     // The hull creaks at the very place it will open, faster as it goes.
     const omen = sub.omen ? `${sub.omen.x},${sub.omen.z}` : '';

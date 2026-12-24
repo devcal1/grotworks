@@ -21,6 +21,8 @@ export class Spray {
   /** How far the sea stood up each side last frame. */
   private readonly was = SIDES.map(() => 0);
   private clock = 0;
+  /** Where she was last frame. What is in the air stays behind. */
+  private readonly from = { x: 0, z: 0 };
 
   constructor() {
     const g = new THREE.InstancedBufferGeometry();
@@ -80,6 +82,8 @@ export class Spray {
     this.clock = clock;
     if (passed < 0 || passed > 0.5) this.live.length = 0;
     const step = Math.min(dt, 0.05);
+    const [goneX, goneZ] = [ship.x - this.from.x, ship.z - this.from.z];
+    Object.assign(this.from, { x: ship.x, z: ship.z });
     const [cos, sin] = [Math.cos(ship.heading), Math.sin(ship.heading)];
     const at = new THREE.Vector3();
     const any = (low: number, high: number) => low + Math.random() * (high - low);
@@ -130,9 +134,9 @@ export class Spray {
       d.vx = d.vx * slow + WIND.x * wild * 9 * (1 - slow);
       d.vz = d.vz * slow + WIND.z * wild * 9 * (1 - slow);
       d.vy = d.vy * slow - (d.size > 0.45 ? 4 : 9) * step;
-      d.x += d.vx * step;
+      d.x += d.vx * step - goneX;
       d.y += d.vy * step;
-      d.z += d.vz * step;
+      d.z += d.vz * step - goneZ;
       d.size *= 1 + step * 0.7;
     }
     for (const d of this.live) {

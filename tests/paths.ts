@@ -57,7 +57,10 @@ export class Paths {
     return n;
   }
   private cellOf(x: number, y: number, z: number): number {
-    return Math.max(0, Math.min(this.wide - 1, Math.floor((x - this.x0) / CELL))) + this.wide * Math.max(0, Math.min(DEEP - 1, Math.floor((z - Z0) / CELL))) + this.deck * this.deckOf(y);
+    // On a ladder that passes a deck without stopping, one is above the last it did stop at.
+    const l = this.level.ladders.find((l) => Math.abs(l.x - x) < 0.5 && Math.abs(l.z - z) < 0.5 && y > l.y0 - 0.1 && y < l.y1 + 0.2);
+    const deck = this.deckOf(l ? [l.y0, ...l.stops].filter((s) => s - 0.7 <= y).at(-1)! : y);
+    return Math.max(0, Math.min(this.wide - 1, Math.floor((x - this.x0) / CELL))) + this.wide * Math.max(0, Math.min(DEEP - 1, Math.floor((z - Z0) / CELL))) + this.deck * deck;
   }
 
   /** Steps from every square to one of them. */

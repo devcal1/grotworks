@@ -20,6 +20,7 @@ function aboard(count: number, storm = 0, breaking = false) {
   const crew = Array.from({ length: count }, (_, i) => Object.assign(world.addPlayer(), SHIP.spawns[i]));
   world.voyage.is.phase = 'dive';
   world.leaking = false;
+  world.racing.hold();
   Object.assign(world.racing, { weather: storm, breaking });
   const keys = new Map<Player, { buttons: number; yaw: number; pitch: number }>();
   let seq = 0;

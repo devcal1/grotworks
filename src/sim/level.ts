@@ -18,7 +18,7 @@ export type { Box, BoxKind } from './boxes.ts';
  * HELM, and `npm run art --` with a room's name after changing anything in it.
  */
 /** Somewhere to take hold of controls: where to stand, which way to face, and what to look at. */
-export interface Post { kind: 'helm' | 'sonar' | 'ballast'; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
+export interface Post { kind: 'helm' | 'sonar' | 'ballast' | 'wheel' | 'sails'; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
 export interface Fittings {
   /** Round windows, and the way each faces into the room. */
@@ -127,7 +127,7 @@ export interface ShipLevel extends Vessel {
   kind: 'ship';
   /** Coils of rope at the rail, for whoever falls overboard. */
   lines: { x: number; y: number; z: number }[];
-  /** Rung to go home. */
+  /** Rung to give up and go home. */
   bell: { x: number; y: number; z: number };
   mast: { x: number; z: number; top: number };
 }

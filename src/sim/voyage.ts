@@ -31,8 +31,8 @@ export interface Rope extends Place {
 }
 
 /** What each goblin did all dive, for the crew to argue over. */
-export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number; stabbed: number; /** Buckets thrown over the side. */ bailed: number }
-export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0 });
+export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number; stabbed: number; /** Buckets thrown over the side. */ bailed: number; /** Seconds at the sail's ropes. */ hoisted: number }
+export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0 });
 
 /** How a dive that got home went. */
 export interface Result {
@@ -244,10 +244,10 @@ export class Voyage {
     return winding && far < 1.6;
   }
 
-  /** Back at the surface. Count it up. */
-  finish(facts: Pick<Result, 'seconds' | 'mended' | 'woken' | 'left' | 'tally'>): void {
+  /** Back at the surface, or over the line. Count it up. `purse` is what a race pays; otherwise it is the job's pay, if it was done. */
+  finish(facts: Pick<Result, 'seconds' | 'mended' | 'woken' | 'left' | 'tally'>, purse?: number): void {
     const { is } = this;
-    const pay = is.job >= 0 && JOBS[is.job]!.done(is.stowed) ? JOBS[is.job]!.pay : 0;
+    const pay = purse ?? (is.job >= 0 && JOBS[is.job]!.done(is.stowed) ? JOBS[is.job]!.pay : 0);
     is.result = { ...facts, stowed: is.stowed, worth: this.worth, pay, dumped: this.dumped, ready: [] };
     is.bank += this.worth + pay;
     is.trips++;
