@@ -1,7 +1,7 @@
 # The race: a second mission, under sail
 
-The same goblins take a leaky sailing ship through a storm, along a marked course, against a ship of
-gnomes. The weather is the enemy. The gnomes are the rivals.
+The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
+a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
 **Status:** planned with Todd on 2026-12-24. **Next stage: R2.** Todd approved the layout the same day. R1 is built: both vessels, both boards, and a bare ship at anchor. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
@@ -11,6 +11,8 @@ gnomes. The weather is the enemy. The gnomes are the rivals.
 - One pump, in the bottom room. The rest of the water goes out by hand, in buckets.
 - The enemy is the weather: massive crashing waves and storms.
 - A course to follow, and a race along it against a ship of gnomes that the computer sails.
+- The course leads to a shipwreck. The crew dives on it and returns to base, and the gnomes are after the same wreck.
+  Todd suggested the wreck and chose to join it to the race on 2026-12-24.
 - The crew gets at the gnomes with harpoons and cannons, which take several steps to make ready.
 - The gnomes shoot back only if provoked: they never fire first.
 - Other enemy ships come later. They are not in this plan.
@@ -22,11 +24,14 @@ gnomes. The weather is the enemy. The gnomes are the rivals.
    The ship lies at its own quay there, with its own board for the race, its own gangplank, and the gnomes' spotless ship moored opposite.
    Taking a job on either board chooses the mission for the whole crew and lights that gangplank; the other stays roped off. Taking a job on the other board changes it.
 2. **The start.** Both ships cross a line in a rising swell. The first leg is calm enough to learn the sails.
-3. **The course.** Lantern buoys in pairs mark gates between rocks. Missing one means turning back for it.
-   Each leg has worse weather than the last. About 15 minutes for a clean run.
-4. **The storm.** The last third is the worst: night, lightning, rogue waves, and the gnomes close by.
-5. **The finish.** First home takes the purse, second gets a little for turning up, and a sunk ship gets nothing.
-   The result page has awards, as after a dive.
+3. **The way out.** Lantern buoys in pairs mark gates between rocks. Missing one means turning back for it.
+   Each leg has worse weather than the last.
+4. **The wreck.** It lies in shallow water at the far end. The crew shortens sail, drops anchor, and sends divers down for salvage
+   while the rest keep her afloat and bow on to the waves. The gnomes anchor on the other side and do the same.
+   How long to stay is the crew's gamble: more salvage pays more, but the storm is building and the gnomes will not wait.
+5. **The storm.** The way home is the worst: night, lightning, rogue waves, and the gnomes close by.
+6. **The finish.** Home is the line they started from. Salvage brought home is paid for, and the first ship home with some aboard takes the purse as well.
+   A sunk ship gets nothing. The result page has awards, as after a dive. About 15 minutes for a clean run, some three of them at the wreck.
 
 ## Jobs aboard
 
@@ -40,6 +45,7 @@ There are always more jobs than goblins. Two can win by choosing well; four are 
 | Pump | Bottom room | Hold E, as in the sub. It draws from the bottom room only |
 | Bail | Anywhere wet | Fill a bucket, carry it, and throw it over the side |
 | Mend | Anywhere | Planks over leaks, as in the sub |
+| Dive | The wreck, at anchor | Suit up, go down on the rope, and send salvage up. Somebody has to haul |
 | Guns | Gun deck, and the bow | Below |
 
 **Buckets.** Standing in water, a click fills an empty bucket. A second click throws the water wherever the goblin is
@@ -112,12 +118,14 @@ slowly, and always with a warning: a port opens and a match glows. Their shots o
 the ships together, which drags the gnomes back and pulls us along. Goblins can wind the rope in for more. The gnomes run to chop it.
 Left too long in a big sea, it swings the ship side on to the waves, so cutting our own rope is sometimes the right thing.
 
-## Suggested, not decided
+## The wreck
 
-- **A wreck to sail to.** On 2026-12-24, during R1, Todd suggested that the objective could be to navigate somewhere, dive to a shipwreck, and return to base.
-  R2 and R3 are the same either way. It has to be settled before R4, which builds the course and the finish. Claude's recommendation is to join it to the race:
-  sail through the gates to a wreck that the gnomes are also after, dive for what is on it, and get home first. The suits, rope and
-  swimming exist, but belong to the sub's mission (`dive.ts`) and would have to be shared. The risk is a second mission too like the first.
+The suits, rope and swimming are the sub's, shared. The dive must not feel like the sub's mission again, so:
+
+- It is short, shallow and lit from above by lightning. There is no bell, hunter, octopus or shark.
+- The danger is the ship overhead. She heaves on her anchor, which jerks the divers' ropes, and she can drag it or be swamped while hands are below.
+- Leaving is urgent. Hauling the anchor up takes time, and cutting it is quicker but it is gone. A diver left behind is lost.
+- There is enough salvage for both ships, so the gnomes cannot empty the wreck. They only get away sooner.
 
 ## Defaults Claude chose
 
@@ -126,8 +134,9 @@ They stand unless Todd says otherwise.
 - **Order:** this comes before stages 13 to 16 of `PLAN.md`, which wait. Stage 13, the crew, will then cover both missions.
 - **The sub stays as it is.** Both missions share the dock, crew, brass and server.
 - **Gnomes are not boarded**, and nobody boards us. That could come with the other ships.
-- **Losing the race** is not a wipe. Only sinking, or losing every goblin, is.
-- **The hunter, octopuses, sharks and diving** stay with the sub.
+- **Losing the race** is not a wipe, and salvage brought home second is still paid for. Only sinking, or losing every goblin, is.
+- **The hunter, octopuses and sharks** stay with the sub. Diving is shared.
+- **Gnomes and goblins do not fight under water.** Each crew keeps to its own side of the wreck.
 - **Sailing is simplified.** Straight into the wind is slow, a well-set sail is fast, and nobody needs to know real sailing.
 - **No playtest is added.** Simulated crews check the balance, as before.
 
@@ -144,6 +153,7 @@ the ship's own coordinates, so a heaving deck cannot make walking jitter. `Sub.s
 - The round, closed hull in `hull.ts` is used directly by movement, water, leaks, loose things and drawing. It becomes part of the `Level`, with an open top for the ship.
 - The dock is part of the sub's own level, in the sub's coordinates. It becomes a place of its own that both missions share.
 - `SUB` is named directly in `main.ts`, `session.ts`, `prompt.ts`, `fate.ts`, `assets.ts`, `octopus.ts` and `world.ts`. Those take the current level instead.
+- Suits, ropes, swimming and salvage are in `dive.ts`, the sub's mission. R5 moves them to where both missions can use them.
 - `World` is one class of 1,160 lines that runs a dive. What is only for the dive (hunter, octopuses, sharks, suits, salvage, oxygen) moves behind a mission, and the race is a second one.
 - Snapshots carry the whole `Sub`. The ship needs its own fields, and the protocol number goes up.
 
@@ -157,7 +167,7 @@ the ship's own coordinates, so a heaving deck cannot make walking jitter. `Sub.s
 
 ## Stages
 
-Each ends as in `PLAN.md`: check, update, commit, push, `/clear`. Plain shapes until R6.
+Each ends as in `PLAN.md`: check, update, commit, push, `/clear`. Plain shapes until R7.
 
 #### [x] R0: Drawings
 
@@ -200,21 +210,29 @@ Done on 2026-12-24. Decided on the way:
 
 #### [ ] R4: Sailing the course
 
-- Wheel, sails, wind, gusts, crow's nest, rocks and gates. Start, finish and result.
+- Wheel, sails, wind, gusts, crow's nest, rocks and gates. Start, turn at the far end, finish and result.
 
-**Done when** simulated crews finish the course in about 15 minutes, and crews that ignore the weather do not.
+**Done when** simulated crews sail out and home in about 12 minutes, and crews that ignore the weather do not.
 
-#### [ ] R5: The gnomes
+#### [ ] R5: The wreck
 
-- The rival ship and her crew, then the cannon and the harpoon gun with every step above.
+*Goal: a reason to go, and a reason to leave.*
+
+- The anchor, the wreck in plain shapes, suits and ropes shared with the sub, hauling salvage aboard, and pay for it at the finish.
+
+**Done when** simulated crews of each size come home with salvage in about 15 minutes, staying too long costs some of them the ship, and `npm run dives` gives results like before.
+
+#### [ ] R6: The gnomes
+
+- The rival ship and her crew, who stop at the wreck too, then the cannon and the harpoon gun with every step above.
 
 *Clear point: a race can be won and lost without weapons.*
 
 **Done when** careful crews of each size win somewhat more than half their simulated races, weapons help but do not decide them, and neither ship is ever stuck.
 
-#### [ ] R6: The ship, finished
+#### [ ] R7: The ship, finished
 
-- The sailing wing, goblin ship, gnome ship, gnomes, cannons and buoys at the standard of stage 12, and sounds: wind, timbers, thunder, sails, guns.
+- The sailing wing, goblin ship, gnome ship, gnomes, wreck, cannons and buoys at the standard of stage 12, and sounds: wind, timbers, thunder, sails, guns.
   Sea-shanty music in the style of the band, turning wild with the storm.
 
-**Done when** pictures of every deck, dry, flooded and in the storm, match the sub's, at 60 fps. Then Claude offers Todd a release.
+**Done when** pictures of the wreck and of every deck, dry, flooded and in the storm, match the sub's, at 60 fps. Then Claude offers Todd a release.

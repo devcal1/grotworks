@@ -20,7 +20,7 @@ const POOP = wheel + 0.9;
 /** Her length as the boards run, just short of the ends, where her width falls to nothing. */
 const [AFT, FORE] = [ENDS.aft + 0.02, ENDS.fore - 0.02];
 
-/** A sailing ship in plain shapes, in the coordinates of `ship.ts`: everything about her that does not move. Finished in R6. */
+/** A sailing ship in plain shapes, in the coordinates of `ship.ts`: everything about her that does not move. Finished in R7. */
 export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
   const t = new Timber(seed);
   const big = { wide: [0.3, 0.45] as [number, number], long: [2, 4.2] as [number, number] };

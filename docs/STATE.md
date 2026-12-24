@@ -181,7 +181,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
-- The ship and the sailing wing are plain shapes until R6. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
+- The ship and the sailing wing are plain shapes until R7. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
@@ -200,7 +200,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage R2 in `SHIP.md`: the sea, its waves and storms, and the ship riding them. Todd's idea of sailing to a wreck is noted there, to be settled before R4. Stage 13 in `PLAN.md` waits until the race is done.
+Stage R2 in `SHIP.md`: the sea, its waves and storms, and the ship riding them. The race now goes to a wreck and back, which is built at R5. Stage 13 in `PLAN.md` waits until the race is done.
 
 Stage 12 is complete and released as v0.4.0.
 
