@@ -65,7 +65,7 @@ export interface Ladder {
 /** A stretch of outer hull that can spring a leak. `side` is -1 for port, 1 for starboard. */
 export interface Panel { room: number; side: -1 | 1; x0: number; x1: number; y0: number; y1: number }
 
-export type LooseKind = 'keg' | 'bucket' | 'box' | 'bottle';
+export type LooseKind = 'cask' | 'crate' | 'keg' | 'box' | 'bucket' | 'bottle' | 'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull';
 
 export interface Level {
   boxes: Box[];
@@ -171,12 +171,6 @@ export const HELM = {
   x0: 4.2, x1: 11, height: TOP - THICK,
   boxes: [
     standing('wheel', 8.65, 0, 0, 0.3, 1.3, 0.7),
-    standing('crate', 4.75, 0, 2.95, 0.8, 0.8, 0.8),
-    standing('crate', 4.8, 0.8, 2.9, 0.5, 0.5, 0.5),
-    standing('crate', 4.65, 0, -3.1, 0.62, 0.55, 0.62),
-    standing('barrel', 7.6, 0, -2.85, 0.62, 0.85, 0.62),
-    standing('barrel', 8.3, 0, -2.6, 0.62, 0.85, 0.62),
-    standing('barrel', 8.9, 0, 2.3, 0.6, 0.8, 0.6),
     // Low enough underneath that only a crouching goblin fits.
     box('tabletop', 5.7, 0.84, 2.0, 7.6, 0.94, 2.95),
     standing('leg', 5.8, 0, 2.1, 0.14, 0.84, 0.14),
@@ -247,17 +241,10 @@ export const SUB: Level = {
     standing('pump', -1.3, MID, 2.45, 0.5, 0.85, 0.5),
     { kind: 'pen', ...PEN },
     standing('winch', WINCH.x, WINCH.y, WINCH.z, 0.7, 0.9, 0.6),
-    standing('crate', 3.45, MID, -2.9, 0.8, 0.8, 0.8),
-    standing('barrel', 2.7, MID, -3.15, 0.62, 0.85, 0.62),
-    standing('barrel', -1.7, MID, -3.0, 0.62, 0.85, 0.62),
 
     // Lock and stores.
     standing('pot', POT.x, LOW, POT.z, POT.radius * 2, POT.height, POT.radius * 2),
     box('rack', -2.1, LOW, -1.6, -1.8, LOW + 1.5, 1.6),
-    standing('barrel', 3.25, LOW, 1.4, 0.6, 0.8, 0.6),
-    standing('barrel', 3.9, LOW, 1.5, 0.6, 0.8, 0.6),
-    standing('crate', 6.9, LOW, 0.1, 0.9, 0.85, 1.2),
-    standing('crate', 6.95, LOW + 0.85, 0.05, 0.6, 0.5, 0.6),
 
     // Sonar nest and crew loft.
     box('console', -6.75, TOP, -0.85, -6.05, TOP + 0.85, 0.85),
@@ -265,8 +252,6 @@ export const SUB: Level = {
     standing('spares', SPARES.x, TOP, SPARES.z, 0.72, 0.95, 0.72),
     box('bunk', 4.6, TOP, 1.6, 6.6, TOP + 0.4, 2.5),
     box('bunk', -1.6, TOP, 1.9, 0.4, TOP + 0.4, 2.8),
-    standing('crate', 6.7, TOP, -1.3, 0.7, 0.6, 0.7),
-    standing('barrel', -1.75, TOP, -2.2, 0.6, 0.75, 0.6),
 
     // The dock: a boathouse floor, a back wall, rope along the edge, and a gangplank up to the sub's back.
     box('quay', DOCK.x0, -0.4, DOCK.z0, DOCK.x1, 0, DOCK.z1),
@@ -361,11 +346,14 @@ export const SUB: Level = {
     plank: { x: DOCK.plank, y: 1.9, z: DOCK.z1 + 4.1 },
   },
   loose: [
-    { kind: 'bucket', x: 6.4, y: MID, z: -2.6 }, { kind: 'bottle', x: 8.2, y: MID, z: 1.6 }, { kind: 'box', x: 4.8, y: MID, z: -1.8 },
-    { kind: 'keg', x: 0.3, y: MID, z: 3.1 }, { kind: 'keg', x: -0.4, y: MID, z: -2.9 }, { kind: 'box', x: 1.9, y: MID, z: -1.9 },
-    { kind: 'bucket', x: -2.9, y: LOW, z: -1.5 }, { kind: 'keg', x: -1.2, y: LOW, z: 1.2 }, { kind: 'bottle', x: 1.9, y: LOW, z: -1.3 },
-    { kind: 'keg', x: 4.6, y: LOW, z: 1.2 }, { kind: 'bucket', x: 3.4, y: LOW, z: -1.2 },
-    { kind: 'bottle', x: -4.2, y: TOP, z: 1.6 }, { kind: 'bucket', x: 2.6, y: TOP, z: 1.9 },
+    { kind: 'crate', x: 4.75, y: MID, z: 2.95 }, { kind: 'crate', x: 4.8, y: MID, z: -3.0 }, { kind: 'crate', x: 5.5, y: MID, z: 3.05 }, { kind: 'cask', x: 7.6, y: MID, z: -2.85 }, { kind: 'cask', x: 8.3, y: MID, z: -2.6 }, { kind: 'cask', x: 8.9, y: MID, z: 2.2 }, { kind: 'bucket', x: 6.4, y: MID, z: -2.6 }, { kind: 'bottle', x: 8.2, y: MID, z: 1.6 }, { kind: 'box', x: 4.8, y: MID, z: -1.8 }, { kind: 'duck', x: 6.9, y: MID, z: 1.4 }, { kind: 'pan', x: 5.3, y: MID, z: 1.7 }, { kind: 'buoy', x: 9.6, y: MID, z: 0.9 }, { kind: 'boot', x: 6.2, y: MID, z: -3.1 }, { kind: 'bottle', x: 9.7, y: MID, z: -0.9 },
+    { kind: 'keg', x: 0.3, y: MID, z: 3.1 }, { kind: 'keg', x: -0.4, y: MID, z: -2.9 }, { kind: 'box', x: 1.9, y: MID, z: -1.9 }, { kind: 'crate', x: 3.3, y: MID, z: -2.9 }, { kind: 'cask', x: 2.6, y: MID, z: -3.0 }, { kind: 'cask', x: -1.6, y: MID, z: -2.9 }, { kind: 'plank', x: 0.9, y: MID, z: -2.2 }, { kind: 'plank', x: 1.3, y: MID, z: -2.4 }, { kind: 'boot', x: -0.8, y: MID, z: 1.4 }, { kind: 'skull', x: 2.0, y: MID, z: 1.0 }, { kind: 'fish', x: -1.7, y: MID, z: -1.0 },
+    { kind: 'bucket', x: -2.9, y: LOW, z: -1.5 }, { kind: 'plank', x: -3.1, y: LOW, z: 0.3 }, { kind: 'boot', x: -5.4, y: LOW, z: -1.3 }, { kind: 'skull', x: -8.0, y: LOW, z: -1.0 }, { kind: 'bottle', x: -6.4, y: LOW, z: 1.1 },
+    { kind: 'box', x: -3.6, y: MID, z: -2.2 }, { kind: 'pan', x: -2.9, y: MID, z: -0.9 },
+    { kind: 'keg', x: -1.2, y: LOW, z: 1.2 }, { kind: 'bottle', x: 1.9, y: LOW, z: -1.3 }, { kind: 'buoy', x: 0.9, y: LOW, z: 1.5 }, { kind: 'fish', x: 0.3, y: LOW, z: -1.5 }, { kind: 'plank', x: 1.7, y: LOW, z: 0.8 },
+    { kind: 'keg', x: 4.6, y: LOW, z: 1.2 }, { kind: 'bucket', x: 3.4, y: LOW, z: -1.2 }, { kind: 'cask', x: 3.4, y: LOW, z: 1.4 }, { kind: 'cask', x: 4.0, y: LOW, z: 1.5 }, { kind: 'crate', x: 7.0, y: LOW, z: 0.3 }, { kind: 'crate', x: 7.0, y: LOW, z: -0.5 }, { kind: 'box', x: 7.6, y: LOW, z: 0.8 }, { kind: 'fish', x: 6.3, y: LOW, z: 0.9 }, { kind: 'fish', x: 6.2, y: LOW, z: -0.9 }, { kind: 'pan', x: 4.3, y: LOW, z: -1.2 }, { kind: 'duck', x: 7.8, y: LOW, z: -0.4 },
+    { kind: 'bottle', x: -4.2, y: TOP, z: 1.6 }, { kind: 'boot', x: -3.4, y: TOP, z: -1.9 }, { kind: 'skull', x: -5.1, y: TOP, z: -2.2 }, { kind: 'duck', x: -4.8, y: TOP, z: 2.0 },
+    { kind: 'bucket', x: 2.6, y: TOP, z: 1.9 }, { kind: 'crate', x: 6.6, y: TOP, z: -1.3 }, { kind: 'cask', x: -1.7, y: TOP, z: -2.1 }, { kind: 'keg', x: 1.6, y: TOP, z: -2.2 }, { kind: 'boot', x: 4.4, y: TOP, z: 1.2 }, { kind: 'boot', x: 4.7, y: TOP, z: 1.0 }, { kind: 'buoy', x: 0.6, y: TOP, z: 2.0 }, { kind: 'pan', x: 3.0, y: TOP, z: -2.3 }, { kind: 'fish', x: 5.6, y: TOP, z: -1.6 }, { kind: 'plank', x: 2.2, y: TOP, z: -1.9 },
   ],
   fittings: {
     portholes: [

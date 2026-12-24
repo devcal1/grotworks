@@ -7,6 +7,7 @@ const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: T
   { of: (t) => t.floored, lot: 3, title: 'Best acquainted with the floor', why: (t) => `was knocked flat ${times(t.floored)}` },
   { of: (t) => t.hammered, lot: 120, title: 'Hammer first, think later', why: (t) => `spent ${long(t.hammered)} hitting the hull` },
   { of: (t) => t.pumped, lot: 90, title: 'Chief bilge', why: (t) => `pumped for ${long(t.pumped)} and smells of it` },
+  { of: (t) => t.pelted, lot: 3, title: 'Bad colleague', why: (t) => `threw things at the others and hit ${times(t.pelted)}` },
   { of: (t) => t.stoked, lot: 45, title: 'Black to the elbows', why: (t) => `shovelled ${t.stoked} loads of coal and touched everything afterwards` },
   { of: (t) => t.pings, lot: 40, title: 'Told everything where we were', why: (t) => `pinged ${times(t.pings)}` },
   { of: (t) => t.steered, lot: 400, title: 'Blames the current', why: (t) => `had the wheel for ${long(t.steered)}` },

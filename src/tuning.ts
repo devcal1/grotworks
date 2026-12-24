@@ -137,6 +137,19 @@ export const TUNING = {
     pull: 3.2,
     pullReach: 1.6,
   },
+  /** Picking things up and throwing them. */
+  throwing: {
+    /** Metres a second at which a thing in flight knocks a goblin down, and for how long. */
+    hurts: 3.6,
+    downSeconds: 0.7,
+    /** How hard it shoves them. */
+    push: 0.45,
+    /** Faster than this it lands with a crash that can be heard outside. */
+    loud: 3.2,
+    noise: 0.035,
+    /** Walking speed with something heavy in one's arms. */
+    laden: 0.72,
+  },
   /** How the sub leans under the water inside it. All of the slopes are metres down for each metre along. */
   lean: {
     /** The steepest it goes by the bow or stern, and over to one side. */

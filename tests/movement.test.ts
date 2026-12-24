@@ -29,6 +29,12 @@ test('walks at walking speed and stops', () => {
 });
 
 test('needs a jump to get on a crate', () => {
+  // The crew's own crates can be picked up, and nobody can stand on those.
+  const crated = { ...dry, boxes: [...dry.boxes, { kind: 'crate' as const, x0: 4.34, x1: 4.96, y0: MID, y1: MID + 0.55, z0: -3.41, z1: -2.79 }] };
+  const hold = (b: Body, buttons: number, steps: number) => {
+    for (let i = 0; i < steps; i++) stepBody(b, { seq: 0, buttons, yaw: b.yaw, pitch: 0 }, crated);
+    return b;
+  };
   const walked = hold(at(4.7, MID, -1.9, 0), BUTTON.forward, 40);
   assert.equal(walked.y, 0);
   hold(walked, BUTTON.forward | BUTTON.jump, 1);

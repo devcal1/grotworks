@@ -248,7 +248,6 @@ export class View {
     for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt);
     this.crank.rotation.z = sub.crank * Math.PI * 2;
     this.leaks.update(sub.leaks, patches, surface, time, dt);
-    this.afloat.update(sub.loose, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt);
     this.dust.update(time, main.flame, main.flicker);
     setSea(sub.craft, sub.hunter, time);
     this.hold.update(sub, this.wet[1]!, dt);
@@ -304,6 +303,8 @@ export class View {
       this.floor = null;
     }
     if (!this.abroad) this.sway(time);
+    this.camera.updateMatrixWorld();
+    this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt);
     this.showHands(self, sub, time, dt);
     this.wear(self, sub, time, dt);
     const far = this.abroad ? FAR.out : FAR.in;

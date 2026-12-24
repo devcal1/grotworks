@@ -7,6 +7,7 @@
  * --sub tours every room dry, then leaking, flooded and under water, with goblins at work.
  * Headless Chrome does not reach the graphics card here, so a window appears briefly.
  */
+import { laid } from '../src/sim/loose.ts';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -75,6 +76,8 @@ interface Tour extends Spot {
   /** How the sub leans, held there. */
   slope?: { x: number; z: number };
   shut?: number[];
+  /** Which loose thing somebody carries, and who: -1 for the player. */
+  holds?: [number, number];
   leaks?: { panel: number; along: number; up: number; size: number; fixed?: number }[];
   /** Goblins standing somewhere, looking somewhere, holding buttons. */
   crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean; out?: boolean; hold?: object }[];
@@ -113,7 +116,7 @@ const there = (x: number, y: number, z: number, to: [number, number, number]) =>
   yaw: Math.atan2(x - to[0], z - to[2]), pitch: Math.atan2(to[1] - y - 1, Math.hypot(to[0] - x, to[2] - z)),
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 const TOURS: Record<string, Tour> = {
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
@@ -193,6 +196,14 @@ const TOURS: Record<string, Tour> = {
   'sonar-compass': { at: [0, 0, 0], yaw: WEST + 0.8, pitch: 0.0, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, craft: { x: 95, y: -38, z: -14, heading: 0.9 } },
   'own-breath': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [1.5, 0, 0.6], wet: { helm: 1.9, hold: 1.9, lock: 9, stores: 9, engine: 4.4 }, me: { post: -1, breath: 0.55 }, wait: 1500 },
   flywheel: { at: [-3.4, -1.5, -1.0], yaw: WEST + 0.35, pitch: -0.2, craft: { turns: 0.1 } },
+  'own-keg': { at: [0, 0, 0], yaw: -WEST, pitch: -0.05, own: [5.2, 0, 0.6], me: { post: -1 }, holds: [9, -1], wait: 1500 },
+  'own-crate': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [3.0, 0, 0.6], me: { post: -1 }, holds: [16, -1], wait: 1500 },
+  carrying: { at: [6.6, 1.2, 0.6], yaw: 0.6, pitch: -0.2, holds: [3, 0], crew: [{ x: 5.4, z: -0.9, yaw: 2.4 }, { x: 6.3, z: -2.0, yaw: 2.9 }] },
+  junk: { at: [5.0, 1.5, 0.2], yaw: 2.6, pitch: -0.4 },
+  'junk-store': { at: [3.3, -1.3, 0.4], yaw: -WEST - 0.1, pitch: -0.35 },
+  'junk-loft': { at: [2.0, 3.7, 0.2], yaw: -WEST - 0.2, pitch: -0.35 },
+  adrift: { at: [4.6, 1.7, 0.9], yaw: -WEST + 0.1, pitch: -0.25, wait: 5000, wet: { helm: 0.7, hold: 0.7, stores: 9, lock: 9 }, slope: { x: 0.05, z: 0.03 } },
+  helm: { at: [4.6, 1.5, 0.9], yaw: -WEST + 0.1, pitch: -0.15 },
   'lean-bow': { at: [4.6, 1.3, 0.9], yaw: -WEST + 0.1, pitch: -0.1, wait: 2500, wet: { helm: 0.45, hold: 0.1 }, slope: { x: 0.15, z: 0.06 }, craft: { x: 64, y: -36, z: 0, heading: -0.45 } },
   'lean-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, wait: 2500, wet: { hold: 0.3, lock: 1.2, engine: 1.8 }, slope: { x: -0.14, z: -0.1 }, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
   'lean-engine': { at: [-2.9, 1.15, -1.5], yaw: WEST + 0.35, pitch: -0.36, wet: { engine: 1.2 }, slope: { x: -0.15, z: 0.1 }, wait: 3000 },
@@ -379,6 +390,7 @@ try {
       const player = await page.evaluate('window.grotworks.session.id') as number;
       Object.assign(world.slope, { x: 0, z: 0 }, tour.slope);
       if (tour.slope) held.push([world.slope, tour.slope]);
+      for (const [i, l] of world.loose.entries()) Object.assign(l, laid(SUB.loose[i]!, i), i === tour.holds?.[0] ? { by: tour.holds[1] < 0 ? player : bots[tour.holds[1]]!.id } : {});
       if (tour.world) held.push([world, tour.world]);
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);

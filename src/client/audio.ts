@@ -12,6 +12,7 @@ import type { Player, Sub } from '../sim/world.ts';
 import type { Breath } from './breathing.ts';
 import { powerOf } from '../sim/craft.ts';
 import { TUNING } from '../tuning.ts';
+import { danger, Music } from './music.ts';
 
 type Spot = { x: number; y: number; z: number };
 
@@ -46,6 +47,10 @@ export class Sound {
   private engine!: GainNode;
   private engineTone!: BiquadFilterNode;
   private fire!: { gain: GainNode; tone: BiquadFilterNode };
+  private music!: Music;
+  /** How loud the player wants the music, 0 to 1. */
+  tunes = 0.7;
+  private readonly things: { x: number; y: number; z: number; vx: number; vy: number; vz: number; by: number; rest: number }[] = [];
   private coal: number | null = null;
   private spit = 0;
   private pinged = 0;
@@ -90,6 +95,9 @@ export class Sound {
     this.slosh = this.hum(420, 0);
     this.fire = this.torrent(this.level.firebox);
     this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
+
+    // Through the same filter as everything else, so that it is dull under water.
+    this.music = new Music(c, this.noise, this.out);
 
     // The engine's drone. Its beat is struck separately, turn by turn.
     const drone = c.createOscillator();
@@ -216,6 +224,10 @@ export class Sound {
     this.pouring(sub);
     this.fittings(sub, patches, self);
     this.voyage(self, sub);
+    this.clatter(sub, dt);
+    // It stops dead when the sub is lost, and hangs back while its goblin is dead.
+    this.music.level(sub.loss ? 0 : this.tunes * (self.dead ? 0.5 : 1), sub.loss ? 1.5 : 0.4);
+    this.music.play(danger(this.level, sub, self), dt);
     this.lungs(self, others, sub, dt);
     this.pot([self, ...others], now);
     for (const { id, way } of seen.breaths) {
@@ -306,6 +318,51 @@ export class Sound {
       this.creak(self, 0.4);
     }
     this.lost = !!sub.loss;
+  }
+
+  /** Loose things being picked up, thrown, and landing on something. Each sounds like what it is made of. */
+  private clatter(sub: Sub, dt: number): void {
+    if (dt <= 0) return;
+    for (const [i, l] of sub.loose.entries()) {
+      const was = this.things[i];
+      const [x, y, z] = [l.x, l.y, l.z];
+      if (!was) {
+        this.things[i] = { x, y, z, vx: 0, vy: 0, vz: 0, by: l.by, rest: 0 };
+        continue;
+      }
+      const [vx, vy, vz] = [(x - was.x) / dt, (y - was.y) / dt, (z - was.z) / dt];
+      const before = Math.hypot(was.vx, was.vy, was.vz);
+      const struck = Math.hypot(vx - was.vx, vy - was.vy, vz - was.vz);
+      was.rest -= dt;
+      if (l.by !== was.by) {
+        if (l.by > 0) this.puff(l, { pitch: 520, to: 900, loud: 0.22, long: 0.09 });
+        else if (l.by === 0) this.puff(l, { pitch: 500, to: 1500, loud: 0.35, long: 0.16, q: 0.8 });
+        was.rest = 0.12;
+      } else if (!l.by && was.rest <= 0 && before > 2 && before < 20 && struck > 2.2) {
+        was.rest = 0.13;
+        this.thud(l, Math.min(1, before / 8), l.afloat);
+      }
+      // Snapshots are uneven, so speeds are smoothed a little.
+      const blend = Math.min(1, dt * 40);
+      Object.assign(was, { x, y, z, by: l.by, vx: was.vx + (vx - was.vx) * blend, vy: was.vy + (vy - was.vy) * blend, vz: was.vz + (vz - was.vz) * blend });
+    }
+  }
+
+  private thud(l: Sub['loose'][number], loud: number, wet: boolean): void {
+    if (wet) return this.puff(l, { pitch: 900, to: 240, loud: 0.7 * loud, long: 0.4, type: 'lowpass' });
+    const { kind } = l;
+    if (kind === 'duck') {
+      this.ring(l, { pitch: 640, to: 1150, loud: 0.3 * loud, long: 0.09, type: 'sawtooth' });
+      return this.ring(l, { pitch: 1000, to: 560, loud: 0.26 * loud, long: 0.14, type: 'sawtooth', after: 0.09 });
+    }
+    if (kind === 'pan' || kind === 'bottle') {
+      for (const [n, k] of (kind === 'pan' ? [[410, 1], [987, 0.6], [1730, 0.4]] : [[1900, 0.8], [3150, 0.4]]) as [number, number][]) this.ring(l, { pitch: n * (0.97 + Math.random() * 0.06), loud: 0.32 * k * loud, long: kind === 'pan' ? 0.8 : 0.3 });
+      return;
+    }
+    if (kind === 'fish' || kind === 'boot') return this.puff(l, { pitch: 480, to: 160, loud: 0.8 * loud, long: 0.12, type: 'lowpass' });
+    const deep = kind === 'cask' || kind === 'crate' ? 130 : kind === 'keg' ? 190 : 330;
+    this.puff(l, { pitch: deep * 2, to: deep * 0.7, loud: 1.3 * loud, long: 0.17, type: 'lowpass' });
+    this.ring(l, { pitch: deep * (0.95 + Math.random() * 0.1), to: deep * 0.8, loud: 0.45 * loud, long: 0.13, type: 'triangle' });
   }
 
   /** Engine, sonar, knocks, and the hull about to give. */

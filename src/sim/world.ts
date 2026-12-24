@@ -5,7 +5,7 @@ import { Director } from './director.ts';
 import { outOf } from './hull.ts';
 import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
 import { type Level, LOW, POT, SUB } from './level.ts';
-import { type Loose, stepLoose } from './loose.ts';
+import { BURNT, canCarry, hurl, laid, type Loose, SHAPE, stepLoose } from './loose.ts';
 import { aboard, canLeave, LOCK_STEPS, splash, WAIST } from './diving.ts';
 import { breathe, type Cause, headUnder, used } from './lungs.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
@@ -102,7 +102,7 @@ export interface WorldOptions {
   docked?: boolean;
 }
 
-const laidOut = (level: Level): Loose[] => level.loose.map((l, i) => ({ ...l, yaw: i * 2.1, afloat: false, vx: 0, vz: 0 }));
+const laidOut = (level: Level): Loose[] => level.loose.map(laid);
 const round = (n: number, places = 1000) => Math.round(n * places) / places;
 const N = TUNING.net;
 const ENGINE = SUB.rooms.findIndex((r) => r.name === 'engine');
@@ -239,7 +239,7 @@ export class World {
       trip: this.tripSent(),
       dials: this.dials,
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
-      loose: this.loose.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), vx: 0, vz: 0 })),
+      loose: this.loose,
     };
   }
 
@@ -327,7 +327,46 @@ export class World {
     this.stepJets();
     if (this.mortal) this.stepLungs();
     if (this.loss) this.stepLoss();
-    stepLoose(this.loose, [...this.players.values()].filter((p) => !p.out), this.around, this.tick * STEP);
+    this.stepThings();
+  }
+
+  /** Everything lying about, being carried or in the air, and whoever is in the way. */
+  private stepThings(): void {
+    const T = TUNING.throwing;
+    for (const { item, id, speed, vx, vz } of stepLoose(this.loose, [...this.players.values()].filter((p) => !p.out), this.around, this.tick * STEP)) {
+      this.racket += speed * T.noise * (SHAPE[item.kind].heavy ? 1.6 : 1);
+      const hit = id !== null && this.players.get(id);
+      if (!hit || (this.mercy.get(hit.id) ?? 0) > 0) continue;
+      const thrower = this.players.get(item.thrown);
+      if (thrower) this.did(thrower).pelted++;
+      this.did(hit).floored++;
+      Object.assign(hit, { post: -1, down: Math.round(T.downSeconds / STEP), vx: hit.vx + vx * T.push, vz: hit.vz + vz * T.push });
+      this.mercy.set(hit.id, hit.down + Math.round(TUNING.leaks.mercySeconds / STEP));
+      this.rest(hit);
+    }
+    for (const p of this.players.values()) if (p.load === 4 && !this.loose.some((l) => l.by === p.id)) p.load = 0;
+  }
+
+  /** With something in its arms: E puts it down or feeds it to the fire, and a click throws it. */
+  private carry(player: Player, item: Loose, buttons: number): void {
+    this.rest(player);
+    player.task = 'carry';
+    player.load = SHAPE[item.kind].heavy ? 4 : 0;
+    if (buttons & BUTTON.throw) {
+      hurl(item, player);
+      player.load = 0;
+      return this.rest(player);
+    }
+    if (!(buttons & BUTTON.use) || this.spent.has(player.id)) return;
+    this.spent.add(player.id);
+    const target = findTarget(this.level, this.leaks, player, { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose });
+    player.load = 0;
+    this.rest(player);
+    if (target?.kind === 'burn') {
+      item.by = BURNT;
+      this.craft.fire = Math.min(1, this.craft.fire + SHAPE[item.kind].burns!);
+      this.did(player).stoked++;
+    } else Object.assign(item, { by: 0, still: false, vx: player.vx, vy: 0, vz: player.vz });
   }
 
   /** Waiting to cast off: a job taken, and goblins aboard. */
@@ -624,6 +663,12 @@ export class World {
     const C = TUNING.craft;
     const { hard, x, y, z } = strike;
     this.racket += hard * TUNING.noise.knock;
+    // Everything not in somebody's arms jumps.
+    if (hard > 0.6) for (const l of this.loose) {
+      if (l.by || l.afloat || l.x > ASHORE) continue;
+      const [way, high] = [this.random() * Math.PI * 2, Math.min(hard, 2.5)];
+      Object.assign(l, { still: false, vx: Math.cos(way) * high * 0.7, vz: Math.sin(way) * high * 0.7, vy: high * (0.7 + this.random() * 0.8) });
+    }
     this.craft.jolt = { id: this.craft.jolt.id + 1, x: round(x), y: round(y), z: round(z), hard: round(hard) };
     this.knockRest = hard > C.leakAt ? C.knockRest : 0.8;
     if (hard > C.leakAt && this.leaking && !this.loss && this.leaks.length < TUNING.leaks.mostOpen) {
@@ -746,9 +791,11 @@ export class World {
       return this.rest(player);
     }
     if (player.post >= 0) return this.manPost(player, buttons, using);
+    const held = this.loose.find((l) => l.by === player.id);
+    if (held && canCarry(player)) return this.carry(player, held, buttons);
     // Coal comes out with the lantern key, which means nothing else without a suit.
     const raking = lamp && !using && player.suit < 0;
-    const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), { trip: this.trip, craft: this.craft, id: player.id }) : null;
+    const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose }) : null;
     if (player.out) this.handle(player, target);
     if (raking && target?.kind !== 'fire') return this.rest(player);
     if (!target || (player.out && target.kind !== 'pot')) {
@@ -764,6 +811,13 @@ export class World {
       return;
     }
 
+    if (target.kind === 'loose') {
+      this.rest(player);
+      this.spent.add(player.id);
+      this.loose[target.index]!.by = player.id;
+      player.task = 'carry';
+      return;
+    }
     if (target.kind === 'post') {
       if ([...this.players.values()].some((p) => p.post === target.index)) return this.rest(player);
       this.rest(player);

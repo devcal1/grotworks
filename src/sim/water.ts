@@ -201,10 +201,21 @@ export function waterAt(level: Level, state: Pick<Flooding, 'levels' | 'slope'>,
 
 const NOWHERE: Pose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0 };
 
+const solids = new WeakMap<Level, Map<string, Box[]>>();
+/** Everything solid, with these hatches shut. The same list every time, so that others can keep notes on it. */
+function solid(level: Level, open: boolean[]): Box[] {
+  let made = solids.get(level);
+  if (!made) solids.set(level, made = new Map());
+  const key = open.map(Number).join('');
+  let boxes = made.get(key);
+  if (!boxes) made.set(key, boxes = level.boxes.concat(level.hatches.filter((_, i) => !open[i]).map(shutBox)));
+  return boxes;
+}
+
 /** The server and every browser build this from the same state, so predictions agree. */
 export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Surroundings {
   const { levels, open, slope } = state;
-  const boxes = level.boxes.concat(level.hatches.filter((_, i) => !open[i]).map(shutBox));
+  const boxes = solid(level, open);
 
   /** Currents near each open doorway: strongest in it, fading with distance. */
   const doors = level.hatches.flatMap((h, i) => {

@@ -1,3 +1,4 @@
+import type { LooseKind } from '../sim/level.ts';
 import { SUB } from '../sim/level.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
@@ -16,6 +17,10 @@ const HELP: Record<string, string> = {
   pot: 'The hatch opens when the pot is full.',
   drain: 'Pumping out.',
   out: [key('W', 'swim where you look'), key('Space', 'rise'), key('C', 'sink'), key('F', 'lantern')].join(' &ensp; '),
+};
+
+const NAMES: Record<LooseKind, string> = {
+  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull',
 };
 
 /** The one line of help on screen: what E would do to the thing in front of you. */
@@ -67,7 +72,10 @@ export class Prompt {
       const fire = sub?.craft.fire ?? 0;
       words = fire >= 1 ? 'The firebox is full. Hold F to rake coal out' : `Hold to shovel coal${fire > TUNING.craft.roarAt ? '. It is roaring already' : fire < 0.02 ? '. The fire is out' : ''}${fire > 0.02 && me && me.suit < 0 ? '. F rakes it out' : ''}`;
       done = work;
-    } else if (target?.kind === 'post') {
+    } else if (target?.kind === 'loose') words = `Pick up the ${NAMES[sub!.loose[target.index]!.kind]}`;
+    else if (target?.kind === 'burn') words = `Burn the ${NAMES[sub!.loose[target.index]!.kind]}`;
+    else if (target?.kind === 'put') words = 'Put it down. Click to throw it';
+    else if (target?.kind === 'post') {
       if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast' }[SUB.posts[target.index]!.kind];
     } else if (target?.kind === 'suit') {
       if (!taken.suits.has(target.index)) {

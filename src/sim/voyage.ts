@@ -21,8 +21,8 @@ export interface Piece extends Place {
 }
 
 /** What each goblin did all dive, for the crew to argue over. */
-export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number }
-export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0 });
+export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number }
+export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0 });
 
 /** How a dive that got home went. */
 export interface Result {
@@ -145,7 +145,7 @@ export class Voyage {
   step(c: Pose, divers: Diver[], winding: boolean): number | null {
     const { pieces, line } = this.is;
     const by = new Map(divers.map((d) => [d.id, d]));
-    for (const d of divers) d.load = 0;
+    for (const d of divers) if (d.load !== 4) d.load = 0;
     for (const [i, p] of pieces.entries()) {
       if (p.at !== 'sea' || this.resting.has(i)) continue;
       const near = p.by.filter((id) => {

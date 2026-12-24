@@ -1,3 +1,4 @@
+import { unpackLoose } from '../sim/loose.ts';
 import { type ClientMessage, type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
 import type { Patch } from '../sim/damage.ts';
 import { ahead } from '../sim/diving.ts';
@@ -175,7 +176,8 @@ export class Session {
     };
   }
 
-  private receive(message: ServerMessage): void {
+  private receive(packed: ServerMessage): void {
+    const message = packed.t === 'snapshot' ? { ...packed, sub: { ...packed.sub, loose: unpackLoose(SUB.loose, packed.sub.loose) } } : packed;
     this.lastHeard = performance.now();
     if (message.t === 'welcome') {
       this.id = message.id;
@@ -355,6 +357,8 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     trip: blendTrip(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;
+      // Picking up and putting down are jumps, which afloat.ts smooths.
+      if (was.by !== item.by) return item;
       return { ...item, x: mix(was.x, item.x), y: mix(was.y, item.y), z: mix(was.z, item.z), yaw: mix(was.yaw, item.yaw) };
     }),
   };

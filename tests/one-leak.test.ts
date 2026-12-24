@@ -10,6 +10,9 @@ test('one ignored leak floods the whole sub', () => {
   const w = Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false });
   w.addPlayer();
   w.addLeak();
-  for (let i = 0; i < (60 * 60) / STEP; i++) w.step();
+  const full = () => w.flooding().levels.every((level, i) => level > SUB.rooms[i]!.ceiling - 0.1);
+  // Within the hour, and it stays that way.
+  for (let i = 0; i < (60 * 60) / STEP && (i % 300 || !full()); i++) w.step();
+  for (let i = 0; i < 60 / STEP; i++) w.step();
   for (const [i, level] of w.flooding().levels.entries()) assert.ok(level > SUB.rooms[i]!.ceiling - 0.1, `${SUB.rooms[i]!.name} at ${level}`);
 });

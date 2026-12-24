@@ -41,6 +41,10 @@ export class Controls {
       this.tapped |= KEYS[e.code]!;
     });
     addEventListener('keyup', (e) => this.held.delete(e.code));
+    // The click that captures the mouse is not a throw.
+    document.addEventListener('mousedown', (e) => {
+      if (this.captured && e.button === 0) this.tapped |= BUTTON.throw;
+    });
     addEventListener('blur', () => this.held.clear());
   }
 

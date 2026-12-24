@@ -3,7 +3,7 @@ import type { Patch } from '../sim/damage.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 10;
+export const PROTOCOL = 11;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -40,7 +40,10 @@ export type ServerMessage =
   | { t: 'welcome'; id: number; token: string; crew: string }
   | { t: 'refused'; why: Refusal }
   /** `patches` comes only when it has changed since this player was last told. */
-  | { t: 'snapshot'; tick: number; players: Player[]; sub: Sub; patches?: Patch[] };
+  | { t: 'snapshot'; tick: number; players: Player[]; sub: PackedSub; patches?: Patch[] };
+
+/** Loose things travel as bare numbers. See loose.ts. */
+export type PackedSub = Omit<Sub, 'loose'> & { loose: number[] };
 
 /** No vowels, so no accidental words; no characters that are misheard or misread. */
 const CODE_LETTERS = 'BCDFGHJKLMNPQRTVWXZ';
@@ -85,7 +88,7 @@ export function readClientMessage(text: string): ClientMessage | null {
       if (!Number.isFinite(i.yaw) || !Number.isFinite(i.pitch)) return null;
       inputs.push({
         seq: i.seq,
-        buttons: i.buttons & 255,
+        buttons: i.buttons & 511,
         yaw: i.yaw % (Math.PI * 2),
         pitch: Math.max(-1.55, Math.min(1.55, i.pitch)),
       });

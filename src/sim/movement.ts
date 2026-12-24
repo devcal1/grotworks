@@ -3,7 +3,7 @@ import { type Pose, stepDiver, stepLock } from './diving.ts';
 import { ASHORE, confine, holds } from './hull.ts';
 import type { Box, Ladder } from './level.ts';
 
-export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64, lamp: 128 } as const;
+export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64, lamp: 128, throw: 256 } as const;
 
 /** One step's worth of intent. The browser and server run the same inputs through `stepBody`. */
 export interface Input {
@@ -34,7 +34,7 @@ export interface Body {
   lock: number;
   /** Which of the sub's diving suits it wears, or -1. */
   suit: number;
-  /** What it has hold of outside: 0 nothing, 1 a light piece, 2 one end of a heavy one, 3 a heavy one it cannot lift. */
+  /** What it has hold of outside: 0 nothing, 1 a light piece, 2 one end of a heavy one, 3 a heavy one it cannot lift. Inside, 4 is something heavy in its arms. */
   load: number;
 }
 
@@ -176,7 +176,7 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
   if (swimming) body.grounded = false;
   const wading = Math.min(Math.max((depth - G.wadeDepth) / (G.swimDepth - G.wadeDepth), 0), 1);
   // Lead boots and a brass hat.
-  const laden = body.suit >= 0 ? TUNING.diver.laden : 1;
+  const laden = (body.suit >= 0 ? TUNING.diver.laden : 1) * (body.load === 4 ? TUNING.throwing.laden : 1);
   const speed = laden * (swimming ? G.swimSpeed : (body.crouched ? G.crouchSpeed : G.walkSpeed) * (1 - (1 - G.wadeSlow) * wading));
   const sin = Math.sin(body.yaw);
   const cos = Math.cos(body.yaw);

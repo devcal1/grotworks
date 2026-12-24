@@ -188,7 +188,7 @@ export class Goblin {
     }
     this.held.hammer.visible = this.weight.hammer > 0.4;
     // Out in the sea, what is carried is a real thing, drawn by treasure.ts.
-    this.held.bundle.visible = this.weight.carry > 0.4 && !p.out;
+    this.held.bundle.visible = this.weight.carry > 0.4 && !p.out && p.task !== 'carry';
     rig.lay('sleep', own / rig.seconds('sleep'), this.sleep);
 
     this.dead = climbing ? 0 : ease(this.dead, mood.dead ? 1 : 0, 3, dt);

@@ -2,6 +2,7 @@ import { TUNING } from '../tuning.ts';
 import type { Leak } from './damage.ts';
 import { MOUTH, toLocal, WAIST } from './diving.ts';
 import { type Level, LOW, POT } from './level.ts';
+import { type Loose, SHAPE } from './loose.ts';
 import { type Body, eyeHeight } from './movement.ts';
 import { SALVAGE } from './salvage.ts';
 import type { Craft } from './craft.ts';
@@ -15,6 +16,8 @@ export type Target =
   | { kind: 'engine' }
   /** The firebox: coal goes in with E and comes out with F. */
   | { kind: 'fire' }
+  /** Something lying about; and with something in one's arms, putting it down or in the fire. */
+  | { kind: 'loose' | 'put' | 'burn'; index: number }
   | { kind: 'post'; index: number }
   | { kind: 'suit'; index: number }
   | { kind: 'pot' }
@@ -27,7 +30,7 @@ export type Target =
   | { kind: 'plank' };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; id: number }
+export interface Outlook { trip: Trip; craft: Craft; id: number; loose: Loose[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -58,6 +61,13 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     if (Math.hypot(plank.x - body.x, plank.z - body.z) < 1.5) best = { kind: 'plank' };
     return best;
   }
+  const mine = on ? on.loose.findIndex((l) => l.by === on.id) : -1;
+  if (mine >= 0) {
+    // Hands full.
+    const { firebox: f } = level;
+    if (SHAPE[on!.loose[mine]!.kind].burns && on!.craft.fire < 1) consider({ kind: 'burn', index: mine }, f.x, f.y, f.z, 1, 0.75);
+    return best ?? { kind: 'put', index: mine };
+  }
   for (const leak of leaks) consider({ kind: 'leak', id: leak.id }, leak.x, leak.y, leak.z, 1.15, 0.72);
   for (const [index, h] of level.hatches.entries()) {
     consider({ kind: 'hatch', index }, (h.x0 + h.x1) / 2, h.y0 + 0.93, (h.z0 + h.z1) / 2, 1, 0.8);
@@ -72,6 +82,8 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   consider({ kind: 'pot' }, POT.x, LOW + 1, POT.z, 0.98, 0.7);
   // Dressed, only its own peg will do.
   for (const [index, peg] of level.pegs.entries()) if (body.suit < 0 || body.suit === index) consider({ kind: 'suit', index }, peg.x, peg.y, peg.z, 1, 0.75);
+  // Anything with a use of its own comes before what merely lies about near it.
+  for (const [index, l] of (on?.loose ?? []).entries()) if (l.by === 0) consider({ kind: 'loose', index }, l.x, l.y + SHAPE[l.kind].height / 2, l.z, 0.86, 0.86);
   return best;
 }
 

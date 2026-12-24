@@ -1,3 +1,4 @@
+import { packLoose } from '../sim/loose.ts';
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import type { Hello, Refusal, ServerMessage } from '../net/protocol.ts';
@@ -88,7 +89,7 @@ export class Crew {
 
   private broadcast(): void {
     const { tick, players, patches, dive } = this.world;
-    const snapshot: ServerMessage = { t: 'snapshot', tick, players: [...players.values()], sub: this.world.sub() };
+    const snapshot: ServerMessage = { t: 'snapshot', tick, players: [...players.values()], sub: { ...this.world.sub(), loose: packLoose(this.world.loose) } };
     const text = JSON.stringify(snapshot);
     for (const seat of this.seats) {
       const { socket } = seat;
