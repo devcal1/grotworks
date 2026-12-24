@@ -77,8 +77,8 @@ export interface Loss {
 export interface Sub extends Flooding {
   leaks: Leak[];
   loose: Loose[];
-  /** Turns of the pump's crank so far. */
-  crank: number;
+  /** Turns of each pump's crank so far. */
+  cranks: number[];
   /** What is left in the oxygen tank, 0 to 1. */
   air: number;
   /** Counts up each time the crew starts again. */
@@ -141,7 +141,7 @@ export class World {
   readonly open: boolean[];
   /** Cubic metres of water in each room. */
   readonly volumes: number[];
-  crank = 0;
+  readonly cranks: number[];
   /** How the sub leans under the weight of that water. */
   readonly slope: Slope = { x: 0, z: 0 };
   /** Which side the water came in on: -1 port, 1 starboard, and anywhere between. */
@@ -206,6 +206,7 @@ export class World {
     this.wildlife = new Wildlife(random);
     this.open = level.hatches.map(() => true);
     this.volumes = level.rooms.map(() => 0);
+    this.cranks = level.pumps.map(() => 0);
     this.suits = level.pegs.map(() => 1);
     this.around = surroundings(level, this.flooding(), this.craft);
     this.loose = laidOut(level);
@@ -237,7 +238,7 @@ export class World {
   sub(): Sub {
     return {
       ...this.flooding(),
-      crank: round(this.crank),
+      cranks: this.cranks.map((c) => round(c)),
       air: round(this.air, 1e4),
       dive: this.dive,
       loss: this.loss,
@@ -556,7 +557,7 @@ export class World {
     this.woken = 0;
     this.loss = null;
     this.air = 1;
-    this.crank = 0;
+    this.cranks.fill(0);
     this.suits.fill(1);
     this.dive++;
     this.diveStart = this.tick;
@@ -746,8 +747,10 @@ export class World {
     this.volumes[room] = Math.max(0, this.volumes[room]! - rate * STEP);
   }
 
-  /** The pump's pipes run down to every room on the lowest deck, and draw from the fullest. */
-  private pumped(): number {
+  /** The hold pump's pipes run down to every room on the lowest deck, and draw from the fullest. The engine room's has only its own. */
+  private pumped(pump: number): number {
+    const { room } = this.level.pumps[pump]!;
+    if (room >= 0) return room;
     const { rooms } = this.level;
     const lowest = Math.min(...rooms.map((r) => r.floor));
     const levels = rooms.map((r, i) => (r.floor === lowest ? levelOf(r, this.volumes[i]!) : -Infinity));
@@ -893,8 +896,8 @@ export class World {
       this.bustle += TUNING.noise.pump;
       this.did(player).pumped += STEP;
       player.work = 0;
-      this.crank += STEP * 0.8;
-      this.drain(this.pumped(), TUNING.water.pump);
+      this.cranks[target.index]! += STEP * 0.8;
+      this.drain(this.pumped(target.index), TUNING.water.pump);
       return;
     }
     if (target.kind === 'winch') {

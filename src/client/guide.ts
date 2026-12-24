@@ -9,7 +9,7 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boole
   { key: 'dump', words: 'The hold is empty and the sub is going up by itself. Hang on.', when: ({ craft }) => craft.blown },
   { key: 'quiet', words: 'Something heard you. Stop the engine, stop hammering, and wait for it to leave.', when: ({ hunter }) => hunter.mood === 'curious' || hunter.mood === 'hunting' },
   { key: 'leak', words: 'Water is coming in. Find the leak and hammer it shut.', when: ({ leaks }) => leaks.length > 0 },
-  { key: 'pump', words: 'Water runs down to the lowest deck. The pump in the hold throws it back out.', when: ({ leaks, levels }, me) => !leaks.length && levels[3]! > -2.45 && !me.out },
+  { key: 'pump', words: 'Water runs down to the lowest deck. The pumps in the hold and the engine room throw it back out.', when: ({ leaks, levels }, me) => !leaks.length && levels[3]! > -2.45 && !me.out },
   { key: 'job done', words: 'You have what you came for. Go up to the surface to get paid, or stay and get rich.', when: ({ trip }, me) => !me.out && !!JOBS[trip.job]?.done(trip.stowed) },
   { key: 'line', words: 'Something heavy is on the cable. Somebody has to work the winch in the hold.', when: ({ trip }, me) => !!trip.line && !me.out },
   { key: 'heavy', words: 'Too heavy for one. Get another diver, or hook on the cable and go and wind the winch.', when: (_, me) => me.load === 3 },

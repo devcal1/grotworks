@@ -1,7 +1,7 @@
 /** What the music listens to. How it sounds was measured from recordings, not here. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { danger, tempoAt } from '../src/client/music.ts';
+import { danger, Leader, type Mood, moodOf, tempoAt, type Tune } from '../src/client/music.ts';
 import { SUB } from '../src/sim/level.ts';
 import { World } from '../src/sim/world.ts';
 
@@ -24,4 +24,46 @@ test('the music is calm when all is well and quickens with every kind of trouble
     assert.ok(tempoAt(much) > tempoAt(calm) + 8);
   }
   assert.equal(danger(SUB, { ...sub, trip: { ...sub.trip, phase: 'dock' }, air: 0 }, p), 0);
+});
+
+const CALM: Mood = { peril: 0.02, shark: 0, boss: false, sea: true };
+/** Play some bars, and say which tunes were heard in them, in order. */
+const hear = (band: Leader, mood: Partial<Mood>, bars: number) => {
+  const heard: Tune[] = [];
+  for (let i = 0; i < bars * 4; i++) {
+    const tune = band.beat({ ...CALM, ...mood }, i % 4 === 0);
+    if (heard.at(-1) !== tune) heard.push(tune);
+  }
+  return heard;
+};
+
+test('the band rests now and then while all is well, and only then', () => {
+  assert.deepEqual(hear(new Leader(() => 0.5), {}, 110), ['funk', 'rest', 'funk', 'rest', 'funk']);
+  assert.deepEqual(hear(new Leader(() => 0.5), { peril: 0.3 }, 200), ['funk']);
+  assert.deepEqual(hear(new Leader(() => 0.5), { sea: false }, 200), ['funk'], 'never at the dock');
+  const band = new Leader(() => 0.5);
+  hear(band, {}, 40);
+  assert.equal(band.tune, 'rest');
+  assert.deepEqual(hear(band, { peril: 0.3 }, 1), ['funk'], 'trouble wakes it on the next beat');
+});
+
+test('the hunter brings its own tune, and a worse one once it hunts', () => {
+  const band = new Leader(() => 0.5);
+  hear(band, {}, 40);
+  assert.deepEqual(hear(band, { shark: 0.2 }, 1), ['shark'], 'even out of a rest');
+  assert.deepEqual(hear(band, { shark: 0.9, boss: true }, 1), ['boss']);
+  assert.deepEqual(hear(band, { shark: 0.5 }, 8), ['boss', 'shark'], 'and does not flap back and forth');
+  assert.deepEqual(hear(band, {}, 8), ['funk']);
+
+  const w = new World();
+  const p = w.addPlayer();
+  const sub = w.sub();
+  const met = (far: number, mood: 'away' | 'curious' | 'hunting' | 'stalking', self = p) =>
+    moodOf(SUB, { ...sub, trip: { ...sub.trip, phase: 'dive' }, hunter: { ...sub.hunter, mood, x: sub.craft.x + far, y: sub.craft.y, z: sub.craft.z } }, self);
+  assert.equal(met(10, 'away').shark, 0);
+  assert.ok(met(110, 'curious').shark > 0);
+  assert.ok(met(20, 'curious').shark > met(60, 'curious').shark + 0.3);
+  assert.ok(!met(20, 'curious').boss && met(20, 'hunting').boss);
+  const diver = { ...p, out: true, x: sub.craft.x + 60, y: sub.craft.y, z: sub.craft.z };
+  assert.ok(met(70, 'stalking', diver).shark > met(70, 'stalking').shark + 0.3, 'a diver hears it by how near it is to them');
 });

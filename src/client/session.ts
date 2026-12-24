@@ -351,7 +351,7 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     ...b,
     levels: b.levels.map((level, i) => mix(a.levels[i]!, level)),
     slope: { x: mix(a.slope.x, b.slope.x), z: mix(a.slope.z, b.slope.z) },
-    crank: mix(a.crank, b.crank),
+    cranks: b.cranks.map((c, i) => mix(a.cranks[i]!, c)),
     craft: blendCraft(a, b, t),
     hunter: blendHunter(a, b, t),
     wild: b.wild.map((w) => {

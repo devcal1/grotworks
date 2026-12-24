@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { float, length, positionLocal, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { halfAt, HULL, inwardAt, type Mount, radiusAt } from '../../sim/hull.ts';
-import { type Box, type Hatch, type Level, LOW, MID, type Room, THICK } from '../../sim/level.ts';
+import { type Box, DOOR, type Hatch, type Level, LOW, MID, type Room, THICK } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
 import { BRASS, IRON, type Rect, type Side, type Skin, Timber, WOOD } from './timber.ts';
@@ -96,6 +96,14 @@ export function buildQuarters(level: Level, index: number, assets: Assets, paint
         t.beam(at(where + out * 0.02, y, (a! + b!) / 2), at(0, 0, 1), at(out, 0, 0), [b! - a!, 0.07, 0.15], BEAM);
       }
     }
+  }
+
+  for (const d of level.drains) if (d.rooms.includes(index)) {
+    const [face, out] = d.rooms[0] === index ? [d.x0, -1] : [d.x1, 1];
+    // In front of the beam along the foot of the wall.
+    const x = face + out * 0.11;
+    t.block([Math.min(face, x), d.y0, d.z0 - 0.05], [Math.max(face, x), d.y1 + 0.05, d.z1 + 0.05], '#4a4650', IRON);
+    grating(t, x + (out > 0 ? -0.002 : -0.008), d.y0 + 0.01, d.y1, d.z0, d.z1);
   }
 
   // The hull itself, cut for windows.
@@ -360,9 +368,23 @@ function furnish(t: Timber, group: THREE.Group, b: Box, assets: Assets, painted:
     case 'pump': {
       t.shape(new THREE.CylinderGeometry(0.17, 0.2, h, 14), place(x, b.y0 + h / 2, z), '#4c5148', IRON, 0.35);
       t.shape(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 14), place(x, b.y1, z), '#8f6330', BRASS, 0.6);
-      t.shape(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 10), place(x - 0.22, b.y0 + 0.5, z, 0, 0, Math.PI / 2), '#6d6a50', BRASS, 0.3);
-      t.shape(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 10), place(x - 0.42, b.y0 + 0.25, z), '#6d6a50', BRASS, 0.3);
+      // Its pipe goes down through the deck; from the lowest deck, along the wall and out overhead.
+      const low = b.y0 === LOW;
+      const [px, pz] = low ? [x + 0.1, z - 0.42] : [x - 0.42, z];
+      t.shape(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 10), low ? place(px, b.y0 + 0.5, z - 0.22, Math.PI / 2) : place(x - 0.22, b.y0 + 0.5, z, 0, 0, Math.PI / 2), '#6d6a50', BRASS, 0.3);
+      const tall = low ? MID - THICK - LOW : 0.5;
+      t.shape(new THREE.CylinderGeometry(0.05, 0.05, tall, 10), place(px, b.y0 + tall / 2, pz), '#6d6a50', BRASS, 0.3);
     }
+  }
+}
+
+/** A dark slot barred with iron, on a wall across the sub. */
+function grating(t: Timber, x: number, y0: number, y1: number, z0: number, z1: number): void {
+  t.block([x, y0, z0], [x + 0.01, y1, z1], '#0b0c10');
+  const bars = Math.round((z1 - z0) / 0.085);
+  for (let i = 0; i <= bars; i++) {
+    const z = z0 + ((z1 - z0) * i) / bars;
+    t.block([x - 0.008, y0, z - 0.011], [x + 0.018, y1, z + 0.011], '#3a3840', IRON);
   }
 }
 
@@ -386,6 +408,8 @@ export class HatchDoor {
     const spot = (a: number, y: number, d: number): [number, number, number] => [a, y, d];
     const lip = 0.05;
     t.block(spot(a0 - lip, hatch.y0 - 0.12, d0 - 0.12), spot(a1 + lip, hatch.y0, d1 + 0.12), '#6b5a4c');
+    // Slots in the lip that water runs through.
+    for (const face of [a0 - lip - 0.006, a1 + lip - 0.004]) grating(t, face, hatch.y0 - DOOR.sill + 0.015, hatch.y0 - 0.02, d0 + 0.02, d1 - 0.02);
     t.block(spot(a0 - lip, hatch.y1, d0 - 0.14), spot(a1 + lip, hatch.y1 + 0.13, d1 + 0.14), '#6b5a4c');
     t.block(spot(a0 - lip, hatch.y0, d0 - 0.12), spot(a1 + lip, hatch.y1, d0 + 0.015), BEAM);
     t.block(spot(a0 - lip, hatch.y0, d1 - 0.015), spot(a1 + lip, hatch.y1, d1 + 0.12), BEAM);

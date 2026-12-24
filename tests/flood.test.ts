@@ -131,7 +131,8 @@ test('a shut hatch holds the water back', () => {
   w.open[2] = false;
   w.volumes[LOCK] = 60;
   run(w, 60);
-  assert.ok(w.volumes[LOCK]! > 59);
+  // Some of it goes aft through the drains, which have no hatch.
+  assert.ok(w.volumes[LOCK]! + w.volumes[ENGINE]! > 58);
   assert.ok(w.volumes[STORES]! < 0.01);
 });
 
@@ -189,6 +190,7 @@ test('deep water lifts a goblin, carries props, and full rooms submerge both', (
   w.volumes[HOLD] = volumeAt(SUB.rooms[HOLD]!, 1.6);
   // Everything under it full, or it would only drain away.
   for (const i of [LOCK, STORES]) w.volumes[i] = capacity(SUB.rooms[i]!);
+  w.volumes[ENGINE] = volumeAt(SUB.rooms[ENGINE]!, 1.6);
   run(w, 4, () => press(w, p, 0));
   assert.ok(Math.abs(p.y - (heightAt(SUB, w.flooding(), HOLD, p.x, p.z) - TUNING.goblin.floatDepth)) < 0.05, `floats at ${p.y}`);
   assert.ok(w.loose.filter((l) => l.x > -2 && l.x < 3.8 && l.y > 0 && l.y < 2.3).every((l) => l.afloat && l.y > 0.9));
@@ -224,10 +226,51 @@ test('a hatch cannot be reached through a deck', () => {
 
 test('the pump in the hold draws from whichever low room is deepest', () => {
   const w = quiet();
-  const p = Object.assign(w.addPlayer(), { x: SUB.pump.x, y: MID, z: SUB.pump.z - 0.7 });
+  const p = Object.assign(w.addPlayer(), { x: SUB.pumps[0]!.x, y: MID, z: SUB.pumps[0]!.z - 0.7 });
   w.volumes[ENGINE] = 15;
   w.volumes[LOCK] = 6;
-  aim(p, SUB.pump);
+  aim(p, SUB.pumps[0]!);
   run(w, 21 / TUNING.water.pump + 1, () => press(w, p, BUTTON.use));
   assert.ok(total(w) < 0.1, `${w.volumes} left`);
+});
+
+test('water finds its way between rooms, even where it is shallower than a doorway is high', () => {
+  const w = quiet();
+  w.addPlayer();
+  for (const i of [LOCK, STORES]) w.volumes[i] = capacity(SUB.rooms[i]!);
+  // Lower than the lip, but the lip is a grating.
+  w.volumes[HOLD] = volumeAt(SUB.rooms[HOLD]!, MID + 0.1);
+  run(w, 8);
+  assert.ok(w.volumes[HELM]! > 0.5, `${w.volumes[HELM]}`);
+
+  const shut = quiet();
+  shut.addPlayer();
+  shut.open[0] = false;
+  shut.volumes[HOLD] = volumeAt(SUB.rooms[HOLD]!, MID + 0.1);
+  run(shut, 8);
+  assert.ok(shut.volumes[HELM]! < 0.01, 'a shut hatch shuts its grating too');
+});
+
+test('the drains share water between the engine room and the lock, both ways', () => {
+  for (const [from, to] of [[ENGINE, LOCK], [LOCK, ENGINE]] as const) {
+    const w = quiet();
+    w.addPlayer();
+    w.open.fill(false);
+    w.volumes[from] = volumeAt(SUB.rooms[from]!, LOW + 1.2);
+    const before = total(w);
+    run(w, 40);
+    assert.ok(w.volumes[to]! > 3, `${w.volumes[to]}`);
+    assert.ok(total(w) <= before && total(w) > before - TUNING.water.seep * SUB.rooms.length * 41, 'none made or lost');
+  }
+});
+
+test('the engine room has a pump of its own, for its own water', () => {
+  const w = quiet();
+  const pump = SUB.pumps[1]!;
+  const p = Object.assign(w.addPlayer(), { x: pump.x - 0.7, y: LOW, z: pump.z });
+  w.volumes[ENGINE] = 6;
+  aim(p, pump);
+  run(w, 6 / TUNING.water.pump + 1, () => press(w, p, BUTTON.use));
+  assert.ok(w.volumes[ENGINE]! < 0.1, `${w.volumes} left`);
+  assert.ok(w.cranks[1]! > 1 && w.cranks[0] === 0, 'only its own crank turns');
 });

@@ -125,7 +125,7 @@ export const TUNING = {
   },
   water: {
     /** How freely water pours through a doorway; 1 is real water. */
-    flow: 0.45,
+    flow: 0.7,
     /** And down through a ladder's hole. */
     fall: 0.6,
     /** Cubic metres a second that trickle out of each room unaided, and that a crewed pump lifts. */

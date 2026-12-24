@@ -1,7 +1,7 @@
 import { TUNING } from '../tuning.ts';
 import { halfAt } from './hull.ts';
 import type { Pose } from './diving.ts';
-import { type Box, type Hatch, type Level, type Opening, type Room, THICK } from './level.ts';
+import { type Box, DOOR, type Hatch, type Drain, type Level, type Opening, type Room, THICK } from './level.ts';
 import type { Surroundings } from './movement.ts';
 
 const W = TUNING.water;
@@ -129,15 +129,30 @@ export function flow(level: Level, volumes: number[], open: boolean[], seconds: 
     // Over the rim on all four sides, until the whole hole runs full.
     pass(o.rooms, { x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2 }, o.y1, (_, __, drop) => W.fall * Math.min(2 * (wide + long) * drop, wide * long) * Math.sqrt(2 * GRAVITY * drop));
   }
-  for (const [i, h] of level.hatches.entries()) {
-    if (!open[i]) continue;
-    pass(h.rooms, { x: (h.x0 + h.x1) / 2, z: 0 }, h.y0, (high, low, drop) => {
-      // Falling freely over the sill, plus pushed through below the lower surface.
-      const free = Math.max(0, Math.min(high, h.y1) - Math.max(low, h.y0));
-      const under = Math.max(0, Math.min(low, h.y1) - h.y0);
-      return W.flow * (h.z1 - h.z0) * Math.sqrt(2 * GRAVITY * drop) * (free * 0.6 + under);
+  for (const { rooms, x, z, foot, top, wide } of passages(level, open)) {
+    pass(rooms, { x, z }, foot, (high, low, drop) => {
+      // Falling freely over the foot, plus pushed through below the lower surface.
+      const free = Math.max(0, Math.min(high, top) - Math.max(low, foot));
+      const under = Math.max(0, Math.min(low, top) - foot);
+      return W.flow * wide * Math.sqrt(2 * GRAVITY * drop) * (free * 0.6 + under);
     });
   }
+}
+
+/** A way for water through a wall: a doorway from the deck up, for its lip is a grating, or a drain. `x0` and `x1` are the wall's faces. */
+export interface Passage { rooms: [number, number]; x: number; z: number; x0: number; x1: number; foot: number; top: number; wide: number }
+export function passages(level: Level, open: boolean[]): Passage[] {
+  const through = (b: Hatch | Drain, foot: number): Passage => ({ rooms: b.rooms, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, x0: b.x0, x1: b.x1, foot, top: b.y1, wide: b.z1 - b.z0 });
+  return [...level.hatches.filter((_, i) => open[i]).map((h) => through(h, h.y0 - DOOR.sill)), ...level.drains.map((d) => through(d, d.y0))];
+}
+
+/** How hard water is running through a passage, 0 to 1, and which way: above 0 towards the bow. */
+export function running(level: Level, state: Pick<Flooding, 'levels' | 'slope'>, p: Passage): number {
+  const [aft, fore] = [heightAt(level, state, p.rooms[0], p.x0, p.z), heightAt(level, state, p.rooms[1], p.x1, p.z)];
+  const deep = Math.max(aft, fore) - p.foot;
+  const drop = Math.max(aft, fore) - Math.max(Math.min(aft, fore), p.foot);
+  if (deep < 0.015 || drop < 0.008) return 0;
+  return Math.sign(aft - fore) * Math.min(1, Math.sqrt(drop) * 1.3) * Math.min(1, 0.35 + deep * 2);
 }
 
 /** The part of the sub's state that changes how anyone moves. */
@@ -224,7 +239,7 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Su
     const above = Math.max(aft, fore) - h.y0;
     const drop = Math.max(aft, fore) - Math.max(Math.min(aft, fore), h.y0);
     if (above < 0.08 || drop < 0.01) return [];
-    const speed = Math.min(W.pull, W.flow * 1.6 * Math.sqrt(2 * GRAVITY * drop)) * Math.min(above / 0.4, 1);
+    const speed = Math.min(W.pull, 0.72 * Math.sqrt(2 * GRAVITY * drop)) * Math.min(above / 0.4, 1);
     return [{ speed: aft > fore ? speed : -speed, x: (h.x0 + h.x1) / 2, y: h.y0, z: (h.z0 + h.z1) / 2 }];
   });
   /** And towards openings that water is falling down. */

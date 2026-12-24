@@ -12,7 +12,7 @@ import { inReach, type Trip } from './voyage.ts';
 export type Target =
   | { kind: 'leak'; id: number }
   | { kind: 'hatch'; index: number }
-  | { kind: 'pump' }
+  | { kind: 'pump'; index: number }
   | { kind: 'engine' }
   /** The firebox: coal goes in with E and comes out with F. */
   | { kind: 'fire' }
@@ -72,7 +72,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   for (const [index, h] of level.hatches.entries()) {
     consider({ kind: 'hatch', index }, (h.x0 + h.x1) / 2, h.y0 + 0.93, (h.z0 + h.z1) / 2, 1, 0.8);
   }
-  consider({ kind: 'pump' }, level.pump.x, level.pump.y, level.pump.z, 1.05, 0.7);
+  for (const [index, p] of level.pumps.entries()) consider({ kind: 'pump', index }, p.x, p.y, p.z, 1.05, 0.7);
   const { flywheel: f } = level;
   consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
   consider({ kind: 'fire' }, level.firebox.x, level.firebox.y, level.firebox.z, 1.02, 0.75);

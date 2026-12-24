@@ -208,8 +208,8 @@ export class Crew {
     const c = this.world.craft;
     const who = free.at(-1);
     if (!who) return null;
-    // A jet comes before anything when there is nobody else to see to it.
-    if (free.length < 2 && this.world.leaks.some((l) => l.size > 0.4) && c.fire > 0.1) return null;
+    // A jet comes before anything when there is nobody else to see to it, but a dying fire that is still wanted.
+    if (free.length < 2 && this.world.leaks.some((l) => l.size > 0.4) && (c.fire > 0.1 || !going)) return null;
     // Once at it, fill the firebox properly, but not so that it roars.
     const stoking = this.jobs.get(who.id)?.key === 'fire';
     if (going && c.fire < (stoking ? 0.75 : 0.3)) return { who, job: { key: 'fire', x: SUB.firebox.x + 0.75, y: LOW, z: SUB.firebox.z, look: SUB.firebox } };
@@ -241,8 +241,13 @@ export class Crew {
           if (cost < bestCost) [best, bestCost] = [{ key, ...spot, look: leak }, cost];
         }
       }
-      const wet = SUB.rooms.some((r, i) => r.floor === LOW && world.volumes[i]! > 1.5);
-      if (wet && !taken.has('pump') && bestCost > 6) best = { key: 'pump', x: SUB.pump.x, y: MID, z: SUB.pump.z - 0.7, look: SUB.pump };
+      // The engine room has a pump of its own; the one in the hold sees to the rest, or helps.
+      const wet = SUB.rooms.map((r, i) => (r.floor === LOW ? world.volumes[i]! : 0));
+      const [hold, engine] = [SUB.pumps[0]!, SUB.pumps[1]!];
+      const own = wet[engine.room]!;
+      const rest = Math.max(...wet.filter((_, i) => i !== engine.room));
+      const choice = own > 1.5 && own >= rest && !taken.has('pump 1') ? 1 : Math.max(own, rest) > 1.5 && !taken.has('pump 0') ? 0 : own > 1.5 && !taken.has('pump 1') ? 1 : -1;
+      if (choice >= 0 && bestCost > 6) best = choice ? { key: 'pump 1', x: engine.x - 0.7, y: LOW, z: engine.z, look: engine } : { key: 'pump 0', x: hold.x, y: MID, z: hold.z - 0.7, look: hold };
     }
     if (best) taken.set(best.key, (taken.get(best.key) ?? 0) + 1);
     return best;
@@ -260,6 +265,8 @@ export class Crew {
     const job = this.jobs.get(p.id);
     const still = { buttons: 0, yaw: p.yaw, pitch: 0 };
     if (!job || p.dead) return still;
+    // Something picked up by mistake goes straight down again: nobody hammers with a duck in their arms.
+    if (this.world.loose.some((l) => l.by === p.id)) return { ...still, buttons: this.world.tick % 6 < 3 ? BUTTON.use : 0 };
     if (this.dither && this.dithers(p, job.key)) return still;
     if (p.post >= 0) {
       // Let go of the wrong post, or work the right one.

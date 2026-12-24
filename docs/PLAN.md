@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 11, Todd's second list of changes.** The sea is done; ask Todd whether there is more on the list. Stage 10's session has no answers written down yet.
+**Next stage: 11, Todd's second list of changes.** Everything on it so far is done; ask Todd whether there is more. Stage 10's session has no answers written down yet.
 
 ## How we work
 
@@ -68,8 +68,12 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Helm:** one goblin at the wheel also works the throttle and ballast levers beside it. E takes hold
   and lets go. The engine is stopped and started at its flywheel. Added at stage 6.
 - **Heavy water:** water aboard makes the sub sink. Added at stage 6.
-- **Bilge pump:** water leaves only through a hand-cranked pump in the hold. It draws from whichever low
+- **Bilge pumps:** water leaves only through hand-cranked pumps. The one in the hold draws from whichever low
   room is deepest, so water higher up must first be let down there. Changed at stage 6b.
+- **Water between rooms:** door lips are gratings that shut with the hatch, and two open drains join the engine room and the lock. The engine
+  room has a pump of its own, for its own water only; the one in the hold still draws from the fullest low room. Added at stage 11.
+- **Music** has four tunes: funk that turns to techno with danger, a rest, two creeping notes while the hunter is about, and a boss theme
+  once it hunts. Only the hunter counts as an enemy. Added at stage 11.
 - **Ladders:** walk into one to climb. W climbs, Space goes on up, C goes down. Ladder holes have no
   hatches, so a deck cannot be sealed from the one below. Added at stage 6b.
 - **The hunter** goes by noise alone. An idling engine is just under what it ignores, and one hammer beside it is
@@ -424,6 +428,10 @@ no help, a short break to adjust numbers, and a second dive. Afterwards Todd ans
 - [x] A more exciting ocean bed.
 - [x] Deeper, darker water.
 - [x] Random wildlife, so that the crew feels it is not alone in the water.
+- [x] Music: slightly more 80s funky beats, with occasional pauses for ambience when all is going well.
+- [x] Ominous boss music when enemies are near, and "Jaws music" when the shark (the hunter) is around.
+- [x] Water aboard flows between rooms.
+- [x] The engine room has its own pump.
 
 Still to come, from the session's answers:
 

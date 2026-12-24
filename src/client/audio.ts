@@ -3,7 +3,7 @@ import { type Call, fromSub, menace } from '../sim/hunter.ts';
 import { type Level } from '../sim/level.ts';
 import { potWater } from '../sim/diving.ts';
 import { headUnder } from '../sim/lungs.ts';
-import { brimming, roomAt, waterAt } from '../sim/water.ts';
+import { brimming, type Passage, passages, running, roomAt, waterAt } from '../sim/water.ts';
 import { POT, LOW } from '../sim/level.ts';
 import { SALVAGE } from '../sim/salvage.ts';
 import { MOUTH, toLocal } from '../sim/diving.ts';
@@ -12,7 +12,7 @@ import type { Player, Sub } from '../sim/world.ts';
 import type { Breath } from './breathing.ts';
 import { powerOf } from '../sim/craft.ts';
 import { TUNING } from '../tuning.ts';
-import { danger, Music } from './music.ts';
+import { moodOf, Music } from './music.ts';
 
 type Spot = { x: number; y: number; z: number };
 
@@ -33,11 +33,13 @@ export class Sound {
   private rumble!: GainNode;
   private slosh!: GainNode;
   private readonly falls: { gain: GainNode; tone: BiquadFilterNode; panner: PannerNode }[] = [];
+  /** Doorways, in the order of the hatches, and then drains. */
+  private readonly ways: Passage[];
   private readonly roars = new Map<number, Roar>();
   private readonly walkers = new Map<number, Walker>();
   private open: boolean[] | null = null;
   private patches = 0;
-  private crank = 0;
+  private cranks: number[] = [];
   private air = 1;
   private beat = 0;
   private knock = 0;
@@ -70,6 +72,7 @@ export class Sound {
 
   constructor(level: Level) {
     this.level = level;
+    this.ways = passages(level, level.hatches.map(() => true));
   }
 
   /** Browsers only allow sound to begin from a click. */
@@ -133,7 +136,7 @@ export class Sound {
   }
 
   /** Water forced through a pipe, silent until wanted. */
-  private torrent(spot: Spot): { gain: GainNode; tone: BiquadFilterNode } {
+  private torrent(spot: Spot): { gain: GainNode; tone: BiquadFilterNode; panner: PannerNode } {
     const c = this.context!;
     const source = c.createBufferSource();
     source.buffer = this.noise;
@@ -143,9 +146,11 @@ export class Sound {
     tone.Q.value = 0.7;
     const gain = c.createGain();
     gain.gain.value = 0;
-    source.connect(tone).connect(gain).connect(this.at(spot, 1.6));
-    source.start();
-    return { gain, tone };
+    const panner = this.at(spot, 1.6);
+    source.connect(tone).connect(gain).connect(panner);
+    // Each from its own place in the noise, so that they do not sound as one.
+    source.start(c.currentTime, Math.random() * 3);
+    return { gain, tone, panner };
   }
 
   private at(spot: Spot, reach = 2.2): PannerNode {
@@ -228,7 +233,7 @@ export class Sound {
     this.clatter(sub, dt);
     // It stops dead when the sub is lost, and hangs back while its goblin is dead.
     this.music.level(sub.loss ? 0 : this.tunes * (self.dead ? 0.5 : 1), sub.loss ? 1.5 : 0.4);
-    this.music.play(danger(this.level, sub, self), dt);
+    this.music.play(moodOf(this.level, sub, self), dt);
     this.lungs(self, others, sub, dt);
     this.pot([self, ...others], now);
     for (const { id, way } of seen.breaths) {
@@ -550,33 +555,27 @@ export class Sound {
     for (let i = 0, t = long * 0.2; i < 7; i++, t += 0.03 + Math.random() * 0.14) this.puff(spot, { pitch: 500 + Math.random() * 900, q: 9, loud: loud * 0.9, long: 0.035, after: t });
   }
 
-  /** Water pouring from deck to deck, loudest where it lands. */
+  /** Water pouring from deck to deck, loudest where it lands, and running from room to room. */
   private pouring(sub: Sub): void {
-    const c = this.context!;
     for (const [i, o] of this.level.openings.entries()) {
       if (o.rooms[0] === o.rooms[1]) continue;
       const bottom = sub.levels[o.rooms[0]]!;
-      let fall = this.falls[i];
-      if (!fall) {
-        const source = c.createBufferSource();
-        source.buffer = this.noise;
-        source.loop = true;
-        const tone = c.createBiquadFilter();
-        tone.type = 'bandpass';
-        tone.Q.value = 0.5;
-        const gain = c.createGain();
-        gain.gain.value = 0;
-        const panner = this.at({ x: (o.x0 + o.x1) / 2, y: bottom, z: (o.z0 + o.z1) / 2 }, 1.8);
-        source.connect(tone).connect(gain).connect(panner);
-        source.start(c.currentTime, i * 0.7);
-        this.falls[i] = fall = { gain, tone, panner };
-      }
       const deep = sub.levels[o.rooms[1]]! - o.y1;
       const loud = deep > 0.004 && !brimming(this.level, sub.levels, o) ? Math.min(1, 0.12 + deep * 2.2) : 0;
-      fall.gain.gain.setTargetAtTime(loud * 0.7 * Math.min(1, 0.3 + (o.y1 - bottom) * 0.5), c.currentTime, 0.2);
-      fall.tone.frequency.setTargetAtTime(1300 - loud * 700, c.currentTime, 0.3);
-      fall.panner.positionY.setTargetAtTime(bottom, c.currentTime, 0.1);
+      this.fall(i, { x: (o.x0 + o.x1) / 2, y: bottom, z: (o.z0 + o.z1) / 2 }, loud * 0.7 * Math.min(1, 0.3 + (o.y1 - bottom) * 0.5), 1300 - loud * 700);
     }
+    for (const [i, way] of this.ways.entries()) {
+      const loud = sub.open[i] === false ? 0 : Math.abs(running(this.level, sub, way));
+      this.fall(this.level.openings.length + i, { x: way.x, y: way.foot, z: way.z }, loud ** 1.5 * 0.4, 1000 - loud * 450);
+    }
+  }
+
+  private fall(i: number, spot: Spot, loud: number, pitch: number): void {
+    const now = this.context!.currentTime;
+    const fall = this.falls[i] ??= this.torrent(spot);
+    fall.gain.gain.setTargetAtTime(loud, now, 0.2);
+    fall.tone.frequency.setTargetAtTime(pitch, now, 0.3);
+    fall.panner.positionY.setTargetAtTime(spot.y, now, 0.1);
   }
 
   private water(sub: Sub, dt: number): void {
@@ -696,13 +695,13 @@ export class Sound {
     this.open = sub.open;
     if (patches > this.patches && this.patches > 0) this.puff(self, { pitch: 900, to: 300, loud: 0.12, long: 0.2 });
     this.patches = patches;
-    // The pump wheezes twice a turn.
-    if (Math.floor(sub.crank * 2) !== Math.floor(this.crank * 2)) {
-      const { pump } = this.level;
+    // A pump wheezes twice a turn.
+    for (const [i, pump] of this.level.pumps.entries()) {
+      if (Math.floor(sub.cranks[i]! * 2) === Math.floor((this.cranks[i] ?? 0) * 2)) continue;
       this.puff(pump, { pitch: 300, to: 900, loud: 0.5, long: 0.45, q: 2 });
       this.ring(pump, { pitch: 230, to: 310, loud: 0.07, long: 0.35, type: 'sawtooth', attack: 0.1 });
     }
-    this.crank = sub.crank;
+    this.cranks = [...sub.cranks];
   }
 
   /** One bubble. */

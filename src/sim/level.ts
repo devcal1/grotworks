@@ -54,6 +54,9 @@ export interface Opening extends Omit<Box, 'kind'> {
   rooms: [number, number];
 }
 
+/** A grating low in a wall with no door, which nobody can shut. `rooms` are aft and forward of it. */
+export interface Drain extends Omit<Box, 'kind'> { rooms: [number, number] }
+
 /** A ladder along the aft edge of its openings. Climbers hang at (x, z) and face aft. */
 export interface Ladder {
   x: number; z: number;
@@ -73,9 +76,11 @@ export interface Level {
   rooms: Room[];
   hatches: Hatch[];
   openings: Opening[];
+  drains: Drain[];
   ladders: Ladder[];
   panels: Panel[];
-  pump: { x: number; y: number; z: number };
+  /** The middle of each pump's crank, the way it faces, and the one room it draws from; -1 for whichever low room is fullest. */
+  pumps: { x: number; y: number; z: number; yaw: number; room: number }[];
   posts: Post[];
   /** The engine's flywheel, where it is stopped and started. */
   flywheel: { x: number; y: number; z: number };
@@ -108,8 +113,8 @@ export const LOW = -2.6;
 export const MID = 0;
 export const TOP = 2.5;
 export const THICK = 0.2;
-/** Every doorway has the same lip to step over and the same low lintel. */
-const DOOR = { half: 0.6, sill: 0.12, top: 1.8 };
+/** Every doorway has the same lip to step over and the same low lintel. The lip is a grating that water runs through while the hatch is open. */
+export const DOOR = { half: 0.6, sill: 0.12, top: 1.8 };
 /** Half the width of the hole a ladder goes through. */
 const GAP = 0.45;
 const WEST = Math.PI / 2;
@@ -235,6 +240,7 @@ export const SUB: Level = {
     box('engine', ENGINE.x0, LOW, -0.75, ENGINE.x1, LOW + 1.5, 0.75),
     box('firebox', FIREBOX.x0, LOW, FIREBOX.z0, FIREBOX.x1, FIREBOX.top, FIREBOX.z1),
     box('boiler', -8.65, LOW, -0.55, -7.55, 0.4, 0.55),
+    standing('pump', -2.7, LOW, 0, 0.5, 0.85, 0.5),
     box('rail', LEDGE, MID, -WIDE, LEDGE + 0.08, MID + 0.7, WIDE),
 
     // Hold. Salvage will be stacked by the helm.
@@ -298,6 +304,8 @@ export const SUB: Level = {
     opening([2, 2], AFT, MID),
     opening([2, 5], AFT, TOP),
   ],
+  // Either side of the suits, between the engine room and the lock, which have no door between them.
+  drains: [-1, 1].map((side) => ({ rooms: [2, 3], x0: -2.4, x1: -2.1, y0: LOW, y1: LOW + 0.24, z0: side < 0 ? -2.05 : 1.62, z1: side < 0 ? -1.62 : 2.05 })),
   ladders: [
     { ...MAIN, y0: LOW, y1: TOP, stops: [MID, TOP] },
     { ...FORE, y0: LOW, y1: MID, stops: [MID] },
@@ -322,7 +330,7 @@ export const SUB: Level = {
     { room: 6, side: -1, x0: -0.6, x1: 2.6, y0: 2.9, y1: 3.6 },
     { room: 6, side: 1, x0: 1.2, x1: 3.8, y0: 2.9, y1: 3.6 },
   ],
-  pump: { x: -1.3, y: 0.84, z: 2.1 },
+  pumps: [{ x: -1.3, y: 0.84, z: 2.1, yaw: Math.PI, room: -1 }, { x: -3.05, y: LOW + 0.84, z: 0, yaw: -WEST, room: 2 }],
   posts: [
     { kind: 'helm', x: 7.9, y: MID, z: 0, yaw: -WEST, at: { x: 8.5, y: 0.85, z: 0 } },
     { kind: 'sonar', x: -5.62, y: TOP, z: 0, yaw: WEST, at: { x: -6.35, y: TOP + 1.2, z: 0 } },

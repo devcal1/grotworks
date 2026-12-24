@@ -46,7 +46,7 @@ const SEALIGHT = new THREE.Color('#5fb5ac');
 const FAR = { in: 60, out: 150 };
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
 });
 
 const nobody: Omit<Player, 'id'> = {
@@ -68,7 +68,7 @@ export class View {
   private readonly leaks: Leaks;
   private readonly afloat: Afloat;
   private readonly hatches: HatchDoor[];
-  private readonly crank: THREE.Mesh;
+  private readonly cranks: THREE.Mesh[];
   private readonly spares: Spares;
   private readonly works: Works;
   private readonly motion = new Motion();
@@ -145,11 +145,14 @@ export class View {
       this.scene.add(door.group);
       return door;
     });
-    this.crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
-    this.crank.scale.setScalar(2);
-    this.crank.position.set(level.pump.x, level.pump.y - 0.1, level.pump.z + 0.12);
-    this.crank.rotation.y = Math.PI;
-    soak(this.crank, inside(level.pump));
+    this.cranks = level.pumps.map((p) => {
+      const crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
+      crank.scale.setScalar(2);
+      crank.position.set(p.x - Math.sin(p.yaw) * 0.12, p.y - 0.1, p.z - Math.cos(p.yaw) * 0.12);
+      crank.rotation.y = p.yaw;
+      soak(crank, inside(p));
+      return crank;
+    });
     this.leaks = new Leaks(assets, painted);
     this.spares = new Spares(level, assets, painted);
     soak(this.spares.group, inside(level.spares));
@@ -159,14 +162,14 @@ export class View {
     this.pot = new Pot(painted);
     this.pegs = new Pegs(level, assets, painted);
     for (const o of [this.pot.group, this.pegs.group]) soak(o, inside(level.pegs[0]!));
-    const hold = inside(level.pump);
+    const hold = inside(level.winch);
     this.hold = new Hold(level, painted, [...inRoom(hold).map((l) => l.light), air]);
     soak(this.hold.group, hold);
     this.scene.add(this.hold.group);
     const portholes = level.fittings.portholes.map((p) => new Porthole(p));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust(HELM);
-    this.scene.add(ladders, this.crank, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -247,7 +250,7 @@ export class View {
       Object.assign(wet, { y: surfaceMid(this.level.rooms[i]!, sub.levels[i]!, sub.slope) - (sub.slope.x * (x0 + x1)) / 2 + 0.01, sx: sub.slope.x, sz: sub.slope.z });
     }
     for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt);
-    this.crank.rotation.z = sub.crank * Math.PI * 2;
+    for (const [i, crank] of this.cranks.entries()) crank.rotation.z = sub.cranks[i]! * Math.PI * 2;
     this.leaks.update(sub.leaks, patches, surface, time, dt);
     this.dust.update(time, main.flame, main.flicker);
     setSea(sub.craft, sub.hunter, sub.wild, time);

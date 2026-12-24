@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and the second is begun: the open sea and its wildlife. A crew takes a job at the dock, steers a three-deck sub
+Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and so is the second so far: the open sea and its wildlife, water between rooms, an engine room pump, and new music. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
@@ -31,7 +31,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Surfacing banks the haul and shows a result page with an award for each goblin. Losing the sub says what went down
   with it, and offers the same job again or the dock.
 - Short hints for a crew that has not yet come home once.
-- Top deck: sonar nest and crew loft. Middle: helm, hold with the pump, and a gallery over the engine room.
+- Top deck: sonar nest and crew loft. Middle: helm, hold with a pump, and a gallery over the engine room.
   Bottom: stores, diving lock and the engine room floor. Four hatches between rooms on the same deck.
 - Two suits hang in the lock, with air dials. E puts one on. The copper pot beside them floods, opens under the keel,
   and drains again on the way in. Outside: W swims where you look, Space rises, C sinks, F is the lantern.
@@ -66,26 +66,27 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The portholes show the real sea floor. The camera, lanterns and water sway with the sub.
 - Leaks start as drips and grow in a minute to jets that knock goblins flat. Hold E to nail planks
   over one; two goblins are twice as fast, and the planks stay.
-- Water runs between rooms over sills, faster the deeper it is. It slows, floats and submerges
+- Water runs between rooms through doorways, faster the deeper it is, and through the grating in each door's lip while the hatch is
+  open. Two drains, which cannot be shut, join the engine room and the diving lock. Ripples and froth show which way it runs. It slows, floats and submerges
   goblins, and currents in doorways carry them. The sub leans towards
   the flooded end: water pools there, and goblins and loose things slide after it.
 - 62 loose things, from barrels to rubber ducks. E picks one up or puts it down, and a click throws it. A good throw floors a goblin
   and makes noise. Heavy ones slow the carrier, wooden ones burn in the firebox, and all of them jump when the sub is hit.
-- Hold E at a hatch to shut or open it (slower against water), or at the pump in the hold, which
-  empties the deepest low room.
+- Hold E at a hatch to shut or open it (slower against water), or at a pump. The one in the hold
+  empties the deepest low room, and the one in the engine room its own.
   C dives while swimming, Space rises.
 - One oxygen tank, read from the gauge in the hold. A bell rings at half, a quarter and a tenth, and
   every lantern gutters as it empties.
 - Bubbles on the screen count down held breath.
-- Techno, made in the browser: 106 beats a minute when calm, 160 when all is lost, with more parts joining in. M or the Esc
-  menu turns it down.
+- Music, made in the browser. 80s funk while all is well, turning to techno as things go wrong, from 106 to 160 beats a minute.
+  After a minute or more of calm at sea the band rests for half a minute or so and only soft ambience is left. While the hunter is about, two low notes
+  creep closer together as it nears; once it hunts, a boss theme. M or the Esc menu turns it down.
 - 14 seconds under water drowns a goblin; an empty tank chokes everyone in 22. The dead float or lie
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
-- Of six simulated dives for each crew size (two, three, four), careful crews got home 4, 5 and 6 times; greedy ones that go to the
-  bottom of the trench 0, 5 and 6; and ones that ignore the hunter 5, 1 and 1. In longer runs, careless crews got home 2 times in 12, 5 in 12
-  and 8 in 16. Pairs who are careless or greedy seldom get home. Letting the hull strain only from 150 metres instead of 100 would help them.
+- Of four simulated dives for each crew size (two, three, four), careful crews always got home; careless ones 3, 2 and 4 times;
+  greedy ones that go to the bottom of the trench 2, 4 and 4; and ones that ignore the hunter 2, 0 and 0. They took 10 to 24 minutes.
 - The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen and hunter, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
@@ -144,7 +145,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
 - `works.ts` draws levers, dials, compasses, flywheel and the sonar's glass, and `chart.ts` the chart. `motion.ts` is how the lean looks.
 - `Surroundings.slope` is the real lean, worked out in `world.ts`; `heightAt` in `water.ts` is the water's height at a spot on it.
-- `music.ts` is the band, and `danger()` in it decides how frightened it is. It can be rendered offline to measure it.
+- `music.ts` is the band. `moodOf()` says how things stand, and `Leader` picks the tune on each beat. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
 - `src/client/fate.ts` is everything the page says about breath, death, defeat and coming home. `awards.ts` picks the jokes,
   `prompt.ts` says what E will do, and `guide.ts` gives the hints.
@@ -171,7 +172,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Todd's second list of changes has begun with the sea, which is built but not yet released. Ask whether there is more, take it down in stage 11 of `PLAN.md`, asking about anything unclear one question at a time, then build it.
+Everything Todd has put on the second list of changes is built but not yet released. Ask whether there is more, take it down in stage 11 of `PLAN.md`, asking about anything unclear one question at a time, then build it.
 
 The lasting server is live and Todd and friends have reached it from their own networks. It runs v0.1.0. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.
