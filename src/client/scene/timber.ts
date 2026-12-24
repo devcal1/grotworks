@@ -159,11 +159,11 @@ export class Timber {
   }
 
   /** Board over a curved side. `out` is the way the room lies from a place on it. */
-  curve(skin: Skin, area: Rect, holes: Rect[], colour: () => string, options: Boards = {}): void {
+  curve(skin: Skin, area: Rect, holes: Rect[], colour: (u: number, v: number) => string, options: Boards = {}): void {
     this.courses(area, holes, options, (u0, u1, v0, v1) => {
       const [g, h, sunk] = [this.random(0.003, 0.009), this.random(0.003, 0.008), this.random(0, 0.012)];
       const corners = [[u0 + g, v0 + h], [u1 - g, v0 + h], [u1 - g, v1 - h], [u0 + g, v1 - h]] as const;
-      this.plate(corners.map(([u, v]) => skin(u, v, sunk + this.random(0, 0.006))), skin((u0 + u1) / 2, (v0 + v1) / 2, -1), colour());
+      this.plate(corners.map(([u, v]) => skin(u, v, sunk + this.random(0, 0.006))), skin((u0 + u1) / 2, (v0 + v1) / 2, -1), colour((u0 + u1) / 2, (v0 + v1) / 2));
     });
     const lines = (a: number, b: number, step: number, edges: number[]) => {
       const count = Math.ceil((b - a) / step);

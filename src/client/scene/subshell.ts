@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, color, cos, exp, length, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, color, cos, exp, length, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { BLOCK, MOUTH } from '../../sim/diving.ts';
 import { HULL, inwardAt, type Mount, radiusAt } from '../../sim/hull.ts';
 import type { Level } from '../../sim/level.ts';
+import type { Assets } from './assets.ts';
 import { noiseTexture } from './noise.ts';
 import { seaTime, through } from './sea.ts';
-import { BRASS, IRON, type Skin, Timber, WOOD } from './timber.ts';
+import { BRASS, IRON, type Skin, Timber } from './timber.ts';
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
@@ -13,16 +14,34 @@ const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
 /** Thickness of the hull's timbers, as in diving.ts. */
 const SKIN = 0.3;
 const ENDS = 11.25;
-const PLANKS = ['#5b4a40', '#5b4a40', '#6a5340', '#4c4a48', '#73583f', '#44504c'];
+/** Bare boards above, and whatever paint was going cheap: patches of it above the line, tar red below. */
+const PLANKS = ['#7a5e45', '#6a5340', '#8a6a4a', '#5f5048', '#94754e', '#6b5a4c'];
+const PAINTS = ['#3f6a68', '#4a7a70', '#a8823f', '#7a3a2c', '#56707a'];
+const TAR = ['#6d3026', '#5c2a26', '#78382a', '#4e2a2a'];
+/** The height of the painted line. */
+const LINE = -1.0;
 
-/** The sub from outside, in plain shapes: planks and hoops, warm windows, and the hatch to come home by. */
+/** The colour of a plank whose middle is here. */
+function plankColour(at: THREE.Vector3, luck: number, pick: number): string {
+  const from = (list: string[]) => list[Math.floor(pick * list.length)]!;
+  const line = LINE + Math.sin(at.x * 1.3) * 0.08;
+  if (at.y < line) return from(TAR);
+  if (at.y < line + 0.34) return luck < 0.82 ? '#c4b48c' : from(PLANKS);
+  // Whole stretches were painted at a time, and boards have been replaced since.
+  const stretch = Math.sin(at.x * 0.9 + 1.4) + Math.sin(at.x * 0.37 + at.y * 1.1 + Math.sign(at.z)) + Math.sin(at.y * 1.7);
+  if (stretch > 0.75 && luck < 0.8) return PAINTS[Math.abs(Math.floor(at.x * 0.31 + Math.sign(at.z) * 2)) % PAINTS.length]!;
+  return luck < 0.06 ? from(PAINTS) : from(PLANKS);
+}
+
+/** The sub from outside: planks and hoops, warm windows, the hatch to come home by, and all that art/rigging.py hangs on her. */
 export class SubShell {
   readonly group = new THREE.Group();
   private readonly screw: THREE.Object3D;
   private readonly rudder: THREE.Object3D;
   private readonly warm = uniform(1);
+  private spillage?: THREE.Material;
 
-  constructor(level: Level, painted: THREE.Material) {
+  constructor(level: Level, assets: Assets, painted: THREE.Material) {
     const t = new Timber(301);
     const girth = 2 * Math.PI * (HULL.radius + SKIN);
     const skin: Skin = (x, v, sunk) => {
@@ -32,7 +51,7 @@ export class SubShell {
     };
     // Straight down is where the boards meet, and where the hatch is.
     const hatch = [{ u0: MOUTH.x - 0.58, u1: MOUTH.x + 0.58, v0: 0, v1: 0.58 }, { u0: MOUTH.x - 0.58, u1: MOUTH.x + 0.58, v0: girth - 0.58, v1: girth }];
-    t.curve(skin, { u0: -ENDS, u1: ENDS, v0: 0, v1: girth }, hatch, () => PLANKS[Math.floor(t.random() * PLANKS.length)]!, { wide: [0.26, 0.46], long: [0.8, 1.7] });
+    t.curve(skin, { u0: -ENDS, u1: ENDS, v0: 0, v1: girth }, hatch, (u, v) => plankColour(skin(u, v, 0), t.random(), t.random()), { wide: [0.26, 0.46], long: [0.8, 1.7] });
 
     const mesh = (timber: Timber) => {
       const m = new THREE.Mesh(timber.geometry(), painted);
@@ -71,7 +90,14 @@ export class SubShell {
         t.beam(v3(x, HULL.axis - 0.03, side * (r + long * 0.35)), v3(1, 0, 0), v3(0, 1, 0), [1.35, 0.1, 0.12], '#34333b', { finish: IRON });
       }
     }
-    this.topside(t);
+    this.rails(t);
+    this.group.add(new THREE.Mesh(assets.rigging.get('rigging')!, painted));
+    const lit = new THREE.MeshBasicNodeMaterial({ fog: false });
+    const tint = attribute<'vec4'>('_tint', 'vec4').xyz;
+    lit.colorNode = tint.mul(tint).mul(5).mul(this.warm).mul(through(length(positionWorld.sub(cameraPosition)), 0.55));
+    this.group.add(new THREE.Mesh(assets.rigging.get('glow')!, lit));
+    for (const p of level.riding) this.halo(place(p.x, p.y, p.z - 0.25), 3, 0.5);
+    for (const side of [-1, 1]) this.halo(place(10.6, HULL.axis + 2.3, side * 1.95, 0, Math.PI / 2), 3.4, 0.5);
 
     // Both ends: iron caps, the great bow window's brass, and the screw's shaft.
     t.shape(new THREE.CylinderGeometry(1.2, radiusAt(ENDS) + SKIN + 0.05, 0.35, 32), place(-ENDS - 0.1, HULL.axis, 0, 0, 0, Math.PI / 2), '#34333b', IRON, 0.5);
@@ -101,6 +127,7 @@ export class SubShell {
       t.shape(new THREE.CylinderGeometry(p.radius + 0.17, p.radius + 0.22, 0.1, 28, 1, true).rotateX(Math.PI / 2), stand, '#34333b', IRON, 0.4);
       t.shape(new THREE.RingGeometry(p.radius + 0.1, p.radius + 0.17, 28).translate(0, 0, 0.05), stand, '#34333b', IRON, 0.4);
       this.halo(stand, p.radius * 5.5, 0.5);
+      this.spill(p, p.radius, (x, turn) => skin(x, (turn / (Math.PI * 2)) * girth, -0.035));
     }
     const bow = new THREE.Mesh(new THREE.SphereGeometry(1.32, 32, 10, 0, Math.PI * 2, 0, 1.0).rotateZ(-Math.PI / 2), glass);
     bow.position.set(ENDS - 0.45, HULL.axis + 0.1, 0);
@@ -142,20 +169,47 @@ export class SubShell {
     this.rudder.position.set(-ENDS - 1.6, HULL.axis, 0);
   }
 
-  /** What is nailed to her back: a stovepipe, a rail, and a mast with a lamp. */
-  private topside(t: Timber): void {
-    const top = (x: number) => HULL.axis + radiusAt(x) + SKIN;
-    t.shape(new THREE.CylinderGeometry(0.85, 1.0, 0.9, 20), place(2.0, top(2) + 0.3, 0), '#5b4a40', WOOD, 0.4);
-    t.shape(new THREE.TorusGeometry(0.88, 0.07, 6, 28), place(2.0, top(2) + 0.72, 0, Math.PI / 2), '#34333b', IRON, 0.6);
-    t.shape(new THREE.SphereGeometry(0.8, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), place(2.0, top(2) + 0.74, 0), '#8f6330', BRASS, 0.4);
-    t.shape(new THREE.TorusGeometry(0.22, 0.035, 6, 20), place(2.0, top(2) + 1.12, 0, Math.PI / 2), '#a3412c', IRON, 0.6);
-    t.shape(new THREE.CylinderGeometry(0.17, 0.19, 1.5, 12), place(-7.2, top(-7.2) + 0.5, 0.35, 0.1, 0, 0.1), '#34333b', IRON, 0.5);
-    t.shape(new THREE.CylinderGeometry(0.17, 0.17, 0.7, 12), place(-7.55, top(-7.2) + 1.25, 0.43, 0, 0, 1.15), '#34333b', IRON, 0.5);
+  /** A crooked rail to hold on to, along her back. The rest that is nailed there comes from art/rigging.py. */
+  private rails(t: Timber): void {
     for (const z of [-0.95, 0.95]) for (let x = -5; x <= 6.2; x += 1.4) {
       const y = HULL.axis + Math.sqrt(Math.max(0, (radiusAt(x) + SKIN) ** 2 - z * z));
       t.beam(v3(x, y + 0.3, z), v3(t.random(-0.06, 0.06), 1, t.random(-0.06, 0.06)), v3(1, 0, 0), [0.72, 0.07, 0.07], '#6a5340');
       if (x + 1.4 < 6.3) t.beam(v3(x + 0.7, y + 0.62 + t.random(-0.02, 0.02), z), v3(1, t.random(-0.03, 0.03), 0), v3(0, 1, 0), [1.45, 0.05, 0.06], '#7a6048');
     }
+  }
+
+  /** Lamplight from a window, lying on the planks round it. */
+  private spill(m: Mount, r: number, skin: (x: number, turn: number) => THREE.Vector3): void {
+    const n = inwardAt(m.x, m.y, m.z);
+    const inward = v3(n.x, n.y, n.z);
+    const along = v3(1, 0, 0).addScaledVector(inward, -n.x).normalize();
+    const up = inward.clone().cross(along);
+    const [rings, spokes, reach] = [8, 28, r * 4.2];
+    const [position, far, index]: [number[], number[], number[]] = [[], [], []];
+    for (let i = 0; i <= rings; i++) for (let k = 0; k <= spokes; k++) {
+      const out = r + (reach - r) * (i / rings);
+      const a = (k / spokes) * Math.PI * 2;
+      const p = v3(m.x, m.y, m.z).addScaledVector(along, Math.cos(a) * out).addScaledVector(up, Math.sin(a) * out);
+      position.push(...skin(p.x, Math.atan2(p.z, HULL.axis - p.y)).toArray());
+      far.push(i / rings, 0);
+      if (i < rings && k < spokes) {
+        const at = i * (spokes + 1) + k;
+        index.push(at, at + 1, at + spokes + 1, at + 1, at + spokes + 2, at + spokes + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(far, 2)).setIndex(index);
+    this.spillage ??= this.spillMaterial();
+    const mesh = new THREE.Mesh(g, this.spillage);
+    mesh.renderOrder = 6;
+    this.group.add(mesh);
+  }
+
+  private spillMaterial(): THREE.Material {
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+    const away = uv().x;
+    const grain = texture(noiseTexture(), vec2(positionLocal.x.mul(0.12), positionLocal.y.mul(1.1))).r;
+    m.colorNode = vec3(0.85, 0.24, 0.05).mul(away.oneMinus().pow(2.4)).mul(grain.mul(0.9).add(0.35)).mul(this.warm).mul(through(length(positionWorld.sub(cameraPosition)), 0.7));
+    return m;
   }
 
   /** Old glass with a lamplit room behind it. */

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { densityFogFactor, fog, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { HELM, type Level, POT } from '../../sim/level.ts';
+import { ASHORE } from '../../sim/hull.ts';
 import { type Body, eyeHeight, groundBelow } from '../../sim/movement.ts';
 import { launch } from '../../sim/craft.ts';
 import { fromSub, menace, Prowler } from '../../sim/hunter.ts';
@@ -24,14 +25,14 @@ import { helmet, throughGlass, wearHelmet } from './helmet.ts';
 import { Lantern } from './lantern.ts';
 import { grade, submerged } from './grade.ts';
 import { Leaks } from './leaks.ts';
-import { bakedLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
+import { bakedLevel, fireLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
 import { Motion } from './motion.ts';
 import { Outside } from './outside.ts';
 import { Pot } from './pot.ts';
 import { innerNotices } from './notices.ts';
 import { Graspers, harpoon } from './raiders.ts';
 import { Porthole, setSea, setTilt } from './porthole.ts';
-import { buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
+import { buildLadders, buildQuarters, HatchDoor, roomLayer, setGlowTime } from './quarters.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
 import { daylight, seaTime } from './sea.ts';
@@ -66,6 +67,9 @@ export class View {
   private readonly lanterns: Lantern[];
   private readonly flood: Flood;
   private readonly dust: Dust;
+  /** The chief lantern of each room, and the light of the fire. */
+  private readonly haunts: Lantern[];
+  private readonly furnace: THREE.PointLight;
   private readonly wheel: THREE.Object3D;
   private readonly level: Level;
   private readonly leaks: Leaks;
@@ -136,12 +140,25 @@ export class View {
     const inRoom = (room: number) => this.lanterns.filter((_, i) => inside(level.fittings.lanterns[i]!) === room);
     this.lamps = level.rooms.map((_, i) => inRoom(i).slice(0, 2).map((l) => ({ at: l.flame, strength: 1 })));
 
+    // Shadows are cast by what moves, and by the timbers of the lantern's own room.
+    this.camera.layers.enableAll();
+    for (const [i, l] of this.lanterns.entries()) l.light.shadow?.camera.layers.enable(roomLayer(inside(level.fittings.lanterns[i]!)));
+    this.haunts = level.rooms.map((_, i) => inRoom(i)[0]!);
+    // What the fire and the sonar's glass throw on goblins. The rooms have it baked in.
+    this.furnace = new THREE.PointLight('#ff8440', 0, 5.5, 2);
+    this.furnace.position.set(level.firebox.x + 0.25, level.firebox.y + 0.1, level.firebox.z);
+    const sonar = level.posts.find((p) => p.kind === 'sonar')!;
+    const screen = new THREE.PointLight('#3df5c0', 1.6, 3.5, 2);
+    screen.position.set(sonar.at.x + 0.45, sonar.at.y + 0.1, sonar.at.z);
+    this.scene.add(this.furnace, screen);
+
     const room = buildHelm(HELM, assets, inRoom(0).filter((l) => l.light.castShadow).map((l) => l.light));
     soak(room.group, 0);
     this.scene.add(room.group);
     this.wheel = room.wheel;
     for (let i = 1; i < level.rooms.length; i++) {
-      const quarters = buildQuarters(level, i, assets, paintedMaterial(assets, { only: [...inRoom(i).map((l) => l.light), air] }));
+      const lights = inRoom(i).map((l) => l.light);
+      const quarters = buildQuarters(level, i, assets, lights.filter((l) => l.castShadow), [...lights, air]);
       soak(quarters, i);
       this.scene.add(quarters);
     }
@@ -190,14 +207,14 @@ export class View {
     this.scene.add(this.graspers.group, ...this.rack, ...notices.map((n) => n.group));
     const portholes = level.fittings.portholes.map((p) => new Porthole(p));
     this.flood = new Flood(level, this.lamps);
-    this.dust = new Dust(HELM);
+    this.dust = new Dust();
     this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     const picture = pass(this.scene, this.camera).getTextureNode();
     this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.4, 0.7, 1)).rgb));
-    this.outside = new Outside(this.renderer, this.camera, level, painted, seabed);
+    this.outside = new Outside(this.renderer, this.camera, level, assets, painted, seabed);
     this.dock = new Dock(level, assets, painted, air, this.outside.twin(), [this.lanterns[0]!.light, this.lanterns[1]!.light]);
     this.scene.add(this.dock.group);
 
@@ -267,7 +284,10 @@ export class View {
     const main = this.lanterns[0]!;
     bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
     flameAt.value.copy(main.flame);
-    setGlowTime(time);
+    setGlowTime(time, flames);
+    const roar = THREE.MathUtils.smoothstep(sub.craft.fire, 0, 0.8) * (1 + Math.sin(time * 7.3) * 0.07 + Math.sin(time * 12.1 + 1) * 0.06 + Math.sin(time * 3.1) * 0.05);
+    fireLevel.value = roar;
+    this.furnace.intensity = roar * 3.5;
     const surface = (x: number, y: number, z: number) => Math.max(waterAt(this.level, sub, x, y, z), groundBelow(this.level.boxes, x, z, y));
     for (const [i, wet] of this.wet.entries()) {
       const { x0, x1 } = this.level.rooms[i]!;
@@ -276,7 +296,6 @@ export class View {
     for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt);
     for (const [i, crank] of this.cranks.entries()) crank.rotation.z = sub.cranks[i]! * Math.PI * 2;
     this.leaks.update(sub.leaks, patches, surface, time, dt);
-    this.dust.update(time, main.flame, main.flicker);
     setSea(sub.craft, sub.hunter, sub.wild, time);
     this.hold.update(sub, this.wet[1]!, dt);
     this.graspers.update(sub.octopuses, dt);
@@ -344,6 +363,10 @@ export class View {
       this.camera.updateProjectionMatrix();
     }
     if (!this.abroad) {
+      const { x, y, z } = this.camera.position;
+      const here = Math.max(0, roomAt(this.level, x, y, z));
+      this.dust.object.visible = x < ASHORE;
+      this.dust.update(time, this.level.rooms[here]!, this.haunts[here]!);
       this.plunge(self, sub, time);
       this.pipeline.render();
       return;

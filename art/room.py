@@ -6,9 +6,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from grot import bake, glb
+from grot import bake, cabin_kit, glb
 from grot.hull import (BEAM, FLOOR, WALL, backing, bays, beam_between, flat_boards, gauge, hung_coil, knee, patch, pipe, planking,
                        pole, porthole, rail, shelf, upright)
+from grot.round import HULL, across, half, mounted, on_hull, trim
 from grot.shape import COPPER, IRON, Shape, board, bolt, join, noise, rope, sheet, strap, tube
 try:
     from grot import props_kit as kit
@@ -21,7 +22,6 @@ with open(os.environ['GROTWORKS_LEVEL']) as f:
     LEVEL = json.load(f)
 BOXES, FIT, DOOR, HOLE = LEVEL['boxes'], LEVEL['fittings'], LEVEL['doorway'], LEVEL['opening']
 X0, X1, H = LEVEL['x0'], LEVEL['x1'], LEVEL['height']
-HULL = LEVEL['hull']
 parts = []
 # How far each kind of prop's wood greys, to sit with the hull around it.
 MUTE = {'table': 0.45, 'wheel_stand': 0.45, 'barrel': 0.25}
@@ -31,57 +31,25 @@ def put(*shapes):
     parts.extend(shapes)
 
 
+# Flames, and the light they give.
+glowing, glows = [], []
+
+
 def prop(name, seed, *args, at=(0, 0, 0), turn=0.0, out=False, **more):
     """A model from the kit, standing at a point. Skipped while the kit lacks it."""
     make = getattr(kit, name, None)
     if make is None:
         print(f'no {name} in the kit yet')
         return
+    if name == 'candle':
+        glowing.append(cabin_kit.flame().move(at[0] + 0.005, at[1] + 0.093, at[2] + 0.002))
+        glows.append(((at[0], at[1] + 0.16, at[2]), '#ff9a4a', 0.75))
     s = make(np.random.default_rng(seed), *args, **more)
     wood = (s.mat[:, 0] < 0.1) & (s.mat[:, 2] < 0.5)
     s.tint[wood] += (s.tint[wood].mean(2, keepdims=True) - s.tint[wood]) * MUTE.get(name, 0.2)
     if out:  # From facing up to facing +Z.
         upright(s)
     put(s.turn('y', turn).move(*at))
-
-
-# --- the round hull, as in src/sim/hull.ts ---
-
-def radius(x):
-    part = np.clip(np.abs(np.asarray(x, float)) / HULL['long'], 0, 0.9999)
-    return HULL['radius'] * (1 - part ** HULL['blunt']) ** (1 / HULL['blunt'])
-
-
-def half(x, y):
-    """Half the hull's width at a place along it and a height."""
-    return np.sqrt(np.maximum(radius(x) ** 2 - (np.asarray(y, float) - HULL['axis']) ** 2, 0.01))
-
-
-def on_hull(s, side):
-    """
-    Bend a shape made in a wall's frame (u along, y up, z out into the room) onto the hull.
-    To port u is x; to starboard, seen from inside, it is -x. `side` is -1 or 1.
-    """
-    def bend(p):
-        x = p[:, 0] if side < 0 else -p[:, 0]
-        return np.column_stack([x, p[:, 1], side * (half(x, p[:, 1]) - p[:, 2])])
-    return s.warp(bend)
-
-
-def mounted(s, m):
-    """Stand a rigid thing, made facing +Z, square to the hull at one of the level's mounts."""
-    return s.turn('x', -m['tilt']).turn('y', m['yaw']).move(m['x'], m['y'], m['z'])
-
-
-def across(s, x, facing):
-    """Stand a wall-frame shape across the sub. `facing` is 1 for towards the bow."""
-    return s.turn('y', facing * PI / 2).move(x, 0, 0)
-
-
-def trim(s, spare=0.1):
-    """Drop whatever lies outside the hull."""
-    c = s.centres
-    return s.keep(np.abs(c[:, 2]) < half(c[:, 0], c[:, 1]) + spare)
 
 
 # How each side is boarded between its frames, from stern to bow: colour, and whether boards stand.
@@ -313,12 +281,12 @@ for build in (walls, frames, floors, repairs, plumbing, clutter, fixtures):
 room = weather(join(parts))
 SIZE = 2048 if bake.FAST else 4096
 uv = bake.unwrap(room, SIZE)
-seen = bake.bake(room, uv, SIZE, LEVEL, 'public/textures/room-light.webp')
+seen = bake.bake(room, uv, SIZE, FIT, 'public/textures/room-light.webp', glows)
 seen |= room.mat[:, 1] > 0.99  # Blackness behind gaps stays.
 print(f'dropping {(~seen).sum() * 2:,} triangles nobody can see')
 room.keep(seen)
 uv = uv[seen]
-glb.write_glb('public/models/room.glb.tmp', {'room': room}, {'room': np.stack([uv[..., 0], 1 - uv[..., 1]], -1)})
+glb.write_glb('public/models/room.glb.tmp', {'room': room, 'glow': join(glowing)}, {'room': np.stack([uv[..., 0], 1 - uv[..., 1]], -1)})
 os.replace('public/models/room.glb.tmp', 'public/models/room.glb')
 print('public/models/room.glb written')
 

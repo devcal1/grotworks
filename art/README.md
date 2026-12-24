@@ -15,9 +15,12 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 | `props.py` | Pieces that move in the game: lanterns, the ship's wheel, things that float, repair planks, breaches |
 | `goblin.py` | One goblin of the crew, 0 to 3: sculpted, painted and rigged. The looks are listed at the top |
 | `moves.py` | Every goblin movement, and the player's own hands |
-| `room.py` | The helm as one mesh, and its baked light. The other rooms are built in the browser for now |
+| `room.py` | The helm as one mesh, and its baked light |
+| `cabin.py` | Any other room, by name: `hold`, `engine`, `lock`, `stores`, `sonar`, `loft` |
+| `rigging.py` | What is nailed, lashed and hung on the outside of the sub |
 | `grot/shape.py` | The building blocks: boards, turned shapes, tubes, rope, straps, rivets |
-| `grot/props_kit.py`, `grot/hull.py` | What is built from those blocks |
+| `grot/props_kit.py`, `grot/cabin_kit.py`, `grot/hull.py` | What is built from those blocks |
+| `grot/round.py` | The hull's round shape, and ways of bending and standing things on it |
 | `grot/clay.py` | Sculpting by blending soft volumes, for living things |
 | `grot/rig.py` | The goblin skeleton, posing by hand and foot position, and rigged model files |
 | `grot/bake.py` | Packs the light map and bakes it in Cycles |
@@ -26,7 +29,9 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 | `grot/stage.py` | `picture()` renders a model on its own, to judge it by |
 
 - Scripts use game coordinates: metres, Y up. Room sizes come from `src/sim/level.ts`, so a
-  model cannot drift from what goblins bump into. Rebuild `room` after changing `HELM` there.
+  model cannot drift from what goblins bump into. Rebuild `room` after changing `HELM` there, and a
+  room by its name after changing anything in it.
+- `GROTWORKS_FAST=1` bakes a rough draft of a room in about 15 seconds. Always build at full quality before committing.
 - Models carry no textures. Each corner stores a colour, how worn the edge is, and how metallic,
   rough and grainy it is. `src/client/scene/painted.ts` turns that into paint.
 - The live lantern's direct light is left out of the bake, because the game adds it. Its colour

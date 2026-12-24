@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, bumpMap, float, lights, cameraPosition, mix, normalGeometry, normalWorld, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
-import type { Assets } from './assets.ts';
+import type { Assets, Cabin } from './assets.ts';
 
 /**
  * Height below which a thing is dark and shiny with water: the `y` of its `userData.wet`, which
@@ -17,6 +17,8 @@ const wetLine = wetPlane.x.add(positionWorld.x.mul(wetPlane.y)).add(positionWorl
 export const flameAt = uniform(new THREE.Vector3());
 /** Brightness of the baked light, so it can breathe with the lanterns. */
 export const bakedLevel = uniform(1);
+/** Brightness of the fire under the boiler, flickering. */
+export const fireLevel = uniform(1);
 
 /**
  * The game's one material for built things. Colour, wear and metal come from the model; the
@@ -26,7 +28,7 @@ export const bakedLevel = uniform(1);
  * `live` lights are added on top. With `only`, those are all the lights it sees, which keeps other
  * rooms' lanterns from shining through walls. With neither, every light in the scene falls on it.
  */
-export function paintedMaterial(assets: Assets, { baked, only }: { baked?: { live: THREE.Light[] }; only?: THREE.Light[] } = {}): THREE.MeshStandardNodeMaterial {
+export function paintedMaterial(assets: Assets, { baked, only }: { baked?: { live: THREE.Light[]; light: Cabin['light']; fire?: Cabin['fire'] }; only?: THREE.Light[] } = {}): THREE.MeshStandardNodeMaterial {
   const material = new THREE.MeshStandardNodeMaterial();
   const tintWear = attribute<'vec4'>('_tint', 'vec4');
   const kind = attribute<'vec4'>('_mat', 'vec4');
@@ -67,11 +69,15 @@ export function paintedMaterial(assets: Assets, { baked, only }: { baked?: { liv
 
   if (only) material.lightsNode = lights(only);
   if (baked) {
-    const stored = texture(assets.light, uv(1)).rgb;
-    const light = stored.mul(stored).mul(2);
+    const stored = texture(baked.light, uv(1)).rgb;
+    let light: THREE.Node<'vec3'> = stored.mul(stored).mul(2).mul(bakedLevel);
+    if (baked.fire) {
+      const cast = texture(baked.fire, uv(1)).r;
+      light = light.add(vec3(1, 0.42, 0.13).mul(cast.mul(cast).mul(2)).mul(fireLevel));
+    }
     // Strokes facing up catch a little more of the soft light, which keeps shadows painterly.
     const lift = stroke.mul(0.5).add(normalWorld.y.mul(0.06)).add(1);
-    material.lightMapNode = light.mul(lift).mul(bakedLevel).mul(Math.PI);
+    material.lightMapNode = light.mul(lift).mul(Math.PI);
     material.lightsNode = lights(baked.live);
   }
   return material;

@@ -5,10 +5,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from grot import props_kit as kit, rig
+from grot import cabin_kit, props_kit as kit, rig
 from grot.glb import write_glb
 from grot.hull import RAW, gauge, nail, needle, upright
-from grot.shape import WOOD, board, join, prism
+from grot.shape import BRASS, WOOD, board, join, lathe, prism
 
 level = json.load(open(os.environ['GROTWORKS_LEVEL']))
 rng = np.random.default_rng(41)
@@ -73,4 +73,9 @@ for a in np.linspace(0, 2 * np.pi, 10)[:-1]:
     shard = prism(tip, 0.014, 0.003).paint('#8d7664', WOOD, 0.2, r).turn('y', -r.uniform(0.3, 0.8))
     shards.append(shard.turn('z', a + r.uniform(-0.3, 0.3)).move(np.cos(a) * 0.1, np.sin(a) * 0.075, 0.03))
 shapes['breach'] = join(shards)
+# The gears on the engine room's wall, whose teeth mesh, and the rods that work up and down on the engine.
+shapes['cog_large'] = cabin_kit.cog(0.5, 28, 0.06, '#4a464c', spokes=6)
+shapes['cog_middle'] = cabin_kit.cog(0.3214, 18, 0.06, '#a8742f', BRASS)
+shapes['cog_small'] = cabin_kit.cog(0.1786, 10, 0.06, '#6b4a35', spokes=3)
+shapes['rod'] = lathe([(0.03, -0.3), (0.03, 0.1), (0.055, 0.105), (0.06, 0.13), (0.055, 0.155), (0.02, 0.165), (1e-4, 0.168)], 14).paint('#b98a3a', BRASS)
 write_glb('public/models/props.glb', shapes)

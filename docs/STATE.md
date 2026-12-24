@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and so are the second (the open sea and its wildlife, water between rooms, new music) and the third (settings, the winch's rope, how-to boards, pump dials, and octopuses with sharks). A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
@@ -99,18 +99,20 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   Octopuses made dives harder for all but the careful: before them, careless crews got home 9 times in 12.
 - The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen and hunter, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
+- Each room has its own character: glowing sonar nook, filthy engine room with turning gears and firelight that follows the fire, cluttered
+  hold, wet lock, larder and crew loft. Outside, the sub has painted planks, a toothed bow, a shed for a tower, a mast with bunting, and lamps.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   cross to the wreck using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer about 150 to 260 fps everywhere measured, uncapped. A first visit downloads about 8 MB and later ones almost
+- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside. A first visit downloads about 26 MB and later ones almost
   nothing; loading takes 3 to 4 seconds here besides the download.
   Everything is drawn once while loading, so no place stalls the first time it is seen.
 
 ## How it fits together
 
 - `src/sim/hull.ts` is the hull's round shape. Walls, collision, leaks and windows all take it from there, and
-  `art/room.py` has a copy. Things on the hull have a `yaw` and a `tilt`.
+  `art/grot/round.py` has a copy. Things on the hull have a `yaw` and a `tilt`.
 - `src/sim/level.ts` is the whole sub: boxes, rooms, hatches, ladders and their openings, and the hull panels that can leak.
-  `HELM` in it is the finished room; after changing that, run `npm run art -- room`.
+  After changing `HELM` in it, run `npm run art -- room`; after changing anything in another room, `npm run art --` and its name.
 - `src/sim/world.ts` runs everything. `water.ts` moves water, `damage.ts` is leaks and jets, `repair.ts`
   is how leaks are mended (kept separate so fetched parts can replace it), `use.ts` picks what E
   does, `loose.ts` is everything that can be carried or thrown (sent as bare whole numbers, see `packLoose`), and `lungs.ts` is breath and oxygen. Death, waking and wipes are
@@ -142,13 +144,15 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   only by the server.
 - Snapshots carry the whole `Sub` each time; patches are sent only when there are new ones.
 - `src/client/session.ts` is the netcode. `scene()` gives the crew and sub from one smoothed moment.
-- `src/client/scene/`: `quarters.ts` and `timber.ts` build the plain rooms from `level.ts`; `flood.ts`,
+- `src/client/scene/`: `quarters.ts` draws the rooms that `art/cabin.py` built, with their fires, ladders and hatches; `timber.ts` makes boards in the browser; `flood.ts`,
   `falls.ts`, `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
 - `outside.ts` is a separate scene with its own pipeline, drawn only while the camera is out. The sub stands still in it
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
   specks, jellies and shoals, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
   anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows two of the sub's lights, because every light costs the same wherever it is.
+- Each room's timbers have a layer of their own (`roomLayer`), so a lantern redraws shadows only of the room it hangs in.
+- `subshell.ts` planks the hull and `art/rigging.py` makes everything fixed to it. `SUB.riding` is where its lamps hang.
 - Lantern shadows are the dearest thing to draw. `shade` in `view.ts` lets one lantern at a time redraw its own, 30 times a second at most.
 - `npm run build` also leaves `.br` and `.gz` copies of files, which the server sends. Browsers keep files and ask if they are current.
 - Models store positions as 16-bit steps: `art/grot/pack.py` packs them and `assets.ts` unpacks them.
@@ -166,6 +170,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
+- Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
@@ -175,9 +180,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The wreck, salvage and dock are shapes made in code. Goblins do not reach for what they carry.
 - The brass in the tin is forgotten when the server restarts, and buys nothing yet.
 - Swimming inside the sub uses the jumping pose, and station hands do not reach for the real wheel or crank.
-- Only the helm has dust in its light.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
-- Every room but the helm is sparsely furnished until the art stages.
 - Goblins walk through each other, and small clutter does not block them.
 - Rooms live in memory. After a server restart, a returning crew gets a fresh, dry sub.
 - `shots` needs its Chrome flags on this computer; the reasons are beside each flag. Do not run
@@ -185,8 +188,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Todd's third list of changes is complete and released as v0.3.0. Put the question at the end of stage 11 in
-`PLAN.md` to Todd: is a dive fun enough to dress up? If so, stage 12 is next.
+Stage 13 in `PLAN.md`: the crew, finished. Stage 12 is on `main` but not released; publishing v0.4.0 is Todd's call.
 
 The lasting server is live and Todd and friends have reached it from their own networks. v0.3.0 was released on 2026-12-24, and runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:

@@ -2,13 +2,16 @@ import * as THREE from 'three/webgpu';
 import type { HELM } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
 import { paintedMaterial } from './painted.ts';
+import { glowMaterial, roomLayer } from './quarters.ts';
 
 /** The helm as built by art/room.py, plus the parts of it that move. */
 export function buildHelm(helm: typeof HELM, assets: Assets, live: THREE.Light[]): { group: THREE.Group; wheel: THREE.Object3D } {
   const group = new THREE.Group();
-  const shell = new THREE.Mesh(assets.room, paintedMaterial(assets, { baked: { live } }));
+  const made = assets.rooms.get('helm')!;
+  const shell = new THREE.Mesh(made.shell, paintedMaterial(assets, { baked: { live, light: made.light } }));
   shell.castShadow = shell.receiveShadow = true;
-  group.add(shell);
+  shell.layers.set(roomLayer(0));
+  group.add(shell, new THREE.Mesh(made.glow!, glowMaterial()));
 
   const { wheel: hub } = helm.fittings;
   const wheel = new THREE.Mesh(assets.props.get('wheel')!, paintedMaterial(assets));

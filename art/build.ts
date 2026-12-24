@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { HULL } from '../src/sim/hull.ts';
-import { HELM } from '../src/sim/level.ts';
+import { HELM, SUB } from '../src/sim/level.ts';
 
 const BLENDER = process.env.BLENDER ?? join(homedir(), '.local/opt/blender-5.2.6/blender');
 /** What can be built, and how. The two brushes are separate so they can be painted at once. */
@@ -16,6 +16,9 @@ const SCRIPTS: Record<string, string[]> = {
   'brush-dabs': ['brushes.py', '--', 'brush-dabs'],
   props: ['props.py'],
   room: ['room.py'],
+  rigging: ['rigging.py'],
+  // One script, once for each of the other rooms.
+  ...Object.fromEntries(SUB.rooms.slice(1).map((r) => [r.name, ['cabin.py', '--', r.name]])),
   // One script, once for each of the crew.
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`goblin-${n}`, ['goblin.py', '--', String(n)]])),
   'goblin-moves': ['moves.py'],
@@ -35,9 +38,9 @@ if (unknown.length) {
 const root = resolve(import.meta.dirname, '..');
 for (const folder of ['public/models', 'public/textures']) mkdirSync(join(root, folder), { recursive: true });
 const level = join(tmpdir(), `grotworks-level-${process.pid}.json`);
-writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM }));
+writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB }));
 
-const results = await Promise.all((wanted.length ? wanted : names).map((name) => new Promise<boolean>((done) => {
+const build = (name: string) => new Promise<boolean>((done) => {
   const started = performance.now();
   let output = '';
   const blender = spawn(BLENDER, ['-b', '--factory-startup', '--python-exit-code', '1', '-P', join(root, 'art', SCRIPTS[name]![0]!), ...SCRIPTS[name]!.slice(1)], {
@@ -50,5 +53,11 @@ const results = await Promise.all((wanted.length ? wanted : names).map((name) =>
     console.log(code === 0 ? output.split('\n').filter((line) => line.startsWith('public/')).join('\n') : output);
     done(code === 0);
   });
-})));
+});
+// Three at a time: each bake wants a few gigabytes.
+const queue = wanted.length ? [...wanted] : names;
+const results: boolean[] = [];
+await Promise.all([0, 1, 2].map(async () => {
+  for (let name = queue.shift(); name; name = queue.shift()) results.push(await build(name));
+}));
 process.exit(results.every(Boolean) ? 0 : 1);

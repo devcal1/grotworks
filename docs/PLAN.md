@@ -4,8 +4,8 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 11, its last step.** Todd's third list is complete and released as v0.3.0 (2026-12-24). Now Todd decides whether a dive is
-fun enough to dress up, which opens stage 12. Stage 10's session has no answers written down yet.
+**Next stage: 13.** On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
+Stage 12 is built, and waits for a release. Stage 10's session has no answers written down yet.
 
 ## How we work
 
@@ -158,7 +158,8 @@ Models, symbols and interface are original. The references set the style and are
   but is not tuned for it.
 - **Lighting:** a few baked lights for mood, with live shadows from one or two lanterns only.
   Fixed scenery takes its soft light from a light map; moving things are lit live.
-  Until stage 12, rooms aft of the helm are lit live too, each by its own lanterns only.
+  Every room has its own map, and the engine room a second one for its fire, which brightens and dims.
+  Three lanterns, in the helm, hold and engine room, are live and cast moving shadows. Changed at stage 12.
 - **Models** store colour, wear and metal at each corner instead of using textures. One painted
   material draws them all.
 - **Networking:** WebSockets. The server owns the sub, water, oxygen, monsters and players,
@@ -417,7 +418,7 @@ no help, a short break to adjust numbers, and a second dive. Afterwards Todd ans
 
 ### Part C: make it beautiful
 
-#### [ ] Stage 11: Act on the playtest
+#### [x] Stage 11: Act on the playtest
 
 *Begun early: Todd's first list, 2026-12-24, all built.*
 
@@ -459,7 +460,7 @@ art is made. A second playtest would be offered only then, and only if Todd want
 
 `/clear`
 
-#### [ ] Stage 12: The sub, finished
+#### [x] Stage 12: The sub, finished
 
 - Every compartment at the standard of stage 2, each with its own character: cramped helm,
   glowing sonar nook, filthy engine room, cluttered hold, dripping lock.

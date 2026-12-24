@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, color, float, normalLocal, normalView, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, color, exp, float, length, normalLocal, normalView, positionLocal, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
 import type { Level } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
 
@@ -23,7 +23,7 @@ export class Lantern {
   private readonly live: boolean;
 
   constructor(at: Level['fittings']['lanterns'][number], index: number, assets: Assets, painted: THREE.Material) {
-    this.power = at.live ? 15 : index < 3 ? 5 : 6;
+    this.power = at.power ?? (at.live ? 15 : index < 3 ? 5 : 6);
     this.live = at.live;
     this.rope = at.rope;
     this.group.position.set(at.x, at.y, at.z);
@@ -65,7 +65,15 @@ export class Lantern {
       // The view decides when; see `shade` there.
       this.light.shadow.autoUpdate = false;
     }
-    this.group.add(hang, cage, flame, this.light);
+    // A soft glow in the damp air about it.
+    const haze = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const r = length(positionLocal.xy).mul(2);
+    haze.colorNode = color(at.tint ?? '#ffb878').mul(exp(r.mul(r).mul(-5)).sub(0.0068).max(0)).mul(0.13).mul(this.glow).mul(smoothstep(0.2, 1, length(positionWorld.sub(cameraPosition))));
+    const halo = new THREE.Sprite(haze as unknown as THREE.SpriteMaterial);
+    halo.scale.setScalar(at.live ? 1.3 : 1);
+    halo.position.y = -at.rope;
+    halo.renderOrder = 9;
+    this.group.add(hang, cage, flame, halo, this.light);
     this.phase = at.x * 3.7;
   }
   private readonly flameShape: THREE.Mesh;

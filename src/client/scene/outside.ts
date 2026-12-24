@@ -16,6 +16,7 @@ import { Seabed } from './seabed.ts';
 import { Hulk } from './hulk.ts';
 import { outerNotices } from './notices.ts';
 import { Raiders } from './raiders.ts';
+import type { Assets } from './assets.ts';
 import { SubShell } from './subshell.ts';
 import { Treasures } from './treasure.ts';
 
@@ -49,9 +50,9 @@ export class Outside {
   private readonly eye = new THREE.Vector3();
   private readonly from = uniform(this.eye);
 
-  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: Level, painted: THREE.Material, seabed: Seabed) {
+  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: Level, assets: Assets, painted: THREE.Material, seabed: Seabed) {
     this.seabed = seabed;
-    this.shell = new SubShell(level, painted);
+    this.shell = new SubShell(level, assets, painted);
     this.hulk = new Hulk(painted);
     this.treasures = new Treasures(painted);
     const water = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false });
@@ -74,8 +75,8 @@ export class Outside {
       this.scene.add(light, glow);
       return { light, glow, strength };
     });
-    // A little of the lamplight that spills from the hatch and the bow.
-    for (const [x, y, power] of [[-0.75, -4.1, 14], [12.6, 1, 22]] as const) {
+    // A little of the lamplight that spills from the hatch and the bow, and from the lamps she carries.
+    for (const [x, y, power] of [[-0.75, -4.1, 14], [12.6, 1, 22], ...level.riding.map((p) => [p.x, p.y, 16] as const)] as const) {
       const spill = new THREE.PointLight('#ffa04e', power, 13, 1.8);
       spill.position.set(x, y, 0);
       this.scene.add(spill);
@@ -106,10 +107,10 @@ export class Outside {
         total.addAssign(shafts(p).mul(exp(p.y.div(24))).mul(exp(along.mul(-0.075))).mul(smoothstep(0.4, 3, along)));
       });
       // Pushed apart, so that they read as beams and not as haze.
-      return total.div(STEPS).mul(5).min(1.5).pow(1.8);
+      return total.div(STEPS).mul(5).min(1.2).pow(1.8);
     })();
     this.pipeline = new THREE.RenderPipeline(renderer);
-    const lit = vec4(seen.rgb.add(vec3(0.42, 0.86, 0.72).mul(beams).mul(0.2).mul(daylight)), 1);
+    const lit = vec4(seen.rgb.add(vec3(0.42, 0.86, 0.72).mul(beams).mul(0.1).mul(daylight)), 1);
     this.pipeline.outputNode = grade(wearHelmet(lit.add(bloom(picture, 0.45, 0.75, 1)).rgb));
   }
 

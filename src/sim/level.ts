@@ -9,8 +9,8 @@ import { halfAt, type Mount, mountAt } from './hull.ts';
  *   engine | gallery    | hold          | helm )
  *   engine              | lock | stores
  *
- * The helm is finished: the Blender scripts in art/ build it from HELM, so run `npm run art -- room`
- * after changing that. The rest is drawn in plain timber by the browser, straight from this file.
+ * The Blender scripts in art/ build every room from this file, so run `npm run art -- room` after changing
+ * HELM, and `npm run art --` with a room's name after changing anything in it.
  */
 export type BoxKind = 'shell' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel'
   | 'engine' | 'firebox' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever' | 'pot' | 'pen' | 'winch' | 'quay' | 'rope' | 'plank';
@@ -28,7 +28,7 @@ export interface Fittings {
   /** Round windows, and the way each faces into the room. */
   portholes: (Mount & { radius: number })[];
   /** Hook on the ceiling, and how far below it the flame hangs. Live ones cast moving shadows. */
-  lanterns: { x: number; y: number; z: number; rope: number; live: boolean; tint?: string }[];
+  lanterns: { x: number; y: number; z: number; rope: number; live: boolean; tint?: string; /** Candela, if not the usual. */ power?: number }[];
 }
 
 /** A space that fills with water as one. The hull rounds off its corners. */
@@ -108,6 +108,8 @@ export interface Level {
   dock: { x: number; spawns: { x: number; y: number; z: number; yaw: number }[]; notes: { x: number; y: number; z: number }[]; plank: { x: number; y: number; z: number } };
   loose: { kind: LooseKind; x: number; y: number; z: number }[];
   fittings: Fittings;
+  /** Lamps hung outside, on the mast and over the screw. */
+  riding: { x: number; y: number; z: number }[];
 }
 
 /** Floors of the three decks, and how thick a deck is. */
@@ -221,6 +223,7 @@ export const DOCK = { x: 200, x0: 193.6, x1: 206.4, z0: -3.4, z1: 3.4, plank: 20
 const ENGINE = { x0: -7.1, x1: -4.7 };
 
 export const SUB: Level = {
+  riding: [{ x: -2.05, y: 7.5, z: 0 }, { x: -12.0, y: 4.7, z: 0 }],
   boxes: [
     ...HELM.boxes,
     standing('lever', BINNACLE.x, 0, BINNACLE.z, 0.26, BINNACLE.y, 0.26),
@@ -378,12 +381,12 @@ export const SUB: Level = {
     lanterns: [
       ...HELM.fittings.lanterns,
       { x: -0.3, y: TOP - THICK, z: 0.9, rope: 0.6, live: true },
-      { x: -5.4, y: TOP - THICK, z: 1.35, rope: 1.15, live: true, tint: '#ff9a55' },
-      { x: -3.4, y: MID - THICK, z: -1.0, rope: 0.5, live: false, tint: '#ff9a55' },
-      { x: -0.6, y: MID - THICK, z: -0.9, rope: 0.5, live: false, tint: '#9fb8ff' },
-      { x: 4.6, y: MID - THICK, z: 0.4, rope: 0.5, live: false },
-      { x: -4.3, y: 4.8, z: 0, rope: 0.62, live: false, tint: '#7fe0c0' },
-      { x: 2.4, y: 4.9, z: 0.4, rope: 0.66, live: false },
+      { x: -5.4, y: TOP - THICK, z: 1.35, rope: 1.15, live: true, tint: '#ffb473' },
+      { x: -3.4, y: MID - THICK, z: -1.0, rope: 0.5, live: false, tint: '#ffb473', power: 7 },
+      { x: -0.6, y: MID - THICK, z: -0.9, rope: 0.5, live: false, tint: '#ffd3a2', power: 6.5 },
+      { x: 4.6, y: MID - THICK, z: 0.4, rope: 0.5, live: false, power: 9 },
+      { x: -4.3, y: 4.8, z: 0, rope: 0.62, live: false, tint: '#ffb877', power: 4.5 },
+      { x: 2.4, y: 4.9, z: 0.4, rope: 0.66, live: false, power: 10 },
     ],
   },
 };

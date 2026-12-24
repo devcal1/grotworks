@@ -2,9 +2,9 @@ import * as THREE from 'three/webgpu';
 import { positionLocal, smoothstep, texture, uniform, vec3 } from 'three/tsl';
 import type { Craft } from '../../sim/craft.ts';
 import { depthOf, powerOf } from '../../sim/craft.ts';
-import { HULL } from '../../sim/hull.ts';
+import { HULL, inwardAt, mountAt } from '../../sim/hull.ts';
 import { fromSub } from '../../sim/hunter.ts';
-import { BINNACLE, type Level } from '../../sim/level.ts';
+import { BINNACLE, type Level, LOW } from '../../sim/level.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
@@ -17,11 +17,17 @@ import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 
+/** Where the rods on the engine rest. */
+const engineTop = LOW + 1.42;
+
 /** The parts of the sub that drive it and listen: levers, dials, the flywheel and the sonar's glass. */
 export class Works {
   readonly group = new THREE.Group();
   private readonly arms: Record<'throttle' | 'ballast', THREE.Group>;
   private readonly flywheel: THREE.Mesh;
+  /** Gears on the wall, and how many times each turns for one of the engine's; and the rods on its cylinders. */
+  private readonly cogs: { mesh: THREE.Mesh; rate: number; start: number }[];
+  private readonly rods: THREE.Mesh[];
   private readonly depth: Dial;
   /** Over the window, beside the wheel, and at the sonar. */
   private readonly compasses: Dial[];
@@ -70,6 +76,27 @@ export class Works {
     this.flywheel = mesh(wheel);
     this.flywheel.position.set(level.flywheel.x - 0.04, level.flywheel.y - 0.14, level.flywheel.z);
     this.group.add(this.flywheel);
+
+    // A train of gears on the hull behind the engine, whose teeth mesh.
+    const train = new THREE.Group();
+    const wall = mountAt(-6.85, 0.35, -1);
+    const inward = inwardAt(wall.x, wall.y, wall.z);
+    train.rotation.set(-wall.tilt, wall.yaw, 0, 'YXZ');
+    train.position.set(wall.x + inward.x * 0.2, wall.y + inward.y * 0.2, wall.z + inward.z * 0.2);
+    this.cogs = ([['cog_large', 0, 0, 1, 0], ['cog_middle', 0.56, 0.68, -28 / 18, 0.09], ['cog_small', -0.36, 0.62, -28 / 10, 0.2], ['cog_small', 0.62, -0.36, -28 / 10, 0.1]] as const).map(([name, x, y, rate, start]) => {
+      const cog = new THREE.Mesh(assets.props.get(name)!, painted);
+      cog.position.set(x, y, 0);
+      train.add(cog);
+      return { mesh: cog, rate, start };
+    });
+    const engine = level.boxes.find((b) => b.kind === 'engine')!;
+    const long = engine.x1 - engine.x0;
+    this.rods = [0, 1, 2].map((i) => {
+      const rod = new THREE.Mesh(assets.props.get('rod')!, painted);
+      rod.position.set((engine.x0 + engine.x1) / 2 + long * (-0.27 + 0.25 * i), engineTop, (engine.z0 + engine.z1) / 2);
+      return rod;
+    });
+    this.group.add(train, ...this.rods);
 
     const deepest = 250;
     // The pilot's dials hang from a beam over the great window.
@@ -171,6 +198,8 @@ export class Works {
     this.arms.ballast.rotation.z = -c.ballast * 0.75;
     fireGlow.value = c.fire;
     this.flywheel.rotation.x = c.turns * Math.PI * 2;
+    for (const { mesh, rate, start } of this.cogs) mesh.rotation.z = c.turns * rate * Math.PI + start;
+    for (const [i, rod] of this.rods.entries()) rod.position.y = engineTop + Math.sin(c.turns * Math.PI * 2 + (i * Math.PI * 2) / 3) * 0.07;
     const shiver = Math.sin(time * 27) * 0.004;
     this.depth.point(depthOf(c) / 200 + shiver * (0.3 + c.strain), dt);
     // North is towards -Z in the world.
