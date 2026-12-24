@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 13.** On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
+**Next: the race, a second mission under sail, planned in `SHIP.md`.** Its next stage is named there; stage 13 follows it. On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
 ## How we work
@@ -12,7 +12,7 @@ Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers w
 Each stage is one working session, with a `/clear` after it. Longer stages also have a marked
 clear point in the middle.
 
-**To start a stage**, type: `Start the next stage of docs/PLAN.md`
+**To start a stage**, type: `Start the next stage of docs/PLAN.md` (for the race, `docs/SHIP.md`)
 
 Claude then reads this file, `docs/STATE.md` (from stage 1 on) and, on this computer,
 `reference/` for the design document and art references. It builds only that stage.

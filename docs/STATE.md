@@ -188,7 +188,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 13 in `PLAN.md`: the crew, finished. Stage 12 is complete and released as v0.4.0.
+Stage R1 in `SHIP.md`: room for a second mission, and the dock's sailing wing. Stage 13 in `PLAN.md` waits until the race is done.
+
+Stage 12 is complete and released as v0.4.0.
 
 The lasting server is live and Todd and friends have reached it from their own networks. v0.4.0 was released on 2026-12-24, and runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:
