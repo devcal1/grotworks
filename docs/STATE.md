@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stage 10 is under way: the game is ready for its playtest. A crew takes a job at the dock, steers a three-deck sub
+Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built. A crew takes a job at the dock, steers a three-deck sub
 down a dark canyon to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
@@ -10,10 +10,10 @@ down a dark canyon to a wreck, dives for salvage while mending what breaks, and 
 | `npm install` | Once, after cloning. Needs Node 24 or newer |
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
-| `npm run check` | Types, build and all tests at once, about 30 seconds |
+| `npm run check` | Types, build and all tests at once, about 40 seconds. Run it alone: some tests measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
-| `npm run dives` | 72 simulated dives in under a minute, as a table. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
+| `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck and the dock; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
@@ -40,9 +40,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The hunter stalks a noisy diver, calls, lunges, and carries the body off. Hanging still loses it.
 - Three ladders. Walk into one to climb: W climbs, Space goes on up, C goes down.
 - Water high up pours down the ladder holes. When a low room is full, water rises through the hole instead.
-- At the wheel: A and D steer, W and S throttle, Space and C ballast, E lets go. The sub waits at
-  anchor until a lever moves, coasts a long way, drifts with the current, and sinks with water aboard.
-- At the sonar: Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
+- At the wheel: A and D steer, W and S throttle, E lets go. A lettered compass stands beside it. The sub is dead still
+  until somebody lights the fire, coasts a long way, drifts with the current, and sinks with water aboard.
+- In the engine room, bottom deck aft: E at the firebox shovels coal, F rakes some out. The fire burns down in minutes, and the
+  sub slows with it; a roaring fire is fast and loud, and water puts it out. The ballast levers beside it take the sub up and
+  down (Space and C) and drift back to level when let go. The engineer has dials for depth, water under the keel, and the fire.
+- At the sonar: a chart with the bell, the track so far and inked echoes, and a compass. Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
   smears round the rim are sounds. The gold one is the bell at the canyon's end. Our own noise hides them.
 - E at the flywheel stops or starts the engine.
 - The hunter comes to steady noise. Curious: a rising call, asked twice, and slow violet on the sonar's rim. Hunting:
@@ -57,18 +60,24 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Leaks start as drips and grow in a minute to jets that knock goblins flat. Hold E to nail planks
   over one; two goblins are twice as fast, and the planks stay.
 - Water runs between rooms over sills, faster the deeper it is. It slows, floats and submerges
-  goblins, and currents in doorways carry them. Kegs, buckets and bottles float about.
+  goblins, and currents in doorways carry them. The sub leans towards
+  the flooded end: water pools there, and goblins and loose things slide after it.
+- 62 loose things, from barrels to rubber ducks. E picks one up or puts it down, and a click throws it. A good throw floors a goblin
+  and makes noise. Heavy ones slow the carrier, wooden ones burn in the firebox, and all of them jump when the sub is hit.
 - Hold E at a hatch to shut or open it (slower against water), or at the pump in the hold, which
   empties the deepest low room.
   C dives while swimming, Space rises.
 - One oxygen tank, read from the gauge in the hold. A bell rings at half, a quarter and a tenth, and
   every lantern gutters as it empties.
+- Bubbles on the screen count down held breath.
+- Techno, made in the browser: 106 beats a minute when calm, 160 when all is lost, with more parts joining in. M or the Esc
+  menu turns it down.
 - 14 seconds under water drowns a goblin; an empty tank chokes everyone in 22. The dead float or lie
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
-- Of six simulated dives for each crew size, careful crews always get home; careless ones usually; greedy ones that go to the
-  bottom of the trench 1, 6 and 4 times for crews of two, three and four; and ones that ignore the hunter 1, 5 and 0. They take 10 to 28 minutes.
+- Of four simulated dives for each crew size (two, three, four), careful crews got home 4, 3 and 3 times; careless ones 2, 2 and 2;
+  greedy ones that go to the bottom of the trench 0, 3 and 1; and ones that ignore the hunter 1, 0 and 0. They took 8 to 26 minutes.
 - The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen and hunter, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
@@ -85,7 +94,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `HELM` in it is the finished room; after changing that, run `npm run art -- room`.
 - `src/sim/world.ts` runs everything. `water.ts` moves water, `damage.ts` is leaks and jets, `repair.ts`
   is how leaks are mended (kept separate so fetched parts can replace it), `use.ts` picks what E
-  does, `loose.ts` is floating props, and `lungs.ts` is breath and oxygen. Death, waking and wipes are
+  does, `loose.ts` is everything that can be carried or thrown (sent as bare whole numbers, see `packLoose`), and `lungs.ts` is breath and oxygen. Death, waking and wipes are
   in `world.ts`; `leaking` and `mortal` there switch off trouble for tests and pictures.
 - `src/sim/canyon.ts` is the canyon as a grid of heights, shared by collision, sonar and portholes.
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
@@ -122,7 +131,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - A canvas that is redrawn during play needs `willReadFrequently`, or sending it to the graphics card stalls the game.
 - With instanced meshes, a `positionNode` must start from `positionLocal`, or every copy lands on one spot.
 - `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
-- `works.ts` draws levers, dials, flywheel and the sonar's glass. `motion.ts` is all the faked tilt.
+- `works.ts` draws levers, dials, compasses, flywheel and the sonar's glass, and `chart.ts` the chart. `motion.ts` is how the lean looks.
+- `Surroundings.slope` is the real lean, worked out in `world.ts`; `heightAt` in `water.ts` is the water's height at a spot on it.
+- `music.ts` is the band, and `danger()` in it decides how frightened it is. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
 - `src/client/fate.ts` is everything the page says about breath, death, defeat and coming home. `awards.ts` picks the jokes,
   `prompt.ts` says what E will do, and `guide.ts` gives the hints.
@@ -130,14 +141,15 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
-- Nobody has listened to the sounds. Only their level and freedom from errors were checked.
+- Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
+- Divers do not see the sub lean from outside.
 - The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
 - From inside, divers and their lanterns cannot be seen through the windows.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The wreck, salvage and dock are shapes made in code. Goblins do not reach for what they carry.
 - The brass in the tin is forgotten when the server restarts, and buys nothing yet.
 - Swimming inside the sub uses the jumping pose, and station hands do not reach for the real wheel or crank.
-- Water in a room is one flat level that leans with the sub. Only the helm has dust in its light.
+- Only the helm has dust in its light.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
 - Every room but the helm is sparsely furnished until the art stages.
 - Goblins walk through each other, and small clutter does not block them.

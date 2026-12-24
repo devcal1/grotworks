@@ -61,8 +61,9 @@ Todd has not ruled on these. They stand unless he says otherwise.
   one gauge, in the hold, but its bell and the dimming lanterns are noticed everywhere.
 - **Dive sites** are handmade first. Later sites rearrange handmade pieces.
 - **Progress** is saved under a crew code. There are no player accounts.
-- **Tilting sub:** the floor stays level in the simulation. Tilt is faked with camera sway,
-  swinging props, sloshing water and sound, so walking never jitters.
+- **Tilting sub:** the sub leans towards whichever rooms are flooded. Goblins still stand upright on level
+  boxes in the simulation, so walking never jitters, but water lies along the slope, and goblins and loose
+  things are dragged downhill. The lean itself is drawn by the camera. Changed on 2026-12-24 at Todd's request.
 - **Goblins pass through each other** for now, which keeps movement smooth over the network.
 - **Helm:** one goblin at the wheel also works the throttle and ballast levers beside it. E takes hold
   and lets go. The engine is stopped and started at its flywheel. Added at stage 6.
@@ -403,6 +404,17 @@ no help, a short break to adjust numbers, and a second dive. Afterwards Todd ans
 ### Part C: make it beautiful
 
 #### [ ] Stage 11: Act on the playtest
+
+*Begun early: Todd's first list, 2026-12-24, all built.*
+
+- [x] A meter for held breath.
+- [x] Music: 90s techno synth that quickens with danger.
+- [x] Everything lying about can be carried and thrown, and there is much more of it.
+- [x] The sub leans as rooms flood.
+- [x] It starts dead still, needs coal, and slows as the fire burns down. The engineer also works the ballast.
+- [x] A compass at the wheel; a chart and a compass at the sonar.
+
+Still to come, from the session's answers:
 
 - Turn the answers and recordings into a short ranked list, then fix the top items.
 - Check the changes with simulated dives.
