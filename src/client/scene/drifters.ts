@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, float, fract, length, mix, normalView, positionGeometry, positionView, positionWorld, sin, smoothstep, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { groundAt, MARKS } from '../../sim/canyon.ts';
+import { groundAt, MARKS } from '../../sim/seafloor.ts';
 import { daylight, openSea, seaTime, through } from './sea.ts';
 
 const SPECKS = 1500;
@@ -55,14 +55,14 @@ export class Specks {
   }
 }
 
-const JELLIES = 170;
-/** Where they hang, all down the canyon, the same for everyone. */
+const JELLIES = 320;
+/** Where they hang, all along the road, the same for everyone. */
 export function jellies(): { x: number; y: number; z: number; size: number; lean: [number, number]; a: number; b: number }[] {
   let s = 4242;
   const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
   return Array.from({ length: JELLIES }, (_, i) => {
     const m = MARKS[Math.floor(((i + random()) / JELLIES) * MARKS.length)]!;
-    const aside = (random() * 2 - 1) * m.half * 0.85;
+    const aside = (random() * 2 - 1) * m.half * 1.25;
     const [x, z] = [m.x - m.dz * aside, m.z + m.dx * aside];
     const ground = groundAt(x, z);
     return {
@@ -72,7 +72,7 @@ export function jellies(): { x: number; y: number; z: number; size: number; lean
   });
 }
 
-/** Slow bells with a lamp inside and long trailing ribbons, all down the canyon. */
+/** Slow bells with a lamp inside and long trailing ribbons, all along the road. */
 export class Jellies {
   readonly group = new THREE.Group();
 
@@ -94,7 +94,7 @@ export class Jellies {
     };
     const mine = attribute<'vec4'>('luck', 'vec4');
     const beat = seaTime.mul(mine.x.mul(0.5).add(0.9)).add(mine.x.mul(30));
-    const deep = smoothstep(-12, -48, mine.y);
+    const deep = smoothstep(-20, -75, mine.y);
     const tint = mix(mix(color('#3fd8e0'), color('#7d6cff'), smoothstep(0.3, 0.7, mine.w)), color('#ff7ab8'), smoothstep(0.86, 0.9, mine.w)).toVarying();
     const strong = deep.mul(0.75).add(0.25).toVarying();
     const veil = () => through(length(positionWorld.sub(cameraPosition)), 0.75);
@@ -157,4 +157,87 @@ function ribbons(): THREE.BufferGeometry {
   g.setAttribute('part', new THREE.Float32BufferAttribute(part, 2));
   g.setIndex(index);
   return g;
+}
+
+const SHOALS = 84;
+const EACH = 34;
+
+/** Shoals that wheel about above the sea floor, part round whoever swims through them, and are gone while something hunts. */
+export class Shoals {
+  readonly mesh: THREE.Mesh;
+  private readonly eye = uniform(new THREE.Vector3());
+  private readonly sub = uniform(new THREE.Vector3());
+  /** 1 when they have all fled. */
+  private readonly hush = uniform(0);
+
+  constructor() {
+    let s = 9001;
+    const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const homes = new Float32Array(SHOALS * EACH * 4);
+    const seeds = new Float32Array(SHOALS * EACH * 4);
+    const kinds = new Float32Array(SHOALS * EACH * 3);
+    for (let i = 0; i < SHOALS; i++) {
+      // Every sixth keeps to the wreck.
+      const m = MARKS[i % 6 ? Math.floor(((i + random()) / SHOALS) * MARKS.length) : MARKS.length - 1 - Math.floor(random() * 8)]!;
+      const aside = (random() * 2 - 1) * 58;
+      const [x, z] = [m.x - m.dz * aside, m.z + m.dx * aside];
+      const wide = 2.5 + random() * 4.5;
+      const high = Math.max(...[-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => groundAt(x + a * wide * 1.3, z + b * wide * 1.3))));
+      const y = Math.min(-9, high + 3 + random() ** 1.6 * 22);
+      const [pace, size, phase] = [(random() < 0.5 ? -1 : 1) * (0.9 + random() * 0.8), 0.13 + random() ** 2 * 0.3, random() * 6.28];
+      for (let k = 0; k < EACH; k++) {
+        const at = i * EACH + k;
+        homes.set([x, y, z, wide], at * 4);
+        seeds.set([random(), random(), random(), random()], at * 4);
+        kinds.set([pace, size * (0.75 + random() * 0.5), phase], at * 3);
+      }
+    }
+    // A leaf of a body and a forked tail, nose towards +X.
+    const g = new THREE.InstancedBufferGeometry();
+    const p = [1, 0, 0, 0.25, 0.34, 0, 0.25, 0, 0.13, 0.25, -0.34, 0, 0.25, 0, -0.13, -0.75, 0, 0, -1.25, 0.34, 0, -1.25, -0.34, 0];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, 5, 2, 1, 5, 3, 2, 5, 4, 3, 5, 1, 4, 5, 6, 7]);
+    g.instanceCount = SHOALS * EACH;
+    g.setAttribute('home', new THREE.InstancedBufferAttribute(homes, 4));
+    g.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
+    g.setAttribute('kind', new THREE.InstancedBufferAttribute(kinds, 3));
+
+    const [home, seed, kind] = [attribute<'vec4'>('home', 'vec4'), attribute<'vec4'>('seed', 'vec4'), attribute<'vec3'>('kind', 'vec3')];
+    const t = seaTime;
+    const round = seed.y.mul(0.65).add(0.55).mul(home.w);
+    // Bunched along part of the ring, so that a shoal has a head and a tail.
+    const angle = t.mul(kind.x).div(home.w).add(seed.x.mul(3.4)).add(kind.z);
+    const middle = home.xyz.add(vec3(sin(t.mul(0.05).add(kind.z)).mul(2.5), sin(t.mul(0.11).add(kind.z.mul(2))).mul(0.8), sin(t.mul(0.043).add(kind.z.mul(3))).mul(2.5)));
+    const ring = vec3(angle.cos().mul(round), seed.z.sub(0.5).mul(home.w).mul(0.55).add(sin(t.mul(0.9).add(seed.w.mul(30))).mul(0.15)).add(sin(angle.mul(2)).mul(0.6)), angle.sin().mul(round));
+    const spot = middle.add(ring);
+    const shy = (from: THREE.Node<'vec3'>, near: number, far: number, push: number) => {
+      const off = spot.sub(from);
+      const d = length(off).max(0.05);
+      return off.div(d).mul(smoothstep(far, near, d)).mul(push);
+    };
+    const placed = spot.add(shy(this.eye, 0.8, 5, 3.2)).add(shy(this.sub, 7, 15, 8));
+    const forward = vec3(angle.sin().negate(), sin(t.mul(0.8).add(seed.w.mul(20))).mul(0.12), angle.cos()).mul(kind.x.sign());
+    const side = vec3(forward.z.negate(), 0, forward.x);
+    const beat = sin(t.mul(11).add(seed.x.mul(60)).sub(positionGeometry.x.mul(1.8))).mul(positionGeometry.x.sub(0.6).mul(-0.13));
+    const size = kind.y.mul(this.hush.oneMinus());
+    const material = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide });
+    material.positionNode = placed.add(forward.mul(positionGeometry.x.mul(size))).add(vec3(0, positionGeometry.y.mul(size), 0)).add(side.mul(positionGeometry.z.add(beat).mul(size)));
+    const sight = positionWorld.sub(cameraPosition);
+    const far = length(sight);
+    const deep = smoothstep(-70, -125, home.y).toVarying();
+    // They flash as they turn their sides to the light.
+    const flash = sin(t.mul(2.3).add(seed.w.mul(44)).add(angle.mul(3))).mul(0.5).add(0.5).pow(4).toVarying();
+    const scale = mix(mix(color('#7f9ba0'), color('#c9a24e'), smoothstep(0.55, 0.6, sin(kind.z.mul(7)).mul(0.5).add(0.5))), color('#3c3557'), deep).toVarying();
+    const lit = openSea(vec3(0, 0.7, 0)).mul(daylight.add(0.3)).mul(1.6).add(vec3(1.1, 0.85, 0.6).mul(float(1.1).div(far.mul(far).mul(0.06).add(1))));
+    const spark = mix(color('#36e0ff'), color('#8f7bff'), seed.x.toVarying()).mul(deep).mul(smoothstep(0.3, 0.1, positionGeometry.y.abs().add(positionGeometry.x.sub(0.3).abs()).toVarying())).mul(1.3);
+    material.colorNode = mix(openSea(sight.div(far)), scale.mul(lit).mul(flash.mul(1.7).add(0.55)).add(spark), through(far, 0.8));
+    this.mesh = new THREE.Mesh(g, material);
+    this.mesh.frustumCulled = false;
+  }
+
+  update(eye: THREE.Vector3, sub: { x: number; y: number; z: number }, hunted: boolean, dt: number): void {
+    this.eye.value.copy(eye);
+    this.sub.value.set(sub.x, sub.y, sub.z);
+    this.hush.value += ((hunted ? 1 : 0) - this.hush.value) * (1 - Math.exp(-dt * (hunted ? 1.2 : 0.15)));
+  }
 }

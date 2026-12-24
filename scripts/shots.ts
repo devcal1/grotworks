@@ -18,7 +18,8 @@ import { startServer } from '../src/server/server.ts';
 import { type Craft, launch } from '../src/sim/craft.ts';
 import { spotOn } from '../src/sim/damage.ts';
 import { type Hunter, Prowler } from '../src/sim/hunter.ts';
-import { MARKS } from '../src/sim/canyon.ts';
+import { groundAt, MARKS, VOICES } from '../src/sim/seafloor.ts';
+import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
 import { LOW, POT, SUB } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
@@ -91,6 +92,8 @@ interface Tour extends Spot {
   ping?: boolean;
   /** Where the hunter is and what it is about. */
   hunter?: Partial<Hunter>;
+  /** Creatures: which, where from the sub's middle (ahead, up, aside), and their heading. */
+  wild?: [Species, number, number, number, number][];
   /** Seen from out in the sea. Crew marked `out` are in it. All places are still the sub's. */
   out?: boolean;
   wait?: number;
@@ -99,7 +102,7 @@ interface Tour extends Spot {
   carry?: [piece: number, by: number[]][];
 }
 const WEST = Math.PI / 2;
-/** The sub half way along the canyon's course, this many metres down. Slack water, dead slow. */
+/** The sub part of the way along the road, this many metres down. Slack water, dead slow. */
 const course = (part: number, depth: number, more: Partial<Craft> = {}): Partial<Craft> => {
   const m = MARKS[Math.floor(MARKS.length * part)]!;
   return { x: m.x, y: -depth, z: m.z, heading: Math.atan2(m.dz, m.dx), ...more };
@@ -110,10 +113,15 @@ const beside = (depth: number) => {
   return { at: [-20, 0.9, 0] as [number, number, number], yaw: Math.PI / 2, pitch: -0.05, out: true, craft: { x: j.x + 25.5, y: j.y - 0.3, z: j.z }, wait: 1300 };
 };
 /** Hanging over the wreck; and a place and a direction out there, given in the world. */
-const OVER = { x: 601, y: -84, z: 124, heading: 0, running: false, moored: false };
+const OVER = { x: 601, y: -144, z: 124, heading: 0, running: false, moored: false };
 const there = (x: number, y: number, z: number, to: [number, number, number]) => ({
   at: [0, 0, 0] as [number, number, number], own: [x - OVER.x, y - OVER.y + 0.9, z - OVER.z] as [number, number, number], out: true, me: swimmer, craft: OVER, wait: 1500,
   yaw: Math.atan2(x - to[0], z - to[2]), pitch: Math.atan2(to[1] - y - 1, Math.hypot(to[0] - x, to[2] - z)),
+});
+/** A swimmer this far above the sea floor somewhere, with the sub out of sight behind. */
+const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wild?: Tour['wild']) => ({
+  at: [0, 0, 0] as [number, number, number], own: [40, 0, 0] as [number, number, number], out: true, me: { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 }, wait: 1500, yaw, pitch, wild,
+  craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
 const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, ...more });
@@ -183,7 +191,7 @@ const TOURS: Record<string, Tour> = {
   },
   // Under way.
   pilot: { at: [0, 0, 0], yaw: -WEST, pitch: 0.12, own: [7.9, 0, 0], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6, wheel: -0.3, ballast: -0.3 } },
-  'pilot-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 418, y: -118, z: 160, heading: 0.9, throttle: 0.5, ballast: 0.4, strain: 0.7 } },
+  'pilot-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 418, y: -178, z: 160, heading: 0.9, throttle: 0.5, ballast: 0.4, strain: 0.7 } },
   levers: { at: [7.4, 1.5, 1.1], yaw: -WEST + 0.62, pitch: -0.3, craft: { throttle: 0.8, ballast: -0.7, wheel: 0.5 } },
   sonar: { at: [-5.6, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 3400, craft: { x: 70, y: -36, z: 0, heading: -0.4 } },
   'own-sonar': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },
@@ -203,6 +211,12 @@ const TOURS: Record<string, Tour> = {
   'junk-store': { at: [3.3, -1.3, 0.4], yaw: -WEST - 0.1, pitch: -0.35 },
   'junk-loft': { at: [2.0, 3.7, 0.2], yaw: -WEST - 0.2, pitch: -0.35 },
   adrift: { at: [4.6, 1.7, 0.9], yaw: -WEST + 0.1, pitch: -0.25, wait: 5000, wet: { helm: 0.7, hold: 0.7, stores: 9, lock: 9 }, slope: { x: 0.05, z: 0.03 } },
+  'wild-ray': { at: [10.1, 1.75, 0], yaw: -WEST, pitch: -0.12, craft: { x: 20, y: -40, z: 0 }, wild: [['ray', 18, 1.5, -2.5, 1.0]], wait: 1500 },
+  'wild-squid': { at: [10.1, 1.75, 0], yaw: -WEST, pitch: -0.12, craft: { x: 316, y: -112, z: 60 }, wild: [['squid', 19, 0.5, -1, 2.5]], wait: 1500 },
+  'wild-angler': { at: [10.1, 1.75, 0], yaw: -WEST, pitch: -0.12, craft: { x: 430, y: -178, z: 160 }, wild: [['angler', 19, 0.5, 1.5, 3.6]], wait: 1500 },
+  'wild-whale': { at: [10.1, 1.75, 0], yaw: -WEST, pitch: -0.12, craft: { x: 20, y: -40, z: 0 }, wild: [['whale', 23, 1.5, 0, 1.5]], wait: 1500 },
+  'wild-window': { at: [2.3, 1.35, -2.9], yaw: 0, pitch: -0.05, craft: { x: 200, y: -45, z: -50 }, wild: [['eel', 2, 0.5, -9, 0.1]], wait: 1500 },
+  'wild-sonar': { at: [-5.7, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 2600, craft: { x: 70, y: -40, z: 0, heading: -0.2, running: false }, wild: [['whale', 38, 0, -22, 1], ['ray', 12, 0, 20, 2]] },
   helm: { at: [4.6, 1.5, 0.9], yaw: -WEST + 0.1, pitch: -0.15 },
   'lean-bow': { at: [4.6, 1.3, 0.9], yaw: -WEST + 0.1, pitch: -0.1, wait: 2500, wet: { helm: 0.45, hold: 0.1 }, slope: { x: 0.15, z: 0.06 }, craft: { x: 64, y: -36, z: 0, heading: -0.45 } },
   'lean-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, wait: 2500, wet: { hold: 0.3, lock: 1.2, engine: 1.8 }, slope: { x: -0.14, z: -0.1 }, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
@@ -212,29 +226,45 @@ const TOURS: Record<string, Tour> = {
   // The thing that listens. The sub points along +X here, so its places are easy to work out.
   'hunter-window': { at: [2.3, 1.3, -2.7], yaw: 0, pitch: -0.05, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 27, y: -26, z: -9.6, heading: 0, mood: 'hunting', act: 'pass' }, wait: 3000 },
   'hunter-bow': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 40, y: -25, z: -7, heading: -1.5, mood: 'curious', act: 'circle' }, wait: 3000 },
-  'hunter-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 460, y: -110, z: 156, heading: -0.1 }, hunter: { x: 477, y: -109, z: 149, heading: -1.6, mood: 'hunting', act: 'circle' }, wait: 3000 },
+  'hunter-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 460, y: -172, z: 156, heading: -0.1 }, hunter: { x: 477, y: -171, z: 149, heading: -1.6, mood: 'hunting', act: 'circle' }, wait: 3000 },
   'hunter-fear': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 27, y: -26, z: 10, heading: 0, mood: 'hunting', act: 'pass' }, wait: 3500, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
   'hunter-sonar': { at: [-5.7, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 2600, craft: { x: 70, y: -30, z: 0, heading: -0.2, running: false }, hunter: { x: 105, y: -30, z: -12, heading: 2, mood: 'hunting', act: 'circle' } },
   // Out of the sub: three depths, through the helmet and from beside.
   'sea-shallow': { at: [0, 0, 0], yaw: -0.9, pitch: 0.05, out: true, own: [-7, -4.5, 9], me: swimmer, craft: course(0.02, 13), wait: 1300, crew: [{ x: -4.2, y: -3.6, z: 5.6, yaw: -1.9, out: true, hold: { suit: 1, lamp: true } }] },
-  'sea-middle': { at: [0, 0, 0], yaw: -0.8, pitch: -0.05, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.22, 44), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
-  'sea-deep': { at: [0, 0, 0], yaw: -0.8, pitch: 0.0, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.78, 122), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
-  'sea-away': { at: [0, 0, 0], yaw: 2.3, pitch: -0.15, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.22, 44), wait: 1300 },
+  'sea-middle': { at: [0, 0, 0], yaw: -0.8, pitch: -0.05, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.22, 62), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-deep': { at: [0, 0, 0], yaw: -0.8, pitch: 0.0, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.78, 178), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-away': { at: [0, 0, 0], yaw: 2.3, pitch: -0.15, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.22, 62), wait: 1300 },
   'sea-up': { at: [0, 0, 0], yaw: 2.3, pitch: 0.7, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.02, 13), wait: 1300 },
-  'sea-away-deep': { at: [0, 0, 0], yaw: 2.6, pitch: -0.2, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.78, 122), wait: 1300 },
+  'sea-away-deep': { at: [0, 0, 0], yaw: 2.6, pitch: -0.2, out: true, own: [-4, -5, 7], me: swimmer, craft: course(0.78, 178), wait: 1300 },
   'sea-side': { at: [2, 0.5, 15], yaw: 0, pitch: 0, out: true, craft: course(0.02, 13), wait: 1300 },
-  'sea-side-deep': { at: [2, 0.5, 15], yaw: 0.1, pitch: 0, out: true, craft: course(0.6, 92), wait: 1300 },
-  'sea-bow': { at: [17, 2.5, 7], yaw: 0.95, pitch: -0.12, out: true, craft: course(0.22, 44), wait: 1300 },
-  'sea-stern': { at: [-19, 2.5, 7], yaw: -0.95, pitch: -0.08, out: true, craft: course(0.22, 44), wait: 1300 },
-  'sea-hatch': { at: [-3.4, -5.6, 2.2], yaw: -0.85, pitch: 0.42, out: true, craft: course(0.22, 44), wait: 1300, crew: [{ x: -0.2, y: -6.0, z: -0.9, yaw: 1.2, pitch: 0.3, out: true, hold: { suit: 1, lamp: true } }] },
-  'sea-goblin': { at: [-3.7, -4.6, 7.6], yaw: 0.35, pitch: -0.05, out: true, craft: course(0.22, 44), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.6, yaw: 2.7, out: true, hold: { suit: 1, lamp: true } }] },
-  'sea-far': { at: [0, 0, 0], yaw: -0.5, pitch: 0.02, out: true, own: [-13, -5, 25], me: swimmer, craft: course(0.6, 92), wait: 1300 },
+  'sea-side-deep': { at: [2, 0.5, 15], yaw: 0.1, pitch: 0, out: true, craft: course(0.6, 132), wait: 1300 },
+  'sea-bow': { at: [17, 2.5, 7], yaw: 0.95, pitch: -0.12, out: true, craft: course(0.22, 62), wait: 1300 },
+  'sea-stern': { at: [-19, 2.5, 7], yaw: -0.95, pitch: -0.08, out: true, craft: course(0.22, 62), wait: 1300 },
+  'sea-hatch': { at: [-3.4, -5.6, 2.2], yaw: -0.85, pitch: 0.42, out: true, craft: course(0.22, 62), wait: 1300, crew: [{ x: -0.2, y: -6.0, z: -0.9, yaw: 1.2, pitch: 0.3, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-goblin': { at: [-3.7, -4.6, 7.6], yaw: 0.35, pitch: -0.05, out: true, craft: course(0.22, 62), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.6, yaw: 2.7, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-far': { at: [0, 0, 0], yaw: -0.5, pitch: 0.02, out: true, own: [-13, -5, 25], me: swimmer, craft: course(0.6, 132), wait: 1300 },
   'sea-hunter': { at: [0, 0, 0], yaw: 2.6, pitch: 0.05, out: true, own: [-6, -3, 8], me: swimmer, craft: { x: 20, y: -36, z: 0, heading: 0 }, hunter: { x: 6, y: -38, z: 22, heading: -0.6, mood: 'stalking', act: 'stalk' }, wait: 1300 },
   'sea-lunge': { at: [0, 0, 0], yaw: 2.6, pitch: 0.0, out: true, own: [-6, -3, 8], me: swimmer, craft: { x: 20, y: -36, z: 0, heading: 0 }, hunter: { x: 9.6, y: -39.6, z: 17.5, heading: -1.0, mood: 'stalking', act: 'lunge' }, wait: 1300 },
   'sea-beside': { at: [-6, -2, 8], yaw: 2.6, pitch: 0.0, out: true, craft: { x: 20, y: -30, z: 0, heading: 0 }, hunter: { x: 12, y: -32, z: 20, heading: 0.2, mood: 'stalking', act: 'stalk' }, wait: 1300 },
   'sea-jelly': beside(45),
-  'sea-jelly-deep': beside(115),
-  'sea-face': { at: [-3.6, -4.75, 6.7], yaw: 0.75, pitch: 0.0, out: true, craft: course(0.22, 44), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.7, yaw: 2.5 + Math.PI / 2 - 1.2, out: true, hold: { suit: 1, lamp: true } }] },
+  'sea-jelly-deep': beside(170),
+  // The open sea floor, and what lives there. North is -z, which is yaw 0.
+  'sea-forest': afield(20, -20, 7, 0.6, 0.2),
+  'sea-forest-floor': afield(-14, 14, 2.5, 2.2, 0.05),
+  'sea-plain': afield(120, -70, 9, -1.2, -0.15),
+  'sea-rift': afield(28, 24, 5, -2.0, -0.6),
+  'sea-stacks': afield(478, 128, 8, Math.PI, 0.1),
+  'sea-bones': afield(62, 33, 3.4, 0.15, -0.15),
+  'sea-bones-deep': afield(452, 117, 3.6, Math.PI + 0.1, -0.12),
+  'sea-vent': afield(VOICES[1]!.x, VOICES[1]!.z + 14, 3, 0, 0.12),
+  'sea-vent-deep': afield(VOICES[3]!.x + 1, VOICES[3]!.z + 12, 2.5, 0.05, 0.15),
+  'sea-floor-deep': afield(420, 150, 2.4, 0.8, -0.25),
+  'sea-whale': afield(30, 0, 24, 0, 0.05, [['whale', 44, 2, -15, 0.35]]),
+  'sea-ray': afield(30, 0, 22, 0, 0.1, [['ray', 42, 2.5, -8, 0.5]]),
+  'sea-eel': afield(200, -50, 16, 0, 0, [['eel', 41, 0.5, -7, 0.3]]),
+  'sea-squid': afield(330, 60, 18, 0, 0, [['squid', 42.5, 0.8, -8, 2.6]]),
+  'sea-angler': afield(430, 160, 9, 0, 0, [['angler', 41, 0.6, -5, 2.2]]),
+  'sea-face': { at: [-3.6, -4.75, 6.7], yaw: 0.75, pitch: 0.0, out: true, craft: course(0.22, 62), wait: 1300, crew: [{ x: -4.4, y: -5.6, z: 5.7, yaw: 2.5 + Math.PI / 2 - 1.2, out: true, hold: { suit: 1, lamp: true } }] },
   // Ashore.
   dock: { at: [0, 0, 0], yaw: 0, pitch: 0.02, own: [200, 0, 2.2], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 198.7, y: 0, z: -1.2, yaw: 0.2 }, { x: 201.9, y: 0, z: 0.2, yaw: 2.2 }] },
   'dock-board': { at: [200, 1.3, -1.7], yaw: 0, pitch: -0.02, trip: { phase: 'dock', job: 1 } },
@@ -242,17 +272,17 @@ const TOURS: Record<string, Tour> = {
   'dock-wide': { at: [0, 0, 0], yaw: -2.2, pitch: 0.02, own: [194.6, 0, -2.0], trip: { phase: 'dock', job: 0 }, crew: [{ x: 198.6, y: 0, z: 0.6, yaw: 0.6 }, { x: 201, y: 0, z: 1.6, yaw: 1.4 }] },
   'dock-water': { at: [0, 0, 0], yaw: Math.PI - 0.55, pitch: 0.02, own: [204.6, 0, 2.6], trip: { phase: 'dock', job: 0 } },
   // The wreck, and what is round it.
-  'wreck-above': there(606, -88.5, 133, [600, -96, 113]),
-  'wreck-side': there(584, -96, 125, [600, -96, 113]),
-  'wreck-bell': there(595, -98.2, 131, [600.4, -96.4, 125]),
-  'wreck-inside': there(587.5, -96.2, 110.6, [600, -96.4, 113.5]),
-  'wreck-bow': there(622, -97, 128, [607, -96, 115]),
-  trench: there(607, -99, 134.5, [606, -118, 147]),
-  'trench-ledge': { ...there(612, -131, 158, [606.5, -131.4, 152]), craft: { ...OVER, y: -110, z: 157 }, own: [11, -20.1, 1] },
-  'own-carry': { ...there(596, -92, 128, [601, -88.6, 124]), carry: [[13, [-1]]] },
-  'own-heavy': { ...there(596, -97.6, 129, [595, -98.6, 126.5]), carry: [[7, [-1]]] },
-  shared: { ...there(596, -92, 131, [600.4, -92.4, 126.6]), carry: [[8, [0, 1]]], crew: [{ x: -1.6, y: -8, z: 3.4, yaw: 0.2, out: true, hold: { suit: 1, lamp: true } }, { x: -0.6, y: -8, z: 2.4, yaw: 1.1, out: true, hold: { suit: 2, lamp: true } }] },
-  cable: { ...there(595.5, -91.5, 129, [600.4, -91, 124]), trip: { line: { piece: 8, long: 12 } } },
+  'wreck-above': there(606, -148.5, 133, [600, -156, 113]),
+  'wreck-side': there(584, -156, 125, [600, -156, 113]),
+  'wreck-bell': there(595, -158.2, 131, [600.4, -156.4, 125]),
+  'wreck-inside': there(587.5, -156.2, 110.6, [600, -156.4, 113.5]),
+  'wreck-bow': there(622, -157, 128, [607, -156, 115]),
+  trench: there(607, -159, 134.5, [606, -178, 147]),
+  'trench-ledge': { ...there(612, -191, 158, [606.5, -191.4, 152]), craft: { ...OVER, y: -170, z: 157 }, own: [11, -20.1, 1] },
+  'own-carry': { ...there(596, -152, 128, [601, -148.6, 124]), carry: [[13, [-1]]] },
+  'own-heavy': { ...there(596, -157.6, 129, [595, -158.6, 126.5]), carry: [[7, [-1]]] },
+  shared: { ...there(596, -152, 131, [600.4, -152.4, 126.6]), carry: [[8, [0, 1]]], crew: [{ x: -1.6, y: -8, z: 3.4, yaw: 0.2, out: true, hold: { suit: 1, lamp: true } }, { x: -0.6, y: -8, z: 2.4, yaw: 1.1, out: true, hold: { suit: 2, lamp: true } }] },
+  cable: { ...there(595.5, -151.5, 129, [600.4, -151, 124]), trip: { line: { piece: 8, long: 12 } } },
   // What comes of it.
   'hold-pen': { at: [1.5, 1.4, 0.9], yaw: -WEST - 0.42, pitch: -0.22, trip: { job: 2, stowed: HAUL } },
   'hold-all': { at: [2.0, 1.75, 2.0], yaw: -WEST, pitch: -0.62, trip: { job: 2, stowed: [16, 17, 15, 14, 13, 12, 10, 9, 8, 7] } },
@@ -335,7 +365,9 @@ try {
     const crew = await page.evaluate('window.grotworks.session.crew') as string;
     await page.evaluate('document.getElementById("menu").style.display = "none"');
     const { world } = server.crews.get(crew)!;
-    world.leaking = world.mortal = world.prowling = false;
+    world.leaking = world.mortal = world.prowling = world.teeming = false;
+    let wild: Creature[] = [];
+    Object.defineProperty(world.wildlife, 'all', { get: () => wild });
     let held: [object, object][] = [];
     timers.push(setInterval(() => { for (const [to, fields] of held) Object.assign(to, fields); }, 10));
     // Play the sound, muted by Chrome, to be sure it runs and is neither silent nor clipping.
@@ -369,6 +401,10 @@ try {
       if (tour.craft) held.push([world.craft, tour.craft]);
       Object.assign(world.hunter, new Prowler(Math.random).is, tour.hunter);
       if (tour.hunter) held.push([world.hunter, tour.hunter]);
+      const [cos, sin] = [Math.cos(world.craft.heading), Math.sin(world.craft.heading)];
+      wild = (tour.wild ?? []).map(([species, ahead, up, aside, heading], i) => ({
+        id: performance.now() * 10 + i, species, x: world.craft.x + ahead * cos - aside * sin, y: world.craft.y + up, z: world.craft.z + ahead * sin + aside * cos, heading: heading + world.craft.heading, pitch: 0, size: 1, cries: 0, afraid: false,
+      }));
       if (tour.ping) world.ping();
       for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false });
       world.open.fill(true);

@@ -1,7 +1,7 @@
 /** The hunter: drawn by noise, shaken by silence, stopped by rock, and never without warning. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groundAt, MARKS } from '../src/sim/canyon.ts';
+import { groundAt, MARKS, stacks } from '../src/sim/seafloor.ts';
 import { type Craft, launch, listen, sendPing } from '../src/sim/craft.ts';
 import { Director } from '../src/sim/director.ts';
 import { awayFrom, type Hunter, Prowler, shelter } from '../src/sim/hunter.ts';
@@ -11,8 +11,8 @@ import { seeded } from './crew.ts';
 
 const H = TUNING.hunter;
 const LOUD = 0.45;
-/** A sub hanging in the middle of the canyon. */
-const sub = (mark = 20): Craft => ({ ...launch(), x: MARKS[mark]!.x, z: MARKS[mark]!.z, y: groundAt(MARKS[mark]!.x, MARKS[mark]!.z) + 14, moored: false });
+/** A sub hanging in the middle of the road. */
+const sub = (mark = 20): Craft => ({ ...launch(), x: MARKS[mark]!.x, z: MARKS[mark]!.z, y: Math.max(...[-24, -12, 0, 12, 24].flatMap((x) => [-24, -12, 0, 12, 24].map((z) => groundAt(MARKS[mark]!.x + x, MARKS[mark]!.z + z)))) + 9, moored: false });
 /** Run until something is so, or the time is up. Returns the seconds it took. */
 const until = (p: Prowler, c: Craft, noise: number, seconds: number, done: (h: Hunter, hit: boolean) => boolean) => {
   for (let i = 0; i < seconds / STEP; i++) if (done(p.is, !!p.step(c, noise, true))) return i * STEP;
@@ -73,12 +73,16 @@ test('a quiet sub never draws it, and it stays out of the rock and the hull', ()
 
 test('close rock muffles the sub, and rock in the way hides it from a ping', () => {
   const open = sub(20);
-  const m = MARKS[20]!;
-  const tucked = { ...open, x: m.x - m.dz * (m.half - 5), z: m.z + m.dx * (m.half - 5) };
-  assert.ok(shelter(tucked) > shelter(open) + 0.2, `${shelter(tucked)}, ${shelter(open)}`);
+  const rock = stacks()[0]!;
+  const tucked = { ...open, x: rock.x + 8, y: rock.top - 10, z: rock.z };
+  assert.ok(shelter(tucked) > shelter(open) + 0.1, `${shelter(tucked)}, ${shelter(open)}`);
+  // In among a crowd of them is a proper hiding place, and there are several.
+  const gaps = stacks().flatMap((a, i) => stacks().slice(i + 1).map((b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: Math.min(a.top, b.top) - 6 })));
+  const holes = gaps.filter((g) => groundAt(g.x, g.z) < g.y - 6 && shelter(g) > 0.4);
+  assert.ok(holes.length >= 5, `${holes.length} hiding places`);
   const h = { ...new Prowler(seeded(1)).is, x: open.x + 30, y: open.y, z: open.z, mood: 'hunting' as const };
   assert.ok(sendPing(open, h).shape);
-  assert.equal(sendPing(open, { ...h, x: m.x - m.dz * 60, z: m.z + m.dx * 60 }).shape, null);
+  assert.equal(sendPing({ ...tucked, x: rock.x + 20 }, { ...h, x: rock.x - 25, y: tucked.y, z: rock.z }).shape, null);
   assert.ok(listen(open, h).some((v) => v.kind === 'hunting'), 'and the sonar can tell its mood');
 });
 

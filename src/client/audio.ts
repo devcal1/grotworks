@@ -219,6 +219,7 @@ export class Sound {
 
     this.craft(self, sub, dt);
     this.hunter(self, sub);
+    this.wild(self, sub);
     this.groan(self, sub, dt);
     this.water(sub, dt);
     this.pouring(sub);
@@ -461,6 +462,37 @@ export class Sound {
     const loud = Math.min(1, (listening ? 0.55 : 0.2) + 0.8 / (1 + (far / 30) ** 2));
     this.voice(call.kind, spot, loud);
   }
+
+  /** Songs and clicks from the harmless, a long way softer than the hunter and never sharp-edged. */
+  private wild(self: Player, sub: Sub): void {
+    for (const id of this.cries.keys()) if (!sub.wild.some((w) => w.id === id)) this.cries.delete(id);
+    for (const w of sub.wild) {
+      const was = this.cries.get(w.id);
+      this.cries.set(w.id, w.cries);
+      if (was === undefined || was === w.cries) continue;
+      const at = fromSub(sub.craft, w);
+      const far = Math.hypot(at.ahead, at.up, at.aside);
+      const near = Math.min(1, 7 / Math.max(far, 1));
+      const spot = { x: at.ahead * near, y: 1 + at.up * near, z: at.aside * near };
+      const listening = self.post >= 0 && this.level.posts[self.post]!.kind === 'sonar';
+      const loud = (listening ? 0.2 : 0.1) + 0.26 / (1 + (far / 28) ** 2);
+      if (w.species === 'whale') {
+        // Three or four long notes, never the same song twice, with the sea floor answering.
+        const root = 88 / w.size;
+        let after = 0;
+        for (let i = 0; i < 3 + (w.cries % 2); i++) {
+          const pitch = root * [1, 1.5, 1.335, 2, 1.782][(w.id * 3 + w.cries * 2 + i * 3) % 5]!;
+          const long = 1.7 + ((w.id + w.cries + i) % 3) * 0.7;
+          const to = pitch * (i % 2 ? 1.26 : 0.84);
+          this.ring(spot, { pitch, to, loud, long, attack: long * 0.45, after }, 11);
+          this.ring(spot, { pitch: pitch * 2.01, to: to * 2, loud: loud * 0.22, long, attack: long * 0.5, after }, 11);
+          this.ring(spot, { pitch, to, loud: loud * 0.28, long: long * 1.3, attack: long * 0.6, after: after + 0.9 }, 11);
+          after += long * 0.8;
+        }
+      } else for (let i = 0; i < 7; i++) this.puff(spot, { pitch: 1900 - i * 130, q: 12, loud: loud * 2.4, long: 0.03, after: i * 0.09 + (i > 3 ? 0.3 : 0) });
+    }
+  }
+  private readonly cries = new Map<number, number>();
 
   private voice(kind: Call, spot: Spot, loud: number): void {
     const say = (pitch: number, to: number, l: number, long: number, after = 0, type: OscillatorType = 'triangle') => {

@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 11, Todd's second list of changes.** Ask Todd for the list first. Stage 10's session has no answers written down yet.
+**Next stage: 11, Todd's second list of changes.** The sea is done; ask Todd whether there is more on the list. Stage 10's session has no answers written down yet.
 
 ## How we work
 
@@ -75,6 +75,10 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **The hunter** goes by noise alone. An idling engine is just under what it ignores, and one hammer beside it is
   over. It always calls at least seven seconds before it rams, and a ram floors everyone and opens up to two
   leaks. It first comes after about 70 seconds at the soonest. Added at stage 7.
+- **Wildlife is harmless**, and flees pings and the hunter, so an empty sea is a warning. The hunter now comes from any side and
+  crosses open water, instead of keeping to the way to the wreck. Added at stage 11.
+- **The sea is 60 metres deeper**, and the hull strains from 100 metres instead of 50, so that three or four players
+  find a dive about as hard as before. Careless pairs find it harder. Changed at stage 11.
 - **Trouble is paced:** leaks slow while the crew is stretched and hurry after a calm, and the hunter stays
   away while the crew has too much on. Added at stage 7.
 - **Voice** is Discord.
@@ -88,7 +92,7 @@ Todd has not ruled on these. They stand unless he says otherwise.
   and letting go is not. At speed, a crew can leave someone behind.
 - **The hunter hears divers move.** Hanging still loses it. It stalks first, and always calls before it lunges.
   Sonar shows a stalking hunter in sickly green.
-- **A dive ends at the surface**, anywhere along the canyon, once the sub has been below 40 metres. Whatever is in the
+- **A dive ends at the surface**, anywhere at all, once the sub has been below 40 metres. Whatever is in the
   hold is banked. The bank is kept only while the server runs, until stage 19. Added at stage 9.
 - **Leaving the dock:** the sub goes 3 seconds after everyone is aboard, or 45 seconds after the first. There are three
   jobs, paying 50, 90 and 160 brass on top of what the salvage is worth. Taking none is allowed.
@@ -414,7 +418,12 @@ no help, a short break to adjust numbers, and a second dive. Afterwards Todd ans
 - [x] It starts dead still, needs coal, and slows as the fire burns down. The engineer also works the ballast.
 - [x] A compass at the wheel; a chart and a compass at the sonar.
 
-*Todd's second list: asked for on 2026-12-24, after playing on the lasting server. Write it here before building.*
+*Todd's second list: asked for on 2026-12-24, after playing on the lasting server.*
+
+- [x] The sea is more open and less of a valley.
+- [x] A more exciting ocean bed.
+- [x] Deeper, darker water.
+- [x] Random wildlife, so that the crew feels it is not alone in the water.
 
 Still to come, from the session's answers:
 

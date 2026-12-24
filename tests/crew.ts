@@ -338,7 +338,7 @@ export function depthWish(c: Craft, stop = false): number {
 
 /**
  * A pilot being told what is on the sonar. Knows only the last ping, the bell's bearing, its own
- * speed and depth: never the canyon itself.
+ * speed and depth: never the sea floor itself.
  */
 export function steer(c: Craft, stop = false): Hands {
   const lever = (now: number, want: number) => (Math.abs(want - now) < 0.06 ? 0 : Math.sign(want - now));
@@ -366,7 +366,7 @@ export function steer(c: Craft, stop = false): Hands {
   let best = 0;
   let most = -Infinity;
   for (let turn = -1.6; turn <= 1.6; turn += 0.08) {
-    const score = Math.min(free(turn, 7, false), 70) + Math.min(free(turn, 11, false), 60) * 0.6 - Math.abs(turn) * 14 - Math.abs(turn - bell) * 5;
+    const score = Math.min(free(turn, 7, false), 70) + Math.min(free(turn, 11, false), 60) * 0.6 - Math.abs(turn) * 6 - Math.abs(turn - bell) * 16;
     if (score > most) [best, most] = [turn, score];
   }
   const ahead = free(0, 7, false);

@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built. A crew takes a job at the dock, steers a three-deck sub
-down a dark canyon to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
+Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and the second is begun: the open sea and its wildlife. A crew takes a job at the dock, steers a three-deck sub
+across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
 
@@ -23,7 +23,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## What works
 
 - The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
-- The wreck lies on a shelf at about 100 metres beside a bell with a green lantern, and a trench drops away beside it.
+- The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
   with the total. Heavy pieces need two divers, or the cable and somebody holding E at the winch.
@@ -36,7 +36,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Two suits hang in the lock, with air dials. E puts one on. The copper pot beside them floods, opens under the keel,
   and drains again on the way in. Outside: W swims where you look, Space rises, C sinks, F is the lantern.
 - Outside there is a helmet view with an air gauge, breath, bubbles and a low-air whistle; teal shallows with shafts of
-  light, blue middle water, and near-black depths with glowing jellies and plants. The sub's windows, bow and hatch glow.
+  light that soon give way to blue, then near-black depths with glowing jellies and plants. The sub's windows, bow and hatch glow.
 - The hunter stalks a noisy diver, calls, lunges, and carries the body off. Hanging still loses it.
 - Three ladders. Walk into one to climb: W climbs, Space goes on up, C goes down.
 - Water high up pours down the ladder holes. When a low room is full, water rises through the hole instead.
@@ -46,7 +46,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   sub slows with it; a roaring fire is fast and loud, and water puts it out. The ballast levers beside it take the sub up and
   down (Space and C) and drift back to level when let go. The engineer has dials for depth, water under the keel, and the fire.
 - At the sonar: a chart with the bell, the track so far and inked echoes, and a compass. Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
-  smears round the rim are sounds. The gold one is the bell at the canyon's end. Our own noise hides them.
+  smears round the rim are sounds. The gold one is the bell at the wreck. Our own noise hides them.
 - E at the flywheel stops or starts the engine.
 - The hunter comes to steady noise. Curious: a rising call, asked twice, and slow violet on the sonar's rim. Hunting:
   clicks closing into a growl, stuttering red. Losing interest: a long falling moan, fading blue. It circles,
@@ -56,7 +56,14 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - A ping shows it as a pale smear, and is loud. Near it, lanterns gutter, ears flatten and the sea goes quiet.
 - Leaks come faster with depth, and the hull creaks at the spot for five seconds first. Hitting rock
   springs leaks near the blow, and a hard hit floors everyone.
-- The portholes show the real canyon. The camera, lanterns and water sway with the sub.
+- The sea is open for more than 100 metres on every side of the way to the wreck, over hills, ledges, rifts, craters and some 60 to 120
+  rock stacks, alone or in crowds a sub can hide in. Cliffs shut it in far out. The straight way to the bell is kept clear of stacks.
+- On the bottom: kelp forests in the shallows, coral fans, clams with a light inside, crabs, five whale skeletons, and black chimneys smoking
+  over each vent. Most of it glows further down.
+- Whales, rays, oarfish, squid and anglers come out of the dark every half minute or so, pass close or stop to look, and leave. All players
+  see the same ones, from the windows, outside, and as soft green marks on a ping. Whales sing. None does harm. They flee a ping or a
+  hard knock, and all of them, and the shoals of small fish, vanish while the hunter is about.
+- The portholes show the real sea floor. The camera, lanterns and water sway with the sub.
 - Leaks start as drips and grow in a minute to jets that knock goblins flat. Hold E to nail planks
   over one; two goblins are twice as fast, and the planks stay.
 - Water runs between rooms over sills, faster the deeper it is. It slows, floats and submerges
@@ -76,12 +83,13 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
 - Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
-- Of four simulated dives for each crew size (two, three, four), careful crews got home 4, 3 and 3 times; careless ones 2, 2 and 2;
-  greedy ones that go to the bottom of the trench 0, 3 and 1; and ones that ignore the hunter 1, 0 and 0. They took 8 to 26 minutes.
+- Of six simulated dives for each crew size (two, three, four), careful crews got home 4, 5 and 6 times; greedy ones that go to the
+  bottom of the trench 0, 5 and 6; and ones that ignore the hunter 5, 1 and 1. In longer runs, careless crews got home 2 times in 12, 5 in 12
+  and 8 in 16. Pairs who are careless or greedy seldom get home. Letting the hull strain only from 150 metres instead of 100 would help them.
 - The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen and hunter, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
-  get through the canyon using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
+  cross to the wreck using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
 - On this computer about 150 to 260 fps everywhere measured, uncapped. A first visit downloads about 8 MB and later ones almost
   nothing; loading takes 3 to 4 seconds here besides the download.
   Everything is drawn once while loading, so no place stalls the first time it is seen.
@@ -96,7 +104,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   is how leaks are mended (kept separate so fetched parts can replace it), `use.ts` picks what E
   does, `loose.ts` is everything that can be carried or thrown (sent as bare whole numbers, see `packLoose`), and `lungs.ts` is breath and oxygen. Death, waking and wipes are
   in `world.ts`; `leaking` and `mortal` there switch off trouble for tests and pictures.
-- `src/sim/canyon.ts` is the canyon as a grid of heights, shared by collision, sonar and portholes.
+- `src/sim/seafloor.ts` is the sea floor as a grid of heights, shared by collision, sonar and portholes. `MARKS` is the low road across it;
+  `landAt` is everything but the stacks. It takes about 0.4 seconds to work out, once.
+- `src/sim/wildlife.ts` is the large creatures, run by the server and sent as `Sub.wild`; `teeming` in `world.ts` switches them off.
+  `creatures.ts` draws them outside, and `SHAPES` in `porthole.ts` draws simpler ones in the windows. Shoals and crabs exist only in the browser.
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
 - `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
@@ -122,7 +133,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `falls.ts`, `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
 - `outside.ts` is a separate scene with its own pipeline, drawn only while the camera is out. The sub stands still in it
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
-  specks and jellies, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
+  specks, jellies and shoals, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
   anything written on. The dock borrows two of the sub's lights, because every light costs the same wherever it is.
 - Lantern shadows are the dearest thing to draw. `shade` in `view.ts` lets one lantern at a time redraw its own, 30 times a second at most.
@@ -143,6 +154,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
+- Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
 - The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
 - From inside, divers and their lanterns cannot be seen through the windows.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
@@ -159,7 +171,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Todd has a second list of changes. Take it down in stage 11 of `PLAN.md`, asking about anything unclear one question at a time, then build it.
+Todd's second list of changes has begun with the sea, which is built but not yet released. Ask whether there is more, take it down in stage 11 of `PLAN.md`, asking about anything unclear one question at a time, then build it.
 
 The lasting server is live and Todd and friends have reached it from their own networks. It runs v0.1.0. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.

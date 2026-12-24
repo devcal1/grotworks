@@ -3,7 +3,7 @@
  * winch's cable, and what it all came to. It knows nothing of water, leaks or breath.
  */
 import { TUNING } from '../tuning.ts';
-import { clearance } from './canyon.ts';
+import { clearance } from './seafloor.ts';
 import { MOUTH, type Place, type Pose, toWorld, WAIST } from './diving.ts';
 import { type Body, STEP } from './movement.ts';
 import { JOBS, placeOf, RESTS, SALVAGE, worthOf } from './salvage.ts';

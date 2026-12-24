@@ -2,7 +2,7 @@
  * What there is to bring up, and what the crew was asked for. Every piece is placed by hand: the
  * poorest lies on the shelf round the wreck, and it gets better all the way down the trench.
  */
-import { groundAt } from './canyon.ts';
+import { groundAt } from './seafloor.ts';
 import type { Place } from './diving.ts';
 import { fromHalf, HALVES } from './wreck.ts';
 

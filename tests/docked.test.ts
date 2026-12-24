@@ -50,7 +50,7 @@ test('two players leave the dock together and see each other carry', async () =>
     await until(() => a.session.latest?.trip.phase === 'dive' && b.session.latest?.trip.phase === 'dive');
 
     // Straight to the wreck, with one of them out beside a kettle.
-    Object.assign(world.craft, { x: 601, y: -84, z: 124, moored: false, running: false });
+    Object.assign(world.craft, { x: 601, y: -144, z: 124, moored: false, running: false });
     const kettle = world.voyage.is.pieces[0]!;
     Object.assign(world.players.get(a.session.id)!, { x: kettle.x, y: kettle.y - WAIST + 0.5, z: kettle.z + 0.62, vx: 0, vy: 0, vz: 0, out: true, suit: 0 });
     await until(() => a.session.outside);

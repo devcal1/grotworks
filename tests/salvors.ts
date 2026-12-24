@@ -13,10 +13,10 @@ type Place = { x: number; y: number; z: number };
 /** Where to hang the sub, and what to fetch from there. */
 export interface Stop { at: Place; pieces: number[] }
 
-export const SHELF: Stop = { at: { x: 601, y: -84, z: 124 }, pieces: [0, 1, 6, 4, 7, 5, 2, 3] };
-export const TRENCH: Stop = { at: { x: 604, y: -106, z: 157 }, pieces: [11, 14, 10, 9] };
+export const SHELF: Stop = { at: { x: 601, y: -144, z: 124 }, pieces: [0, 1, 6, 4, 7, 5, 2, 3] };
+export const TRENCH: Stop = { at: { x: 604, y: -166, z: 157 }, pieces: [11, 14, 10, 9] };
 /** Everything at the bottom, as deep as the hull will bear. */
-export const BOTTOM: Stop = { at: { x: 605, y: -124, z: 163 }, pieces: [16, 17, 15, 13] };
+export const BOTTOM: Stop = { at: { x: 605, y: -184, z: 163 }, pieces: [16, 17, 15, 13] };
 
 export class Salvors extends Crew {
   readonly job: number;

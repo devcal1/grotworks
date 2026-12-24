@@ -1,8 +1,9 @@
 import { TUNING } from '../tuning.ts';
-import { BELL, clearance, driftAt, groundAt, START, tops, VOICES } from './canyon.ts';
+import { BELL, clearance, driftAt, groundAt, START, tops, VOICES } from './seafloor.ts';
 import { HULL, radiusAt } from './hull.ts';
 import { awayFrom, type Hunter, openWater, type Temper } from './hunter.ts';
 import { STEP } from './movement.ts';
+import { type Creature, echoing } from './wildlife.ts';
 
 const C = TUNING.craft;
 const S = TUNING.sonar;
@@ -24,6 +25,8 @@ export interface Ping {
   under: number;
   /** Where something swimming was, if the ping found it. */
   shape: { x: number; z: number } | null;
+  /** Living things it found besides, and roughly how long each is. */
+  life: { x: number; z: number; size: number }[];
 }
 
 /** A sudden knock to the whole sub. Browsers shake when `id` changes. */
@@ -31,7 +34,7 @@ export interface Jolt { id: number; /** Where on the hull, relative to the sub. 
 
 /** Where the sub is and what drives it. Plain data, sent to browsers as it is. */
 export interface Craft {
-  /** The middle of the hull, in the world. See canyon.ts. */
+  /** The middle of the hull, in the world. See seafloor.ts. */
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
   /** Radians clockwise from +X, seen from above. Never wrapped, so it blends smoothly. */
@@ -55,7 +58,7 @@ export interface Craft {
   ping: Ping | null;
   jolt: Jolt;
   /** What passive listening makes of the sea: bearings from the bow, clockwise, and loudness. */
-  heard: { kind: 'bell' | 'vent' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
+  heard: { kind: 'bell' | 'vent' | 'song' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
   /** Has the sub reached the bell? */
   through: boolean;
   /** Its ballast blown for good: it is going up, whatever anyone does. */
@@ -190,7 +193,7 @@ function scrape(c: Craft): Strike | null {
 }
 
 /** Send out a ping and listen to what comes back. */
-export function sendPing(craft: Craft, hunter?: Hunter): Ping {
+export function sendPing(craft: Craft, hunter?: Hunter, wild: Creature[] = []): Ping {
   const { x, y, z, heading } = craft;
   const echoes = Array.from({ length: S.bearings }, (_, i) => {
     const way = heading + (i / S.bearings) * Math.PI * 2;
@@ -209,14 +212,15 @@ export function sendPing(craft: Craft, hunter?: Hunter): Ping {
     ground = Math.max(ground, groundAt(x + px * Math.cos(heading) - pz * Math.sin(heading), z + px * Math.sin(heading) + pz * Math.cos(heading), tops()));
   }
   const found = hunter && hunter.mood !== 'away' && awayFrom(hunter, craft) < S.range && openWater(craft, hunter);
-  return { shape: found ? { x: hunter.x, z: hunter.z } : null, id: (craft.ping?.id ?? 0) + 1, age: 0, x, z, heading, echoes, under: Math.round(Math.max(0, y - TALL - ground) * 10) / 10 };
+  return { shape: found ? { x: hunter.x, z: hunter.z } : null, life: echoing(wild, craft), id: (craft.ping?.id ?? 0) + 1, age: 0, x, z, heading, echoes, under: Math.round(Math.max(0, y - TALL - ground) * 10) / 10 };
 }
 
 /** What can be heard without a ping. The sub's own racket drowns out the sea. */
-export function listen(craft: Craft, hunter?: Hunter): Craft['heard'] {
+export function listen(craft: Craft, hunter?: Hunter, wild: Creature[] = []): Craft['heard'] {
   const clear = Math.max(0, 1 - craft.noise / S.deafAt);
   const voices: { kind: Craft['heard'][number]['kind']; x: number; z: number; loud: number }[] = [...VOICES];
   if (hunter && hunter.mood !== 'away') voices.push({ kind: hunter.mood, x: hunter.x, z: hunter.z, loud: S.hunter[hunter.mood] });
+  for (const w of wild) if (w.species === 'whale') voices.push({ kind: 'song', x: w.x, z: w.z, loud: S.song });
   return voices.flatMap((v) => {
     const away = Math.hypot(v.x - craft.x, v.z - craft.z);
     const loud = v.loud * clear / (1 + (away / S.hearing) ** 2);

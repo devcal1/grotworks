@@ -7,7 +7,8 @@ import type { Level } from '../../sim/level.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { Beast } from './beast.ts';
 import { Bubbles } from './bubbles.ts';
-import { Jellies, Specks } from './drifters.ts';
+import { Creatures } from './creatures.ts';
+import { Jellies, Shoals, Specks } from './drifters.ts';
 import { grade } from './grade.ts';
 import { throughGlass, wearHelmet } from './helmet.ts';
 import { daylight, openSea, seaFog, setWater, shafts, worldly } from './sea.ts';
@@ -29,6 +30,8 @@ export class Outside {
   private readonly seabed: Seabed;
   private readonly specks = new Specks();
   private readonly beast = new Beast();
+  private readonly shoals = new Shoals();
+  private readonly creatures = new Creatures();
   private readonly shell: SubShell;
   private readonly hulk: Hulk;
   private readonly treasures: Treasures;
@@ -74,7 +77,7 @@ export class Outside {
       spill.position.set(x, y, 0);
       this.scene.add(spill);
     }
-    this.world.add(this.seabed.group, new Jellies().group, this.beast.group, this.bubbles.mesh, this.hulk.group);
+    this.world.add(this.seabed.group, new Jellies().group, this.shoals.mesh, this.creatures.group, this.beast.group, this.bubbles.mesh, this.hulk.group);
     this.scene.add(this.treasures.group, this.sky, this.sun, this.air, this.world, this.shell.group, this.specks.mesh);
 
     // Light from the waves, gathered up along each line of sight until it meets something.
@@ -130,6 +133,8 @@ export class Outside {
     this.hulk.update(time);
     this.treasures.update(craft, sub.trip, divers, self, camera);
     this.beast.update(sub.hunter, dt, time);
+    this.shoals.update(this.eye, craft, sub.hunter.mood !== 'away', dt);
+    this.creatures.update(sub.wild, dt);
     this.shell.update(craft.turns, craft.wheel, flames);
     this.bubbles.update(time, dt);
     let own = 0;

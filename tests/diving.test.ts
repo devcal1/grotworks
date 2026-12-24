@@ -1,7 +1,7 @@
 /** Leaving the sub, swimming, coming back, and what waits out there. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groundAt, MARKS } from '../src/sim/canyon.ts';
+import { groundAt, MARKS } from '../src/sim/seafloor.ts';
 import { launch } from '../src/sim/craft.ts';
 import { aboard, hullGap, LOCK_STEPS, MOUTH, toLocal, toWorld, WAIST } from '../src/sim/diving.ts';
 import { type Hunter, Prowler, type Quarry } from '../src/sim/hunter.ts';

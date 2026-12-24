@@ -4,7 +4,7 @@
  * the hatch in the lock that holds one suited goblin while it floods or drains.
  */
 import { TUNING } from '../tuning.ts';
-import { clearance, driftAt } from './canyon.ts';
+import { clearance, driftAt } from './seafloor.ts';
 import type { Craft } from './craft.ts';
 import { HULL, radiusAt } from './hull.ts';
 import { LOW, POT } from './level.ts';
@@ -84,7 +84,7 @@ export function splash(body: Body, c: Pose): number {
   return D.noise * Math.min(1, Math.hypot(body.vx - w.x, body.vy - w.y, body.vz - w.z) / D.speed);
 }
 
-/** How the water round a diver moves: with the canyon's current, or dragged along by the hull. */
+/** How the water round a diver moves: with the sea's current, or dragged along by the hull. */
 function waterRound(body: Place, c: Pose): Place {
   const drift = driftAt(body.x, body.z, C.drift);
   const { gap } = hullGap(toLocal(c, { x: body.x, y: body.y + WAIST, z: body.z }));

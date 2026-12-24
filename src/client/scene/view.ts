@@ -46,7 +46,7 @@ const SEALIGHT = new THREE.Color('#5fb5ac');
 const FAR = { in: 60, out: 150 };
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: Level): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], crank: 0, air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS },
 });
 
 const nobody: Omit<Player, 'id'> = {
@@ -188,7 +188,7 @@ export class View {
 
   static async create(canvas: HTMLCanvasElement, level: Level, forceWebGL = false): Promise<View> {
     const loading = loadAssets();
-    // The canyon needs nothing that has to be fetched, so it is built meanwhile.
+    // The sea floor needs nothing that has to be fetched, so it is built meanwhile.
     const seabed = new Seabed();
     const view = new View(canvas, level, await loading, seabed, forceWebGL);
     await view.renderer.init();
@@ -204,7 +204,8 @@ export class View {
     const hands = new Hands(0, this.assets, this.flesh, this.painted);
     goblin.update(diver, 0, 0.01);
     this.outside.scene.add(goblin.group, hands.group);
-    this.outside.update({ ...sub, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01);
+    const wild = (['whale', 'ray', 'eel', 'squid', 'angler'] as const).map((species, i) => ({ id: i + 1, species, x: 0, y: -20, z: 0, heading: 0, pitch: 0, size: 1, cries: 0, afraid: false }));
+    this.outside.update({ ...sub, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01);
     this.outside.render();
     this.outside.scene.remove(goblin.group, hands.group);
     goblin.dispose();
@@ -249,7 +250,7 @@ export class View {
     this.crank.rotation.z = sub.crank * Math.PI * 2;
     this.leaks.update(sub.leaks, patches, surface, time, dt);
     this.dust.update(time, main.flame, main.flicker);
-    setSea(sub.craft, sub.hunter, time);
+    setSea(sub.craft, sub.hunter, sub.wild, time);
     this.hold.update(sub, this.wet[1]!, dt);
     this.dock.update(sub.trip, time);
     this.works.update(sub, this.camera.position, time, dt);

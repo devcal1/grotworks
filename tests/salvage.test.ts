@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canReach } from './crew.ts';
-import { clearance } from '../src/sim/canyon.ts';
+import { clearance } from '../src/sim/seafloor.ts';
 import { WAIST } from '../src/sim/diving.ts';
 import { ASHORE } from '../src/sim/hull.ts';
 import { MID, SUB } from '../src/sim/level.ts';
@@ -13,7 +13,7 @@ import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
 import { seeded } from './crew.ts';
 
-const HOVER = { x: 601, y: -84, z: 124 };
+const HOVER = { x: 601, y: -144, z: 124 };
 /** Hanging over the wreck with nothing going wrong. */
 function overWreck(goblins: number) {
   const w = Object.assign(new World({ random: seeded(5) }), { leaking: false, prowling: false });

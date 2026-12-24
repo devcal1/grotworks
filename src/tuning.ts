@@ -201,15 +201,15 @@ export const TUNING = {
     /** Turns of the flywheel a second. */
     idleTurns: 0.5,
     fullTurns: 2.2,
-    /** The canyon's current. */
+    /** The sea's current. */
     drift: 0.35,
     /** Water aboard weighs the sub down: metres a second for each tonne, up to a limit. */
     sinkPerTonne: 0.006,
     sinkMost: 1.3,
     shallowest: -5,
     /** Depth in metres where the hull starts to strain, and where strain reaches 1. */
-    safeDepth: 50,
-    crushDepth: 150,
+    safeDepth: 100,
+    crushDepth: 215,
     bounce: 0.25,
     spin: 0.08,
     /** Knocks harder than this, in metres a second, spring a leak; harder than the second floor everyone. */
@@ -217,7 +217,7 @@ export const TUNING = {
     floorAt: 1.7,
     /** Seconds before another knock can do more damage. */
     knockRest: 3,
-    /** How close to the bell counts as through the canyon. */
+    /** How close to the bell counts as having arrived. */
     arrive: 42,
   },
   sonar: {
@@ -235,6 +235,8 @@ export const TUNING = {
     faintest: 0.02,
     /** How loud the hunter is in each mood, where the bell is 1. */
     hunter: { curious: 0.6, hunting: 0.95, losing: 0.5, stalking: 0.7 },
+    /** And a whale. */
+    song: 0.32,
   },
   /** How loud each thing is. The sea hears the sum. */
   noise: {
@@ -300,6 +302,27 @@ export const TUNING = {
     /** Metres at which it begins to be felt aboard, and at which that is worst. */
     feltFrom: 42,
     feltFully: 13,
+  },
+  /** Harmless things that come to look. */
+  wildlife: {
+    /** Seconds until the first and between the rest, and how many there may be at once. */
+    first: 12,
+    every: [16, 46],
+    most: 3,
+    /** Seconds the sea stays empty once the hunter has gone. */
+    shy: 14,
+    /** How far off they come from, and where they are forgotten. */
+    from: 58,
+    gone: 74,
+    /**
+     * For each kind: length and thickness in metres, pace at ease and afraid, how close and how wide it
+     * passes, seconds it stops to look, and seconds between its calls.
+     */
+    whale: { long: 21, girth: 2.4, speed: 2.4, flee: 4.5, pass: [13, 34], stay: 0, sings: 13 },
+    ray: { long: 6, girth: 0.8, speed: 2.2, flee: 5, pass: [7.5, 13], stay: 0, sings: 0 },
+    eel: { long: 13, girth: 0.7, speed: 1.9, flee: 4.5, pass: [7, 12], stay: 0, sings: 0 },
+    squid: { long: 8, girth: 0.9, speed: 2.4, flee: 8, pass: [7.5, 10], stay: 11, sings: 6 },
+    angler: { long: 2.6, girth: 0.9, speed: 1.3, flee: 3, pass: [6.8, 9], stay: 16, sings: 0 },
   },
   /** Suits, the diving pot, and the open sea. */
   diver: {

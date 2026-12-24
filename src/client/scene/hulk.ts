@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, exp, length, positionLocal, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { BELL } from '../../sim/canyon.ts';
-import { groundAt } from '../../sim/canyon.ts';
+import { BELL } from '../../sim/seafloor.ts';
+import { groundAt } from '../../sim/seafloor.ts';
 import { beamAt, DECKS, fromHalf, HALVES, railAt, SHIP, shipSkin, SPARS } from '../../sim/wreck.ts';
 import { DRY } from './treasure.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';

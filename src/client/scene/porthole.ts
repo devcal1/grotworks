@@ -2,10 +2,11 @@ import * as THREE from 'three/webgpu';
 import {
   abs, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
-import { GRID, tops } from '../../sim/canyon.ts';
+import { GRID, tops } from '../../sim/seafloor.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
 import type { Mount } from '../../sim/hull.ts';
 import type { Hunter } from '../../sim/hunter.ts';
+import type { Creature, Species } from '../../sim/wildlife.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -23,6 +24,8 @@ const facing = uniform(new THREE.Vector2(1, 0));
 /** How much daylight reaches this deep, and how far one can see. */
 const day = uniform(1);
 const sight = uniform(16);
+/** 1 where things have to make their own light. */
+const abyss = uniform(0);
 /** How far the sub has slid past the water: along its length, up, and sideways. */
 const slid = uniform(new THREE.Vector3());
 
@@ -35,15 +38,81 @@ const beastHere = uniform(0);
 const LONG = 17;
 let faced: { heading: number; at: number } | null = null;
 
+/**
+ * Other creatures, as a few soft balls each, stretched: enough for a shape that goes by in the dark.
+ * Places and radii are ahead, up and aside, in metres.
+ */
+interface Blob { at: [number, number, number]; r: [number, number, number]; tint: string; glow?: number; halo?: number; /** Split into arms towards its front. */ arms?: number }
+const PARTS = 5;
+const SHAPES: Record<Species, (t: number) => Blob[]> = {
+  whale: (t) => [
+    { at: [0.5, 0, 0], r: [9.6, 2.2, 2], tint: '#55666e' }, { at: [-8.4, Math.sin(t * 1.15 + 2) * 0.8, 0], r: [2.8, 0.55, 0.5], tint: '#46565e' },
+    { at: [-10.8, Math.sin(t * 1.15 + 1.4) * 1.4, 0], r: [0.9, 0.2, 3.1], tint: '#46565e' },
+    ...[-1, 1].map((s): Blob => ({ at: [3.4, -1.7 + Math.sin(t * 0.6) * 0.4, s * 3.6], r: [1.2, 0.22, 2.1], tint: '#7c8c8c' })),
+  ],
+  ray: (t) => [
+    { at: [0, 0, 0], r: [2, 0.42, 1.1], tint: '#5c7690', glow: 0.05 }, { at: [-3.6, 0, 0], r: [2, 0.05, 0.05], tint: '#5c7690' },
+    ...[-1, 1].map((s): Blob => ({ at: [-0.1, Math.sin(t * 1.7 - 1.5) * 0.75, s * 2.2], r: [1.15, 0.2, 2], tint: '#5c7690', glow: 0.07 })),
+  ],
+  eel: (t) => [0, 1, 2, 3, 4].map((i): Blob => ({ at: [5 - i * 2.5, 0, Math.sin((5 - i * 2.5) * 0.85 + t * 2.1) * (0.1 + i * 0.15)], r: [1.9, 0.5 - i * 0.07, 0.17], tint: i ? '#a9c0c8' : '#c96a78', glow: 0.07 })),
+  squid: (t) => [
+    { at: [-1.6, 0, 0], r: [2.3, 0.72, 0.72], tint: '#7d3a46', glow: 0.09 + 0.09 * Math.sin(t * 3.1) }, { at: [-3, 0, 0], r: [0.75, 0.14, 1.6], tint: '#7d3a46', glow: 0.06 },
+    { at: [2.1, Math.sin(t * 1.1) * 0.12, Math.sin(t * 0.8) * 0.15], r: [2.3, 0.72, 0.72], tint: '#8c4650', glow: 0.09 + 0.09 * Math.sin(t * 3.1 - 1.6), arms: 1 },
+    ...[-1, 1].map((s): Blob => ({ at: [0.4, 0.05, s * 0.52], r: [0.2, 0.22, 0.16], tint: '#f2e8b0', glow: 1 })),
+  ],
+  angler: (t) => [
+    { at: [0, 0, 0], r: [1.15, 0.9, 0.66], tint: '#54424a' }, { at: [-1.45, 0, Math.sin(t * 2.4) * 0.15], r: [0.5, 0.55, 0.08], tint: '#54424a' },
+    { at: [1.95, 1.05 + Math.sin(t * 0.9) * 0.07, 0], r: [0.12, 0.12, 0.12], tint: '#9dfff0', glow: 2.4 + Math.sin(t * 1.3) * 0.6, halo: 1 },
+    ...[-1, 1].map((s): Blob => ({ at: [0.86, 0.5, s * 0.4], r: [0.08, 0.08, 0.08], tint: '#e8f4d0', glow: 0.7 })),
+  ],
+};
+const NOTHING: Blob = { at: [0, -900, 0], r: [0.01, 0.01, 0.01], tint: '#000000' };
+/** The two nearest are drawn. */
+const guests = Array.from({ length: 2 }, () => ({
+  at: uniform(new THREE.Vector3(0, -900, 0)), way: uniform(new THREE.Vector2(1, 0)), here: uniform(0),
+  parts: Array.from({ length: PARTS }, () => ({ at: uniform(new THREE.Vector3()), r: uniform(new THREE.Vector3(0.01, 0.01, 0.01)), tint: uniform(new THREE.Color()), glow: uniform(0), halo: uniform(0), arms: uniform(0) })),
+}));
+/** Shoals of small fish going by: how many, which comes and goes. */
+const shoaling = uniform(0);
+
+function setGuests(c: Craft, wild: Creature[], hunted: boolean, now: number): void {
+  const near = wild.map((w) => ({ w, far: Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z) })).sort((a, b) => a.far - b.far);
+  for (const [i, g] of guests.entries()) {
+    const w = near[i]?.w;
+    g.here.value = w ? 1 : 0;
+    if (!w) continue;
+    g.at.value.set(w.x, w.y, w.z);
+    // A squid leaves tail first.
+    const turn = w.species === 'squid' && w.afraid ? -1 : 1;
+    g.way.value.set(Math.cos(w.heading) * turn, Math.sin(w.heading) * turn);
+    const blobs = SHAPES[w.species](now);
+    for (const [k, p] of g.parts.entries()) {
+      // Not all of them have so many parts.
+      const b = blobs[k] ?? NOTHING;
+      p.at.value.set(...b.at).multiplyScalar(w.size);
+      p.at.value.y += p.at.value.x * Math.sin(w.pitch);
+      p.r.value.set(...b.r).multiplyScalar(w.size);
+      p.tint.value.set(b.tint);
+      p.glow.value = b.glow ?? 0;
+      p.halo.value = b.halo ?? 0;
+      p.arms.value = b.arms ?? 0;
+    }
+  }
+  const come = hunted ? 0 : THREE.MathUtils.smoothstep(Math.sin(now * 0.047 + 1) + Math.sin(now * 0.079) * 0.8, 0.1, 0.8);
+  shoaling.value += (come - shoaling.value) * 0.02;
+}
+
 let last: { x: number; y: number; z: number; heading: number } | null = null;
 /** Move the sea past every window. */
-export function setSea(c: Craft, h: Hunter, now: number): void {
+export function setSea(c: Craft, h: Hunter, wild: Creature[], now: number): void {
+  setGuests(c, wild, h.mood !== 'away', now);
   time.value = now;
   where.value.set(c.x, c.y, c.z);
   const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
   facing.value.set(cos, sin);
-  day.value = Math.min(1, 1.35 * Math.exp(-depthOf(c) / 52));
-  sight.value = 11 + 11 * day.value;
+  day.value = Math.min(1, 1.25 * Math.exp(-depthOf(c) / 32));
+  sight.value = 13 + 12 * day.value;
+  abyss.value = THREE.MathUtils.smoothstep(depthOf(c), 50, 105);
   if (last && Math.hypot(c.x - last.x, c.z - last.z) < 5) {
     const [dx, dz] = [c.x - last.x, c.z - last.z];
     slid.value.x += dx * cos + dz * sin;
@@ -118,7 +187,7 @@ function sea(p: Mount & { radius: number }): THREE.Material {
     const up = look.y.add(wash.mul(0.22)).toVar();
     let paint: Colour = mix(color('#02060a'), color('#0a1b28'), smoothstep(-0.55, 0.0, up));
     paint = mix(paint, color('#124247'), smoothstep(-0.02, 0.34, up));
-    paint = mix(paint, color('#3b8579'), smoothstep(0.3, 0.85, up)).mul(mix(vec3(0.16, 0.2, 0.34), vec3(1), day)).toVar();
+    paint = mix(paint, color('#3b8579'), smoothstep(0.3, 0.85, up)).mul(mix(vec3(0.07, 0.1, 0.2), vec3(1), day)).toVar();
     const haze = paint.mul(1.0).toVar();
 
     // Shafts of light leaning down from the surface.
@@ -128,7 +197,7 @@ function sea(p: Mount & { radius: number }): THREE.Material {
       .add(smoothstep(0.55, 0.8, texture(noise, vec2(slant.mul(0.13).sub(time.mul(0.004)), 0.37)).r).mul(0.5));
     paint = paint.add(color('#3b867e').mul(shaft).mul(smoothstep(-0.2, 0.65, up)).mul(0.36).mul(day.mul(day)));
 
-    // The canyon itself, found by walking along the line of sight until it goes into the ground.
+    // The sea floor itself, found by walking along the line of sight until it goes into the ground.
     const swing = (v: Colour): Colour => vec3(v.x.mul(facing.x).sub(v.z.mul(facing.y)), v.y, v.x.mul(facing.y).add(v.z.mul(facing.x)));
     const from = swing(upright(positionWorld.sub(vec3(MIDDLE.x, MIDDLE.y, MIDDLE.z)))).add(where).toVar();
     const ray = swing(look).toVar();
@@ -157,6 +226,55 @@ function sea(p: Mount & { radius: number }): THREE.Material {
     const light = color('#4d9c98').mul(normal.y.mul(0.6).add(0.4)).mul(day).mul(1.5).add(color('#ffcf94').mul(lamp).mul(0.6));
     const seen = exp(reach.div(sight).pow(1.5).negate()).mul(smoothstep(0.9, 0.3, gap));
     paint = mix(paint, stone.mul(light).mul(1.7), seen).toVar();
+
+    // Pinpricks of living light on the rock, in patches, where no day comes.
+    const colony = texture(noise, spot.xz.mul(0.018).add(spot.y.mul(0.011))).level(float(0)).r;
+    const buds = smoothstep(0.2, 0.04, texture(noise, vec2(along.mul(0.62), spot.y.mul(0.7).add(spot.z.mul(0.2)))).level(float(0)).g).mul(smoothstep(0.45, 0.6, texture(noise, vec2(spot.y.mul(0.11), along.mul(0.13))).level(float(0)).b));
+    paint = paint.add(mix(color('#23d6dc'), color('#8a63ff'), smoothstep(0.35, 0.65, lumps.r)).mul(buds).mul(smoothstep(0.42, 0.6, colony)).mul(abyss)
+      .mul(exp(reach.div(sight.mul(1.5)).negate())).mul(smoothstep(0.9, 0.3, gap)).mul(sin(time.mul(0.8).add(colony.mul(60))).mul(0.25).add(0.75)).mul(0.85)).toVar();
+
+    // A shoal: small fish in the middle distance, all going one way.
+    const fish = (metres: number, cell: number, pace: number): Colour => {
+      const q = at(metres).add(past).add(vec2(time.mul(pace), sin(time.mul(0.3).add(metres)).mul(0.5))).toVar();
+      const crowd = smoothstep(0.56, 0.7, texture(noise, q.mul(vec2(0.021, 0.045))).level(float(0)).r);
+      // Each column of the shoal rides higher or lower than the next, so that no rows show.
+      const u0 = q.div(cell);
+      const u = vec2(u0.x, u0.y.add(hash(vec2(floor(u0.x), metres)).x.mul(3)).add(sin(q.x.mul(0.7).add(time)).mul(0.2))).toVar();
+      const luck = hash(floor(u).add(metres * 5)).toVar();
+      const v = fract(u).sub(luck.mul(0.44).add(0.28)).mul(vec2(-Math.sign(pace), 1)).toVar();
+      const trunk = smoothstep(0.17, 0.12, length(v.mul(vec2(1, 2.9))));
+      const tail = smoothstep(0.03, 0.0, abs(v.y).sub(v.x.negate().sub(0.13).mul(0.75))).mul(smoothstep(-0.27, -0.24, v.x)).mul(smoothstep(-0.12, -0.15, v.x));
+      const turn = sin(time.mul(luck.x.add(1.2)).add(luck.y.mul(40)).add(q.x)).mul(0.5).add(0.5).pow(3);
+      return mix(color('#6f9a98'), color('#e2d3a0'), turn).mul(trunk.max(tail)).mul(crowd).mul(smoothstep(0.5, 0.56, hash(luck.mul(91)).x)).mul(turn.mul(0.7).add(0.3))
+        .mul(day.mul(0.5).add(0.22)).mul(smoothstep(metres - 0.5, metres + 1, reach)).mul(shoaling);
+    };
+    paint = paint.add(fish(4.2, 0.5, 0.9)).add(fish(7, 0.8, -0.7).mul(0.7)).toVar();
+
+    // Whatever else is passing: seen by the light of the windows, or its own, or as a darkness.
+    for (const g of guests) {
+      const into = (v: Colour): Colour => vec3(v.x.mul(g.way.x).add(v.z.mul(g.way.y)), v.y, v.z.mul(g.way.x).sub(v.x.mul(g.way.y)));
+      const [eyeAt, line] = [into(from.sub(g.at)).toVar(), into(ray).toVar()];
+      for (const b of g.parts) {
+        const [o, d] = [eyeAt.sub(b.at).div(b.r).toVar(), line.div(b.r).toVar()];
+        // Where the line of sight comes nearest the middle of the ball, in the ball's own measure.
+        const t = o.dot(d).negate().div(d.dot(d)).toVar();
+        const near = o.add(d.mul(t)).toVar();
+        const m = length(near).toVar();
+        const seen = g.here.mul(smoothstep(0.4, 1.2, t)).mul(smoothstep(reach.add(1), reach, t)).toVar();
+        // Gaps between arms, widening and wandering towards their tips.
+        const tips = near.x.mul(0.5).add(0.5).clamp(0, 1);
+        const gaps = sin(near.y.mul(8).add(near.z.mul(6)).add(sin(near.x.mul(3.5).sub(time.mul(1.3))).mul(1.5))).mul(0.5).add(0.5);
+        const solid = smoothstep(1.08, 0.86, m).mul(mix(float(1), smoothstep(tips.mul(0.75), tips.mul(0.75).add(0.2), gaps), b.arms)).mul(seen).toVar();
+        const round = m.mul(m).oneMinus().max(0).sqrt();
+        const lamp = float(3).div(t.mul(t).mul(0.012).add(1));
+        const mottled = texture(noise, near.xz.mul(0.24).add(near.y.mul(0.1))).level(float(0)).a.add(0.45);
+        const flesh = b.tint.mul(mottled).mul(round.mul(0.75).add(0.25)).mul(vec3(1, 0.82, 0.62).mul(lamp).mul(0.42).add(vec3(0.3, 0.62, 0.66).mul(near.y.mul(0.4).add(0.6)).mul(day.mul(1.6).add(0.05))));
+        const fade = exp(t.div(sight.mul(1.5)).pow(2).negate());
+        paint = mix(paint, mix(haze.mul(0.35), flesh, fade), solid.mul(fade.mul(0.5).add(0.45)));
+        const halo = exp(m.sub(1).max(0).mul(-0.42)).mul(b.halo).mul(0.16).add(exp(m.sub(1).max(0).mul(-0.1)).mul(b.halo).mul(0.035));
+        paint = paint.add(b.tint.mul(b.glow).mul(solid.mul(round.mul(0.7).add(0.3)).add(halo.mul(seen))).mul(exp(t.div(sight.mul(1.4)).negate()))).toVar();
+      }
+    }
 
     // The hunter: a long shape between us and what light there is. Never lit enough to be sure of.
     const back = vec3(beastWay.x.negate(), 0, beastWay.y.negate());

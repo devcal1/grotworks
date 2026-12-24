@@ -1,5 +1,5 @@
 /**
- * The wreck at the canyon's end: a timber ship broken in two on a shelf. Its shape is one function,
+ * The wreck at the road's end: a timber ship broken in two on a shelf. Its shape is one function,
  * which the browser boards over and the simulation bumps into, so what looks solid is.
  * Places along a half are `u`, metres from the ship's middle towards its bow, and `v`, metres round
  * its hull from one rail, under the keel, to the other.
@@ -19,16 +19,16 @@ interface Half {
 export const SHIP = { long: 16, half: 4.3, tall: 5.4, girth: 16 };
 export const HALVES: Half[] = [
   {
-    name: 'stern', u0: -14.5, u1: -1.5, x: 598, y: -98.9, z: 112, heading: 0.12, roll: 0.2, pitch: 0,
+    name: 'stern', u0: -14.5, u1: -1.5, x: 598, y: -158.9, z: 112, heading: 0.12, roll: 0.2, pitch: 0,
     holes: [{ u0: -10.5, u1: -7.6, v0: 1.6, v1: 4.4 }, { u0: -4.4, u1: -1.5, v0: 0, v1: 3.4 }, { u0: -6, u1: -3.6, v0: 11.4, v1: 13.6 }, { u0: -3, u1: -1.5, v0: 13.6, v1: 16 }],
   },
   {
-    name: 'bow', u0: 2.2, u1: 14.8, x: 602, y: -99.2, z: 113.5, heading: 0.42, roll: -0.34, pitch: -0.06,
+    name: 'bow', u0: 2.2, u1: 14.8, x: 602, y: -159.2, z: 113.5, heading: 0.42, roll: -0.34, pitch: -0.06,
     holes: [{ u0: 2.2, u1: 5, v0: 0, v1: 2.6 }, { u0: 6.4, u1: 9.4, v0: 10.8, v1: 13.8 }, { u0: 2.2, u1: 4, v0: 12.6, v1: 16 }],
   },
 ];
 /** Its middle, and a distance nothing of it lies beyond. */
-export const WRECK = { x: 600, y: -96, z: 113, reach: 21 };
+export const WRECK = { x: 600, y: -156, z: 113, reach: 21 };
 
 /** A place in a half's own axes (along, up from the keel, towards starboard) as a place in the world. */
 export function fromHalf(h: Half, along: number, up: number, aside: number): Place {
@@ -60,7 +60,7 @@ export const DECKS: { half: number; u0: number; u1: number; up: number }[] = [
 ];
 /** Fallen spars: from, to, and how thick. The first reaches out over the trench. */
 export const SPARS: [Place, Place, number][] = [
-  [{ x: 603, y: -97, z: 116 }, { x: 611, y: -96.4, z: 139 }, 0.32],
+  [{ x: 603, y: -157, z: 116 }, { x: 611, y: -156.4, z: 139 }, 0.32],
   [fromHalf(HALVES[0]!, -8.2, 0.5, 0), fromHalf(HALVES[0]!, -9.4, 9.2, 0.4), 0.3],
   [fromHalf(HALVES[1]!, 14, 5.6, 0), fromHalf(HALVES[1]!, 20, 7.6, 0), 0.22],
 ];

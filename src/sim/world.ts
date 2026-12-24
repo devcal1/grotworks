@@ -4,6 +4,7 @@ import { findSpot, inflow, inJet, type Leak, type Patch, spotOn } from './damage
 import { Director } from './director.ts';
 import { outOf } from './hull.ts';
 import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
+import { type Creature, Wildlife } from './wildlife.ts';
 import { type Level, LOW, POT, SUB } from './level.ts';
 import { BURNT, canCarry, hurl, laid, type Loose, SHAPE, stepLoose } from './loose.ts';
 import { aboard, canLeave, LOCK_STEPS, splash, WAIST } from './diving.ts';
@@ -88,6 +89,8 @@ export interface Sub extends Flooding {
   /** Where the hull is about to give, while it creaks. */
   omen: { x: number; y: number; z: number } | null;
   hunter: Hunter;
+  /** Whatever else is near. */
+  wild: Creature[];
   /** Air in each diving suit, 0 to 1. */
   suits: number[];
   trip: Trip;
@@ -149,6 +152,9 @@ export class World {
   mortal = true;
   /** Turn off to keep the hunter where it is. For tests and pictures. */
   prowling = true;
+  /** Turn off to keep other creatures away. For tests and pictures. */
+  teeming = true;
+  wildlife: Wildlife;
   air = 1;
   dive = 1;
   loss: Loss | null = null;
@@ -197,6 +203,7 @@ export class World {
     this.random = random;
     this.repair = repair;
     this.prowler = new Prowler(random);
+    this.wildlife = new Wildlife(random);
     this.open = level.hatches.map(() => true);
     this.volumes = level.rooms.map(() => 0);
     this.suits = level.pegs.map(() => 1);
@@ -237,6 +244,7 @@ export class World {
       craft: this.craftSent(),
       omen: this.omen && { x: round(this.omen.x), y: round(this.omen.y), z: round(this.omen.z) },
       hunter: this.hunterSent(),
+      wild: this.wildlife.all.map((w) => ({ ...w, x: round(w.x, 100), y: round(w.y, 100), z: round(w.z, 100), heading: round(w.heading), pitch: round(w.pitch, 100), size: round(w.size, 100) })),
       suits: this.suits.map((s) => round(s)),
       trip: this.tripSent(),
       dials: this.dials,
@@ -561,6 +569,7 @@ export class World {
     this.deepest = 0;
     this.omen = null;
     this.prowler = new Prowler(this.random);
+    this.wildlife = new Wildlife(this.random);
     this.director = new Director();
     this.racket = this.knockRest = 0;
     this.open.fill(true);
@@ -637,12 +646,13 @@ export class World {
     const engine = power * (N.idle + N.engine * Math.abs(c.throttle)) + (c.running ? N.roar * Math.max(0, (c.fire - TUNING.craft.roarAt) / (1 - TUNING.craft.roarAt)) : 0);
     const now = engine + this.bustle + this.racket;
     c.noise += (now - c.noise) * (1 - Math.exp(-4 * STEP));
-    if (this.tick % 10 === 0) c.heard = listen(c, this.hunter);
+    if (this.tick % 10 === 0) c.heard = listen(c, this.hunter, this.wildlife.all);
   }
 
   /** The hunter, and the pacing of trouble as a whole. */
   private stepHunter(): void {
     this.director.step(this.leaks, this.volumes.reduce((sum, v) => sum + v, 0), this.hunter.mood, this.random, this.dials.hunter);
+    if (this.teeming) this.wildlife.step(this.craft, this.hunter, [...this.players.values()].filter((p) => p.out && !p.dead).map((p) => ({ id: p.id, x: p.x, y: p.y + WAIST, z: p.z })));
     if (!this.prowling) return;
     const { craft, hunter } = this;
     const { id } = hunter.call;
@@ -962,7 +972,7 @@ export class World {
   ping(): boolean {
     const { craft } = this;
     if (craft.ping && craft.ping.age < TUNING.sonar.restSeconds) return false;
-    craft.ping = sendPing(craft, this.hunter);
+    craft.ping = sendPing(craft, this.hunter, this.wildlife.all);
     this.racket += TUNING.noise.ping;
     return true;
   }

@@ -68,7 +68,7 @@ export class Works {
     this.flywheel.position.set(level.flywheel.x - 0.04, level.flywheel.y - 0.14, level.flywheel.z);
     this.group.add(this.flywheel);
 
-    const deepest = 200;
+    const deepest = 250;
     // The pilot's dials hang from a beam over the great window.
     const { x: pilot } = level.posts.find((p) => p.kind === 'helm')!;
     const bow = pilot + 1.45;
@@ -78,7 +78,7 @@ export class Works {
     for (const z of [-0.66, 0.66]) board.block([bow + 0.03, 2.1, z - 0.04], [bow + 0.1, level.rooms[0]!.ceiling, z + 0.04], '#33323a', IRON);
     for (const z of [-0.66, 0.4, 0.66]) for (const y of [1.75, 2.01]) board.shape(new THREE.SphereGeometry(0.016, 8, 6), place(bow + 0.015, y, z), '#8f6330', BRASS, 0.7);
     this.group.add(mesh(board));
-    this.depth = new Dial(assets, painted, 0.2, { title: 'DEPTH', marks: [0, 50, 100, 150, 200], most: deepest, red: TUNING.craft.crushDepth });
+    this.depth = new Dial(assets, painted, 0.2, { title: 'DEPTH', marks: [0, 50, 100, 150, 200, 250], most: deepest, red: TUNING.craft.crushDepth });
     this.depth.group.position.set(bow - 0.02, 1.86, -0.39);
     const compass = (radius: number) => new Dial(assets, painted, radius, { title: '', marks: [], most: 1, compass: true });
     this.compasses = [compass(0.19), compass(0.25), compass(0.22)];
@@ -131,7 +131,7 @@ export class Works {
     const [front, up] = [lx - 0.32, ly + 1.4];
     stands.block([front - 0.08, up - 0.24, lz - 0.46], [front - 0.02, up + 0.24, lz + 0.44], '#6b5642');
     for (const z of [lz - 0.4, lz + 0.38]) stands.block([front - 0.1, ly, z - 0.035], [front - 0.03, up + 0.3, z + 0.035], '#33323a', IRON);
-    this.below = new Dial(assets, painted, 0.18, { title: 'DEPTH', marks: [0, 50, 100, 150, 200], most: deepest, red: TUNING.craft.crushDepth });
+    this.below = new Dial(assets, painted, 0.18, { title: 'DEPTH', marks: [0, 50, 100, 150, 200, 250], most: deepest, red: TUNING.craft.crushDepth });
     this.below.group.position.set(front + 0.03, up, lz - 0.22);
     this.bottom = new Dial(assets, painted, 0.17, { title: 'UNDER KEEL', marks: [0, 10, 20, 30, 40], most: 40 });
     this.bottom.group.position.set(front + 0.03, up, lz + 0.22);
@@ -289,6 +289,8 @@ const BEAST: Partial<Record<Craft['heard'][number]['kind'], { tint: string; puls
   hunting: { tint: '255,32,20', pulse: (t) => (Math.sin(t * 19) > -0.2 ? 1 : 0.35) },
   // Off after somebody outside: a sickly green that throbs like a pulse.
   stalking: { tint: '170,255,70', pulse: (t) => Math.max(0.15, Math.sin(t * 7)) * (0.6 + 0.4 * Math.sin(t * 1.7)) },
+  // Not the hunter at all: a whale, slow and sea-green.
+  song: { tint: '90,235,190', pulse: (t) => 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.7)) },
   losing: { tint: '90,130,255', pulse: (t) => 1 - ((t * 0.3) % 1) * 0.85 },
 };
 
@@ -395,6 +397,20 @@ class Scope {
           c.arc(px, py, size * 0.62, 0, Math.PI * 2);
           c.stroke();
         }
+      }
+    }
+    // Living things: soft and green, longer for longer ones, and swimming on a little as they fade.
+    for (const [i, w] of (ping?.life ?? []).entries()) {
+      const glow = 1 - (ping!.age - Math.hypot(w.x - ping!.x, w.z - ping!.z) / speed) / 5;
+      if (glow <= 0 || glow > 1) continue;
+      const at = fromSub(craft, { ...w, y: craft.y });
+      const [px, py] = [(at.aside / range) * R, (-at.ahead / range) * R];
+      const size = 6 + w.size * 0.75;
+      for (const [grow, bright] of [[1.7, 0.16], [1, 0.4]] as const) {
+        c.fillStyle = `rgba(120,255,170,${glow * bright})`;
+        c.beginPath();
+        c.ellipse(px, py, size * grow, size * grow * 0.4, i * 1.9 + ping!.id + (1 - glow) * 0.7, 0, Math.PI * 2);
+        c.fill();
       }
     }
     // Something that is not rock: one long pale smear, where it was when the ping reached it.

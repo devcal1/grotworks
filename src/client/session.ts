@@ -354,6 +354,10 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     crank: mix(a.crank, b.crank),
     craft: blendCraft(a, b, t),
     hunter: blendHunter(a, b, t),
+    wild: b.wild.map((w) => {
+      const was = a.wild.find((o) => o.id === w.id);
+      return was ? { ...w, x: mix(was.x, w.x), y: mix(was.y, w.y), z: mix(was.z, w.z), heading: mix(was.heading, w.heading), pitch: mix(was.pitch, w.pitch) } : w;
+    }),
     trip: blendTrip(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;

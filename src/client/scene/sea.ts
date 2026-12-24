@@ -12,11 +12,12 @@ type Vec = THREE.Node<'vec3'>;
 
 /** Colours of the water by depth: looking up, ahead and down. Teal, then blue and violet, then almost nothing. */
 const TONES = ([
-  [4, '#8accb8', '#19797f', '#073443'],
-  [22, '#4a9690', '#0f5366', '#051d30'],
-  [45, '#2f5f9c', '#152f68', '#070f2c'],
-  [80, '#171c52', '#0a0e30', '#030411'],
-  [125, '#080a20', '#03040f', '#010106'],
+  [4, '#7cc2b2', '#146a74', '#052a3a'],
+  [18, '#37837f', '#0a4356', '#031626'],
+  [40, '#1f4c80', '#0c2350', '#040a20'],
+  [72, '#10183f', '#060a24', '#02030c'],
+  [120, '#070a1e', '#02030c', '#010105'],
+  [200, '#03040d', '#010106', '#000002'],
 ] as const).map(([depth, ...c]) => ({ depth, colours: c.map((hex) => new THREE.Color(hex)) }));
 
 export const seaTime = uniform(0);
@@ -76,8 +77,8 @@ export function setWater(c: Pick<Pose, 'x' | 'y' | 'z' | 'heading'>, eye: number
   const [a, b] = [TONES[i - 1]!, TONES[i]!];
   const t = THREE.MathUtils.clamp((depth - a.depth) / (b.depth - a.depth), 0, 1);
   for (const [n, into] of [over, ahead, below].entries()) into.value.lerpColors(a.colours[n]!, b.colours[n]!, t);
-  daylight.value = Math.min(1, 1.25 * Math.exp(-depth / 34));
-  const thick = THREE.MathUtils.smoothstep(depth, 10, 130);
+  daylight.value = Math.min(1, 1.25 * Math.exp(-depth / 26));
+  const thick = THREE.MathUtils.smoothstep(depth, 10, 170);
   loss.value.set(0.105, 0.052, 0.046).multiplyScalar(1 + thick * 0.55);
   // The hull's middle is not where goblins' heights are counted from.
   where.value.set(c.x, c.y - HULL.axis, c.z);

@@ -19,7 +19,7 @@ export function crewTests(size: number): void {
     assert.ok(crew.world.air > 0.1, `${crew.world.air} air left`);
   });
 
-  test(`${size} goblins get through the canyon by sonar alone`, () => {
+  test(`${size} goblins cross the sea by sonar alone`, () => {
     const crew = new Crew(size, 'sailing', 33);
     crew.play(12 * 60);
     assert.equal(crew.world.loss, null);

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { SALVAGE } from '../src/sim/salvage.ts';
 import { Salvors, SHELF, TRENCH } from './salvors.ts';
 
-/** Out of the dock, through the canyon, a hold full of salvage, and home. */
+/** Out of the dock, across the sea, a hold full of salvage, and home. */
 export function finishes(size: number): void {
   test(`${size} goblins finish a dive`, () => {
     const crew = new Salvors(size, 33, { stops: [SHELF, TRENCH], job: 2 });

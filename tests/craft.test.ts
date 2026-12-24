@@ -1,7 +1,7 @@
 /** The sub under way: its controls, the rock, the sonar, and what the sea hears. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groundAt, MARKS } from '../src/sim/canyon.ts';
+import { groundAt, MARKS, stacks } from '../src/sim/seafloor.ts';
 import { sendPing } from '../src/sim/craft.ts';
 import { LOW, MID, SUB } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
@@ -122,8 +122,9 @@ test('hitting rock never puts the hull inside it, and a hard knock springs a lea
   const { craft } = w;
   w.leaking = true;
   Object.assign(w, { nextLeak: 1e9 });
-  // Straight across the canyon.
-  Object.assign(craft, { moored: false, throttle: 1, heading: Math.PI / 2, y: -34 });
+  // Straight at the first pillar of rock.
+  const rock = stacks()[0]!;
+  Object.assign(craft, { moored: false, throttle: 1, heading: Math.PI / 2, x: rock.x, z: rock.z - 45, y: rock.top - 12 });
   let floored = false;
   for (let i = 0; i < 40 && !w.leaks.length; i++) { run(w, 0.5); floored ||= p.down > 0; }
   assert.ok(craft.jolt.hard > TUNING.craft.leakAt);
@@ -135,15 +136,15 @@ test('hitting rock never puts the hull inside it, and a hard knock springs a lea
   assert.ok(craft.noise > 0.3, 'and it was loud');
 });
 
-test('a ping shows the canyon walls and is loud; the bell is heard only when the sub is quiet', () => {
+test('a ping shows rock and open water, and is loud; the bell is heard only when the sub is quiet', () => {
   const w = quiet();
   w.addPlayer();
   const { craft } = w;
-  const { echoes, under } = sendPing(craft);
-  const [ahead, right, left] = [echoes[0]!, echoes[24]!, echoes[72]!];
-  assert.ok(right > 15 && right < 40 && left > 15 && left < 40, `${right} ${left}`);
-  assert.ok(ahead === 0 || ahead > 60, `${ahead}`);
-  assert.ok(under > 5 && under < 25, `${under}`);
+  const rock = stacks()[0]!;
+  const { echoes, under } = sendPing({ ...craft, x: rock.x, z: rock.z + 40, y: rock.top - 14, heading: -Math.PI / 2 });
+  assert.ok(echoes[0]! > 20 && echoes[0]! < 40, `${echoes[0]} m to the rock ahead`);
+  assert.ok(echoes.filter((e) => e === 0).length > 48, 'and open water most of the way round');
+  assert.ok(under > 5 && under < 45, `${under}`);
   run(w, 2);
   const before = craft.noise;
   assert.ok(w.ping());
@@ -151,7 +152,7 @@ test('a ping shows the canyon walls and is loud; the bell is heard only when the
   run(w, 0.6);
   assert.ok(craft.noise > before + 0.3);
 
-  Object.assign(craft, MARKS.at(-30)!, { y: -110, throttle: 1, moored: true });
+  Object.assign(craft, MARKS.at(-30)!, { y: -170, throttle: 1, moored: true });
   run(w, 15);
   const loud = craft.heard.find((h) => h.kind === 'bell')?.loud ?? 0;
   craft.running = false;
@@ -189,6 +190,6 @@ test('a strained hull leaks more often, and always creaks first', () => {
     }
     return count;
   };
-  const [shallow, deep] = [leaks(-20), leaks(-150)];
+  const [shallow, deep] = [leaks(-20), leaks(-215)];
   assert.ok(deep > shallow * 1.8, `${shallow} shallow, ${deep} deep`);
 });

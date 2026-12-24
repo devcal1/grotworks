@@ -5,7 +5,7 @@
  * makes noise too, and is a good deal easier to swallow: it stalks, calls, and lunges.
  */
 import { TUNING } from '../tuning.ts';
-import { clearance, groundAt, MARKS, nearest } from './canyon.ts';
+import { clearance, groundAt } from './seafloor.ts';
 import type { Craft, Strike } from './craft.ts';
 import { HULL } from './hull.ts';
 import { STEP } from './movement.ts';
@@ -107,8 +107,6 @@ export class Prowler {
   private touched = false;
   /** Where it gathers itself before a charge: a direction in the world, and how far out. */
   private run = { x: 1, z: 0, far: 0 };
-  /** Which way along the canyon it goes when it leaves. */
-  private exit = 1;
 
   constructor(random: () => number) {
     this.random = random;
@@ -237,15 +235,19 @@ export class Prowler {
     if (mood === 'losing') this.begin('leave');
   }
 
-  /** Out of the dark, some way along the canyon. */
+  /** Out of the dark, from any side with room for it. */
   private arrive(c: Craft): void {
     const h = this.is;
-    const { index } = nearest(c.x, c.z);
-    const steps = Math.round(H.arriveFrom / 5);
-    const ways = [1, -1].filter((w) => MARKS[index + w * steps]);
-    this.exit = ways[Math.floor(this.random() * ways.length)] ?? 1;
-    const m = MARKS[index + this.exit * steps] ?? MARKS.at(-1)!;
-    Object.assign(h, { x: m.x, z: m.z, y: Math.max(c.y, groundAt(m.x, m.z) + 6), vx: 0, vy: 0, vz: 0, heading: Math.atan2(c.z - m.z, c.x - m.x), interest: Math.max(h.interest, H.comeAt) });
+    let best = -Infinity;
+    for (let i = 0; i < 6; i++) {
+      const way = this.random() * Math.PI * 2;
+      const [x, z] = [c.x + Math.cos(way) * H.arriveFrom, c.z + Math.sin(way) * H.arriveFrom];
+      const room = Math.min(12, c.y - groundAt(x, z));
+      if (room <= best) continue;
+      best = room;
+      Object.assign(h, { x, z, y: Math.max(c.y, groundAt(x, z) + 6), heading: way + Math.PI });
+    }
+    Object.assign(h, { vx: 0, vy: 0, vz: 0, interest: Math.max(h.interest, H.comeAt) });
     this.feel('curious');
     this.begin('come');
   }
@@ -311,18 +313,13 @@ export class Prowler {
     switch (h.act) {
       case 'come': {
         if (far < H.closeBy) this.next(c);
-        else this.along(nearest(c.x, c.z).index, c.y, H.speed.come);
+        else this.travel(Math.atan2(c.z - h.z, c.x - h.x), c.y, H.speed.come);
         return null;
       }
       case 'leave': {
         // Casts about for a while before giving up.
         if (this.spent < H.lingerSeconds) this.circle(c, 1.25, H.speed.curious);
-        else {
-          const here = nearest(h.x, h.z).index;
-          const sub = nearest(c.x, c.z).index;
-          if (Math.abs(here - sub) > 3) this.exit = Math.sign(here - sub);
-          this.along(Math.max(0, Math.min(MARKS.length - 1, here + this.exit * 8)), h.y, H.speed.come);
-        }
+        else this.travel(Math.atan2(h.z - c.z, h.x - c.x), h.y, H.speed.come);
         return null;
       }
       case 'circle':
@@ -387,7 +384,7 @@ export class Prowler {
     const [long, across] = [H.circle[0]! * wide, H.circle[1]! * wide];
     this.angle += (this.spin * speed * STEP) / ((long + across) / 2);
     let to: Place = c;
-    // Closer in where the canyon is narrow.
+    // Closer in where rock is close.
     for (let k = 1; k > 0.45; k -= 0.1) {
       to = inWorld(c, { ahead: Math.cos(this.angle) * Math.max(17, long * k), up: Math.sin(this.angle * 1.7) * 2.5, aside: Math.sin(this.angle) * Math.max(HULL.radius + H.girth + 1.5, across * k) });
       if (groundAt(to.x, to.z) < to.y - H.girth - 1) break;
@@ -395,11 +392,16 @@ export class Prowler {
     this.swim(to, speed * 1.25, 1.6, c);
   }
 
-  /** Follow the middle of the canyon towards one of its marks. */
-  private along(goal: number, y: number, speed: number): void {
-    const { index } = nearest(this.is.x, this.is.z);
-    const m = MARKS[index + Math.max(-3, Math.min(3, goal - index))]!;
-    this.swim({ x: m.x, y: Math.max(y, groundAt(m.x, m.z) + 5), z: m.z }, speed, 1.2);
+  /** Across open country: as near to the wanted way as the rock allows, and over whatever is low. */
+  private travel(way: number, y: number, speed: number): void {
+    const h = this.is;
+    let go = way;
+    for (let k = 0; k < 13; k++) {
+      go = way + Math.ceil(k / 2) * (k % 2 ? 1 : -1) * 0.25;
+      if ([6, 12, 18, 24].every((far) => groundAt(h.x + Math.cos(go) * far, h.z + Math.sin(go) * far) < Math.max(y, h.y) + far * 0.3)) break;
+    }
+    const to = { x: h.x + Math.cos(go) * 12, z: h.z + Math.sin(go) * 12 };
+    this.swim({ ...to, y: Math.max(y, groundAt(to.x, to.z) + 5, groundAt(h.x, h.z) + 5) }, speed, 1.2);
   }
 
   /** Swim towards a place, which may be moving with the sub, without going into rock or through the hull. */

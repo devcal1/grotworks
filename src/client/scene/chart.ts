@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { texture, vec3 } from 'three/tsl';
-import { BELL, MARKS, START } from '../../sim/canyon.ts';
+import { BELL, landAt, MARKS, RIFTS, START } from '../../sim/seafloor.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 
@@ -14,7 +14,7 @@ const down = (z: number) => (z - NORTH) * SCALE;
 const INK = '#2b1a10';
 
 /**
- * The sonar operator's chart: an old survey of the canyon, roughly right, which every ping inks in
+ * The sonar operator's chart: an old survey of the sea floor, roughly right, which every ping inks in
  * properly. A brass arrow shows the sub. The survey leaves out the rocks that stand in the way.
  */
 export class Chart {
@@ -111,28 +111,55 @@ function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number): void
 function drawSurvey(c: CanvasRenderingContext2D): void {
   c.fillStyle = '#cdb98a';
   c.fillRect(0, 0, WIDE, HIGH);
-  // Land is hatched; the canyon is left bare.
-  c.strokeStyle = '#7d633f66';
+  // Washes of colour by depth, with a line every twenty metres, as somebody once sounded it.
+  const fine = 2;
+  const wash = c.createImageData(WIDE / fine, HIGH / fine);
+  const depths = new Float32Array(wash.width * wash.height);
+  for (let j = 0; j < wash.height; j++) for (let i = 0; i < wash.width; i++) depths[j * wash.width + i] = -landAt(EAST.from + (i * fine) / SCALE, NORTH + (j * fine) / SCALE);
+  const [light, dark] = [[205, 196, 150], [104, 138, 134]] as const;
+  for (let j = 0; j < wash.height; j++) for (let i = 0; i < wash.width; i++) {
+    const at = j * wash.width + i;
+    const deep = Math.min(1, Math.max(0, (depths[at]! - 40) / 170));
+    const band = (n: number) => Math.floor(depths[n]! / 20);
+    const line = (i && band(at) !== band(at - 1)) || (j && band(at) !== band(at - wash.width)) ? 0.72 : 1;
+    for (let k = 0; k < 3; k++) wash.data[at * 4 + k] = (light[k]! + (dark[k]! - light[k]!) * deep) * line;
+    wash.data[at * 4 + 3] = 255;
+  }
+  const small = document.createElement('canvas');
+  [small.width, small.height] = [wash.width, wash.height];
+  small.getContext('2d')!.putImageData(wash, 0, 0);
+  c.imageSmoothingEnabled = true;
+  c.drawImage(small, 0, 0, WIDE, HIGH);
+  // The way somebody went before, and came back from.
+  c.strokeStyle = '#5a3a2288';
+  c.lineWidth = 3;
+  c.setLineDash([12, 10]);
+  c.beginPath();
+  for (const m of MARKS) if (m.x >= START.x) c.lineTo(across(m.x), down(m.z));
+  c.stroke();
+  c.setLineDash([]);
+  // Rifts are hatched across, as ditches are.
   c.lineWidth = 2;
-  for (let x = -HIGH; x < WIDE; x += 13) {
+  c.strokeStyle = '#2b1a10aa';
+  for (const r of RIFTS) for (let u = -r.long / 2 + 8; u < r.long / 2 - 8; u += 5) {
+    const v = -Math.sin(u / 11) * 4;
+    const at = (w: number) => [across(r.x + Math.cos(r.way) * u - Math.sin(r.way) * w), down(r.z + Math.sin(r.way) * u + Math.cos(r.way) * w)] as const;
     c.beginPath();
-    c.moveTo(x, HIGH);
-    c.lineTo(x + HIGH, 0);
+    c.moveTo(...at(v - 4));
+    c.lineTo(...at(v + 4));
     c.stroke();
   }
-  const wobble = (i: number, k: number) => Math.sin(i * 0.9 + k) * 2.5 + Math.sin(i * 0.37 + k * 3) * 3.5;
-  const bank = (side: number) => MARKS.map((m, i) => [across(m.x - m.dz * side * (m.half + wobble(i, side))), down(m.z + m.dx * side * (m.half + wobble(i, side)))] as const);
-  const shore = [...bank(1), ...bank(-1).reverse()];
-  c.beginPath();
-  for (const [x, y] of shore) c.lineTo(x, y);
-  c.closePath();
-  const water = c.createLinearGradient(0, 0, WIDE, 0);
-  water.addColorStop(0, '#b9c3a0');
-  water.addColorStop(1, '#7f9c93');
-  c.fillStyle = water;
-  c.fill();
+  // Something with coils, drawn by a steady hand.
   c.strokeStyle = INK;
-  c.lineWidth = 3.5;
+  c.lineWidth = 3;
+  for (let i = 0; i < 4; i++) {
+    c.beginPath();
+    c.arc(700 + i * 27, 452, 13 - i * 1.7, Math.PI, 0);
+    c.stroke();
+  }
+  c.beginPath();
+  c.moveTo(687, 452); c.quadraticCurveTo(684, 424, 668, 428); c.quadraticCurveTo(655, 432, 660, 440); c.lineTo(676, 440);
+  c.moveTo(671, 433); c.lineTo(672, 433);
   c.stroke();
 
   c.fillStyle = INK;
@@ -141,8 +168,10 @@ function drawSurvey(c: CanvasRenderingContext2D): void {
   c.font = 'italic 700 21px Georgia, serif';
   for (let i = 12; i < MARKS.length - 12; i += 21) {
     const m = MARKS[i]!;
-    c.fillText(String(Math.round(-m.floor / 5) * 5), across(m.x), down(m.z));
+    c.fillText(String(Math.round(-m.floor / 5) * 5), across(m.x), down(m.z) + 17);
   }
+  c.font = 'italic 700 23px Georgia, serif';
+  c.fillText('we are not alone', 742, 482);
   c.font = '700 27px Georgia, serif';
   c.fillText('HOME', across(START.x), down(START.z) - 56);
   c.fillText('THE BELL', across(BELL.x) - 6, down(BELL.z) - 104);

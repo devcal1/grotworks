@@ -21,7 +21,8 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boole
   { key: 'steer', words: 'One of you takes the wheel, in the bow. Another works the sonar, at the very top of the ladder aft.', when: (_, me) => me.post < 0 && !me.out },
   { key: 'ballast', words: 'The lever beside the engine takes the sub up and down. Somebody has to hold it there.', when: ({ craft }) => craft.fire > 0.2 && !craft.moored },
   { key: 'throw', words: 'Anything lying about can be picked up with E and thrown with a click. Wood also burns.', when: ({ craft }, me) => craft.fire > 0.2 && me.post < 0 && !me.out },
-  { key: 'bell', words: 'Follow the bell on the sonar down the canyon. Silent water means nothing has heard you yet.', when: ({ craft }) => !!craft.ping },
+  { key: 'alone', words: 'You are not alone down here. Most of them mean no harm.', when: ({ wild, craft }) => wild.some((w) => Math.hypot(w.x - craft.x, w.y - craft.y, w.z - craft.z) < 20) },
+  { key: 'bell', words: 'Follow the bell on the sonar across the open sea. Silent water means nothing has heard you yet.', when: ({ craft }) => !!craft.ping },
 ];
 const STAYS = 11_000;
 const REST = 2500;
