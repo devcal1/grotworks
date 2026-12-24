@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and so is the second so far: the open sea and its wildlife, water between rooms, an engine room pump, and new music. A crew takes a job at the dock, steers a three-deck sub
+Stage 10 is under way: the game is ready for its playtest, and Todd's first list of changes (stage 11 in `PLAN.md`) is built, and so is the second: the open sea and its wildlife, water between rooms, an engine room pump, and new music. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
 
 ## Running it
@@ -172,7 +172,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Everything Todd has put on the second list of changes is built but not yet released. Ask whether there is more, take it down in stage 11 of `PLAN.md`, asking about anything unclear one question at a time, then build it.
+Todd's second list of changes is complete and built, but not yet released. Offer the release, then put the question at the end of stage 11 in
+`PLAN.md` to Todd: is a dive fun enough to dress up? If so, stage 12 is next.
 
 The lasting server is live and Todd and friends have reached it from their own networks. It runs v0.1.0. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.

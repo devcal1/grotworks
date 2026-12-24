@@ -4,7 +4,8 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next stage: 11, Todd's second list of changes.** Everything on it so far is done; ask Todd whether there is more. Stage 10's session has no answers written down yet.
+**Next stage: 11, its last step.** Todd's second list is complete (2026-12-24) and waits for a release. Then Todd decides whether a dive is
+fun enough to dress up, which opens stage 12. Stage 10's session has no answers written down yet.
 
 ## How we work
 
