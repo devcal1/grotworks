@@ -10,7 +10,7 @@ import { Session } from '../src/client/session.ts';
 import { readClientMessage } from '../src/net/protocol.ts';
 import { startServer } from '../src/server/server.ts';
 import { Recorder } from '../src/server/recorder.ts';
-import { STEP } from '../src/sim/movement.ts';
+import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { DIALS, World } from '../src/sim/world.ts';
 import { seeded } from './crew.ts';
 
@@ -98,6 +98,51 @@ test('a dive is written down and can be read back', async () => {
     const words = review(entries);
     assert.match(words, /DIVE 1: \d+:\d\d, lost/);
     assert.match(words, /green drowned/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('a public server keeps its host key and turns away crews beyond its limit', async () => {
+  const server = await startServer({ port: 0, hostKey: 'lasting', mostCrews: 1 });
+  let why: string | undefined;
+  const first = new Session({ url: `ws://127.0.0.1:${server.port}` });
+  const second = new Session({ url: `ws://127.0.0.1:${server.port}`, onStatus: (_, reason) => { why ??= reason; } });
+  const third = new Session({ url: `ws://127.0.0.1:${server.port}` });
+  try {
+    assert.equal(server.hostKey, 'lasting');
+    first.join();
+    for (let i = 0; i < 300 && !first.latest; i++) await sleep(10);
+    second.join();
+    for (let i = 0; i < 300 && !why; i++) await sleep(10);
+    assert.equal(why, 'busy');
+    third.join(first.crew);
+    for (let i = 0; i < 300 && !third.latest; i++) await sleep(10);
+    assert.ok(third.latest, 'a crew already out still takes people on');
+  } finally {
+    for (const s of [first, second, third]) s.leave();
+    await server.close();
+  }
+});
+
+test('a recording shows what each player was pressing', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'grotworks-recording-'));
+  try {
+    const world = new World({ random: seeded(5) });
+    const recorder = new Recorder(folder, 'BCDFG');
+    const { id } = world.addPlayer();
+    for (let seq = 1; seq <= 4 / STEP; seq++) {
+      // Forward for two seconds, and then nothing sent at all.
+      if (seq <= 2 / STEP) world.queueInput(id, { seq, buttons: BUTTON.forward, yaw: 1, pitch: 0 });
+      world.step();
+      recorder.step(world);
+    }
+    recorder.close();
+    await sleep(200);
+    const moments = read(readFileSync(join(folder, readdirSync(folder)[0]!), 'utf8')).filter((e) => e.t === 'moment');
+    assert.equal(moments[0]!.crew[0]!.keys, BUTTON.forward);
+    assert.equal(moments[0]!.crew[0]!.yaw, 1);
+    assert.equal(moments.at(-1)!.crew[0]!.keys, 0);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

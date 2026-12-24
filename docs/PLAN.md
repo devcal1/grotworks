@@ -43,7 +43,7 @@ stage says so.
 | Goblins | The scripted goblins built at stage 3 stay. Todd accepted them on 2026-12-24 |
 | Order | Prove the look, make it fun, then do the full art pass |
 | Testing | One playtest session |
-| Hosting | Todd's PC through a temporary link for the playtest, a small rented server later |
+| Hosting | Todd's Umbrel through a Cloudflare Tunnel on his own domain. See `HOSTING.md`. Todd's PC and a temporary link still work, for trying changes |
 | Saving work | Commit and push to the public repo at the end of every stage |
 | Sub's shape | Rounder, with stacked decks, so rising water takes the low rooms first. Todd asked for this after seeing the stage 4 layout, then approved the layout in `reference/sub-layout/`; built at stage 6b |
 | Never in the repo | `reference/`, which holds the design document and other games' screenshots |

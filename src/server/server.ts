@@ -34,10 +34,14 @@ export interface ServerOptions {
   docked?: boolean;
   /** A folder to record every crew's dives in. */
   record?: string;
+  /** A lasting key for the host's own link. Without one, each start makes its own. */
+  hostKey?: string;
+  /** Crews at once, so that strangers cannot wear out a public server. */
+  mostCrews?: number;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const hostKey = randomBytes(9).toString('base64url');
+  const hostKey = options.hostKey || randomBytes(9).toString('base64url');
   const crews = new Map<string, Crew>();
   let handle: (req: IncomingMessage, res: ServerResponse) => void = serveBuilt;
   const http = createServer((req, res) => handle(req, res));
@@ -108,7 +112,7 @@ const silent = new WeakSet<WebSocket>();
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record }: ServerOptions, hostKey: string): void {
+function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, mostCrews = Infinity }: ServerOptions, hostKey: string): void {
   let crew: Crew | undefined;
   let seat: Exclude<ReturnType<Crew['join']>, string> | undefined;
 
@@ -134,6 +138,7 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record }: Se
     if (message.v !== PROTOCOL) return refuse('version');
 
     if (message.crew === undefined) {
+      if (crews.size >= mostCrews) return refuse('busy');
       let code = makeCode();
       while (crews.has(code)) code = makeCode();
       crew = new Crew(code, performance.now(), docked, record);
@@ -142,6 +147,7 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record }: Se
       crew = crews.get(message.crew);
       // A returning crew outlives a server restart: the first one back reopens the room.
       if (!crew && message.token && isCode(message.crew)) {
+        if (crews.size >= mostCrews) return refuse('busy');
         crew = new Crew(message.crew, performance.now(), docked, record);
         crews.set(message.crew, crew);
       }

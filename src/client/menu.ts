@@ -8,6 +8,7 @@ const REFUSED: Record<Refusal, string> = {
   full: 'That crew is full.',
   replaced: 'This goblin is being played in another tab.',
   version: 'The game has been updated. Refresh this page.',
+  busy: 'Too many crews are out at the moment. Try again in ten minutes.',
 };
 
 export interface MenuActions {

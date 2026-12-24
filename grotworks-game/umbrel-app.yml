@@ -1,0 +1,26 @@
+manifestVersion: 1
+id: grotworks-game
+category: media
+name: Grotworks
+version: "0.1.0"
+tagline: A leaky submarine for up to four goblins
+description: >-
+  The game server for Grotworks, a co-op submarine survival game played in the browser.
+
+
+  To let others in, point a Cloudflare Tunnel route at http://grotworks-game_server_1:5173. The password shown here
+  is the host's key: open the public address with /?host= and the password after it to get the tuning panel.
+releaseNotes: ""
+developer: devcal1
+website: https://github.com/devcal1/grotworks
+dependencies: []
+repo: https://github.com/devcal1/grotworks
+support: https://github.com/devcal1/grotworks/issues
+port: 5917
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+deterministicPassword: true
+submitter: devcal1
+submission: https://github.com/devcal1/grotworks

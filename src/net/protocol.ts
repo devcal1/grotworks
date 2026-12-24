@@ -3,7 +3,7 @@ import type { Patch } from '../sim/damage.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 11;
+export const PROTOCOL = 12;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -34,7 +34,7 @@ export interface TuneMessage {
 
 export type ClientMessage = Hello | InputMessage | TuneMessage;
 
-export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version';
+export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version' | 'busy';
 
 export type ServerMessage =
   | { t: 'welcome'; id: number; token: string; crew: string }

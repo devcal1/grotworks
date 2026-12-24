@@ -128,6 +128,8 @@ export class World {
   readonly players = new Map<number, Player>();
   tick = 0;
   private readonly queues = new Map<number, InputQueue>();
+  /** What each player was last pressing, for the recorder. */
+  readonly pressed = new Map<number, number>();
   private nextId = 1;
 
   readonly leaks: Leak[] = [];
@@ -283,6 +285,7 @@ export class World {
   removePlayer(id: number): void {
     this.players.delete(id);
     this.queues.delete(id);
+    this.pressed.delete(id);
     this.mercy.delete(id);
     this.spent.delete(id);
     this.voyage.letGo(id);
@@ -986,6 +989,7 @@ export class World {
         stepBody(player, { seq: player.seq, buttons: 0, yaw: player.yaw, pitch: player.pitch }, this.around);
         this.rest(player);
         player.post = -1;
+        this.pressed.set(player.id, 0);
       }
       return;
     }
@@ -995,6 +999,7 @@ export class World {
     const count = queue.waiting.length > queue.cushion + N.inputBacklog ? 2 : 1;
     for (const input of queue.waiting.splice(0, count)) {
       const { lock } = player;
+      this.pressed.set(player.id, input.buttons);
       stepBody(player, input, this.around);
       if (lock < 0 && !player.lock) this.volumes[LOCK]! += TUNING.diver.bilge;
       this.useHands(player, input.buttons);

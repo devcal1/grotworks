@@ -16,8 +16,8 @@ export interface Moment {
   sub: number[];
   noise: number; strain: number; water: number; air: number; leaks: number; tension: number;
   hunter: { mood: string; act: string; interest: number; away: number } | null;
-  /** Goblins by look. `room` is as in Loss: -1 in a doorway or ashore, -2 outside. */
-  crew: { look: number; x: number; y: number; z: number; room: number; post: number; task: string | null; breath: number; dead: boolean; awake: boolean }[];
+  /** Goblins by look. `room` is as in Loss: -1 in a doorway or ashore, -2 outside. `keys` are BUTTON bits, as the server got them. */
+  crew: { look: number; x: number; y: number; z: number; room: number; post: number; task: string | null; breath: number; dead: boolean; awake: boolean; yaw: number; keys: number; down: boolean }[];
 }
 export interface Event { t: 'event'; at: number; what: string; [detail: string]: unknown }
 export type Entry = Moment | Event;
@@ -109,6 +109,7 @@ function moment(world: World, at: number): Moment {
     crew: [...world.players.values()].map((p) => ({
       look: p.look, x: round(p.x), y: round(p.y), z: round(p.z), room: p.out ? -2 : roomAt(world.level, p.x, p.y, p.z),
       post: p.post, task: p.task, breath: round(p.breath), dead: !!p.dead, awake: p.awake,
+      yaw: round(p.yaw), keys: world.pressed.get(p.id) ?? 0, down: p.down > 0,
     })),
   };
 }
