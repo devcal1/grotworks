@@ -2,13 +2,16 @@
  * The race: out through the gates of course.ts, round the light, and home, under a rising storm. The sea comes
  * over her sides, sweeps goblins about and off her, and runs below; she founders once her gun deck fills.
  */
+import { type Place, type Pose, toWorld, type Waters } from './diving.ts';
+import { HULL } from './hull.ts';
+import { groundAt, shallows } from './shallows.ts';
 import { BERTH, MARKS, passes, ROCKS } from './course.ts';
 import { type Cause, breathe } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { BUTTON, STEP } from './movement.ts';
 import { ride, type Sway } from './ocean.ts';
-import { type Haul, heelOf, type Rig, rigged, stepRig, windAt } from './sails.ts';
-import { BULWARK, DECKS, GUNS, MAIN, type Sailing, SHEER, SHIP, seaOn } from './ship.ts';
+import { type Haul, heelOf, type Rig, rigged, stepRig, windAt, windFrom } from './sails.ts';
+import { BULWARK, DECKS, FLOAT, GUNS, HAWSE, LADDER, MAIN, type Sailing, SHEER, SHIP, seaOn } from './ship.ts';
 import type { Target } from './use.ts';
 import { capacity, crammed, heightAt, type Slope } from './water.ts';
 import type { Harm, Player, World } from './world.ts';
@@ -28,18 +31,24 @@ export interface Ship extends Sailing, Rig {
   storm: number;
   /** What each rope at the rail is doing: the goblin it is thrown to, or 0, and how much of the way it has flown. */
   lines: { to: number; part: number }[];
+  /** Her anchor: at her bow, down with so many metres of cable out, or lost. */
+  anchor: { is: 'home' | 'down' | 'gone'; x: number; z: number; cable: number };
   /** Seconds since she began to go down, or 0. */
   sinking: number;
 }
-const afloat = (): Ship => ({ spares: TUNING.race.spares, clock: 0, storm: 0, rogue: null, lines: SHIP.lines.map(() => ({ to: 0, part: 0 })), sinking: 0, ...BERTH, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 } });
+const afloat = (): Ship => ({ spares: TUNING.race.spares, clock: 0, storm: 0, rogue: null, lines: SHIP.lines.map(() => ({ to: 0, part: 0 })), anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, ...BERTH, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 } });
 
 export interface Race { title: string; ask: string; from: string; pay: number }
 /** What is on the race board. */
 export const RACES: Race[] = [
-  { title: 'The Lantern Run', ask: 'Out through the gates, round the far light, and home. Bring a bucket.', from: 'The Harbour Committee', pay: 120 },
+  { title: 'The Lantern Run', ask: 'Out through the gates, round the far light, and home. There is a wreck out there, and what you bring back from it is yours. Bring a bucket.', from: 'The Harbour Committee', pay: 120 },
 ];
 
 const R = TUNING.race;
+const A = TUNING.anchor;
+/** Is the water under a ship's bow shallow enough to anchor in? */
+export const canAnchor = (s: Pick<Ship, 'x' | 'z' | 'heading'>) => groundAt(s.x + Math.cos(s.heading) * HAWSE, s.z + Math.sin(s.heading) * HAWSE) > -A.deepest;
+const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Places along her sides where the sea may come over, and how much of a side each stands for. */
 const RAILS = Array.from({ length: 9 }, (_, i) => -4.1 + i * 1.75);
 const SPAN = 1.75;
@@ -71,6 +80,15 @@ export class Racing implements Mission {
   private steer = 0;
   private readonly hauling: Haul = { set: 0, swing: 0 };
   private struck = -Infinity;
+  /** How many are heaving at the windlass this step, and is the cable still running out? */
+  private heaving = 0;
+  private running = false;
+  /** Who has hold of its bars. */
+  private readonly barred = new Set<number>();
+  /** When the last jerk came on her cable. */
+  private jerked = -Infinity;
+  /** Metres a second she truly moved, wind, wave and cable together. */
+  private going = { x: 0, z: 0 };
   /** Who has hold of each rope this step, and for how long nobody has. */
   private readonly haulers: number[] = SHIP.lines.map(() => 0);
   private readonly slack: number[] = SHIP.lines.map(() => 0);
@@ -83,16 +101,27 @@ export class Racing implements Mission {
     this.random = random;
   }
 
-  /** Drop anchor in open water, for tests and pictures. */
-  hold(): void {
+  get pose(): Pose {
+    const { x, z, y, heading, turning } = this.is;
+    return { x, z, y: y + HULL.axis - FLOAT, vx: this.going.x, vy: 0, vz: this.going.z, heading, turning };
+  }
+  get sea(): Waters {
+    return shallows(this.is);
+  }
+
+  /** Lie still in open water, for tests and pictures. */
+  hold(at = { x: 0, z: 0, heading: 0 }): void {
     this.held = true;
-    Object.assign(this.is, { x: 0, z: 0, heading: 0 });
+    Object.assign(this.is, at);
   }
 
   reset(): void {
     Object.assign(this.is, afloat(), this.held && { heading: 0 });
     this.nextGust = TUNING.sailing.gust.first;
-    this.struck = -Infinity;
+    this.struck = this.jerked = -Infinity;
+    this.heaving = 0;
+    this.running = false;
+    this.going = { x: 0, z: 0 };
     this.sway = { y: 0, pitch: 0, roll: 0 };
     this.out = 0;
     this.rung = false;
@@ -109,7 +138,7 @@ export class Racing implements Mission {
     const T = TUNING.race;
     const part = Math.max(0, Math.min(1, (this.out - T.fairSeconds) / T.buildSeconds));
     is.storm = this.weather ?? part * part * (3 - 2 * part);
-    ride(is, this.sway, is.clock, is.storm, STEP, this.world.volumes.reduce((sum, v) => sum + v, 0) * R.settles + is.sinking * R.sinks, is.rogue, heelOf(is, is.heading, is.clock, is.storm));
+    ride(is, this.sway, is.clock, is.storm, STEP, (this.world.volumes.reduce((sum, v) => sum + v, 0) + this.world.voyage.cargo) * R.settles + is.sinking * R.sinks, is.rogue, heelOf(is, is.heading, is.clock, is.storm));
   }
 
   get slope(): Slope {
@@ -123,15 +152,19 @@ export class Racing implements Mission {
     this.idle();
     if (!this.held) this.sail();
     this.squall();
-    if (is.passed >= MARKS.length) return this.world.finish((p) => p.adrift, RACES[Math.max(0, this.world.trip.job)]!.pay);
+    if (is.passed >= MARKS.length) return this.world.finish((p) => p.adrift || p.out, RACES[Math.max(0, this.world.trip.job)]!.pay);
     if (this.rung) return this.world.restart(true);
     if (this.breaking) {
       this.brew();
       this.ship();
       this.sweep();
     }
+    this.barred.clear();
     this.float();
     this.haul();
+    this.jerk();
+    this.world.divers.step();
+    this.stray();
     this.founder();
   }
 
@@ -147,11 +180,72 @@ export class Racing implements Mission {
     const lee = TUNING.sailing.leeway * strong;
     is.x += (Math.cos(is.heading) * is.speed + Math.cos(way) * lee) * STEP;
     is.z += (Math.sin(is.heading) * is.speed + Math.sin(way) * lee) * STEP;
+    this.moor(from);
     this.ground();
+    this.going = { x: (is.x - from.x) / STEP, z: (is.z - from.z) / STEP };
     if (is.passed < MARKS.length && passes(MARKS[is.passed]!, from, is)) is.passed++;
   }
   /** Sails lost so far. */
   splits = 0;
+
+  /** Her anchor, if it is down: it holds her, swings her bow to it, and drags when the wind is too much for it. */
+  private moor(from: { x: number; z: number }): void {
+    const { is } = this;
+    const { anchor } = is;
+    const hands = this.heaving;
+    this.heaving = 0;
+    if (anchor.is !== 'down') return;
+    const bow = { x: is.x + Math.cos(is.heading) * HAWSE, z: is.z + Math.sin(is.heading) * HAWSE };
+    const far = Math.hypot(bow.x - anchor.x, bow.z - anchor.z);
+    if (this.running) {
+      anchor.cable = Math.min(A.scope, anchor.cable + A.runs * STEP);
+      this.running = anchor.cable < A.scope;
+    }
+    // Nobody puts a hand to it while it is still running out.
+    else if (hands) {
+      anchor.cable -= hands * (far < anchor.cable - 0.5 ? A.slack : A.heaves) * STEP;
+      if (anchor.cable < 1.5) {
+        Object.assign(anchor, { is: 'home', cable: 0 });
+        // Whoever is still heaving would only let it go again.
+        for (const id of this.barred) this.world.spent.add(id);
+        return;
+      }
+    }
+    // The wheel can hold her nose to it, and she sheers about if nobody does.
+    const sheer = Math.sin(is.clock * 0.19) * Math.sin(is.clock * 0.071 + 1) * A.sheers * is.storm + is.wheel * A.steers;
+    const want = far > 2 ? Math.atan2(anchor.z - is.z, anchor.x - is.x) + sheer : is.heading;
+    is.turning += (turned(want - is.heading) * A.swings - is.turning) * (1 - Math.exp(-1.5 * STEP));
+    const over = far - anchor.cable;
+    if (over <= 0) return;
+    const { way, strong } = windAt(is.clock, is.storm, is.gust);
+    const load = strong * (1 + A.beam * Math.abs(Math.sin(windFrom(is.heading, way)))) + is.sail * A.sail;
+    const n = { x: (bow.x - anchor.x) / far, z: (bow.z - anchor.z) / far };
+    const drag = Math.min(over, Math.max(0, load - A.holds) * A.drags * STEP);
+    anchor.x += n.x * drag;
+    anchor.z += n.z * drag;
+    // It checks her, but does not fling her back.
+    const back = Math.min(over - drag, (Math.hypot(is.x - from.x, is.z - from.z) + 1.5 * STEP));
+    is.x -= n.x * back;
+    is.z -= n.z * back;
+    is.speed *= 1 - 0.8 * STEP;
+  }
+
+  /** A squall or a great wave comes up hard on the cable, and tears the salvage rope out of a diver's hands. */
+  private jerk(): void {
+    const { is, world } = this;
+    if (is.anchor.is !== 'down') return;
+    const hit = [is.gust?.at, is.rogue?.at].find((at) => at !== undefined && at > this.jerked && is.clock >= at);
+    if (hit === undefined) return;
+    this.jerked = hit;
+    is.jolt = { id: is.jolt.id + 1, x: HAWSE - 1, y: DECKS.gun + 0.6, z: 0, hard: 0.7 };
+    const diver = world.players.get(world.voyage.snatch());
+    if (diver) diver.vy += 2.5;
+  }
+
+  /** Nobody waits for ever. */
+  private stray(): void {
+    for (const p of this.world.players.values()) if (p.out && !p.dead && Math.hypot(p.x - this.is.x, p.z - this.is.z) > R.strays) this.world.kill(p, 'left');
+  }
 
   /** Rock is harder than she is. */
   private ground(): void {
@@ -179,7 +273,7 @@ export class Racing implements Mission {
         is.jolt = { id: is.jolt.id + 1, ...at, hard: into };
         const [least, most] = C.leaks as [number, number];
         if (world.leaking) world.spring(at, Math.min(most, least + Math.floor(into / 2.5)), 0.12 + into * 0.04, 'rock');
-        for (const p of world.players.values()) if (!p.adrift && p.task !== 'hold') world.floor(p, 1.1, 0, 0);
+        for (const p of world.players.values()) if (!p.adrift && !p.out && p.task !== 'hold') world.floor(p, 1.1, 0, 0);
       }
     }
   }
@@ -218,7 +312,7 @@ export class Racing implements Mission {
     let loss = 0;
     // Her bow throws a wave aside, but only with way on her, and only one that it meets.
     const met = Math.abs(Math.cos(TUNING.ocean.waves[0]!.way - is.heading));
-    const waves = R.ships * (1 - R.flare * met ** 2 * Math.min(1, is.speed / TUNING.sailing.answers)) * R.crewed[world.crew() - 1]! * world.dials.water;
+    const waves = R.ships * (1 - R.flare * met ** 2 * (is.anchor.is === 'down' ? 1 : Math.min(1, is.speed / TUNING.sailing.answers))) * R.crewed[world.crew() - 1]! * world.dials.water;
     for (const x of RAILS) for (const side of [-1, 1]) {
       const z = side * SHEER.halfAt(x, DECKS.top);
       const sea = seaOn(is, x, z);
@@ -241,12 +335,13 @@ export class Racing implements Mission {
     const { is, world } = this;
     const S = R.sweep;
     for (const p of world.players.values()) {
-      if (p.adrift || p.climbing > 0 || p.x < SHIP.rooms[MAIN]!.x0 || p.x > SHIP.rooms[MAIN]!.x1 || p.y < DECKS.top - 0.1 || p.y > DECKS.top + 1.3) continue;
+      if (p.adrift || p.out || p.climbing > 0 || p.x < SHIP.rooms[MAIN]!.x0 || p.x > SHIP.rooms[MAIN]!.x1 || p.y < DECKS.top - 0.1 || p.y > DECKS.top + 1.3) continue;
       const half = SHEER.halfAt(p.x, DECKS.top);
       const [port, starboard] = [-1, 1].map((side) => seaOn(is, p.x, side * half) - SILL) as [number, number];
       const over = Math.max(port, starboard);
       const caught = this.swept.get(p.id);
-      if (over > S.at && p.task !== 'hold' && p.ladder < 0 && p.post < 0) {
+      // The windlass's bars are as good a thing to hang on to as any.
+      if (over > S.at && p.task !== 'hold' && !this.barred.has(p.id) && p.ladder < 0 && p.post < 0) {
         const speed = Math.min(S.most, S.speed + S.perMetre * over);
         // Across her from the higher side, and along with the weather.
         const side = caught && caught.until > is.clock ? caught.side : port > starboard ? 1 : -1;
@@ -332,12 +427,17 @@ export class Racing implements Mission {
   }
 
   wear(): { strain: number; pace: number; by: Harm } {
-    return { strain: this.is.storm, pace: R.leaks, by: 'waves' };
+    return { strain: this.is.storm, pace: R.leaks[this.world.crew() - 1]! * (this.is.anchor.is === 'down' ? A.eases : 1), by: 'waves' };
   }
 
-  air(): void {}
+  /** There is air enough for everything but diving, and a bellows for that. */
+  air(everyone: Player[]): void {
+    this.world.divers.fill(everyone);
+  }
 
-  breathe(p: Player, under: boolean): Cause | null {
+  breathe(p: Player, drowning: boolean): Cause | null {
+    const under = drowning || p.out;
+    if (under && this.world.divers.helmet(p)) return null;
     p.breath = breathe(p.breath, under, 1, STEP);
     return p.breath <= 0 ? 'drowned' : null;
   }
@@ -350,7 +450,57 @@ export class Racing implements Mission {
     this.is.spares--;
   }
 
-  use(player: Player, target: Target): void {
+  reach(player: Player, target: Target | null): void {
+    this.world.divers.handle(player, target);
+  }
+
+  landed(): void {}
+
+  /** Down the rope ladder, or up it. */
+  private over(player: Player): void {
+    const { world } = this;
+    if (player.out) {
+      player.task = 'station';
+      player.work += STEP / R.climbs;
+      if (player.work < 1) return;
+      Object.assign(player, { out: false, x: LADDER.x, y: DECKS.top + 0.05, z: LADDER.z + 0.7, vx: 0, vy: 0, vz: 0, yaw: player.yaw + this.is.heading, breath: 1 });
+    } else if (player.suit >= 0) {
+      const at: Place = toWorld(this.pose, { ...LADDER.foot, y: LADDER.foot.y - 1.6 });
+      Object.assign(player, { out: true, ...at, vx: 0, vy: -1, vz: 0, yaw: player.yaw - this.is.heading, grounded: false, crouched: false, ladder: -1 });
+    }
+    world.spent.add(player.id);
+    world.rest(player);
+  }
+
+  /** At the windlass: let go, heave in, or cut. */
+  private windlass(player: Player, cutting: boolean): void {
+    const { is, world } = this;
+    const { anchor } = is;
+    if (anchor.is === 'gone' || (anchor.is === 'home' && (cutting || !canAnchor(is)))) return world.rest(player);
+    player.task = 'station';
+    if (anchor.is === 'down' && !cutting) {
+      this.heaving++;
+      this.barred.add(player.id);
+      player.work = Math.max(0, Math.min(1, 1 - anchor.cable / A.scope));
+      world.did(player).hoisted += STEP;
+      return;
+    }
+    player.work += STEP / (cutting ? A.cuts : A.drops);
+    if (player.work < 1) return;
+    if (cutting) anchor.is = 'gone';
+    else {
+      Object.assign(anchor, { is: 'down', x: is.x + Math.cos(is.heading) * HAWSE, z: is.z + Math.sin(is.heading) * HAWSE, cable: 2 });
+      this.running = true;
+    }
+    world.spent.add(player.id);
+    world.rest(player);
+  }
+
+  use(player: Player, target: Target, raking: boolean): void {
+    if (target.kind === 'anchor') return this.windlass(player, raking);
+    if (target.kind === 'pot') return this.over(player);
+    if (target.kind === 'suit') return this.world.divers.dress(player, target.index);
+    if (target.kind === 'winch') return void this.world.divers.wind(player);
     if (target.kind === 'hold') {
       player.task = 'hold';
       player.work = 0;

@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { type SubLevel, MID, THICK } from '../../sim/level.ts';
-import { JOBS, SALVAGE, worthOf } from '../../sim/salvage.ts';
+import { JOBS, worthOf } from '../../sim/salvage.ts';
 import type { Sub } from '../../sim/world.ts';
 import { ease } from './goblin.ts';
 import { Sign, slate } from './signs.ts';
-import { treasureOf } from './treasure.ts';
+import { Pile } from './pile.ts';
 import { BRASS, IRON, Timber } from './timber.ts';
 
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
@@ -16,14 +16,10 @@ export class Hold {
   private readonly drum: THREE.Mesh;
   private readonly lever: THREE.Group;
   private readonly slate: Sign;
-  private readonly pieces = new Map<number, { mesh: THREE.Mesh; rest: number; speed: number }>();
-  private readonly level: SubLevel;
-  private readonly painted: THREE.Material;
-  private known = '';
+  private readonly pile: Pile;
 
   constructor(level: SubLevel, painted: THREE.Material, lit: THREE.Light[]) {
-    this.level = level;
-    this.painted = painted;
+    this.pile = new Pile(level.pen, painted, MID + 1.9 - THICK);
     const mesh = (t: Timber) => {
       const m = new THREE.Mesh(t.geometry(), painted);
       m.castShadow = m.receiveShadow = true;
@@ -86,7 +82,7 @@ export class Hold {
     this.slate = new Sign(0.95, 0.62, lit);
     this.slate.mesh.position.set(level.rooms.find((r) => r.name === 'hold')!.x1 - 0.07, 1.6, 1.78);
     this.slate.mesh.rotation.y = -Math.PI / 2;
-    this.group.add(this.drum, this.lever, this.slate.mesh);
+    this.group.add(this.drum, this.lever, this.slate.mesh, this.pile.group);
   }
 
   update(sub: Sub, wet: { y: number }, dt: number): void {
@@ -94,50 +90,7 @@ export class Hold {
     this.drum.rotation.z = trip.wound * Math.PI * 2;
     this.lever.rotation.z = ease(this.lever.rotation.z, craft.blown ? 1.9 : 0.25, 9, dt);
     this.chalk(sub);
-    this.stack(sub, wet);
-    for (const p of this.pieces.values()) {
-      if (p.mesh.position.y <= p.rest) continue;
-      p.speed += 9 * dt;
-      p.mesh.position.y = Math.max(p.rest, p.mesh.position.y - p.speed * dt);
-      p.mesh.rotation.x += (p.mesh.position.y - p.rest) * dt * 2;
-    }
-  }
-
-  /** Pile up what is aboard, in the order it came. */
-  private stack({ trip, dive }: Sub, wet: { y: number }): void {
-    const key = `${dive}:${trip.stowed}`;
-    if (key === this.known) return;
-    const fresh = this.known !== '' && this.known.startsWith(`${dive}:`);
-    this.known = key;
-    const { pen } = this.level;
-    for (const [i, p] of this.pieces) if (!trip.stowed.includes(i)) {
-      this.group.remove(p.mesh);
-      this.pieces.delete(i);
-    }
-    const lying: { x: number; z: number; r: number; top: number }[] = [];
-    for (const [n, i] of trip.stowed.entries()) {
-      const heavy = !!SALVAGE[i]!.heavy;
-      const [r, tall] = heavy ? [0.36, 0.5] : [0.2, 0.42];
-      // Wherever in the pen it would come to rest lowest.
-      let best = { x: 0, z: 0, y: Infinity };
-      for (let k = 0; k < 24; k++) {
-        const x = pen.x0 + r + 0.05 + (((k * 0.618 + n * 0.37) % 1) * (pen.x1 - pen.x0 - r * 2 - 0.1));
-        const z = pen.z0 + r + 0.05 + (((k * 0.414 + n * 0.71) % 1) * (pen.z1 - pen.z0 - r * 2 - 0.1));
-        const y = lying.reduce((most, l) => (Math.hypot(l.x - x, l.z - z) < (l.r + r) * 0.85 ? Math.max(most, l.top) : most), pen.y0 + 0.02);
-        if (y < best.y) best = { x, z, y };
-      }
-      lying.push({ x: best.x, z: best.z, r, top: best.y + tall * 0.8 });
-      const rest = best.y + tall * 0.55;
-      if (this.pieces.has(i)) continue;
-      const mesh = new THREE.Mesh(treasureOf(i), this.painted);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.userData.wet = wet;
-      mesh.scale.setScalar(heavy ? 0.56 : 0.92);
-      mesh.position.set(best.x, fresh ? MID + 1.9 - THICK : rest, best.z);
-      mesh.rotation.set(Math.sin(i * 3.1) * 0.35, i * 2.1, Math.sin(i * 5.3) * 0.4);
-      this.pieces.set(i, { mesh, rest, speed: 1 });
-      this.group.add(mesh);
-    }
+    this.pile.update(sub, wet, dt);
   }
 
   private chalk({ trip }: Sub): void {

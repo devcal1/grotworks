@@ -4,10 +4,9 @@
  */
 import { TUNING } from '../tuning.ts';
 import type { MissionKind } from './dock.ts';
-import { clearance } from './seafloor.ts';
-import { BLOCK, MOUTH, type Place, type Pose, toWorld, WAIST } from './diving.ts';
+import { DEEP, type Place, type Pose, toWorld, WAIST, type Waters } from './diving.ts';
 import { type Body, STEP } from './movement.ts';
-import { JOBS, placeOf, RESTS, SALVAGE, worthOf } from './salvage.ts';
+import { JOBS, type Kind, LOOT, placeOf, RESTS, worthOf } from './salvage.ts';
 
 const S = TUNING.salvage;
 
@@ -75,8 +74,8 @@ export interface Trip {
 
 /** Where a diver holds what it carries. */
 export const heldAt = (b: Pick<Body, 'x' | 'y' | 'z' | 'yaw'>): Place => ({ x: b.x - Math.sin(b.yaw) * 0.62, y: b.y + WAIST - 0.1, z: b.z - Math.cos(b.yaw) * 0.62 });
-export const mouthOf = (c: Pose): Place => toWorld(c, { ...MOUTH, y: MOUTH.y - 0.5 });
-export const blockOf = (c: Pose): Place => toWorld(c, BLOCK);
+export const mouthOf = (c: Pose, { mouth } = DEEP): Place => toWorld(c, { ...mouth, y: mouth.y - 0.5 });
+export const blockOf = (c: Pose, { block } = DEEP): Place => toWorld(c, block);
 const coiled = (): Rope => ({ x: 0, y: 0, z: 0, by: 0, piece: -1, long: S.hangs });
 const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 type Diver = Body & { id: number };
@@ -91,21 +90,26 @@ export class Voyage {
     this.reset();
   }
 
+  /** What there is to bring up on this mission. */
+  get kinds(): Kind[] {
+    return LOOT[this.is.mission];
+  }
+
   /** Put everything back on the bottom. */
   reset(): void {
-    Object.assign(this.is, { going: null, stowed: [], rope: coiled(), wound: 0, result: null, pieces: SALVAGE.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
+    Object.assign(this.is, { going: null, stowed: [], rope: coiled(), wound: 0, result: null, pieces: this.kinds.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
     this.resting.clear();
-    for (const i of SALVAGE.keys()) this.resting.add(i);
+    for (const i of this.kinds.keys()) this.resting.add(i);
     this.dumped = 0;
   }
 
   /** Tonnes in the hold. */
   get cargo(): number {
-    return this.is.stowed.reduce((sum, i) => sum + (SALVAGE[i]!.heavy ? S.tonnes.heavy : S.tonnes.light), 0);
+    return this.is.stowed.reduce((sum, i) => sum + (this.kinds[i]!.heavy ? S.tonnes.heavy : S.tonnes.light), 0);
   }
 
   get worth(): number {
-    return worthOf(this.is.stowed);
+    return worthOf(this.is.stowed, this.kinds);
   }
 
   heldBy(id: number): number {
@@ -114,7 +118,7 @@ export class Voyage {
 
   grab(id: number, index: number): void {
     const p = this.is.pieces[index]!;
-    if (p.at !== 'sea' || this.heldBy(id) >= 0 || this.is.rope.by === id || p.by.length >= (SALVAGE[index]!.heavy ? 2 : 1)) return;
+    if (p.at !== 'sea' || this.heldBy(id) >= 0 || this.is.rope.by === id || p.by.length >= (this.kinds[index]!.heavy ? 2 : 1)) return;
     p.by.push(id);
     this.resting.delete(index);
   }
@@ -129,6 +133,13 @@ export class Voyage {
     const { rope } = this.is;
     if (rope.by || rope.piece >= 0 || this.heldBy(id) >= 0) return;
     rope.by = id;
+  }
+
+  /** Out of whoever's hands it was in. Returns whose. */
+  snatch(): number {
+    const { by } = this.is.rope;
+    this.is.rope.by = 0;
+    return by;
   }
 
   /** Tie the rope to a piece. */
@@ -160,11 +171,12 @@ export class Voyage {
   }
 
   /** Move what is held, hauled or sinking. `winding` is whether anyone is at the winch. Returns what the winch brought in. */
-  step(c: Pose, divers: Diver[], winding: boolean): number | null {
+  step(c: Pose, divers: Diver[], winding: boolean, sea = DEEP): number | null {
     const { pieces, rope } = this.is;
+    const { kinds } = this;
     const by = new Map(divers.map((d) => [d.id, d]));
     for (const d of divers) if (d.load !== 4) d.load = 0;
-    this.pay(c, by.get(rope.by), winding);
+    this.pay(c, by.get(rope.by), winding, sea);
     for (const [i, p] of pieces.entries()) {
       if (p.at !== 'sea' || this.resting.has(i)) continue;
       const near = p.by.filter((id) => {
@@ -172,17 +184,17 @@ export class Voyage {
         return d && d.out && d.down === 0 && apart(heldAt(d), p) < S.part;
       });
       if (near.length !== p.by.length) p.by = near;
-      const { heavy } = SALVAGE[i]!;
+      const { heavy } = kinds[i]!;
       const lifted = p.by.length >= (heavy ? 2 : 1);
       for (const id of p.by) by.get(id)!.load = !heavy ? 1 : lifted ? 2 : 3;
       if (lifted) {
         const hands = p.by.map((id) => heldAt(by.get(id)!));
         for (const k of ['x', 'y', 'z'] as const) p[k] += (hands.reduce((sum, h) => sum + h[k], 0) / hands.length - p[k]) * 0.3;
       }
-      const hauled = rope.piece === i && this.haul(c, p, winding && !p.by.length);
+      const hauled = rope.piece === i && this.haul(c, p, winding && !p.by.length, sea);
       if (hauled) return this.stow(i);
       if (lifted) continue;
-      const under = clearance(p.x, p.y, p.z);
+      const under = sea.clearance(p.x, p.y, p.z);
       if (under.gap > RESTS + 0.02) p.y -= Math.min(S.sink * STEP, under.gap - RESTS);
       else if (under.gap < RESTS) for (const [k, n] of [['x', under.nx], ['y', under.ny], ['z', under.nz]] as const) p[k] += n * Math.min(0.5, RESTS - under.gap);
       if (rope.piece !== i && !p.by.length && under.ny > 0.6 && under.gap <= RESTS + 0.02) this.resting.add(i);
@@ -191,40 +203,40 @@ export class Voyage {
   }
 
   /** The rope's end, when it is in somebody's hands or in nobody's. */
-  private pay(c: Pose, holder: Diver | undefined, winding: boolean): void {
+  private pay(c: Pose, holder: Diver | undefined, winding: boolean, sea: Waters): void {
     const { rope } = this.is;
     if (rope.piece >= 0) return;
-    const block = blockOf(c);
+    const block = blockOf(c, sea);
     if (rope.by) {
       const end = holder && heldAt(holder);
       const far = end ? apart(block, end) : 0;
       // It runs out as it is swum away, and at its end it goes no further.
       if (end && holder.out && holder.down === 0 && far <= S.cable) {
         holder.load = 1;
-        Object.assign(rope, end, { long: Math.max(far + 0.6, S.hangs) });
+        Object.assign(rope, end, { long: Math.max(far + 0.6, sea.hangs) });
         return;
       }
       rope.by = 0;
     }
-    if (winding && rope.long > S.hangs) {
+    if (winding && rope.long > sea.hangs) {
       this.is.wound += STEP * 1.6;
-      rope.long = Math.max(S.hangs, rope.long - S.empty * STEP);
+      rope.long = Math.max(sea.hangs, rope.long - S.empty * STEP);
     }
-    if (rope.long <= S.hangs) {
-      Object.assign(rope, toWorld(c, { ...BLOCK, y: BLOCK.y - S.hangs }));
+    if (rope.long <= sea.hangs) {
+      Object.assign(rope, toWorld(c, { ...sea.block, y: sea.block.y - sea.hangs }));
       return;
     }
     rope.y -= S.sink * STEP;
-    const under = clearance(rope.x, rope.y, rope.z);
+    const under = sea.clearance(rope.x, rope.y, rope.z);
     if (under.gap < 0.15) for (const [k, n] of [['x', under.nx], ['y', under.ny], ['z', under.nz]] as const) rope[k] += n * Math.min(0.5, 0.15 - under.gap);
     const far = apart(block, rope);
     if (far > rope.long) for (const k of ['x', 'y', 'z'] as const) rope[k] += (block[k] - rope[k]) * (1 - rope.long / far);
   }
 
   /** Keep a piece within the rope's length of the sub. True once it is up at the block. */
-  private haul(c: Pose, p: Piece, winding: boolean): boolean {
+  private haul(c: Pose, p: Piece, winding: boolean, sea: Waters): boolean {
     const { rope } = this.is;
-    const block = blockOf(c);
+    const block = blockOf(c, sea);
     const far = apart(block, p);
     Object.assign(rope, { x: p.x, y: p.y, z: p.z });
     if (far > S.cable + S.snap) {

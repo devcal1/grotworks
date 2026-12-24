@@ -16,7 +16,7 @@ import { DIALS, type Player, type Sub } from '../../sim/world.ts';
 import { BLACKOUT } from '../fate.ts';
 import { type Breath, Breathing } from '../breathing.ts';
 import { Afloat } from './afloat.ts';
-import { Aloft } from './aloft.ts';
+import { Aloft, CALM } from './aloft.ts';
 import { type Assets, loadAssets } from './assets.ts';
 import { Bubbles } from './bubbles.ts';
 import { Dock } from './dock.ts';
@@ -32,6 +32,7 @@ import { grade, submerged } from './grade.ts';
 import { Leaks } from './leaks.ts';
 import { bakedLevel, fireLevel, flameAt, fleshMaterial, paintedMaterial } from './painted.ts';
 import { Motion } from './motion.ts';
+import { Below } from './below.ts';
 import { Outside } from './outside.ts';
 import { Pot } from './pot.ts';
 import { innerNotices } from './notices.ts';
@@ -89,6 +90,8 @@ export class View {
   private readonly works: Works;
   private readonly motion = new Motion();
   private readonly outside: Outside;
+  /** The sea under the ship. */
+  private readonly below: Below;
   /** The sailing ship. While a crew is racing, the sub is drawn at rest. */
   private readonly aloft: Aloft;
   private readonly rest: Sub;
@@ -133,7 +136,7 @@ export class View {
   private floor: number | null = null;
   private bob = 0;
 
-  private constructor(canvas: HTMLCanvasElement, level: SubLevel, assets: Assets, seabed: Seabed, forceWebGL: boolean) {
+  private constructor(canvas: HTMLCanvasElement, level: SubLevel, assets: Assets, seabed: Seabed, shelf: Seabed, forceWebGL: boolean) {
     this.renderer = new THREE.WebGPURenderer({ canvas, forceWebGL, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -233,6 +236,7 @@ export class View {
     this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.4, 0.7, 1)).rgb));
     this.outside = new Outside(this.renderer, this.camera, level, assets, painted, seabed);
     this.aloft = new Aloft(this.renderer, this.camera, assets, painted);
+    this.below = new Below(this.renderer, this.camera, painted, shelf, this.aloft.hull);
     this.dock = new Dock(level, assets, painted, air, this.outside.twin(), this.aloft.hull, this.lanterns.slice(0, 4).map((l) => l.light));
     this.scene.add(this.dock.group);
 
@@ -249,8 +253,8 @@ export class View {
   static async create(canvas: HTMLCanvasElement, level: SubLevel, forceWebGL = false): Promise<View> {
     const loading = loadAssets();
     // The sea floor needs nothing that has to be fetched, so it is built meanwhile.
-    const seabed = new Seabed();
-    const view = new View(canvas, level, await loading, seabed, forceWebGL);
+    const [seabed, shelf] = [new Seabed(), new Seabed('shelf')];
+    const view = new View(canvas, level, await loading, seabed, shelf, forceWebGL);
     await view.renderer.init();
     view.warm();
     return view;
@@ -269,8 +273,12 @@ export class View {
     this.graspers.update(raid.octopuses, 1);
     this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01);
     this.outside.render();
+    const race = { ...sub, trip: { ...sub.trip, ...RACING.trip, pieces: [] }, ship: { ...CALM, anchor: { is: 'down' as const, x: 6, z: 0, cable: 9 } } };
+    this.below.scene.add(goblin.group, hands.group);
+    this.below.update(race, [diver], null, this.camera, () => goblin.flame, 0, 0.01);
+    this.everything(this.below.scene, () => this.below.render());
     this.aloft.scene.add(goblin.group, hands.group);
-    this.aloft.update({ ...sub, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01);
+    this.aloft.update({ ...race, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01);
     this.everything(this.aloft.scene, () => this.aloft.render());
     this.aloft.scene.remove(goblin.group, hands.group);
     goblin.dispose();
@@ -343,12 +351,12 @@ export class View {
     else if (self && this.watching) others = [...others, self];
     const everyone = self && !this.watching ? [...others, self] : others;
     this.spares.update(sub, racing ? [] : everyone, time, dt);
-    this.sailing = racing && (this.still ? this.still.at[0] : self?.x ?? ASHORE) < ASHORE;
     this.abroad = this.still ? !!this.still.out : !!self?.out && !this.watching;
+    this.sailing = racing && !this.abroad && (this.still ? this.still.at[0] : self?.x ?? ASHORE) < ASHORE;
     seaTime.value = time;
     this.pot.update(everyone.find((p) => p.lock)?.lock ?? 0, flames, dt);
     this.pegs.update(sub.suits, everyone);
-    this.breaths = this.breathing.step(everyone, sub.suits, (p) => Math.max(this.dread, Math.min(1, Math.hypot(p.vx, p.vy, p.vz) / 4) * 0.5), dt);
+    this.breaths = this.breathing.step(everyone, given.suits, (p) => Math.max(this.dread, Math.min(1, Math.hypot(p.vx, p.vy, p.vz) / 4) * 0.5), dt);
     for (const p of everyone) this.breathe(p, given, time);
     this.bubbles.update(time, dt);
     const present = new Set(others.map((p) => p.id));
@@ -364,7 +372,7 @@ export class View {
         goblin = new Goblin(player.look, this.assets, this.flesh, this.painted, player.id);
         this.goblins.set(player.id, goblin);
       }
-      const home = player.out ? this.outside.scene : racing && player.x < ASHORE ? this.aloft.scene : this.scene;
+      const home = player.out ? this.sea(given).scene : racing && player.x < ASHORE ? this.aloft.scene : this.scene;
       if (goblin.group.parent !== home) home.add(goblin.group);
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, given);
       goblin.wet.y = player.out ? -100 : Math.max(-100, waterAt(this.vessel, given, player.x, player.y, player.z));
@@ -389,7 +397,7 @@ export class View {
     this.camera.updateMatrixWorld();
     if (!racing) this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt);
     this.showHands(self, given, time, dt);
-    this.wear(self, sub, time, dt);
+    this.wear(self, given, time, dt);
     const far = this.sailing ? FAR.aloft : this.abroad ? FAR.out : FAR.in;
     if (this.camera.far !== far) {
       this.camera.far = far;
@@ -412,8 +420,16 @@ export class View {
     this.under = false;
     submerged.value = 0;
     this.camera.updateMatrixWorld();
-    this.outside.update(sub, everyone, self && !this.watching && !this.still ? self : null, this.camera, (p) => (p === self ? this.ownFlame() : this.goblins.get(p.id)?.flame ?? new THREE.Vector3(p.x, p.y, p.z)), flames, time, dt);
-    this.outside.render();
+    const own = self && !this.watching && !this.still ? self : null;
+    const lampAt = (p: Player) => (p === self ? this.ownFlame() : this.goblins.get(p.id)?.flame ?? new THREE.Vector3(p.x, p.y, p.z));
+    if (racing && given.ship) this.below.update(given, everyone, own, this.camera, lampAt, time, dt);
+    else this.outside.update(sub, everyone, own, this.camera, lampAt, flames, time, dt);
+    this.sea(given).render();
+  }
+
+  /** The sea that whoever leaves this vessel swims in. */
+  private sea(sub: Sub): Outside | Below {
+    return sub.ship ? this.below : this.outside;
   }
 
   /** Where our own lantern lights things from: held out low on the left. */
@@ -510,9 +526,9 @@ export class View {
       const was = this.gasps.get(p.id);
       this.gasps.set(p.id, { dead: !!p.dead, next: time, out: p.out });
       const burst = p.out && was && (!was.out ? 60 : p.dead && !was.dead ? 70 : 0);
-      if (burst) this.outside.breathe(sub, valve, burst, 0.35);
+      if (burst) this.sea(sub).breathe(sub.craft, valve, burst, 0.35);
       if (!this.breaths.some((b) => b.id === p.id && b.way === 'out')) return;
-      if (p.out) this.outside.breathe(sub, valve, 11, 0.07);
+      if (p.out) this.sea(sub).breathe(sub.craft, valve, 11, 0.07);
       else if (this.pot.surface !== null && p.lock && valve.y < this.pot.surface) this.bubbles.blow(valve, this.pot.surface, 9);
       return;
     }
@@ -589,7 +605,7 @@ export class View {
     if (!this.hands) {
       this.hands = new Hands(self.look, this.assets, this.flesh, this.painted);
     }
-    const home = this.abroad ? this.outside.scene : this.sailing ? this.aloft.scene : this.scene;
+    const home = this.abroad ? this.sea(sub).scene : this.sailing ? this.aloft.scene : this.scene;
     if (this.hands.group.parent !== home) home.add(this.hands.group);
     this.hands.group.visible = !this.still && !self.dead;
     this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), time, dt);

@@ -3,6 +3,7 @@ import { attribute, cameraPosition, color, float, mix, normalWorld, positionLoca
 import { buoysOf, GATES, MARKS, ROCKS, type Rock, TURN } from '../../sim/course.ts';
 import { chance, seaAt } from '../../sim/ocean.ts';
 import type { Ship } from '../../sim/race.ts';
+import { WRECK } from '../../sim/shallows.ts';
 import { noiseTexture } from './noise.ts';
 import { swellAt } from './swell.ts';
 import { flash, haze, sky, storm, SUNWARD } from './weather.ts';
@@ -13,6 +14,9 @@ type Vec = THREE.Node<'vec3'>;
 const TOWER = 14;
 const TURNS = 1.1;
 const NEXT = '#ffb050';
+/** The wreck's buoy burns another colour, and stands off her a little so as not to be in anybody's way. */
+const GHOST = '#7dffb0';
+const FLAG = { x: WRECK.x - 4, z: WRECK.z - 24 };
 
 /** The course as it is seen: rocks, gates of lantern buoys and the far light. In the sea's directions, about the point the ship floats over. */
 export class Seamarks {
@@ -45,6 +49,21 @@ export class Seamarks {
       this.group.add(group);
       return { group, glow, x, z, gate };
     }));
+    const group = new THREE.Group();
+    const glow = new Glow(GHOST, 2);
+    glow.sprite.position.y = 3.05;
+    group.add(new THREE.Mesh(joined([
+      ...barrelParts('#2a2530'),
+      // A black flag, stiff with salt, and somebody's idea of a skull.
+      [new THREE.CylinderGeometry(0.035, 0.05, 2.2, 6).translate(0, 4.5, 0), '#6a5238'],
+      [new THREE.BoxGeometry(1.15, 0.72, 0.03).translate(0.6, 5.15, 0), '#17141b'],
+      [new THREE.SphereGeometry(0.17, 10, 8).scale(1, 1, 0.35).translate(0.58, 5.22, 0), '#d9d2bd'],
+      [new THREE.BoxGeometry(0.2, 0.1, 0.09).translate(0.58, 5.02, 0), '#d9d2bd'],
+      ...[-0.065, 0.065].map((x) => [new THREE.SphereGeometry(0.045, 6, 5).translate(0.58 + x, 5.24, 0), '#17141b'] as [THREE.BufferGeometry, string]),
+      ...[-0.065, 0.065].map((x) => [new THREE.SphereGeometry(0.045, 6, 5).translate(0.58 + x, 5.24, 0.045), '#17141b'] as [THREE.BufferGeometry, string]),
+    ]), wood), glow.sprite);
+    this.group.add(group);
+    this.buoys.push({ group, glow, ...FLAG, gate: WRECKED });
     this.group.add(this.rocks);
   }
 
@@ -64,7 +83,7 @@ export class Seamarks {
       if (far < 200) group.rotation.set(Math.atan(high(0, 1.5) - y) * 0.5, 0, -Math.atan(high(1.5, 0) - y) * 0.5);
       // The gate to make for is the one with its lamps trimmed.
       const gutter = 1 + Math.sin(ship.clock * 8.7 + x) * 0.08;
-      glow.set((gate === next ? 1 : 0.2) * gutter, far, ship.storm);
+      glow.set((gate === next || gate === WRECKED ? 1 : 0.2) * gutter, far, ship.storm);
     }
     // Its lamp goes round, and never quite goes dark.
     const [dx, dz] = [TURN.x - ship.x - eye.x, TURN.z - ship.z - eye.z];
@@ -146,10 +165,14 @@ function joined(parts: [THREE.BufferGeometry, string][]): THREE.BufferGeometry {
   return g;
 }
 
+/** Stands for the wreck where gates are numbered. */
+const WRECKED = -2;
+
 /** A barrel for a float, a pole through it and a lantern in a cage on top. */
-function barrel(side: string): THREE.BufferGeometry {
+const barrel = (side: string) => joined(barrelParts(side));
+function barrelParts(side: string): [THREE.BufferGeometry, string][] {
   const post = (x: number, z: number) => new THREE.CylinderGeometry(0.03, 0.03, 0.62, 5).translate(x, 2.98, z);
-  return joined([
+  return [
     [new THREE.CylinderGeometry(0.62, 0.62, 0.5, 14).translate(0, 0.35, 0), side],
     [new THREE.CylinderGeometry(0.5, 0.62, 0.5, 14).translate(0, 0.85, 0), '#7a6144'],
     [new THREE.CylinderGeometry(0.62, 0.45, 0.6, 14).translate(0, -0.2, 0), '#4d3f30'],
@@ -158,7 +181,7 @@ function barrel(side: string): THREE.BufferGeometry {
     [new THREE.CylinderGeometry(0.24, 0.24, 0.06, 10).translate(0, 2.68, 0), '#2d2a30'],
     ...([[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const).map(([x, z]) => [post(x, z), '#2d2a30'] as [THREE.BufferGeometry, string]),
     [new THREE.ConeGeometry(0.32, 0.26, 10).translate(0, 3.42, 0), '#2d2a30'],
-  ]);
+  ];
 }
 
 /** The far light: a crooked tower of timber, banded, with a lamp room. */

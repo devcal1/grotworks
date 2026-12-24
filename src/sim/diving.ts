@@ -14,6 +14,25 @@ const D = TUNING.diver;
 const C = TUNING.craft;
 const S = TUNING.salvage;
 export type Place = { x: number; y: number; z: number };
+/** How far a place is from something solid (negative inside it), and which way is out. */
+export interface Gap { gap: number; nx: number; ny: number; nz: number }
+
+/** The sea a vessel is in, for whoever goes out into it. Places are in the vessel's coordinates, but for the sea's own. */
+export interface Waters {
+  /** Rock, sand and wreck, in the world. */
+  clearance(x: number, y: number, z: number): Gap;
+  /** How the water moves, in the world. */
+  driftAt(x: number, z: number): { x: number; z: number };
+  /** The outside of the vessel's hull. */
+  hullGap(p: Place, thick?: number): Gap;
+  /** How high a diver's middle can come over a place in the world. */
+  ceilingAt(x: number, z: number): number;
+  /** Where divers go in and out, and where the winch's rope comes down from. */
+  mouth: Place;
+  block: Place;
+  /** Metres of the rope that hang out when it is wound right in. */
+  hangs: number;
+}
 
 /** The parts of the sub's state that say where it is and how it is moving. */
 export type Pose = Pick<Craft, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'heading' | 'turning'>;
@@ -63,7 +82,7 @@ export function potWater(lock: number): number {
 }
 
 /** How far a place in the sub's coordinates is from the outside of the hull, and which way is out. */
-export function hullGap(p: Place, thick = 0): { gap: number; nx: number; ny: number; nz: number } {
+export function hullGap(p: Place, thick = 0): Gap {
   const [long, wide] = [HULL.long + SKIN + thick, HULL.radius + SKIN + thick];
   const across = Math.max(Math.hypot(p.y - HULL.axis, p.z), 1e-6);
   const [u, v] = [Math.abs(p.x) / long, across / wide];
@@ -75,6 +94,9 @@ export function hullGap(p: Place, thick = 0): { gap: number; nx: number; ny: num
   return { gap: (size - 1) / steep, nx: gx / steep, ny: ((p.y - HULL.axis) / across) * (ga / steep), nz: (p.z / across) * (ga / steep) };
 }
 
+/** The sub's own sea. */
+export const DEEP: Waters = { clearance, driftAt: (x, z) => driftAt(x, z, C.drift), hullGap, ceilingAt: () => -D.ceiling, mouth: MOUTH, block: BLOCK, hangs: S.hangs };
+
 /** Is there water enough under the hatch to swim out into? */
 export function canLeave(c: Pose): boolean {
   const out = toWorld(c, { ...MOUTH, y: MOUTH.y - 0.7 });
@@ -82,15 +104,15 @@ export function canLeave(c: Pose): boolean {
 }
 
 /** Everything a diver does can be heard, a little. Hanging still cannot. */
-export function splash(body: Body, c: Pose): number {
-  const w = waterRound(body, c);
+export function splash(body: Body, c: Pose, sea: Waters): number {
+  const w = waterRound(body, c, sea);
   return D.noise * Math.min(1, Math.hypot(body.vx - w.x, body.vy - w.y, body.vz - w.z) / D.speed);
 }
 
 /** How the water round a diver moves: with the sea's current, or dragged along by the hull. */
-function waterRound(body: Place, c: Pose): Place {
-  const drift = driftAt(body.x, body.z, C.drift);
-  const { gap } = hullGap(toLocal(c, { x: body.x, y: body.y + WAIST, z: body.z }));
+function waterRound(body: Place, c: Pose, sea: Waters): Place {
+  const drift = sea.driftAt(body.x, body.z);
+  const { gap } = sea.hullGap(toLocal(c, { x: body.x, y: body.y + WAIST, z: body.z }));
   const t = Math.min(1, Math.max(0, (D.wakeTo - gap) / (D.wakeTo - D.wakeFrom)));
   const drag = t * t * (3 - 2 * t);
   if (!drag) return { x: drift.x, y: 0, z: drift.z };
@@ -123,7 +145,7 @@ export function stepLock(body: Body, around: Surroundings): void {
 
 /** Swim for one step, in the world. A suit is heavy: slow to start, slow to stop, and it sinks. */
 export function stepDiver(body: Body, input: Input, around: Surroundings): void {
-  const c = around.craft;
+  const { craft: c, sea } = around;
   const on = (bit: number) => Number(body.down === 0 && (input.buttons & bit) !== 0);
   body.yaw = input.yaw;
   body.pitch = input.pitch;
@@ -138,7 +160,7 @@ export function stepDiver(body: Body, input: Input, around: Surroundings): void 
   const much = Math.max(1, Math.hypot(want.x, want.y, want.z));
   // Holding on to something too heavy to lift is as good as an anchor.
   const held = body.load === 3 && body.down === 0;
-  const water = held ? { x: 0, y: 0, z: 0 } : waterRound(body, c);
+  const water = held ? { x: 0, y: 0, z: 0 } : waterRound(body, c, sea);
   const speed = D.speed * (held ? 0 : body.load === 2 ? S.slow.shared : body.load === 1 ? S.slow.light : 1);
   const grip = 1 - Math.exp(-(body.down > 0 ? D.limp : D.grip) * STEP);
   const sink = held || up > 0 ? 0 : D.sink;
@@ -158,17 +180,18 @@ export function stepDiver(body: Body, input: Input, around: Surroundings): void 
     body.vz -= nz * into;
   };
   for (let pass = 0; pass < 2; pass++) {
-    const rock = clearance(at.x, at.y, at.z);
+    const rock = sea.clearance(at.x, at.y, at.z);
     if (rock.gap < GIRTH) push(rock.nx, rock.ny, rock.nz, Math.min(GIRTH - rock.gap, 1), 0, 0, 0);
-    const near = hullGap(toLocal(c, at), GIRTH);
+    const near = sea.hullGap(toLocal(c, at), GIRTH);
     if (near.gap < 0) {
       const [hc, hs] = [Math.cos(c.heading), Math.sin(c.heading)];
       const [rx, rz] = [at.x - c.x, at.z - c.z];
       push(near.nx * hc - near.nz * hs, near.ny, near.nx * hs + near.nz * hc, Math.min(-near.gap, 1), c.vx - c.turning * rz, c.vy, c.vz + c.turning * rx);
     }
   }
-  if (at.y > -D.ceiling) {
-    at.y = -D.ceiling;
+  const ceiling = sea.ceilingAt(at.x, at.z);
+  if (at.y > ceiling) {
+    at.y = ceiling;
     body.vy = Math.min(0, body.vy);
   }
   Object.assign(body, { x: at.x, y: at.y - WAIST, z: at.z });

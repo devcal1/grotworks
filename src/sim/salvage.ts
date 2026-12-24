@@ -4,6 +4,8 @@
  */
 import { groundAt } from './seafloor.ts';
 import type { Place } from './diving.ts';
+import type { MissionKind } from './dock.ts';
+import { groundAt as shelfAt, onWreck } from './shallows.ts';
 import { fromHalf, HALVES } from './wreck.ts';
 
 export type Shape = 'kettle' | 'lamp' | 'clock' | 'plates' | 'boot' | 'flask' | 'cup' | 'skull' | 'crown' | 'capstan' | 'figurehead' | 'cannon' | 'strongbox' | 'idol';
@@ -51,7 +53,32 @@ export const SALVAGE: Kind[] = [
 export const RESTS = 0.28;
 export const placeOf = (k: Kind): Place => ({ x: k.x, y: k.y ?? groundAt(k.x, k.z) + RESTS, z: k.z });
 
-const total = (stowed: number[]) => stowed.reduce((sum, i) => sum + SALVAGE[i]!.worth, 0);
+/** The race's wreck was a merchantman's. What lies to one side of her keel is much like what lies to the other, so that two crews could share her. */
+const SIDES: Record<'port' | 'starboard', (Omit<Kind, 'x' | 'z' | 'y'> & { at: [number, number] })[]> = {
+  port: [
+    { shape: 'plates', name: 'best plates', worth: 14, at: [-3, -5.6] },
+    { shape: 'lamp', name: 'cabin lamp', worth: 18, at: [-8.4, -6] },
+    { shape: 'skull', name: 'jewelled skull', worth: 30, at: [8.6, -5.4] },
+    { shape: 'cup', name: 'silver cup', worth: 42, at: [-1, -0.8] },
+    { shape: 'cannon', name: 'bronze cannon', worth: 75, heavy: true, at: [0.6, -5.2] },
+    { shape: 'strongbox', name: "purser's strongbox", worth: 120, heavy: true, at: [1.7, -1.9] },
+  ],
+  starboard: [
+    { shape: 'kettle', name: 'copper kettle', worth: 14, at: [-4.2, 8] },
+    { shape: 'clock', name: 'gilt clock', worth: 30, at: [-9.6, 7.6] },
+    { shape: 'boot', name: 'right boot', worth: 4, at: [2.4, 8.6] },
+    { shape: 'crown', name: 'crown', worth: 60, at: [-2.8, 0.9] },
+    { shape: 'capstan', name: 'capstan', worth: 45, heavy: true, at: [6.2, 8] },
+    { shape: 'idol', name: 'frowning idol', worth: 150, heavy: true, at: [3.9, 1.2] },
+  ],
+};
+const SUNKEN: Kind[] = Object.values(SIDES).flat().map(({ at: [u, w], ...kind }) => {
+  const { x, z } = onWreck(u, 0, w);
+  return { ...kind, x, z, y: shelfAt(x, z) + RESTS };
+});
+/** What lies in each mission's sea. */
+export const LOOT: Record<MissionKind, Kind[]> = { dive: SALVAGE, race: SUNKEN };
+
 const has = (shape: Shape) => (stowed: number[]) => stowed.some((i) => SALVAGE[i]!.shape === shape);
 
 export interface Job { title: string; ask: string; from: string; pay: number; done(stowed: number[]): boolean }
@@ -60,4 +87,4 @@ export const JOBS: Job[] = [
   { title: 'My figurehead', ask: 'The lady off the front of my ship. Do not drop her.', from: 'Capt. Brack (ret.)', pay: 90, done: has('figurehead') },
   { title: 'A strongbox', ask: 'It went down the trench. Do not ask what is in it.', from: 'A friend', pay: 160, done: has('strongbox') },
 ];
-export const worthOf = total;
+export const worthOf = (stowed: number[], kinds = SALVAGE) => stowed.reduce((sum, i) => sum + kinds[i]!.worth, 0);

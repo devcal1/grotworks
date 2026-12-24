@@ -505,15 +505,18 @@ export const TUNING = {
     bursts: 1.1,
     seams: 0.12,
     /** The same by how many are aboard, one to four. */
-    crewed: [0.65, 0.78, 1, 1.1],
-    /** How often leaks come, against the sub. The storm strains her as depth does the sub. */
-    leaks: 0.8,
+    crewed: [0.6, 0.7, 1, 1.1],
+    /** How often leaks come, against the sub, by how many are aboard. The storm strains her as depth does the sub. */
+    leaks: [0.55, 0.64, 0.8, 0.8],
     /** Share of the gun deck that is full when she founders, how fast she then goes down, and seconds until she has gone. */
     founders: 0.8,
     sinks: 0.55,
     sinkSeconds: 9,
     /** A wave this far over her side sweeps goblins off their feet: metres a second, more for each metre, the most, and seconds on their backs. */
     sweep: { at: 0.4, speed: 3, perMetre: 3, most: 7.5, seconds: 1.5 },
+    /** Seconds to climb the rope ladder from the sea, and how far from her a diver is left behind. */
+    climbs: 1.4,
+    strays: 95,
     /** How near the rail or the mast one must be to hang on to it. */
     grasp: 0.75,
     /** Overboard: metres a second one is carried off and can paddle, and how far away is lost for good. */
@@ -545,6 +548,40 @@ export const TUNING = {
     mercy: 3,
     /** A knock harder than this, in metres a second, floors everyone and springs a leak. */
     hard: 1,
+  },
+  /** The sea about the far light, and the wreck in it. See shallows.ts. */
+  shallows: {
+    /** Metres deep, how far that reaches, and how much deeper it is beyond. */
+    deep: 14,
+    wide: 85,
+    falls: 45,
+    /** Metres a second the swell rocks divers to and fro in the worst weather. */
+    surge: 0.4,
+    /** Metres of the salvage rope that hang from its arm over the ship's side. */
+    hangs: 5.6,
+  },
+  anchor: {
+    /** Seconds to let go, and seconds of chopping to be rid of it. */
+    drops: 1,
+    cuts: 2.5,
+    /** Metres of cable, and metres a second it runs out, each goblin heaves in, and comes in slack. */
+    scope: 16,
+    runs: 5,
+    heaves: 0.62,
+    slack: 2.4,
+    /** Share of the usual leaks that come while she lies to it. */
+    eases: 0.6,
+    /** The deepest water it can reach the bottom of. */
+    deepest: 24,
+    /** The strength of wind it holds against with her bow on, how much more it feels with her side to it or sail set, and metres a second it drags for what is over that. */
+    holds: 1.3,
+    beam: 0.35,
+    sail: 0.5,
+    drags: 2.6,
+    /** How briskly she swings to it, how far the storm sheers her to and fro, and how much of that the wheel can stop. */
+    swings: 0.35,
+    sheers: 1,
+    steers: 0.75,
   },
   /** How she sails. See sails.ts. */
   sailing: {

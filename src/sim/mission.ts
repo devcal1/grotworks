@@ -1,3 +1,4 @@
+import type { Pose, Waters } from './diving.ts';
 import type { Cause } from './lungs.ts';
 import type { Target } from './use.ts';
 import type { Slope } from './water.ts';
@@ -8,6 +9,9 @@ import type { Harm, Player } from './world.ts';
  * `World` runs what both share, which is goblins, water, leaks, loose things, the dock and the end.
  */
 export interface Mission {
+  /** Where its vessel is, and the sea about her, for whoever is out in it. */
+  readonly pose: Pose;
+  readonly sea: Waters;
   /** Begin again from the start. */
   reset(): void;
   /** Its own part of a step under way, after everyone has moved and before water does. */
@@ -26,6 +30,10 @@ export interface Mission {
   readonly spare: boolean;
   /** One has been. */
   woke(): void;
+  /** What someone out in the sea does this step. */
+  reach(player: Player, target: Target | null, stabbing: boolean): void;
+  /** A piece of salvage has come aboard. */
+  landed(index: number): void;
   /** E on something only this mission has. `raking` is F instead. */
   use(player: Player, target: Target, raking: boolean): void;
   /** Hands on the controls at one of its posts. */

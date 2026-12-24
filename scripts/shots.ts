@@ -26,12 +26,13 @@ import { LOW, POT, SUB } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
 import type { Ship } from '../src/sim/race.ts';
 import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
-import { DECKS, NEST } from '../src/sim/ship.ts';
+import { DECKS, LADDER, NEST } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
 import { heldAt, type Trip } from '../src/sim/voyage.ts';
-import { SALVAGE } from '../src/sim/salvage.ts';
+import { LOOT } from '../src/sim/salvage.ts';
+import { WRECK } from '../src/sim/shallows.ts';
 
 /** Where to stand and look to judge the room. Yaw 0 faces -Z, positive turns left. */
 const SPOTS: Record<string, { at: [number, number, number]; yaw: number; pitch: number }> = {
@@ -154,6 +155,11 @@ const sailing = (mark: number, short: number, storm: number, more: Partial<Ship>
   const brace = bestBrace(windFrom(heading, windAt(30, storm).way));
   return { trip: { mission: 'race', job: 0 }, sea: { storm, heading, clock: 30 }, ship: { x: g.x - Math.cos(g.way) * short, z: g.z - Math.sin(g.way) * short, speed: 5, sail: 1, brace, passed: mark < 0 ? GATES.length : mark, ...more, heading } };
 };
+/** Lying to her anchor over the wreck, heading north, so that her coordinates are the world's but for their middle. */
+const moored = (storm: number, more: Partial<Ship> = {}, trip: Partial<Trip> = {}): Pick<Tour, 'trip' | 'sea' | 'ship' | 'wait'> => ({
+  trip: { mission: 'race', job: 0, ...trip }, sea: { storm, heading: 0, clock: 30 }, wait: 1500,
+  ship: { x: WRECK.x, z: WRECK.z - 9, heading: 0, sail: 0, speed: 0, passed: 5, anchor: { is: 'down', x: WRECK.x + 25, z: WRECK.z - 9, cable: 16 }, ...more },
+});
 const HELM: Pick<Tour, 'at' | 'yaw' | 'pitch' | 'own' | 'me'> = { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-8, DECKS.wheel, 0], me: { post: 0 } };
 const TOURS: Record<string, Tour> = {
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
@@ -401,6 +407,25 @@ const TOURS: Record<string, Tour> = {
   'overboard-rope': { at: [0, 0, 0], yaw: Math.PI + 0.35, pitch: -0.25, own: [-1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.6 }, crew: [{ x: -2.6, y: DECKS.top, z: 3.0, yaw: Math.PI, buttons: BUTTON.use, pitch: -0.55 }, { x: -4, y: 0, z: 11, yaw: 0, hold: { adrift: true, x: -4, z: 9 } }], wait: 1700 },
   foundering: { at: [16, 11, -15], yaw: Math.PI - 0.75, pitch: -0.4, trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, wet: { bottom: 2, guns: 1.75, deck: 0.5, powder: 1.6 }, wait: 3400 },
   bucket: { at: [0, 0, 0], yaw: WEST + 0.6, pitch: -0.35, own: [-1.4, 0, 1.4], trip: { mission: 'race', job: 0 }, wet: { guns: 0.25 }, holds: [0, -1], full: true, sea: { storm: 0.5 } },
+  // The race's wreck: under the ship, and aboard her while she lies over it.
+  'wreck-below': { at: [0, 0, 0], yaw: -WEST + 0.1, pitch: -0.12, out: true, own: [-20, -7.2, 6], me: swimmer, ...moored(0.3), crew: [{ x: -13, y: -8.4, z: 6.4, yaw: -1.3, out: true, hold: { suit: 1, lamp: true } }] },
+  'wreck-stern': { at: [0, 0, 0], yaw: -0.7, pitch: -0.18, out: true, own: [-19, -8.5, 18], me: swimmer, ...moored(0.5) },
+  'wreck-ribs': { at: [0, 0, 0], yaw: 2.4, pitch: -0.1, out: true, own: [9, -10, 1], me: swimmer, ...moored(0.5) },
+  'wreck-storm': { at: [0, 0, 0], yaw: -WEST + 0.1, pitch: -0.05, out: true, own: [-20, -7.2, 6], me: swimmer, ...moored(1), crew: [{ x: -13, y: -8.4, z: 6.4, yaw: -1.3, out: true, hold: { suit: 1, lamp: true } }] },
+  'wreck-lightning': { at: [0, 0, 0], yaw: -WEST + 0.1, pitch: 0.08, out: true, own: [-20, -7.2, 6], me: swimmer, ...moored(1), sea: { storm: 1, heading: 0, clock: 40.5, stopped: true } },
+  'wreck-ladder': { at: [0, 0, 0], yaw: WEST + 0.75, pitch: 0.3, out: true, own: [12, -4.6, -12], me: swimmer, ...moored(0.5), crew: [{ x: 5.4, y: -2.6, z: -6.2, yaw: 2.6, pitch: 0.5, out: true, hold: { suit: 1, lamp: true } }] },
+  'wreck-up': { at: [0, 0, 0], yaw: -0.6, pitch: 0.75, out: true, own: [-6, -11, 9], me: swimmer, ...moored(0.4) },
+  'wreck-haul': { at: [0, 0, 0], yaw: 0.35, pitch: -0.02, out: true, own: [8, -5.5, 13], me: swimmer, ...moored(0.4, {}, { rope: { x: 0, y: 0, z: 0, long: 9, by: 0, piece: 5 } }) },
+  'wreck-cable': { at: [0, 0, 0], yaw: -WEST - 0.1, pitch: -0.1, out: true, own: [8, -5, -4], me: swimmer, ...moored(0.4) },
+  'moored-bow': { at: [0, 0, 0], yaw: -WEST, pitch: -0.22, own: [3.6, DECKS.top, -0.9], ...moored(0.5), crew: [{ x: 7.35, y: DECKS.top, z: 0.3, yaw: -WEST, pitch: -0.3 }] },
+  'moored-winch': { at: [0, 0, 0], yaw: -WEST - 0.75, pitch: -0.12, own: [2.6, DECKS.top, 0.2], ...moored(0.5, {}, { stowed: [0, 3, 5, 9, 11, 1], rope: { x: WRECK.x + 5.2, y: -9, z: WRECK.z - 4, long: 13, by: 0, piece: -1 } }), crew: [{ x: 5.2, y: DECKS.top, z: 1.35, yaw: Math.PI, pitch: -0.3, buttons: BUTTON.use }] },
+  'moored-heap': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.55, own: [6.6, DECKS.top, 0.7], ...moored(0.4, {}, { stowed: [0, 3, 5, 9, 11, 1, 10] }) },
+  'moored-rail': { at: [0, 0, 0], yaw: 0, pitch: -0.35, own: [LADDER.x, DECKS.top, -2.4], me: { suit: 0 }, ...moored(0.4) },
+  'moored-cabin': { at: [0, 0, 0], yaw: WEST - 0.25, pitch: -0.05, own: [-7.4, DECKS.top, -0.2], ...moored(0.4) },
+  'moored-out': { at: [20, 5, -13], yaw: Math.PI - 1.0, pitch: -0.12, ...moored(0.4), crew: [{ x: 7.35, y: DECKS.top, z: 0, yaw: -WEST }, { x: 5.2, y: DECKS.top, z: 1.35, yaw: Math.PI }] },
+  'moored-over': { at: [14, 4, 13], yaw: 0.8, pitch: -0.1, ...moored(0.4, {}, { stowed: [0, 3, 5, 9] }), crew: [{ x: 5.2, y: DECKS.top, z: 1.35, yaw: Math.PI }] },
+  'wreck-buoy': { at: [0, 0, 0], yaw: -WEST, pitch: 0.02, own: [4, DECKS.top, -1.6], ...moored(0.2), ship: { x: WRECK.x - 32, z: WRECK.z - 16, heading: -0.35, sail: 0.6, speed: 4, passed: 5 } },
+  'moored-chart': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-8.6, DECKS.top, 0], ...moored(0.4) },
   'ship-side': { at: [9, 6, -13], yaw: Math.PI - 0.6, pitch: -0.25, trip: { mission: 'race', job: 0 } },
   'dock-water': { at: [0, 0, 0], yaw: Math.PI - 0.55, pitch: 0.02, own: [204.6, 0, 2.6], trip: { phase: 'dock', job: 0 } },
   // The wreck, and what is round it.
@@ -573,10 +598,10 @@ try {
         const place: NonNullable<Tour['crew']>[number] = tour.crew?.[i] ?? (level.kind === 'ship' ? { x: -8 - i, y: 0, z: 1.6, yaw: 0 } : { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 });
         const spot = { x: place.x, y: place.y ?? 0, z: place.z };
         const out = 'out' in place && !!place.out;
-        const fixed = out ? { ...toWorld(world.craft, spot), out } : spot;
+        const fixed = out ? { ...toWorld(world.pose, spot), out } : spot;
         Object.assign(world.players.get(bot.id)!, { ...fixed, vx: 0, vy: 0, vz: 0, down: place.down ? 150 : 0 });
         if (out) held.push([world.players.get(bot.id)!, { ...fixed, vx: 0, vy: 0, vz: 0 }]);
-        Object.assign(acts[i]!, { yaw: place.yaw - (out ? world.craft.heading : 0), pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
+        Object.assign(acts[i]!, { yaw: place.yaw - (out ? world.pose.heading : 0), pitch: place.pitch ?? 0, buttons: place.buttons ?? 0 });
       }
       const player = await page.evaluate('window.grotworks.session.id') as number;
       Object.assign(world.slope, { x: 0, z: 0 }, tour.slope);
@@ -587,20 +612,20 @@ try {
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);
       const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch, out: tour.out };
       const [x, y, z] = tour.own ?? (level.kind === 'ship' ? [-9, 0, -2] : [10, 0, -0.8]);
-      const spot = tour.own && tour.out ? { ...toWorld(world.craft, { x, y, z }), out: true } : { x, y, z };
+      const spot = tour.own && tour.out ? { ...toWorld(world.pose, { x, y, z }), out: true } : { x, y, z };
       Object.assign(world.players.get(player)!, { ...spot, vx: 0, vy: 0, vz: 0, down: 0 });
       if (tour.own && tour.out) held.push([world.players.get(player)!, spot]);
       for (const [piece, by] of tour.carry ?? []) {
         const who = by.map((i) => (i < 0 ? player : bots[i]!.id));
         const hands = who.map((id) => heldAt(world.players.get(id)!));
-        const middle = SALVAGE[piece]!.heavy && who.length < 2 ? {} : { x: hands.reduce((s, h) => s + h.x, 0) / who.length, y: hands.reduce((s, h) => s + h.y, 0) / who.length, z: hands.reduce((s, h) => s + h.z, 0) / who.length };
+        const middle = LOOT[world.trip.mission][piece]!.heavy && who.length < 2 ? {} : { x: hands.reduce((s, h) => s + h.x, 0) / who.length, y: hands.reduce((s, h) => s + h.y, 0) / who.length, z: hands.reduce((s, h) => s + h.z, 0) / who.length };
         for (const id of who) world.voyage.grab(id, piece);
         Object.assign(world.voyage.is.pieces[piece]!, middle);
       }
-      if (tour.trip?.rope) Object.assign(world.voyage.is.pieces[tour.trip.rope.piece]!, toWorld(world.craft, { x: 0.6, y: -11, z: 0.8 }));
+      if ((tour.trip?.rope?.piece ?? -1) >= 0) Object.assign(world.voyage.is.pieces[tour.trip!.rope!.piece]!, toWorld(world.pose, level.kind === 'ship' ? { x: 5.4, y: -6.5, z: 5 } : { x: 0.6, y: -11, z: 0.8 }));
       // Going out swings the controls round to the world's directions, so let that happen first.
       await sleep(250);
-      const swing = tour.own && tour.out ? world.craft.heading : 0;
+      const swing = tour.own && tour.out ? world.pose.heading : 0;
       await page.evaluate(`{
         const { view, controls } = window.grotworks;
         view.still = ${JSON.stringify(still)};

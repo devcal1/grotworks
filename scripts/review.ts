@@ -8,7 +8,7 @@ import type { Entry, Event, Moment } from '../src/server/recorder.ts';
 import type { MissionKind } from '../src/sim/dock.ts';
 import { LEVELS } from '../src/sim/levels.ts';
 import { RACES } from '../src/sim/race.ts';
-import { JOBS, SALVAGE } from '../src/sim/salvage.ts';
+import { JOBS, LOOT } from '../src/sim/salvage.ts';
 
 const FOLDER = fileURLToPath(new URL('../recordings/', import.meta.url));
 const NAMES = ['green', 'teal', 'yellow', 'purple'];
@@ -37,7 +37,7 @@ function words(e: Event, mission: MissionKind): string {
   if (e.what === 'died') return `${who}${e.cause}, ${place(mission, e.room as number)}`;
   if (e.what === 'leak') return `leak in ${place(mission, e.room as number)} (${e.by})`;
   if (e.what === 'mended') return `leak mended after ${e.tonnes} tonnes`;
-  if (e.what === 'stowed') return `stowed the ${SALVAGE[e.piece as number]!.name}, ${e.worth} brass aboard`;
+  if (e.what === 'stowed') return `stowed the ${LOOT[mission][e.piece as number]!.name}, ${e.worth} brass aboard`;
   if (e.what === 'dumped') return `dropped ${e.pieces} pieces`;
   if (e.what === 'hunter') return `hunter: ${e.mood}`;
   if (e.what === 'took job') return `took "${(missionOf(e) === 'race' ? RACES : JOBS)[e.job as number]?.title}"`;

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { GAP, opening, THICK } from '../../sim/level.ts';
-import { BULWARK, DECKS, ENDS, FLOAT, KEEL, NEST, PINS, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
+import { BLOCK, BULWARK, DECKS, ENDS, FLOAT, HAWSE, KEEL, LADDER, NEST, PINS, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
 import { buildLadders } from './quarters.ts';
 import { BRASS, IRON, type Rect, Timber, WOOD } from './timber.ts';
 
@@ -128,6 +128,8 @@ export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
   t.block([-10.05, top + 0.74, -0.8], [-9.15, top + 0.8, 0.8], look.trim);
   for (const x of [-9.95, -9.25]) for (const z of [-0.7, 0.7]) t.block([x - 0.04, top, z - 0.04], [x + 0.04, top + 0.74, z + 0.04], look.trim);
 
+  diving(t, look);
+
   // Rails with pins in, where the sail's ropes are made fast.
   for (const side of [-1, 1]) {
     const [x, z] = [PINS.x, side * PINS.z];
@@ -215,6 +217,43 @@ export function blackFlag(t: Timber, x: number, y: number): void {
 }
 
 /** Her ladders, and linings for the holes they come up through. */
+/** What a crew needs over a wreck, all but what turns: a rope ladder down one side, an arm over the other, and somewhere to wind the cable. */
+function diving(t: Timber, look: Livery): void {
+  // The ladder goes over the rail, down her side and well under water.
+  const side = Math.sign(LADDER.z);
+  const at = (y: number, dx = 0) => v3(LADDER.x + dx, y, y > RAIL ? side * (SHEER.halfAt(LADDER.x, RAIL) + 0.05) : side * (SHEER.halfAt(LADDER.x, Math.max(y, FLOAT)) + SKIN + 0.1));
+  const foot = LADDER.foot.y - 0.9;
+  for (const dx of [-0.24, 0.24]) {
+    const down = Array.from({ length: 9 }, (_, i) => at(RAIL + 0.1 + ((foot - RAIL - 0.1) * i) / 8, dx));
+    t.shape(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(LADDER.x + dx, top + 0.45, side * (SHEER.halfAt(LADDER.x, RAIL) - 0.16)), ...down]), 40, 0.024, 6), new THREE.Matrix4(), '#b89a64', WOOD, 0.4);
+  }
+  for (let y = RAIL - 0.25, i = 0; y > foot; y -= 0.31, i++) t.beam(at(y), v3(1, look.patched ? t.random(-0.05, 0.05) : 0, 0), v3(0, 1, 0), [0.6, 0.045, 0.075], ['#96784f', '#a08c62', '#7d6246'][i % 3]!);
+
+  // A post at the rail, an arm out over the sea with a wheel at its end, and a strut to hold that up.
+  const { winch, windlass } = SHIP;
+  const foothold = v3(BLOCK.x, top, SHEER.halfAt(BLOCK.x, top) - 0.24);
+  const head = v3(BLOCK.x, BLOCK.y + 0.3, foothold.z);
+  const end = v3(BLOCK.x, BLOCK.y + 0.24, BLOCK.z + 0.16);
+  t.beam(foothold.clone().lerp(head, 0.5), v3(0, 1, 0), v3(1, 0, 0), [head.y - top + 0.2, 0.17, 0.17], look.trim);
+  t.beam(head.clone().lerp(end, 0.5).setZ((head.z + end.z) / 2 - 0.12), end.clone().sub(head), v3(0, 1, 0), [end.distanceTo(head) + 0.3, 0.15, 0.13], look.trim);
+  const strut = [v3(BLOCK.x, top + 1.15, foothold.z), v3(BLOCK.x, BLOCK.y + 0.18, BLOCK.z - 0.35)] as const;
+  t.beam(strut[0].clone().lerp(strut[1], 0.5), strut[1].clone().sub(strut[0]), v3(1, 0, 0), [strut[0].distanceTo(strut[1]), 0.1, 0.1], look.trim);
+  t.shape(new THREE.TorusGeometry(0.11, 0.04, 8, 20), place(BLOCK.x, BLOCK.y, BLOCK.z, 0, Math.PI / 2), '#8f6330', BRASS, 0.6);
+  for (const s of [-1, 1]) t.block([BLOCK.x + s * 0.07 - 0.018, BLOCK.y - 0.15, BLOCK.z - 0.09], [BLOCK.x + s * 0.07 + 0.018, BLOCK.y + 0.24, BLOCK.z + 0.09], '#34333b', IRON);
+  // The winch's cheeks, and its rope up to the arm.
+  for (const s of [-1, 1]) t.beam(v3(winch.x + s * 0.27, top + 0.4, winch.z), v3(0, 1, 0), v3(1, 0, 0), [0.8, 0.07, 0.36], '#5f4836');
+  t.block([winch.x - 0.36, top, winch.z - 0.3], [winch.x + 0.36, top + 0.05, winch.z + 0.3], '#34333b', IRON);
+  t.shape(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(winch.x, winch.y - 0.02, winch.z + 0.17), v3(winch.x, BLOCK.y - 0.35, foothold.z - 0.16), v3(winch.x, BLOCK.y + 0.1, BLOCK.z - 0.12)]), 16, 0.026, 6), new THREE.Matrix4(), '#d9b878', WOOD, 0.3);
+
+  // The windlass: two stout posts, with knees before them, and a hole in the bow for the cable.
+  for (const s of [-1, 1]) {
+    t.beam(v3(windlass.x, top + 0.42, s * 0.78), v3(0, 1, 0), v3(1, 0, 0), [0.88, 0.22, 0.16], look.trim);
+    t.beam(v3(windlass.x + 0.27, top + 0.2, s * 0.78), v3(-0.8, 1, 0), v3(0, 0, 1), [0.6, 0.13, 0.13], look.trim);
+    t.shape(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 14), place(windlass.x, windlass.y, s * 0.87, Math.PI / 2), '#8f6330', BRASS, 0.6);
+  }
+  t.shape(new THREE.TorusGeometry(0.13, 0.05, 8, 20), place(HAWSE + 0.14, top + 0.3, 0.62, 0, 0.95), '#34333b', IRON, 0.6);
+}
+
 export function shipLadders(painted: THREE.Material): THREE.Mesh {
   const holes = SHIP.ladders.slice(1, 3).map((l) => opening([1, 1], l, top));
   return buildLadders({ ladders: SHIP.ladders, openings: [...SHIP.openings, ...holes] }, painted);

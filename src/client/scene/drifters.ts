@@ -170,7 +170,9 @@ export class Shoals {
   /** 1 when they have all fled. */
   private readonly hush = uniform(0);
 
-  constructor() {
+  /** The sub's sea's, or those about one place in another sea. */
+  constructor(about?: { x: number; z: number; groundAt(x: number, z: number): number }) {
+    const floor = about?.groundAt ?? groundAt;
     let s = 9001;
     const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const homes = new Float32Array(SHOALS * EACH * 4);
@@ -180,10 +182,11 @@ export class Shoals {
       // Every sixth keeps to the wreck.
       const m = MARKS[i % 6 ? Math.floor(((i + random()) / SHOALS) * MARKS.length) : MARKS.length - 1 - Math.floor(random() * 8)]!;
       const aside = (random() * 2 - 1) * 58;
-      const [x, z] = [m.x - m.dz * aside, m.z + m.dx * aside];
+      const [turn, off] = [random() * 6.28, 6 + random() * 62];
+      const [x, z] = about ? [about.x + Math.cos(turn) * off, about.z + Math.sin(turn) * off] : [m.x - m.dz * aside, m.z + m.dx * aside];
       const wide = 2.5 + random() * 4.5;
-      const high = Math.max(...[-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => groundAt(x + a * wide * 1.3, z + b * wide * 1.3))));
-      const y = Math.min(-9, high + 3 + random() ** 1.6 * 22);
+      const high = Math.max(...[-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => floor(x + a * wide * 1.3, z + b * wide * 1.3))));
+      const y = about ? Math.min(-3.5, high + 2 + random() * 7) : Math.min(-9, high + 3 + random() ** 1.6 * 22);
       const [pace, size, phase] = [(random() < 0.5 ? -1 : 1) * (0.9 + random() * 0.8), 0.13 + random() ** 2 * 0.3, random() * 6.28];
       for (let k = 0; k < EACH; k++) {
         const at = i * EACH + k;

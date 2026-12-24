@@ -1,5 +1,5 @@
 import { TUNING } from '../tuning.ts';
-import { type Pose, stepDiver, stepLock } from './diving.ts';
+import { type Pose, stepDiver, stepLock, type Waters } from './diving.ts';
 import { ASHORE, type Hull, ROUND } from './hull.ts';
 import type { Box, Ladder } from './level.ts';
 
@@ -47,8 +47,9 @@ export interface Surroundings {
   /** Where to stand at each post. */
   posts: { x: number; z: number }[];
   ladders: Ladder[];
-  /** Where the sub itself is, for those outside it. */
+  /** Where the vessel itself is, for those outside it, and what they swim in. */
   craft: Pose;
+  sea: Waters;
   /** Height of the water's surface over a place; -Infinity where there is none. */
   waterAt(x: number, y: number, z: number): number;
   /** How the open sea carries whoever has fallen in it. */

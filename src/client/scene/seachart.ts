@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { texture, vec3 } from 'three/tsl';
 import { BERTH, buoysOf, GATES, MARKS, ROCKS, TURN } from '../../sim/course.ts';
 import type { Ship } from '../../sim/race.ts';
+import { WRECK } from '../../sim/shallows.ts';
 import { Timber } from './timber.ts';
 
 const SIZE = 768;
@@ -117,6 +118,15 @@ function drawCourse(c: CanvasRenderingContext2D): void {
   c.fillStyle = INK;
   c.font = 'italic 700 23px Georgia, serif';
   c.fillText('The light', spot(TURN)[0], spot(TURN)[1] - 36);
+  // Somebody has been here before, with a wetter pen.
+  const [wx, wy] = spot(WRECK);
+  c.strokeStyle = '#1c1210';
+  c.lineWidth = 5;
+  c.beginPath();
+  c.moveTo(wx - 11, wy - 10); c.lineTo(wx + 11, wy + 11);
+  c.moveTo(wx + 11, wy - 11); c.lineTo(wx - 10, wy + 10);
+  c.stroke();
+  c.fillText('Wreck!', wx, wy + 34);
 
   // Which way is up, and which way the weather comes from.
   const [x, y] = [104, 130];

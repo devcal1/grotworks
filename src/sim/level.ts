@@ -90,6 +90,9 @@ interface Vessel {
   posts: Post[];
   /** The barrel that new goblins climb out of: the middle of its lid, its foot, and the way it faces. */
   spares: { x: number; y: number; z: number; foot: number; yaw: number };
+  /** Where each diving suit hangs, and the winch that hauls heavy salvage in. */
+  pegs: { x: number; y: number; z: number }[];
+  winch: { x: number; y: number; z: number };
   /** Where goblins land when they come aboard. */
   aboard: { x: number; y: number; z: number; yaw: number }[];
   /** Where it lies ashore, and where the crew gathers there. */
@@ -110,12 +113,9 @@ export interface SubLevel extends Vessel {
   levers: Record<'throttle' | 'ballast', { x: number; y: number; z: number }>;
   /** The dial that shows how much air is left, on a wall that faces the bow. */
   gauge: { x: number; y: number; z: number; radius: number };
-  /** Where each diving suit hangs. */
-  pegs: { x: number; y: number; z: number }[];
   /** The harpoons on the wall of the lock. */
   harpoons: { x: number; y: number; z: number };
-  /** The winch that hauls heavy salvage in, the pen it all ends up in, and the red lever that lets it go. */
-  winch: { x: number; y: number; z: number };
+  /** The pen that salvage ends up in, and the red lever that lets it go. */
   pen: Omit<Box, 'kind'>;
   dump: { x: number; y: number; z: number };
   /** Lamps hung outside, on the mast and over the screw. */
@@ -127,6 +127,9 @@ export interface ShipLevel extends Vessel {
   kind: 'ship';
   /** Coils of rope at the rail, for whoever falls overboard. */
   lines: { x: number; y: number; z: number }[];
+  /** What the anchor's cable is wound on, and the gap in the rail where divers go over the side. */
+  windlass: { x: number; y: number; z: number };
+  side: { x: number; y: number; z: number };
   /** Rung to give up and go home. */
   bell: { x: number; y: number; z: number };
   mast: { x: number; z: number; top: number };

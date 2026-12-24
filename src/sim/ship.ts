@@ -100,12 +100,24 @@ export const PINS = { x: 1.1, z: 2.6 };
 /** The middle of the yard, clear of whoever is on the mast's ladder. It swings round the mast. A split sail is sewn up from the nest above it. */
 export const YARD = { x: MAST.x + 1.25, y: NEST - 1.3, long: 9.4 };
 
+/** Divers go down a rope ladder to port, and salvage comes up to starboard, on a rope from an arm over the side. */
+export const LADDER = { x: 4.5, z: -halfAt(4.5, TOP), foot: { x: 4.5, y: FLOAT - 0.9, z: -halfAt(4.5, FLOAT) - 0.95 } };
+const WINCH = { x: 5.2, z: 2.05 };
+export const BLOCK = { x: WINCH.x, y: TOP + 1.9, z: halfAt(WINCH.x, TOP) + 1.05 };
+/** The windlass, and where the cable leaves her bow. */
+const WINDLASS = { x: 8.1, z: 0 };
+export const HAWSE = 10.8;
+
 const SPARES = { x: 8, y: GUN + 0.95, z: 0.5, foot: GUN, yaw: WEST };
 
 export const SHIP: ShipLevel = {
   kind: 'ship',
   hull: SHEER,
   mast: MAST,
+  windlass: { x: WINDLASS.x, y: TOP + 0.55, z: WINDLASS.z },
+  side: { x: LADDER.x, y: TOP + 0.5, z: LADDER.z },
+  winch: { x: WINCH.x, y: TOP + 0.75, z: WINCH.z },
+  pegs: [-1, 1].map((side) => ({ x: -10.35, y: TOP + 0.95, z: side * 1.6 })),
   bell: { x: -4.9, y: TOP + 1.15, z: -1.2 },
   boxes: [
     // Decks, then what closes them off, from the bottom up.
@@ -130,6 +142,8 @@ export const SHIP: ShipLevel = {
 
     standing('wheel', -7.2, WHEEL, 0, 0.3, 1.3, 0.7),
     ...[-1, 1].map((side) => standing('pins', PINS.x, TOP, side * PINS.z, 0.9, 0.9, 0.24)),
+    standing('winch', WINCH.x, TOP, WINCH.z, 0.7, 0.9, 0.6),
+    standing('winch', WINDLASS.x, TOP, WINDLASS.z, 0.6, 0.8, 1.5),
     standing('gun', 9.45, TOP, 0, 0.3, 1.1, 0.3),
     standing('tabletop', -9.6, TOP, 0, 0.9, 0.8, 1.6),
     ...[-1.9, 4.3].flatMap((x) => [-1, 1].map((side) => standing('cannon', x, GUN, side * 2.65, 0.75, 1.1, 1.5))),
@@ -185,8 +199,8 @@ export const SHIP: ShipLevel = {
     { kind: 'bucket', x: -4.4, y: GUN, z: -2.1 }, { kind: 'bucket', x: -4.0, y: GUN, z: -2.4 }, { kind: 'bucket', x: -4.4, y: GUN, z: -2.7 }, { kind: 'bucket', x: -3.6, y: GUN, z: -2.2 },
     { kind: 'cask', x: 7.2, y: GUN, z: -1.6 }, { kind: 'keg', x: 7.8, y: GUN, z: -0.9 }, { kind: 'crate', x: 1.2, y: GUN, z: 2.4 }, { kind: 'duck', x: 0.6, y: GUN, z: -1.6 }, { kind: 'boot', x: 3.1, y: GUN, z: 1.1 },
     { kind: 'crate', x: 3.2, y: LOW, z: -1.1 }, { kind: 'plank', x: 1.2, y: LOW, z: 0.8 }, { kind: 'plank', x: 1.5, y: LOW, z: 0.9 }, { kind: 'fish', x: -1.9, y: LOW, z: 0.7 },
-    { kind: 'cask', x: -0.7, y: TOP, z: 2.9 }, { kind: 'crate', x: 4.6, y: TOP, z: 2.4 }, { kind: 'buoy', x: -2.4, y: TOP, z: -2.8 }, { kind: 'bucket', x: 7.4, y: TOP, z: 1.0 },
-    { kind: 'bottle', x: -8.6, y: TOP, z: 1.4 }, { kind: 'skull', x: -6.4, y: TOP, z: -1.6 }, { kind: 'keg', x: -9.4, y: GUN, z: -1.3 }, { kind: 'keg', x: -8.8, y: GUN, z: -1.5 },
+    { kind: 'cask', x: -0.7, y: TOP, z: 2.9 }, { kind: 'crate', x: 3.3, y: TOP, z: 2.7 }, { kind: 'buoy', x: -2.4, y: TOP, z: -2.8 }, { kind: 'bucket', x: 7.0, y: TOP, z: 1.9 },
+    { kind: 'bottle', x: -6.2, y: TOP, z: 1.9 }, { kind: 'skull', x: -6.4, y: TOP, z: -1.6 }, { kind: 'keg', x: -9.4, y: GUN, z: -1.3 }, { kind: 'keg', x: -8.8, y: GUN, z: -1.5 },
   ],
   fittings: {
     portholes: [],

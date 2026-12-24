@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: R5.** Todd approved the layout the same day. R1 to R4 are built: both vessels, both boards, a storm that can swamp and sink the ship, and a course to sail out and home. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: R6.** Todd approved the layout the same day. R1 to R5 are built: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, and a wreck to dive on along the way. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -252,13 +252,27 @@ Done on 2026-12-25. Decided on the way:
 - A chart in the cabin shows the course, the ship and the next mark. The wheel has a compass, on which the wind always comes from about north.
 - Finishing pays the job's fee. There is one job, the Lantern Run, until R5 gives a reason for more.
 
-#### [ ] R5: The wreck
+#### [x] R5: The wreck
 
 *Goal: a reason to go, and a reason to leave.*
 
 - The anchor, the wreck in plain shapes, suits and ropes shared with the sub, hauling salvage aboard, and pay for it at the finish.
 
 **Done when** simulated crews of each size come home with salvage in about 15 minutes, staying too long costs some of them the ship, and `npm run dives` gives results like before.
+
+Done on 2026-12-25. Decided on the way:
+
+- The wreck lies on a sandy shelf near the lighthouse, half way round the course, marked by a buoy with a green lantern and a black flag, and by a cross on the cabin chart. Stopping there is a choice: the race pays its fee without it.
+- The anchor is on the windlass in the bow, so that somebody has to be there. Holding E drops it, and heaves it in again, faster with more hands. Holding F cuts it, which is quicker, but then it is gone.
+  It only reaches the bottom on the shelf. In enough wind, or with sail set, she drags it, and the way home goes with her.
+- The two suits hang in the cabin. Divers go over the side by a rope ladder to port, with a lantern at its foot. The rope comes off a winch by the mast and over an arm to starboard.
+  Small pieces are handed up at the ladder, and heavy ones need two divers, or the rope and somebody at the winch. All of it piles up on deck by the winch.
+- Divers and rope are shared with the sub (`divers.ts`). Each vessel only says what its sea is like.
+- Weighing anchor with a diver in the water is allowed. The game says so, and a diver not aboard at the finish is left behind.
+- She leaks less at anchor, and less for crews of two and three, who cannot dive and pump as well as four can.
+- Simulated crews that stay two and a half minutes got home in 20 of 24 races: 7 of 8 with two goblins, 5 of 8 with three and all 8 with four, in 14 to 21 minutes. Three of the crews of two came home with nothing from the wreck.
+  Staying five and a half minutes, 20 of 30 got home, measured before two pieces of salvage were last moved.
+- Even without stopping, crews of two get home only 9 times in 12, against 7 in 12 before this stage. The test of a careful pair uses a race known to end well.
 
 #### [ ] R6: The gnomes
 

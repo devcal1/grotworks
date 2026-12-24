@@ -9,7 +9,7 @@ import { seeded } from './crew.ts';
 import { CELL, facing, type Keys, Paths, type Spot } from './paths.ts';
 
 const [clear, shut] = [-1, 2].map((ladder) => new Paths(SHIP, [DECKS.low, DECKS.gun, DECKS.top, DECKS.wheel, NEST], -11.5, 24, ladder)) as [Paths, Paths];
-interface Job { key: string; at: Spot; look: Spot; near?: number; /** One of her posts, to take hold of. */ post?: number }
+export interface Job { key: string; at: Spot; look: Spot; near?: number; /** One of her posts, to take hold of. */ post?: number }
 const PUMP: Job = { key: 'pump', at: { x: -4.35, y: DECKS.low, z: 0 }, look: SHIP.pumps[0]! };
 const [WHEEL, ROPES] = [0, 1, 2].map((post): Job => ({ key: `post ${post}`, at: SHIP.posts[post]!, look: SHIP.posts[post]!.at, post })) as [Job, Job, Job];
 const SEW: Job = { key: 'sew', at: { x: 1.25, y: NEST, z: 0.3 }, look: { x: 1.9, y: NEST, z: 0 }, near: 0.6 };
@@ -27,10 +27,10 @@ export class Sailors {
   /** Sailing the race, or lying at anchor? */
   readonly course: boolean;
   /** The way about, with the forward cover as it is now. */
-  private get paths(): Paths {
+  protected get paths(): Paths {
     return this.world.open[SHIP.hatches.length + 1] ? clear : shut;
   }
-  private readonly jobs = new Map<number, Job | null>();
+  protected readonly jobs = new Map<number, Job | null>();
   private readonly bailers = new Set<number>();
   private seq = 0;
   /** Times anyone was hauled back aboard, and the most water she held. */
@@ -69,9 +69,14 @@ export class Sailors {
     }
   }
 
+  /** Is this one busy with something of its own? */
+  protected away(_: Player): boolean {
+    return false;
+  }
+
   private share(): void {
     const { world } = this;
-    const free = new Set([...world.players.values()].filter((p) => !p.dead && !p.adrift && !p.climbing));
+    const free = new Set([...world.players.values()].filter((p) => !p.dead && !p.adrift && !p.climbing && !this.away(p)));
     const give = (job: Job, who?: Player) => {
       const far = (p: Player) => {
         const steps = this.paths.steps(p, job.at);
@@ -111,7 +116,7 @@ export class Sailors {
   }
 
   /** Somebody at the wheel, and somebody to the sail when it wants seeing to. */
-  private sailing(free: Set<Player>, give: (job: Job, who?: Player) => void): void {
+  protected sailing(free: Set<Player>, give: (job: Job, who?: Player) => void): void {
     const { is } = this.world.racing;
     // Two cannot do everything. With clear water ahead and too much aboard, the wheel can wait.
     const wet = this.world.volumes[BOTTOM]! + this.world.volumes[GUNS]!;
@@ -124,7 +129,7 @@ export class Sailors {
     if (Math.abs(set) > (at ? 0.04 : 0.13) || Math.abs(swing) > (at ? 0.08 : 0.35)) give(ROPES);
   }
 
-  private next(): Spot {
+  protected next(): Spot {
     const { is } = this.world.racing;
     const mark = MARKS[is.passed] ?? 0;
     const g = GATES[mark];
@@ -139,7 +144,7 @@ export class Sailors {
   }
 
   /** How far her head is off where it should be, to starboard. */
-  private off(): number {
+  protected off(): number {
     const { is } = this.world.racing;
     const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     const to = this.next();
@@ -175,7 +180,7 @@ export class Sailors {
   }
 
   /** What the sail needs: more or less of it, and the yard swung. */
-  private wants(): { set: number; swing: number } {
+  protected wants(): { set: number; swing: number } {
     const { is } = this.world.racing;
     const { way, strong } = windAt(is.clock, is.storm, is.gust);
     // Two have nobody to spare for the ropes at every gust, so they carry what will stand one.
@@ -196,7 +201,7 @@ export class Sailors {
     return { ...still, buttons: (set > 0.03 ? BUTTON.forward : set < -0.03 ? BUTTON.back : 0) | (swing > 0.05 ? BUTTON.right : swing < -0.05 ? BUTTON.left : 0) };
   }
 
-  private act(p: Player): Keys {
+  protected act(p: Player): Keys {
     const { world } = this;
     const tap = world.tick % 6 < 3;
     const still = { buttons: 0, yaw: p.yaw, pitch: 0 };
@@ -227,7 +232,7 @@ export class Sailors {
   }
 
   /** Is a wave about to sweep the deck? Judged as anyone would by looking over the side. */
-  private danger(): boolean {
+  protected danger(): boolean {
     const { is } = this.world.racing;
     if (this.world.tick - this.looked < 5) return this.wary;
     this.looked = this.world.tick;

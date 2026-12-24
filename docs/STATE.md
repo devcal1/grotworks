@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 to R4 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
-across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, and brought home for pay.
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 to R5 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
+across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and brought home for pay.
 
 ## Running it
 
@@ -29,7 +29,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   A minute after casting off the weather turns, and over nine minutes later it is night, with six-metre waves, foam, spray, rain and lightning. She heaves and tips, and slides goblins about; hold E to stay put. Holding E at the bell by the
   cabin door gives the race up, for nothing. The gnomes' ship is moored across the water. Her barrel holds six spare goblins, and uses no air.
 - The course: over a start line, through five gates of lanterned buoys between rocks, round a lighthouse, and back the same way. The next gate's lanterns are brighter, and a chart in the cabin shows where she is.
-  Crossing the line again brings everyone home to a result page and 120 brass.
+  Crossing the line again brings everyone home to a result page, 120 brass, and the worth of any salvage aboard.
+- Near the lighthouse, a buoy with a green lantern and a black flag marks a shallow wreck. At the windlass in the bow, E drops the anchor or heaves it in, and F cuts the cable for good.
+  With her sail set, or in enough wind, she drags it.
+- Two suits hang in her cabin. A diver holds E at the rope ladder to port to go over the side and to climb back. Small pieces are handed up at the ladder. Heavy ones take two divers, or the rope that hangs
+  from an arm to starboard and somebody at the winch. Salvage piles up on deck. A diver not aboard at the finish is left behind, and a sunk ship is paid nothing.
+- Down there it is teal and lit from above, with the underside of the waves, the ship's hull heaving overhead, her cable, fish and weed. It darkens with the storm and flashes with the lightning.
 - At the wheel, A and D steer, with a compass beside it. At the ropes either side of the mast, W and S set or take in the sail and A and D swing it, and a line of text says how it is drawing.
   The wind comes from about north. She is slow straight into it, but never stuck.
 - Gusts show as dark water ten seconds off. Too much sail splits it, or heels her rail under. A split sail is sewn up by holding E in the crow's nest.
@@ -38,7 +43,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   Hold E to shut a cover over either hole in the main deck. When the gun deck fills she sinks with everyone.
 - Buckets: a click in water fills one, and another throws the water, over the side or in a friend's face. E passes one to a goblin with empty hands, up a ladder too. A full one slows its carrier.
 - Great waves come now and then, seen 17 seconds off. Get below, or hold E at the rail or mast. A goblin swept overboard drifts away until a friend holds E at a rope on the rail to throw it and haul.
-- Careful simulated crews got home in 13 of 15 races, in 11 to 14 minutes; the two lost were crews of two that hit a rock. Crews that never shorten sail lost all six. Ones that only pump sink.
+- Careful simulated crews that do not stop at the wreck get home in 11 to 15 minutes, though pairs only 9 times in 12. Those that stop for two and a half minutes got home in 20 of 24 races, in 14 to 21 minutes; staying five and a half, about two in three did. Crews that never shorten sail lost all six. Ones that only pump sink.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
@@ -149,6 +154,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `raiders.ts` draws them, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
 - `voyage.ts` is the trip: dock, dive, result, bank, and who holds which piece. `salvage.ts` lists the pieces and jobs, and
   `wreck.ts` is the wreck's solid shape. Goblins ashore are in the sub's coordinates too, far off at x past `ASHORE`.
+- `divers.ts` is suits, air, carrying and the winch's rope for both missions. `Waters` in `diving.ts` is what a sea is like to a diver: `DEEP` is the sub's, and `shallows.ts` has the race's, with the wreck's solid shape.
+  `LOOT` in `salvage.ts` lists each mission's pieces. `World.pose` is where the crew's vessel is, and on a race it is what `Sub.craft` carries.
 - `diving.ts` is the pot, swimming, and the change of coordinates. `Body.out` means a body is kept in world coordinates
   and world yaw; `aboard()` gives it in the sub's. The view only ever sees the sub's. `Body.lock` counts through the
   pot (above 0 going out), and `Body.suit` is which suit is worn, or -1.
@@ -167,10 +174,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `src/client/session.ts` is the netcode. `scene()` gives the crew and sub from one smoothed moment.
 - `src/client/scene/`: `quarters.ts` draws the rooms that `art/cabin.py` built, with their fires, ladders and hatches; `timber.ts` makes boards in the browser; `flood.ts`,
   `falls.ts`, `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
-- `outside.ts` is a separate scene with its own pipeline, drawn only while the camera is out. The sub stands still in it
+- `outside.ts` is the sea round the sub and `below.ts` the race's shallows: separate scenes, drawn only while the camera is out. `depths.ts` is what they share. The vessel stands still in them
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
   specks, jellies and shoals, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
-- `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
+- `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `pile.ts` the heap of it, `tackle.ts` the ship's windlass, winch, rope and anchor, `dock.ts` the dock and `signs.ts`
   anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows four of the sub's lights, because every light costs the same wherever it is.
 - `src/sim/ocean.ts` is the sea's surface: one formula of place, clock and how wild the weather is. `ride` floats a ship on it, and `lightning` is there too. `Sub.ship` carries
   the clock, the weather and how she lies; nothing else about the sea is sent. `World.racing.weather` holds the weather still, for tests and pictures.
@@ -178,7 +185,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   still in the ship's coordinates. `Level.covers` and `lines` are the hole covers and ropes, which `deckwork.ts` draws.
 - `course.ts` is the gates, light and rocks, in metres from her berth, and `sails.ts` the wind, sail and wheel. Both are only sums; `race.ts` moves the ship with them. +X is north on her compass and chart. `Sub.ship` carries where she is.
 - `rigging.ts` draws what moves on her: yard, sail, ropes, flag, wheel and compass. `seamarks.ts` draws buoys, rocks and the light, and `seachart.ts` the cabin chart. `calls.ts` is the news of marks, splits and rocks.
-- `tests/sailors.ts` is the simulated ship's crew, with habits: hands, reckless, menders, pumpers and idle. `tests/races.ts` sails them round the course, `tests/storms.ts` puts them through a storm at anchor, and `tests/paths.ts` finds the way for every kind of bot.
+- `tests/sailors.ts` is the simulated ship's crew, with habits: hands, reckless, menders, pumpers and idle. `tests/wreckers.ts` adds the wreck. `tests/races.ts` sails them round the course, `tests/storms.ts` puts them through a storm at anchor, and `tests/paths.ts` finds the way for every kind of bot.
 - `aloft.ts` is the sailing ship and the air round her, a third scene with its own pipeline, drawn while the camera is aboard her. She stays level there, and its `world` group, with the sea, sky, rain
   and spray, is tipped the other way. `swell.ts` draws the sea (and cuts the ship's shape out of it, so none shows in her rooms) and the rain, `weather.ts` the sky and lightning, and `spray.ts` the spray. `vessel.ts` builds both ships
   in code, and `wing.ts` is the dock's sailing wing.
@@ -202,8 +209,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## Known limits
 
 - The storm has no sounds of its own until R7.
-- Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest.
-- The ship and the sailing wing are plain shapes until R7. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
+- Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest, and the simulated ones often leave the wreck with nothing.
+- The ship, the race's wreck and the sailing wing are plain shapes until R7. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
@@ -222,7 +229,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage R5 in `SHIP.md`: the wreck, with an anchor, diving from the ship, and salvage hauled aboard. Stage 13 in `PLAN.md` waits until the race is done.
+Stage R6 in `SHIP.md`: the gnomes, a rival ship and crew who stop at the wreck too, with cannon and a harpoon gun. Stage 13 in `PLAN.md` waits until the race is done.
 
 Stage 12 is complete and released as v0.4.0.
 

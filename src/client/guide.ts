@@ -1,5 +1,6 @@
 import { canLeave } from '../sim/diving.ts';
 import { JOBS } from '../sim/salvage.ts';
+import { WRECK } from '../sim/shallows.ts';
 import type { Player, Sub } from '../sim/world.ts';
 
 /** What a crew that has never been down is told, one line at a time, each when it first matters. The first that applies wins. */
@@ -29,12 +30,23 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'alone', words: 'You are not alone down here. Most of them mean no harm.', when: ({ wild, craft }) => wild.some((w) => Math.hypot(w.x - craft.x, w.y - craft.y, w.z - craft.z) < 20) },
   { key: 'bell', words: 'Follow the bell on the sonar across the open sea. Silent water means nothing has heard you yet.', when: ({ craft }) => !!craft.ping },
 ];
-/** The same for the sailing ship, once she is out. */
-const AT_SEA: typeof LINES = [
+/** The same for the race's wreck. */
+const AT_WRECK: typeof LINES = [
+  { key: 'ship-line', words: 'Something is tied to the rope. Somebody has to work the winch, to starboard by the mast.', when: ({ trip }, me) => trip.rope.piece >= 0 && !me.out },
+  { key: 'ship-roped', words: 'Take the rope to something heavy and tie it on. Then somebody winds the winch.', when: ({ trip }, me) => trip.rope.by === me.id },
+  { key: 'ship-heavy', words: 'Too heavy for one. Get another diver, or fetch the rope that hangs from the arm over her side.', when: (_, me) => me.load === 3 },
+  { key: 'ship-carry', words: 'Carry it to the lantern at the foot of the rope ladder, and hand it up.', when: (_, me) => me.load === 1 },
+  { key: 'ship-below', words: 'Good salvage glints. The lantern on the rope ladder is the way home, and if she drags her anchor it goes with her.', when: ({ ship }, me) => me.out && !!ship },
+  { key: 'ship-suits', words: 'Two diving suits hang in the cabin. Put one on and go over the side by the rope ladder, to port. Leave somebody aboard to pump and to haul.', when: ({ ship }, me) => ship?.anchor.is === 'down' && me.suit < 0 },
+  { key: 'ship-wreck', words: 'The buoy with the black flag marks the wreck. Stop beside it, take in the sail, and hold E at the windlass in the bow to drop anchor.', when: ({ ship, trip }) => ship?.anchor.is === 'home' && !trip.stowed.length && Math.hypot(ship.x - WRECK.x, ship.z - WRECK.z) < 170 },
+  { key: 'ship-greed', words: 'It is only getting worse out here. When you have enough, heave in the anchor and go home. A sunk ship is paid nothing.', when: ({ ship, trip }) => ship?.anchor.is === 'down' && trip.stowed.length > 2 },
+];
+/** And for the sailing ship, once she is out. */
+const ON_DECK: typeof LINES = [
   { key: 'ship', words: 'Set the sail, at the ropes either side of the mast. Then somebody takes the wheel, up at the stern.', when: ({ ship }) => !!ship && ship.sail < 0.3 && ship.passed < 1 },
   { key: 'ship-gates', words: 'Go between each pair of lantern buoys, round the great light at the far end, and home the same way. Miss a pair and you have to turn back for it.', when: ({ ship }) => (ship?.speed ?? 0) > 1 },
   { key: 'ship-gust', words: 'A gust is coming, as dark water. Take in sail before it gets here, or it will split.', when: ({ ship }) => !!ship?.gust && ship.clock < ship.gust.at && ship.sail > 0.5 },
-  { key: 'ship-nest', words: 'The sail hides the way ahead from the wheel. Send somebody up the mast to look out and shout.', when: ({ ship }) => (ship?.passed ?? 0) >= 1 },
+  { key: 'ship-nest', words: 'The sail hides the way ahead from the wheel. Send somebody up the mast to look out and shout.', when: ({ ship }) => (ship?.passed ?? 0) >= 1 && ship?.anchor.is !== 'down' },
   { key: 'ship-storm', words: 'The weather is getting up. She slides about underfoot, so hold E to keep your feet, and turn her bow into the great waves.', when: ({ ship }) => (ship?.storm ?? 0) > 0.2 },
   { key: 'ship-leak', words: 'She is leaking. Find where, look at it and hold E to hammer boards over it.', when: (sub) => sub.leaks.length > 0 },
   { key: 'ship-wet', words: 'Water is running below. Hold E at the pump in the bottom, and fill buckets to throw over the side.', when: (sub) => sub.levels[0]! > -2.1 || sub.levels[1]! > 0.12 },
@@ -42,6 +54,7 @@ const AT_SEA: typeof LINES = [
   { key: 'ship-covers', words: 'The ladders\' holes have covers. Shut, they keep most of the sea on deck, until a great wave throws them open.', when: (sub) => (sub.ship?.storm ?? 0) > 0.6 },
   { key: 'ship-lost', words: 'Someone is overboard! Hold E at the rope on the rail to throw it, and keep holding to haul them in.', when: (_, me, others) => !me.adrift && others.some((p) => p.adrift && !p.dead) },
 ];
+const AT_SEA = [...AT_WRECK, ...ON_DECK.map((l): typeof l => ({ ...l, when: (sub, me, others) => !me.out && l.when(sub, me, others) }))];
 const STAYS = 11_000;
 const REST = 2500;
 

@@ -3,6 +3,7 @@ import type { Craft } from './craft.ts';
 import { findSpot, inflow, inJet, type Leak, type Patch, spotOn } from './damage.ts';
 import type { Director } from './director.ts';
 import { Diving } from './dive.ts';
+import { Divers } from './divers.ts';
 import { type MissionKind, onQuay } from './dock.ts';
 import { ASHORE, outOf } from './hull.ts';
 import type { Hunter } from './hunter.ts';
@@ -12,7 +13,7 @@ import type { Shark, Sharks } from './sharks.ts';
 import { type Level, SUB } from './level.ts';
 import { LEVELS } from './levels.ts';
 import { BURNT, canCarry, hurl, laid, type Loose, SHAPE, stepLoose } from './loose.ts';
-import { aboard } from './diving.ts';
+import { aboard, type Pose, type Waters } from './diving.ts';
 import { type Cause, headUnder } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
@@ -187,6 +188,7 @@ export class World {
   readonly voyage = new Voyage();
   readonly docked: boolean;
   /** Both missions, though only one is under way. */
+  readonly divers = new Divers(this);
   readonly undersea: Diving;
   readonly racing: Racing;
   /** What each player has done this dive. */
@@ -236,18 +238,23 @@ export class World {
     this.pumps = level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 }));
     this.lifted = level.pumps.map(() => null);
     this.loose = laidOut(level);
-    return surroundings(level, this.flooding(), this.craft);
+    return surroundings(level, this.flooding(), this.pose, this.sea);
   }
 
   get mission(): Mission {
     return this.trip.mission === 'dive' ? this.undersea : this.racing;
   }
 
+  /** Where the vessel is, and what is round her. */
+  get pose(): Pose { return this.mission.pose; }
+  get sea(): Waters { return this.mission.sea; }
+
   /** Make the other vessel ready. Whoever was aboard this one, or on its gangplank, is back on the quay. */
   choose(mission: MissionKind): void {
     if (mission === this.trip.mission) return;
     this.trip.mission = mission;
     this.level = LEVELS[mission];
+    this.voyage.reset();
     this.around = this.fit();
     const { spawns } = this.level.dock;
     for (const p of this.players.values()) {
@@ -268,7 +275,7 @@ export class World {
   set teeming(on: boolean) { this.undersea.teeming = on; }
   get clingy(): boolean { return this.undersea.clingy; }
   set clingy(on: boolean) { this.undersea.clingy = on; }
-  get suits(): number[] { return this.undersea.suits; }
+  get suits(): number[] { return this.divers.suits; }
   get hunter(): Hunter { return this.undersea.hunter; }
   get wildlife(): Wildlife { return this.undersea.wildlife; }
   get octopuses(): Octopuses { return this.undersea.octopuses; }
@@ -299,7 +306,7 @@ export class World {
       air: round(this.air, 1e4),
       dive: this.dive,
       loss: this.loss,
-      craft: this.undersea.craftSent(),
+      craft: this.craftSent(),
       omen: this.omen && { x: round(this.omen.x), y: round(this.omen.y), z: round(this.omen.z) },
       hunter: this.undersea.hunterSent(),
       wild: this.wildlife.all.map((w) => ({ ...w, x: round(w.x, 100), y: round(w.y, 100), z: round(w.z, 100), heading: round(w.heading), pitch: round(w.pitch, 100), size: round(w.size, 100) })),
@@ -314,10 +321,17 @@ export class World {
     };
   }
 
+  /** On a race, the sub's craft says where the ship is: whoever swims beside a vessel need not ask which. */
+  private craftSent(): Craft {
+    const craft = this.undersea.craftSent();
+    if (this.trip.mission === 'race') for (const [k, v] of Object.entries(this.pose)) craft[k as keyof Pose] = round(v, 1e4);
+    return craft;
+  }
+
   private shipSent(): Ship {
     const { is } = this.racing;
-    const { jolt } = is;
-    return { ...is, speed: round(is.speed), turning: round(is.turning, 1e4), wheel: round(is.wheel), sail: round(is.sail), brace: round(is.brace), fray: round(is.fray, 100), torn: round(is.torn), jolt: { ...jolt, x: round(jolt.x), z: round(jolt.z), hard: round(jolt.hard) }, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
+    const { jolt, anchor } = is;
+    return { ...is, anchor: { ...anchor, x: round(anchor.x, 100), z: round(anchor.z, 100), cable: round(anchor.cable, 100) }, speed: round(is.speed), turning: round(is.turning, 1e4), wheel: round(is.wheel), sail: round(is.sail), brace: round(is.brace), fray: round(is.fray, 100), torn: round(is.torn), jolt: { ...jolt, x: round(jolt.x), z: round(jolt.z), hard: round(jolt.hard) }, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
   }
 
   private tripSent(): Trip {
@@ -382,7 +396,7 @@ export class World {
 
   step(): void {
     this.tick++;
-    this.around = surroundings(this.level, this.flooding(), this.craft);
+    this.around = surroundings(this.level, this.flooding(), this.pose, this.sea);
     this.bustle = 0;
     for (const player of this.players.values()) this.stepPlayer(player);
     // With everyone's connection down, the sea waits for them.
@@ -451,7 +465,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0 };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone' };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -474,7 +488,7 @@ export class World {
     for (const q of this.players.values()) {
       const [dx, dz] = [q.x - p.x, q.z - p.z];
       const far = Math.hypot(dx, dz);
-      if (q === p || q.dead || q.adrift || far > B.flies + 0.3 || Math.abs(q.y - p.y) > 1.2 || dx * sin + dz * cos < far * 0.85) continue;
+      if (q === p || q.dead || q.adrift || q.out || far > B.flies + 0.3 || Math.abs(q.y - p.y) > 1.2 || dx * sin + dz * cos < far * 0.85) continue;
       if (this.floor(q, B.downSeconds, sin * B.push, cos * B.push)) this.did(p).pelted++;
     }
     const lands = { x: p.x + sin * B.flies, y: p.y, z: p.z + cos * B.flies };
@@ -657,6 +671,7 @@ export class World {
     this.tally.clear();
     this.omen = null;
     this.undersea.reset();
+    this.divers.reset();
     this.racing.reset();
     this.racket = 0;
     Object.assign(this.slope, { x: 0, z: 0 });
@@ -848,11 +863,11 @@ export class World {
     if (held && canCarry(player)) return this.carry(player, held, buttons);
     // Coal comes out with the lantern key, which means nothing else without a suit.
     const raking = lamp && !using && player.suit < 0;
-    const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.craft, player), this.outlook(player)) : null;
+    const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.pose, player), this.outlook(player)) : null;
     if (player.out) {
-      this.undersea.reach(player, target, (buttons & BUTTON.throw) !== 0);
+      this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
-    if (raking && target?.kind !== 'fire') return this.rest(player);
+    if (raking && target?.kind !== 'fire' && target?.kind !== 'anchor') return this.rest(player);
     if (!target || (player.out && target.kind !== 'pot')) {
       this.rest(player);
       if (player.load) player.task = 'carry';
@@ -920,7 +935,7 @@ export class World {
     // Nobody gets shut in a doorway: it waits for them to move.
     if (this.open[index] && this.blocked(index)) return;
     this.open[index] = !this.open[index];
-    this.around = surroundings(this.level, this.flooding());
+    this.around = surroundings(this.level, this.flooding(), this.pose, this.sea);
     this.spent.add(player.id);
     this.rest(player);
   }

@@ -40,6 +40,8 @@ export function headline(r: Result, race = false): string {
   if (race) {
     if (r.left.length) return 'Home, more or less';
     if (r.woken >= 4) return 'Home, with new faces';
+    if (r.worth >= 400) return 'Home, and low in the water';
+    if (r.stowed.length) return r.worth >= 200 ? 'Home, and worth the soaking' : 'Home, with something to show for it';
     return r.seconds < 660 ? 'Home, and the paint is still wet' : r.seconds < 840 ? 'Home, and still afloat' : 'Home, in the end';
   }
   if (!r.stowed.length) return r.dumped ? 'Alive, and poor' : 'You went down there for nothing';

@@ -41,7 +41,7 @@ function gustHere(p: THREE.Node<'vec2'>, rag: Scalar): Scalar {
   return smoothstep(0, 9, behind).mul(smoothstep(G.speed * G.seconds, G.speed * G.seconds - 40, behind)).mul(gust.strong);
 }
 /** Roughly how high the sea stands at a place, for what stands in it. As it is far out, where only the longer waves are drawn. */
-export const swellAt = (p: THREE.Node<'vec2'>): Scalar => WAVES.slice(0, 3).reduce<Scalar>((sum, w, i) => sum.add(p.dot(vec2(w.x, w.z)).mul(w.k).add(phases[i]!).cos().mul(heights[i]!)), rogueHere(p).high);
+export const swellAt = (p: THREE.Node<'vec2'>, waves = 3): Scalar => WAVES.slice(0, waves).reduce<Scalar>((sum, w, i) => sum.add(p.dot(vec2(w.x, w.z)).mul(w.k).add(phases[i]!).cos().mul(heights[i]!)), rogueHere(p).high);
 
 /** Half the ship's width at a place on her, as in ship.ts. Below nothing where there is no ship. */
 export function beamHere(p: Vec): Scalar {
@@ -197,19 +197,24 @@ export class Swell {
   }
 
   update(ship: Ship): void {
-    const turn = Math.PI * 2;
-    for (const [i, w] of WAVES.entries()) phases[i]!.value = (w.k * (w.x * ship.x + w.z * ship.z) - w.w * ship.clock + w.phase) % turn;
-    home.value.set(ship.x, ship.z);
-    gust.strong.value = ship.gust ? 1 : 0;
-    if (ship.gust) gust.past.value = (ship.clock - ship.gust.at) * G.speed;
-    const r = ship.rogue;
-    rogue.high.value = r ? r.high * swelled(r, ship.clock) : 0;
-    if (!r) return;
-    const [cos, sin] = [Math.cos(r.way), Math.sin(r.way)];
-    rogue.way.value.set(cos, sin);
-    rogue.ahead.value = (ship.x - r.x) * cos + (ship.z - r.z) * sin - SPEED * (ship.clock - r.at);
-    rogue.aside.value = (ship.z - r.z) * cos - (ship.x - r.x) * sin;
+    setSwell(ship);
   }
+}
+
+/** Put every wave where it is now about the ship, for all that is drawn by them. */
+export function setSwell(ship: Ship): void {
+  const turn = Math.PI * 2;
+  for (const [i, w] of WAVES.entries()) phases[i]!.value = (w.k * (w.x * ship.x + w.z * ship.z) - w.w * ship.clock + w.phase) % turn;
+  home.value.set(ship.x, ship.z);
+  gust.strong.value = ship.gust ? 1 : 0;
+  if (ship.gust) gust.past.value = (ship.clock - ship.gust.at) * G.speed;
+  const r = ship.rogue;
+  rogue.high.value = r ? r.high * swelled(r, ship.clock) : 0;
+  if (!r) return;
+  const [cos, sin] = [Math.cos(r.way), Math.sin(r.way)];
+  rogue.way.value.set(cos, sin);
+  rogue.ahead.value = (ship.x - r.x) * cos + (ship.z - r.z) * sin - SPEED * (ship.clock - r.at);
+  rogue.aside.value = (ship.z - r.z) * cos - (ship.x - r.x) * sin;
 }
 
 const DROPS = 9000;

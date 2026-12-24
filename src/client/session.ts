@@ -1,9 +1,10 @@
 import { unpackLoose } from '../sim/loose.ts';
 import { type ClientMessage, type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
 import type { Patch } from '../sim/damage.ts';
-import { ahead } from '../sim/diving.ts';
+import { ahead, DEEP, type Waters } from '../sim/diving.ts';
 import { vesselOf } from '../sim/levels.ts';
-import { type Body, type Input, stepBody, type Surroundings } from '../sim/movement.ts';
+import { type Body, type Input, STEP, stepBody, type Surroundings } from '../sim/movement.ts';
+import { shallows } from '../sim/shallows.ts';
 import { surroundings } from '../sim/water.ts';
 import type { Dials, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
@@ -205,7 +206,7 @@ export class Session {
       if (message.patches) this.patches = message.patches;
       const was = this.outside ? this.reckon(1) : null;
       const dive = this.snapshots.at(-2)?.sub.dive;
-      this.around = surroundings(vesselOf(message.sub), message.sub);
+      this.around = surroundings(vesselOf(message.sub), message.sub, message.sub.craft, seaOf(message.sub));
       const me = message.players.find((p) => p.id === this.id);
       if (me) this.settle(me);
       if (was && dive === message.sub.dive) {
@@ -246,7 +247,10 @@ export class Session {
   /** Step a body as the server will, with the sub as far on as it will be by then. */
   private advance(body: Body, input: Input, later: number): void {
     const around = this.around!;
-    if (body.out || body.lock) around.craft = ahead(this.latest!.craft, later);
+    const { craft, ship } = this.latest!;
+    if (body.out || body.lock) around.craft = ahead(craft, later);
+    // The race's sea goes up and down as it will by then.
+    if (body.out && ship) around.sea = seaOf(this.latest!, later);
     stepBody(body, input, around);
   }
 
@@ -337,6 +341,9 @@ export class Session {
   }
 }
 
+/** The sea a crew's vessel is in, some steps from now. */
+export const seaOf = ({ ship }: Pick<Sub, 'ship'>, later = 0): Waters => (ship ? shallows({ ...ship, clock: ship.clock + later * STEP }) : DEEP);
+
 function bodyOf(p: Body): Body {
   const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, adrift, lock, suit, load } = p;
   return { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, adrift, lock, suit, load };
@@ -388,6 +395,8 @@ function blendShip(a: Sub, b: Sub, t: number): Sub['ship'] {
   const [from, to] = [a.ship, b.ship];
   if (!from || !to || a.dive !== b.dive) return to;
   const mixed = { ...to };
+  const { anchor } = to;
+  if (from.anchor.is === anchor.is) mixed.anchor = { ...anchor, x: from.anchor.x + (anchor.x - from.anchor.x) * t, z: from.anchor.z + (anchor.z - from.anchor.z) * t, cable: from.anchor.cable + (anchor.cable - from.anchor.cable) * t };
   for (const k of ['clock', 'storm', 'x', 'z', 'heading', 'y', 'pitch', 'roll', 'speed', 'turning', 'wheel', 'sail', 'brace', 'fray', 'torn'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
   return mixed;
 }

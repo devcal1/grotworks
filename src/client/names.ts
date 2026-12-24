@@ -4,6 +4,7 @@ import { HULL, radiusAt } from '../sim/hull.ts';
 import { openWater } from '../sim/hunter.ts';
 import type { Box, Level } from '../sim/level.ts';
 import { vesselOf } from '../sim/levels.ts';
+import { clearance, hullGap as shipGap } from '../sim/shallows.ts';
 import { shutBox } from '../sim/water.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
@@ -40,7 +41,15 @@ export function crosses(b: Omit<Box, 'kind'>, from: Place, to: Place): boolean {
 /** Can one place be seen from another? Names must not give away who is behind a wall. */
 export function inSight(level: Level, sub: Pick<Sub, 'open' | 'craft'>, eye: Place, head: Place, outside: boolean): boolean {
   if (!outside) return !level.boxes.some((b) => b.kind !== 'rope' && b.kind !== 'rail' && crosses(b, eye, head)) && !level.hatches.some((h, i) => !sub.open[i] && crosses(shutBox(h), eye, head));
-  // In the sea there is the sub itself, and rock.
+  // In the sea there is the vessel itself, and rock.
+  if (level.kind === 'ship') {
+    const [from, to] = [toWorld(sub.craft, eye), toWorld(sub.craft, head)];
+    return !Array.from({ length: 24 }, (_, i) => (i + 1) / 25).some((t) => {
+      const at = (a: Place, b: Place) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+      const p = at(from, to);
+      return shipGap(at(eye, head)).gap < 0 || clearance(p.x, p.y, p.z).gap < 0;
+    });
+  }
   for (let i = 1; i < 16; i++) {
     const t = i / 16;
     const [x, y, z] = [eye.x + (head.x - eye.x) * t, eye.y + (head.y - eye.y) * t, eye.z + (head.z - eye.z) * t];

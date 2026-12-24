@@ -3,7 +3,7 @@ import { canWake, ROOM_NAMES, vesselOf } from '../sim/levels.ts';
 import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import { RACES } from '../sim/race.ts';
-import { JOBS, SALVAGE } from '../sim/salvage.ts';
+import { JOBS, LOOT } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
 import { called } from './names.ts';
 
@@ -12,7 +12,7 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
 const OUTSIDE = -2;
-const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken', eaten: 'was eaten by a shark', swept: 'was carried off by the sea', sunk: 'went down with the ship' };
+const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken', eaten: 'was eaten by a shark', swept: 'was carried off by the sea', sunk: 'went down with the ship', left: 'was left behind' };
 
 export function lasted(seconds: number): string {
   const [m, s] = [Math.floor(seconds / 60), seconds % 60];
@@ -72,7 +72,7 @@ export class Fate {
     $('waiting').hidden = !dead || !!loss || gone < 1;
     if (dead && !loss) {
       const left = Math.ceil(me.back);
-      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
+      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
       const next = !canWake(sub) ? (sub.ship ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }
@@ -118,13 +118,14 @@ export class Fate {
       return row;
     };
     // The best of it by name, and the rest in a heap.
-    const best = [...result.stowed].sort((a, b) => SALVAGE[b]!.worth - SALVAGE[a]!.worth);
+    const kinds = LOOT[trip.mission];
+    const best = [...result.stowed].sort((a, b) => kinds[b]!.worth - kinds[a]!.worth);
     const rest = best.slice(6);
     const race = trip.mission === 'race';
     const job = (race ? RACES : JOBS)[trip.job];
     const rows = [
-      ...best.slice(0, 6).map((i) => line(`The ${SALVAGE[i]!.name}`, String(SALVAGE[i]!.worth))),
-      ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + SALVAGE[i]!.worth, 0)))] : []),
+      ...best.slice(0, 6).map((i) => line(`The ${kinds[i]!.name}`, String(kinds[i]!.worth))),
+      ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + kinds[i]!.worth, 0)))] : []),
       ...(job ? [line(`${job.title}, ${result.pay ? 'paid by' : 'not done for'} ${job.from}`, result.pay ? `+${result.pay}` : '0', result.pay ? '' : 'none')] : []),
       ...(result.dumped ? [line(`${count(result.dumped, 'piece')} dropped to get home`, 'gone', 'none')] : []),
       line('In the tin', String(trip.bank), 'sum'),

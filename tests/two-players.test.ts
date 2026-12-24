@@ -7,6 +7,8 @@ import { aboard, MOUTH, toWorld } from '../src/sim/diving.ts';
 import { LOW, MID, POT, TOP } from '../src/sim/level.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { mountAt } from '../src/sim/hull.ts';
+import { WRECK } from '../src/sim/shallows.ts';
+import { DECKS, LADDER } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
 import { besides } from './crew.ts';
 
@@ -202,6 +204,47 @@ describe('two players', { concurrency: true }, () => {
     a.buttons = 0;
     me.lock = -30;
     await until(() => [a.session.self(1)!, b.sees(a.session.id)!].every((p) => !p.out && !p.lock && Math.abs(p.y - LOW) < 0.01), 7000);
+    a.quit();
+    b.quit();
+  });
+
+  test('one dives from a ship at anchor in a rising sea, swims smoothly beside her, and climbs aboard again', async () => {
+    const a = new Bot({ lag: 40, jitter: 20 });
+    const b = new Bot({ lag: 40, jitter: 20 });
+    await b.join(await a.join());
+    const { world } = server.crews.get(a.session.crew)!;
+    world.choose('race');
+    Object.assign(world, { leaking: false });
+    Object.assign(world.trip, { phase: 'dive', job: 0 });
+    Object.assign(world.racing, { weather: 0.6, breaking: false });
+    Object.assign(world.racing.is, { x: WRECK.x, z: WRECK.z, heading: -0.14, anchor: { is: 'down', x: WRECK.x + 23, z: WRECK.z - 3, cable: TUNING.anchor.scope } });
+    const me = world.players.get(a.session.id)!;
+    Object.assign(me, { x: LADDER.x, y: DECKS.top, z: LADDER.z + 0.6, suit: 0, lamp: true });
+    await sleep(400);
+    a.buttons = BUTTON.use;
+    await until(() => a.session.outside && b.sees(a.session.id)?.out);
+    a.buttons = BUTTON.forward;
+    await sleep(500);
+    a.session.worstCorrection = 0;
+    const own = () => aboard(a.session.reckon(1)!, a.session.self(1)!);
+    let last = { t: performance.now(), ...own() };
+    const start = last.t;
+    while (performance.now() - start < 2500) {
+      await sleep(16);
+      const now = { t: performance.now(), ...own() };
+      const moved = Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z);
+      assert.ok(moved < 6 * ((now.t - last.t) / 1000 + 0.034), `leapt ${moved} m past the hull`);
+      last = now;
+    }
+    assert.ok(own().z < LADDER.foot.z - 2, `swam out to ${own().z}`);
+    assert.ok(a.session.worstCorrection < 0.12, `corrected by ${a.session.worstCorrection}`);
+    const seen = b.sees(a.session.id)!;
+    assert.ok(Math.hypot(seen.x - me.x, seen.z - me.z) < 1.5, 'the other sees it there');
+    a.buttons = 0;
+    Object.assign(me, toWorld(world.pose, { ...LADDER.foot, y: LADDER.foot.y - 0.8 }), { vx: 0, vy: 0, vz: 0 });
+    await sleep(150);
+    a.buttons = BUTTON.use;
+    await until(() => [a.session.self(1)!, b.sees(a.session.id)!].every((p) => !p.out && Math.abs(p.y - DECKS.top) < 0.2), 7000);
     a.quit();
     b.quit();
   });

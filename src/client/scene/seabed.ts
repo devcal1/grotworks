@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, color, float, Fn, length, mix, modelWorldMatrix, normalLocal, normalView, positionGeometry, positionLocal, sin, smoothstep, texture, transformNormalToView, vec2, vec3, vec4, varying } from 'three/tsl';
 import { clearance, GRID, groundAt, heights, nearest, VOICES } from '../../sim/seafloor.ts';
+import * as shelf from '../../sim/shallows.ts';
 import { wreckGap } from '../../sim/wreck.ts';
 import { noiseTexture } from './noise.ts';
 import { caustics, daylight, openSea, seaTime, through } from './sea.ts';
@@ -11,24 +12,52 @@ type Scalar = THREE.Node<'float'>;
 /** How far from the eye things growing on the rock are drawn, and how far it moves before they are chosen afresh. */
 const NEAR = 40;
 const MOVED = 5;
-/** East of here is the wreck. */
+/** East of here is the sub's wreck. */
 const SITE = 562;
 
-/** The sea floor and what grows, scuttles and smokes on it, in the world's coordinates. */
+/** A stretch of sea floor: its grid, how high it is, and what may grow where. */
+interface Land {
+  x0: number; z0: number; cell: number; wide: number; deep: number;
+  heights(): ArrayLike<number>;
+  groundAt(x: number, z: number): number;
+  clearance(x: number, y: number, z: number): { nx: number; ny: number; nz: number };
+  /** Nothing is sown here, or nothing may stand on this very spot. */
+  bare(x: number, z: number): boolean;
+  taken(x: number, y: number, z: number): boolean;
+  /** Where things are kept small, or they would bury what people come for. */
+  low(x: number, z: number): boolean;
+}
+const TRENCH: Land = {
+  ...GRID, heights, groundAt, clearance,
+  bare: (x, z) => { const { index, away } = nearest(x, z); return away > 88 || index < 1; },
+  taken: (x, y, z) => { const under = wreckGap(x, y, z); return !!under && under.gap <= 0.4; },
+  low: (x) => x > SITE,
+};
+const SHELF: Land = {
+  x0: shelf.WRECK.x - 150, z0: shelf.WRECK.z - 150, cell: 1.5, wide: 201, deep: 201, groundAt: shelf.groundAt, clearance: shelf.clearance,
+  heights() { return Float32Array.from({ length: this.wide * this.deep }, (_, i) => shelf.groundAt(this.x0 + (i % this.wide) * this.cell, this.z0 + Math.floor(i / this.wide) * this.cell)); },
+  bare: (x, z) => Math.hypot(x - shelf.WRECK.x, z - shelf.WRECK.z) > 110,
+  taken: (x, y, z) => shelf.clearance(x, y, z).gap < 0.45,
+  low: (x, z) => Math.hypot(x - shelf.WRECK.x, z - shelf.WRECK.z) < shelf.WRECK.reach + 4,
+};
+
+/** The sea floor and what grows, scuttles and smokes on it, in the world's coordinates: the sub's, or the shelf that the race's wreck lies on. */
 export class Seabed {
   readonly group = new THREE.Group();
   private readonly beds: Bed[];
   private readonly last = new THREE.Vector3(1e9, 0, 0);
 
-  constructor() {
-    const ground = new THREE.Mesh(landGeometry(), stoneMaterial(false));
+  constructor(where: 'trench' | 'shelf' = 'trench') {
+    const land = where === 'trench' ? TRENCH : SHELF;
+    const ground = new THREE.Mesh(landGeometry(land), stoneMaterial(false));
     this.beds = [
       new Bed(boulder(), stoneMaterial(true), 700), new Bed(weed(), weedMaterial(), 2200),
       new Bed(pipes(), pipeMaterial(), 600), new Bed(bulbs(), bulbMaterial(), 700),
       new Bed(kelp(), kelpMaterial(), 260), new Bed(fan(), fanMaterial(), 420), new Bed(clam(), clamMaterial(), 160), new Bed(crab(), crabMaterial(), 220),
     ];
-    sow(this.beds);
-    this.group.add(ground, ...this.beds.map((b) => b.mesh), skeletons(), chimneys(), smoke());
+    sow(this.beds, land);
+    this.group.add(ground, ...this.beds.map((b) => b.mesh));
+    if (where === 'trench') this.group.add(skeletons(), chimneys(), smoke());
   }
 
   /** `eye` is in the world. */
@@ -39,9 +68,9 @@ export class Seabed {
   }
 }
 
-function landGeometry(): THREE.BufferGeometry {
-  const h = heights();
-  const { x0, z0, cell, wide, deep } = GRID;
+function landGeometry(land: Land): THREE.BufferGeometry {
+  const h = land.heights();
+  const { x0, z0, cell, wide, deep } = land;
   const position = new Float32Array(wide * deep * 3);
   for (let j = 0; j < deep; j++) for (let i = 0; i < wide; i++) position.set([x0 + i * cell, h[j * wide + i]!, z0 + j * cell], (j * wide + i) * 3);
   const index = new Uint32Array((wide - 1) * (deep - 1) * 6);
@@ -142,28 +171,27 @@ const lay = new THREE.Matrix4();
 const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Decide, once, where everything grows. The same for everyone. */
-function sow([rocks, weeds, tubes, lights, forest, fans, clams, crabs]: Bed[]): void {
+function sow([rocks, weeds, tubes, lights, forest, fans, clams, crabs]: Bed[], land: Land): void {
   let seed = 77;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const up = new THREE.Vector3(0, 1, 0);
-  for (let x = GRID.x0 + 20; x < GRID.x0 + GRID.wide * GRID.cell - 20; x += 3) for (let z = GRID.z0 + 10; z < GRID.z0 + GRID.deep * GRID.cell - 10; z += 3) {
+  for (let x = land.x0 + 20; x < land.x0 + land.wide * land.cell - 20; x += 3) for (let z = land.z0 + 10; z < land.z0 + land.deep * land.cell - 10; z += 3) {
     const patch = Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) + Math.sin(z * 0.13 + 1);
-    const { index, away } = nearest(x, z);
-    if (away > 88 || index < 1) continue;
+    if (land.bare(x, z)) continue;
+    const low = land.low(x, z);
     const drop = (many: number, put: (at: { x: number; y: number; z: number }, n: THREE.Vector3) => void) => {
       for (let k = many; k > 0; k--) {
         if (random() > k) continue;
         const [px, pz] = [x + random() * 3, z + random() * 3];
-        const y = groundAt(px, pz);
-        const { nx, ny, nz } = clearance(px, y, pz);
+        const y = land.groundAt(px, pz);
+        const { nx, ny, nz } = land.clearance(px, y, pz);
         // Nothing grows up through the wreck.
-        const under = wreckGap(px, y + 0.6, pz);
-        if (y < 1 && (!under || under.gap > 0.4)) put({ x: px, y, z: pz }, new THREE.Vector3(nx, ny, nz));
+        if (y < 1 && !land.taken(px, y + 0.6, pz)) put({ x: px, y, z: pz }, new THREE.Vector3(nx, ny, nz));
       }
     };
     const stand = (n: THREE.Vector3, lean: number) => new THREE.Quaternion().setFromUnitVectors(up, up.clone().lerp(n, lean).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(up, random() * 7));
     // Round the wreck they are kept small, or they would bury what people come for.
-    const most = x > SITE ? 0.55 : 2.6;
+    const most = low ? 0.55 : 2.6;
     drop(patch * patch * 0.5 + 0.25, (at, n) => rocks!.plant({ ...at, y: at.y - 0.12, turn: stand(n, 1), size: 0.25 + random() ** 4 * most, luck: random() }));
     drop(patch > 0 ? 4.2 : 0.8, (at, n) => {
       if (n.y < 0.4 || at.y < -150) return;
@@ -178,12 +206,12 @@ function sow([rocks, weeds, tubes, lights, forest, fans, clams, crabs]: Bed[]): 
     const vent = VOICES.some((v) => v.kind === 'vent' && Math.hypot(v.x - x, v.z - z) < 20);
     const wood = vent ? -1 : Math.sin(x * 0.043 + 1) + Math.sin(z * 0.051 + Math.sin(x * 0.03) * 2);
     drop(wood > 0.55 ? 0.42 : 0, (at, n) => {
-      if (n.y < 0.5 || at.y < -88) return;
-      forest!.plant({ ...at, turn: stand(n, 0), size: 9 + random() * 13, luck: random() });
+      if (n.y < 0.5 || at.y < -88 || at.y > -6 || (low && land === SHELF)) return;
+      forest!.plant({ ...at, turn: stand(n, 0), size: Math.min(9 + random() * 13, land === SHELF ? -at.y - 2.5 : Infinity), luck: random() });
     });
     // Fans crowd wherever the rock is steep, for the current.
     drop(patch < 0.4 ? 0.55 : 0.12, (at, n) => {
-      if (n.y < 0.9 || random() < 0.35) fans!.plant({ ...at, turn: stand(n, 0.75), size: (0.6 + random() ** 2 * 2) * (x > SITE ? 0.5 : 1), luck: random() });
+      if (n.y < 0.9 || random() < 0.35) fans!.plant({ ...at, turn: stand(n, 0.75), size: (0.6 + random() ** 2 * 2) * (low ? 0.5 : 1), luck: random() });
     });
     drop(0.07, (at, n) => {
       if (n.y > 0.75) clams!.plant({ ...at, turn: stand(n, 0.9), size: 0.4 + random() ** 3 * 1.5, luck: random() });

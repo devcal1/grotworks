@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, exp, length, positionLocal, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
-import { type Craft } from '../../sim/craft.ts';
-import { BLOCK, toLocal } from '../../sim/diving.ts';
-import { SALVAGE, type Shape } from '../../sim/salvage.ts';
+import type { Pose } from '../../sim/diving.ts';
+import { type Place, toLocal } from '../../sim/diving.ts';
+import { type Kind, SALVAGE, type Shape } from '../../sim/salvage.ts';
 import { heldAt, type Trip } from '../../sim/voyage.ts';
 import type { Player } from '../../sim/world.ts';
 import { seaTime } from './sea.ts';
@@ -154,37 +154,35 @@ const MAKE: Record<Shape, (t: Timber, rich: boolean) => void> = {
   },
 };
 
-const made = new Map<number, THREE.BufferGeometry>();
-/** The shape of one of SALVAGE. */
-export function treasureOf(index: number): THREE.BufferGeometry {
-  let g = made.get(index);
+const made = new Map<Kind, THREE.BufferGeometry>();
+/** The shape of something out of a wreck. */
+export function treasureOf(kind: Kind): THREE.BufferGeometry {
+  let g = made.get(kind);
   if (g) return g;
-  const kind = SALVAGE[index]!;
-  const t = new Timber(500 + index);
+  const t = new Timber(500 + made.size);
   MAKE[kind.shape](t, SALVAGE.some((k) => k.shape === kind.shape && k.worth < kind.worth));
-  made.set(index, g = t.geometry());
+  made.set(kind, g = t.geometry());
   return g;
 }
 
-/** Everything there is to bring up, out in the sea, and the winch's rope. In the sub's coordinates, like the divers. */
+/** Everything there is to bring up, out in the sea, and the winch's rope. In the vessel's coordinates, like the divers. */
 export class Treasures {
   readonly group = new THREE.Group();
   private readonly pieces: THREE.Mesh[];
   private readonly glints: { sprite: THREE.Sprite; strength: THREE.UniformNode<'float', number> }[];
-  private readonly rope: THREE.Mesh;
-  /** Where each corner of the rope is along it, and round it. */
-  private readonly strand: { t: number; round: number }[];
-  private readonly beacon: THREE.Sprite;
-  private readonly hook: THREE.Mesh;
+  private readonly reel: Reel;
+  private readonly kinds: Kind[];
 
-  constructor(painted: THREE.Material) {
-    this.pieces = SALVAGE.map((_, i) => {
-      const m = new THREE.Mesh(treasureOf(i), painted);
+  constructor(painted: THREE.Material, kinds: Kind[]) {
+    this.kinds = kinds;
+    this.reel = new Reel(painted);
+    this.pieces = kinds.map((k) => {
+      const m = new THREE.Mesh(treasureOf(k), painted);
       m.userData.wet = DRY;
       this.group.add(m);
       return m;
     });
-    this.glints = SALVAGE.map((k, i) => {
+    this.glints = kinds.map((k, i) => {
       const strength = uniform(0);
       const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const p = positionLocal.xy.mul(2);
@@ -200,6 +198,58 @@ export class Treasures {
       this.group.add(sprite);
       return { sprite, strength };
     });
+    this.group.add(this.reel.group);
+  }
+
+  /** `self` is the player, whose own burden is drawn where its own hands are. `block` is what the rope runs over. */
+  update(craft: Pose, trip: Trip, divers: Player[], self: Player | null, camera: THREE.Camera, block: Place): void {
+    const by = new Map(divers.map((d) => [d.id, d]));
+    for (const [i, p] of trip.pieces.entries()) {
+      const mesh = this.pieces[i]!;
+      const glint = this.glints[i]!;
+      mesh.visible = p.at === 'sea';
+      glint.sprite.visible = mesh.visible && !p.by.length;
+      if (!mesh.visible) continue;
+      const at = v3(0, 0, 0).copy(toLocal(craft, p) as THREE.Vector3);
+      const kind = this.kinds[i]!;
+      const hands = p.by.map((id) => by.get(id)).filter((d) => !!d);
+      const heavy = !!kind.heavy;
+      if (hands.length === (heavy ? 2 : 1)) {
+        const own = !heavy && self !== null && hands[0] === self;
+        if (own) at.set(0, -0.55, -1.0).applyQuaternion(camera.quaternion).add(camera.position);
+        else {
+          at.set(0, 0, 0);
+          for (const d of hands) at.addScaledVector(heldAt(d) as THREE.Vector3, 1 / hands.length);
+        }
+        const [a, b] = hands;
+        const turn = b ? Math.atan2(-(b.z - a!.z), b.x - a!.x) : a!.yaw + (own ? 0.5 : 0);
+        mesh.rotation.set(0, turn, 0);
+      } else mesh.rotation.set(Math.sin(i * 2.3) * 0.3, i * 1.7 - craft.heading * -1, Math.sin(i * 4.1) * 0.35);
+      mesh.position.copy(at);
+      glint.sprite.position.copy(at).y += 0.15;
+      glint.strength.value = 0.35 + Math.min(1.4, kind.worth / 60);
+    }
+    // Where the rope's end is.
+    const { rope } = trip;
+    const holder = by.get(rope.by);
+    const end = v3(0, 0, 0).copy(toLocal(craft, rope) as THREE.Vector3);
+    if (rope.piece >= 0) end.copy(this.pieces[rope.piece]!.position).y += 0.4;
+    else if (holder && holder === self) end.set(0.3, -0.42, -0.85).applyQuaternion(camera.quaternion).add(camera.position);
+    else if (holder) end.copy(heldAt(holder) as THREE.Vector3);
+    this.reel.lay(v3(block.x, block.y, block.z), end, rope.long, !holder && rope.piece < 0);
+  }
+}
+
+/** The winch's rope from its block to whoever or whatever has the end, with a hook and a glowing tag on it. */
+export class Reel {
+  readonly group = new THREE.Group();
+  private readonly rope: THREE.Mesh;
+  /** Where each corner of the rope is along it, and round it. */
+  private readonly strand: { t: number; round: number }[];
+  private readonly beacon: THREE.Sprite;
+  private readonly hook: THREE.Mesh;
+
+  constructor(painted: THREE.Material) {
     const t = new Timber(560);
     t.shape(new THREE.CylinderGeometry(ROPE, ROPE, 1, 7, 40, true), place(0, 0, 0), '#d9b878', WOOD, 0.3);
     this.rope = new THREE.Mesh(t.geometry(), painted);
@@ -223,47 +273,10 @@ export class Treasures {
     this.group.add(this.rope, this.hook, this.beacon);
   }
 
-  /** `self` is the player, whose own burden is drawn where its own hands are. */
-  update(craft: Craft, trip: Trip, divers: Player[], self: Player | null, camera: THREE.Camera): void {
-    const by = new Map(divers.map((d) => [d.id, d]));
-    for (const [i, p] of trip.pieces.entries()) {
-      const mesh = this.pieces[i]!;
-      const glint = this.glints[i]!;
-      mesh.visible = p.at === 'sea';
-      glint.sprite.visible = mesh.visible && !p.by.length;
-      if (!mesh.visible) continue;
-      const at = v3(0, 0, 0).copy(toLocal(craft, p) as THREE.Vector3);
-      const kind = SALVAGE[i]!;
-      const hands = p.by.map((id) => by.get(id)).filter((d) => !!d);
-      const heavy = !!kind.heavy;
-      if (hands.length === (heavy ? 2 : 1)) {
-        const own = !heavy && self !== null && hands[0] === self;
-        if (own) at.set(0, -0.55, -1.0).applyQuaternion(camera.quaternion).add(camera.position);
-        else {
-          at.set(0, 0, 0);
-          for (const d of hands) at.addScaledVector(heldAt(d) as THREE.Vector3, 1 / hands.length);
-        }
-        const [a, b] = hands;
-        const turn = b ? Math.atan2(-(b.z - a!.z), b.x - a!.x) : a!.yaw + (own ? 0.5 : 0);
-        mesh.rotation.set(0, turn, 0);
-      } else mesh.rotation.set(Math.sin(i * 2.3) * 0.3, i * 1.7 - craft.heading * -1, Math.sin(i * 4.1) * 0.35);
-      mesh.position.copy(at);
-      glint.sprite.position.copy(at).y += 0.15;
-      glint.strength.value = 0.35 + Math.min(1.4, kind.worth / 60);
-    }
-    this.reel(craft, trip, by, self, camera);
-  }
-
-  /** The rope: from its block under the hull to whoever or whatever has the end, sagging by as much as is slack. */
-  private reel(craft: Craft, { rope }: Trip, by: Map<number, Player>, self: Player | null, camera: THREE.Camera): void {
-    const from = v3(BLOCK.x, BLOCK.y, BLOCK.z);
-    const end = v3(0, 0, 0).copy(toLocal(craft, rope) as THREE.Vector3);
-    const holder = by.get(rope.by);
-    if (rope.piece >= 0) end.copy(this.pieces[rope.piece]!.position).y += 0.4;
-    else if (holder && holder === self) end.set(0.3, -0.42, -0.85).applyQuaternion(camera.quaternion).add(camera.position);
-    else if (holder) end.copy(heldAt(holder) as THREE.Vector3);
+  /** `long` is how much of it is out, and it sags by as much as is slack. Is the end `free` to be taken? */
+  lay(from: THREE.Vector3, end: THREE.Vector3, long: number, free: boolean): void {
     const far = from.distanceTo(end);
-    const sag = Math.min(2.6, Math.sqrt(Math.max(0, rope.long ** 2 - far ** 2)) * 0.3);
+    const sag = Math.min(2.6, Math.sqrt(Math.max(0, long ** 2 - far ** 2)) * 0.3);
     const time = seaTime.value;
     const drift = Math.min(0.35, far * 0.02);
     const at = (t: number, into: THREE.Vector3) => {
@@ -296,7 +309,7 @@ export class Treasures {
     spot.needsUpdate = way.needsUpdate = true;
     this.hook.position.copy(end);
     this.beacon.position.copy(end);
-    this.beacon.visible = !holder && rope.piece < 0;
+    this.beacon.visible = free;
   }
 }
 /** Half as thick as the winch's rope. */

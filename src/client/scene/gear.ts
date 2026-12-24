@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { color, normalView, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
-import type { SubLevel } from '../../sim/level.ts';
+import type { Level } from '../../sim/level.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
 import { cageMaterial } from './lantern.ts';
@@ -159,7 +159,7 @@ export class Pegs {
   readonly group = new THREE.Group();
   private readonly suits: { hung: THREE.Group; hand: THREE.Mesh }[];
 
-  constructor(level: SubLevel, assets: Assets, painted: THREE.Material) {
+  constructor(level: Pick<Level, 'pegs'>, assets: Assets, painted: THREE.Material) {
     const { tank, boot } = parts();
     this.suits = level.pegs.map((peg) => {
       // The rack is behind it, and it faces the room.

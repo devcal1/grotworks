@@ -11,7 +11,7 @@ const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 
 /** Old oak, some of it gone green, and a stripe of paint that somebody was once proud of. */
-const HULL = ['#5a5348', '#4b5248', '#64584a', '#3f4c46', '#574a44'];
+export const HULL = ['#5a5348', '#4b5248', '#64584a', '#3f4c46', '#574a44'];
 const INSIDE = ['#4a3f3a', '#544639', '#3d4240'];
 const FRAME = '#3f3833';
 

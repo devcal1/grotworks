@@ -16,7 +16,7 @@ import { Menu } from './menu.ts';
 import { NameTags } from './names.ts';
 import { Settings } from './settings.ts';
 import { View } from './scene/view.ts';
-import { Session, type TokenStore } from './session.ts';
+import { seaOf, Session, type TokenStore } from './session.ts';
 import { hostKey, TuningPanel } from './tuning-panel.ts';
 
 const query = new URLSearchParams(location.search);
@@ -192,9 +192,9 @@ async function run(): Promise<void> {
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0 }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
+    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), gone: latest.ship?.anchor.is === 'gone', id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0 }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     const going = latest?.trip.going;
-    const called = latest ? calls.say(latest, now) : '';
+    const called = latest ? calls.say(latest, now, !!me?.out || !!scene?.others.some((p) => p.out && !p.dead)) : '';
     const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || guide.say(latest, me, scene?.others ?? [], now);
     prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, news, now);
     breath.update(me, latest, view.under);

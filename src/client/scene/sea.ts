@@ -69,15 +69,15 @@ export function caustics(p: Vec): Scalar {
 }
 
 let depth: number | null = null;
-/** Set the water for an eye at this height in the world, and the scene for a sub that is here. */
-export function setWater(c: Pick<Pose, 'x' | 'y' | 'z' | 'heading'>, eye: number, time: number, dt: number): void {
+/** Set the water for an eye at this height in the world, and the scene for a vessel that is here. `light` is how much gets in from above, by day 1. */
+export function setWater(c: Pick<Pose, 'x' | 'y' | 'z' | 'heading'>, eye: number, time: number, dt: number, light = 1): void {
   seaTime.value = time;
   depth = depth === null || Math.abs(depth + eye) > 12 ? -eye : ease(depth, -eye, 3, dt);
   const i = Math.max(1, TONES.findIndex((t) => t.depth > depth!) === -1 ? TONES.length - 1 : TONES.findIndex((t) => t.depth > depth!));
   const [a, b] = [TONES[i - 1]!, TONES[i]!];
   const t = THREE.MathUtils.clamp((depth - a.depth) / (b.depth - a.depth), 0, 1);
-  for (const [n, into] of [over, ahead, below].entries()) into.value.lerpColors(a.colours[n]!, b.colours[n]!, t);
-  daylight.value = Math.min(1, 1.25 * Math.exp(-depth / 26));
+  for (const [n, into] of [over, ahead, below].entries()) into.value.lerpColors(a.colours[n]!, b.colours[n]!, t).multiplyScalar(light);
+  daylight.value = Math.min(1, 1.25 * Math.exp(-depth / 26)) * light;
   const thick = THREE.MathUtils.smoothstep(depth, 10, 170);
   loss.value.set(0.105, 0.052, 0.046).multiplyScalar(1 + thick * 0.55);
   // The hull's middle is not where goblins' heights are counted from.

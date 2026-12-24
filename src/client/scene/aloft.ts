@@ -12,6 +12,7 @@ import { Afloat } from './afloat.ts';
 import type { Assets } from './assets.ts';
 import { Flood } from './flood.ts';
 import { Deckwork } from './deckwork.ts';
+import { Pegs } from './gear.ts';
 import { grade, submerged } from './grade.ts';
 import { throughGlass, wearHelmet } from './helmet.ts';
 import { Lantern } from './lantern.ts';
@@ -25,13 +26,14 @@ import { Seamarks } from './seamarks.ts';
 import { Spares } from './spares.ts';
 import { Spray } from './spray.ts';
 import { buildRain, Swell } from './swell.ts';
+import { Tackle } from './tackle.ts';
 import { buildShip, OURS, shipLadders } from './vessel.ts';
 import { Bolt, buildSky, setWeather, storm, SUN } from './weather.ts';
 
 const DRY = { y: -100 };
 const MURK = new THREE.Color('#07282c');
 const LEVEL = { x: 0, z: 0 };
-const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 } };
+export const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 } };
 const FAIR = { sun: new THREE.Color('#ffc890'), above: new THREE.Color('#8fa3c8'), below: new THREE.Color('#4a4048') };
 const FOUL = { sun: new THREE.Color('#a9c4e6'), above: new THREE.Color('#6d8796'), below: new THREE.Color('#1e2a30') };
 
@@ -65,6 +67,8 @@ export class Aloft {
   private readonly flood: Flood;
   private readonly leaks: Leaks;
   private readonly deckwork: Deckwork;
+  private readonly tackle: Tackle;
+  private readonly pegs: Pegs;
   /** Which buckets were full, to see one emptied. */
   private full: boolean[] = [];
   private readonly murk = uniform(0);
@@ -85,6 +89,8 @@ export class Aloft {
     this.doors = SHIP.hatches.map((h, i) => new HatchDoor(h, 9 + i, assets, painted));
     this.leaks = new Leaks(assets, painted);
     this.deckwork = new Deckwork(painted);
+    this.tackle = new Tackle(painted);
+    this.pegs = new Pegs(SHIP, assets, painted);
     this.rigging = new Rigging(assets, painted, OURS);
     // It faces whoever comes in at the cabin door.
     this.chart = new SeaChart(painted);
@@ -111,7 +117,7 @@ export class Aloft {
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
-    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.rigging.group, this.chart.mesh, this.spares.group, this.crank, this.afloat.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
+    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.tackle.group, this.pegs.group, this.rigging.group, this.chart.mesh, this.spares.group, this.crank, this.afloat.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
     this.sky = buildSky(normalize(positionLocal));
     this.swell = new Swell(this.eye);
     this.rain = buildRain(this.eye);
@@ -148,6 +154,8 @@ export class Aloft {
     this.flood.update(time, sub, under ? eye : null, LEVEL);
     this.leaks.update(sub.leaks, patches, (x, y, z) => Math.max(waterAt(SHIP, sub, x, y, z), groundBelow(SHIP.boxes, x, z, y)), time, dt);
     this.deckwork.update(sub, crew, time, dt);
+    this.tackle.update(sub, this.out, dt);
+    this.pegs.update(sub.suits, crew);
     this.rigging.update(at, time, dt);
     this.chart.update(at, time, eye.x < -5.3 && eye.y < DECKS.wheel);
     this.spares.update(sub, crew, time, dt);

@@ -1,5 +1,5 @@
 import { TUNING } from '../tuning.ts';
-import type { Pose } from './diving.ts';
+import { DEEP, type Pose } from './diving.ts';
 import { type Box, type Cover, DOOR, type Hatch, type Drain, type Level, type Opening, type Room, THICK } from './level.ts';
 import type { Surroundings } from './movement.ts';
 
@@ -236,7 +236,7 @@ function solid(level: Level, open: boolean[]): Box[] {
 }
 
 /** The server and every browser build this from the same state, so predictions agree. */
-export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Surroundings {
+export function surroundings(level: Level, state: Flooding, craft = NOWHERE, sea = DEEP): Surroundings {
   const { levels, open, slope } = state;
   const boxes = solid(level, open);
 
@@ -264,6 +264,7 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Su
     posts: level.posts,
     ladders: level.ladders,
     craft,
+    sea,
     waterAt: (x, y, z) => waterAt(level, state, x, y, z),
     slope,
     drift: state.drift ?? LEVEL,

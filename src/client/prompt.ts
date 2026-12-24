@@ -1,11 +1,11 @@
 import { drawing, loadOn, windAt, windFrom } from '../sim/sails.ts';
 import type { LooseKind } from '../sim/level.ts';
 import { ROOM_NAMES, vesselOf } from '../sim/levels.ts';
-import { RACES, type Ship } from '../sim/race.ts';
+import { canAnchor, RACES, type Ship } from '../sim/race.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
 import { canLeave } from '../sim/diving.ts';
-import { JOBS, SALVAGE } from '../sim/salvage.ts';
+import { JOBS, LOOT } from '../sim/salvage.ts';
 import type { Player, Pumping, Sub } from '../sim/world.ts';
 
 const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
@@ -19,6 +19,7 @@ const HELP: Record<string, string> = {
   suit: ['The suit is heavy. The copper pot leads out.', key('F', 'lantern')].join(' &ensp; '),
   pot: 'The hatch opens when the pot is full.',
   drain: 'Pumping out.',
+  rail: ['The suit is heavy. Go over the side by the rope ladder, to port.', key('F', 'lantern')].join(' &ensp; '),
   out: [key('W', 'swim where you look'), key('Space', 'rise'), key('C', 'sink'), key('F', 'lantern')].join(' &ensp; '),
   hunt: [key('Click', 'stab'), key('W', 'swim where you look'), key('Space', 'rise'), key('C', 'sink')].join(' &ensp; '),
 };
@@ -79,7 +80,7 @@ export class Prompt {
       return;
     }
     if (now < this.keysUntil) news = '';
-    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : sub?.ship && sub.loose.some((l) => l.by === me.id && l.kind === 'bucket') ? 'bucket' : me.suit >= 0 ? 'suit' : '';
+    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : sub?.ship && sub.loose.some((l) => l.by === me.id && l.kind === 'bucket') ? 'bucket' : me.suit >= 0 ? (sub?.ship ? 'rail' : 'suit') : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
       this.helpUntil = news ? Infinity : now + 12_000;
@@ -95,6 +96,8 @@ export class Prompt {
     let words = '';
     let use = true;
     let done = 0;
+    const kinds = LOOT[sub?.trip.mission ?? 'dive'];
+    const ship = sub?.ship;
     if (target?.kind === 'leak') {
       words = 'Hammer';
       done = sub?.leaks.find((l) => l.id === target.id)?.fixed ?? 0;
@@ -137,26 +140,27 @@ export class Prompt {
       }
       done = work;
     } else if (target?.kind === 'pot') {
-      const why = taken.pot ? 'Someone is in the pot' : !me || me.suit < 0 ? 'You need a suit to go out' : !me.out && sub && !canLeave(sub.craft) ? 'Rock is blocking the hatch' : '';
-      words = why || (me?.out ? 'Climb back in' : 'Go outside');
+      const why = ship ? '' : taken.pot ? 'Someone is in the pot' : !me || me.suit < 0 ? 'You need a suit to go out' : !me.out && sub && !canLeave(sub.craft) ? 'Rock is blocking the hatch' : '';
+      words = why || (ship ? (me?.out ? 'Hold to climb aboard' : ship.anchor.is === 'down' ? 'Go over the side' : 'Go over the side. The anchor is not down') : me?.out ? 'Climb back in' : 'Go outside');
+      if (ship && me?.out) done = work;
       use = !why;
     } else if (target?.kind === 'winch') {
       const { rope } = sub!.trip;
       const out = Math.ceil(rope.long);
       use = !rope.by && (rope.piece >= 0 || rope.long > TUNING.salvage.hangs);
-      words = rope.piece >= 0 ? `Hold to wind in the ${SALVAGE[rope.piece]!.name}, ${out} metres out`
+      words = rope.piece >= 0 ? `Hold to wind in the ${kinds[rope.piece]!.name}, ${out} metres out`
         : rope.by ? `A diver has the end of the rope, ${out} metres out`
-          : use ? `Hold to wind the empty rope back in, ${out} metres out` : 'Winch. Its rope hangs under the sub. A diver has to tie it to something';
+          : use ? `Hold to wind the empty rope back in, ${out} metres out` : `Winch. Its rope hangs ${ship ? 'over the side' : 'under the sub'}. A diver has to tie it to something`;
     } else if (target?.kind === 'dump') {
       const { stowed } = sub!.trip;
       const kept = Math.ceil(stowed.length * TUNING.salvage.keep);
       words = sub!.craft.blown ? '' : stowed.length > 1 ? `Hold to dump ${stowed.length - kept} of ${stowed.length} pieces and shoot to the surface` : 'Hold to blow every tank and shoot to the surface';
       done = work;
     } else if (target?.kind === 'piece') {
-      const kind = SALVAGE[target.index]!;
+      const kind = kinds[target.index]!;
       words = `${sub!.trip.pieces[target.index]!.by.length ? 'Help with' : 'Take'} the ${kind.name}, ${kind.worth} brass`;
-    } else if (target?.kind === 'stow') words = `Send up the ${SALVAGE[target.index]!.name}`;
-    else if (target?.kind === 'tie') words = `Tie the rope to the ${SALVAGE[target.index]!.name}`;
+    } else if (target?.kind === 'stow') words = `${ship ? 'Hand' : 'Send'} up the ${kinds[target.index]!.name}`;
+    else if (target?.kind === 'tie') words = `Tie the rope to the ${kinds[target.index]!.name}`;
     else if (target?.kind === 'rope') words = 'Take the end of the rope';
     else if (target?.kind === 'slack') words = 'Swim to some treasure to tie it on, or let go of the rope';
     else if (target?.kind === 'octopus') {
@@ -169,7 +173,7 @@ export class Prompt {
       words = me?.armed ? 'Put the harpoon back' : use ? 'Take a harpoon' : 'Both harpoons are taken';
     }
     else if (target?.kind === 'drop') {
-      const why = me?.load !== 3 ? '' : 'Too heavy alone. Get another diver, or bring the rope from under the sub. ';
+      const why = me?.load !== 3 ? '' : 'Too heavy alone. Get another diver, or bring the rope from ' + (ship ? 'the ship\'s side. ' : 'under the sub. ');
       words = `${why}Let go`;
     } else if (target?.kind === 'note') {
       const { job, mission } = sub!.trip;
@@ -178,6 +182,12 @@ export class Prompt {
     } else if (target?.kind === 'plank') {
       use = sub!.trip.job >= 0 && sub!.trip.mission === target.mission;
       words = use ? 'Go aboard' : 'Take a job from the board first';
+    } else if (target?.kind === 'anchor') {
+      const { is } = ship!.anchor;
+      const deep = !canAnchor(ship!);
+      words = is === 'down' ? 'Hold to heave in the anchor. Hold F to cut it loose' : deep ? 'Windlass. It is too deep to anchor here' : 'Hold to drop the anchor';
+      use = is === 'down' || !deep;
+      done = is === 'down' && !work ? 1 - Math.min(1, ship!.anchor.cable / TUNING.anchor.scope) : work;
     } else if (target?.kind === 'bell') {
       words = 'Hold to ring the bell, give up the race and go home';
       done = work;

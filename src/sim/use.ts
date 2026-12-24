@@ -1,13 +1,13 @@
 import { TUNING } from '../tuning.ts';
 import type { Leak } from './damage.ts';
-import { MOUTH, type Place, toLocal, WAIST } from './diving.ts';
+import { type Place, type Pose, toLocal, WAIST, type Waters } from './diving.ts';
 import { BERTHS, type MissionKind } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
 import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
-import { SALVAGE } from './salvage.ts';
+import { LOOT } from './salvage.ts';
 import type { Craft } from './craft.ts';
 import { type Octopus, octopusAt } from './octopus.ts';
 import type { Trip } from './voyage.ts';
@@ -40,12 +40,14 @@ export type Target =
   | { kind: 'pass'; id: number }
   | { kind: 'line'; index: number }
   | { kind: 'bell' }
+  /** The windlass: let go or heave in with E, and cut the cable with F. */
+  | { kind: 'anchor' }
   /** A split sail, from the nest. */
   | { kind: 'sew' }
   | { kind: 'hold' };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -102,18 +104,21 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   if (level.kind === 'ship') {
     consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
     for (const [index, c] of level.covers.entries()) consider({ kind: 'cover', index }, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2, 0.95, 0.8);
+    if (!on?.gone) consider({ kind: 'anchor' }, level.windlass.x, level.windlass.y, level.windlass.z, 1, 0.7);
+    // Everyone else has a rail to hold on to here.
+    if (body.suit >= 0) consider({ kind: 'pot' }, level.side.x, level.side.y, level.side.z, 1.05, 0.6);
     for (const [index, l] of level.lines.entries()) consider({ kind: 'line', index }, l.x, l.y, l.z, 1.05, 0.6);
   } else {
     const { flywheel: f } = level;
     consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
     consider({ kind: 'fire' }, level.firebox.x, level.firebox.y, level.firebox.z, 1.02, 0.75);
     consider({ kind: 'harpoon' }, level.harpoons.x, level.harpoons.y, level.harpoons.z, 1, 0.75);
-    consider({ kind: 'winch' }, level.winch.x, level.winch.y, level.winch.z, 1, 0.75);
     consider({ kind: 'dump' }, level.dump.x, level.dump.y, level.dump.z, 1, 0.9);
     consider({ kind: 'pot' }, POT.x, LOW + 1, POT.z, 0.98, 0.7);
-    // Dressed, only its own peg will do.
-    for (const [index, peg] of level.pegs.entries()) if (body.suit < 0 || body.suit === index) consider({ kind: 'suit', index }, peg.x, peg.y, peg.z, 1, 0.75);
   }
+  consider({ kind: 'winch' }, level.winch.x, level.winch.y, level.winch.z, 1, 0.75);
+  // Dressed, only its own peg will do.
+  for (const [index, peg] of level.pegs.entries()) if (body.suit < 0 || body.suit === index) consider({ kind: 'suit', index }, peg.x, peg.y, peg.z, 1, 0.75);
   // Anything with a use of its own comes before what merely lies about near it.
   for (const [index, l] of (on?.loose ?? []).entries()) if (l.by === 0) consider({ kind: 'loose', index }, l.x, l.y + SHAPE[l.kind].height / 2, l.z, 0.86, 0.86);
   return best ?? (level.kind === 'ship' && graspable(body.x, body.y, body.z) ? { kind: 'hold' } : null);
@@ -129,15 +134,15 @@ function clear(boxes: Box[], a: Place, b: Place): boolean {
 }
 
 function outside(body: Body, eye: number, on?: Outlook): Target | null {
-  const home = Math.hypot(MOUTH.x - body.x, MOUTH.y - eye, MOUTH.z - body.z);
+  if (!on) return null;
+  const { trip: { pieces, rope, mission }, pose, sea: { mouth } } = on;
+  const home = Math.hypot(mouth.x - body.x, mouth.y - eye, mouth.z - body.z);
   const near = home < TUNING.diver.reach;
-  if (!on) return near ? { kind: 'pot' } : null;
-  const { trip: { pieces, rope }, craft } = on;
   const away = (at: Place) => Math.hypot(at.x - body.x, at.y - body.y - WAIST, at.z - body.z);
   const reach = TUNING.salvage.reach;
   const mine = pieces.findIndex((p) => p.by.includes(on.id));
   /** Is the end of the rope there for the taking? */
-  const loose = !rope.by && rope.piece < 0 && away(toLocal(craft, rope)) < reach;
+  const loose = !rope.by && rope.piece < 0 && away(toLocal(pose, rope)) < reach;
   if (mine >= 0) {
     const stuck = body.load === 3;
     if (near && !stuck) return { kind: 'stow', index: mine };
@@ -150,11 +155,11 @@ function outside(body: Body, eye: number, on?: Outlook): Target | null {
   };
   const roped = rope.by === on.id;
   for (const [index, p] of pieces.entries()) {
-    if (p.at !== 'sea' || (!roped && p.by.length >= (SALVAGE[index]!.heavy ? 2 : 1))) continue;
-    consider({ kind: roped ? 'tie' : 'piece', index }, away(toLocal(craft, p)), reach);
+    if (p.at !== 'sea' || (!roped && p.by.length >= (LOOT[mission][index]!.heavy ? 2 : 1))) continue;
+    consider({ kind: roped ? 'tie' : 'piece', index }, away(toLocal(pose, p)), reach);
   }
   if (roped) return best ?? { kind: 'slack' };
-  if (loose) consider({ kind: 'rope' }, away(toLocal(craft, rope)), reach);
+  if (loose) consider({ kind: 'rope' }, away(toLocal(pose, rope)), reach);
   for (const o of on.octopuses) if (o.mood === 'clinging') consider({ kind: 'octopus', id: o.id }, away(octopusAt(o)), TUNING.harpoon.reach);
   if (near) consider({ kind: 'pot' }, home, Infinity);
   return best;
