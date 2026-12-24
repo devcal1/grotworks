@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { BLOCK, MOUTH } from '../../sim/diving.ts';
-import { type Level, LOW, POT, TOP } from '../../sim/level.ts';
+import { type SubLevel, LOW, POT, TOP } from '../../sim/level.ts';
 import { TUNING } from '../../tuning.ts';
 import { Sign } from './signs.ts';
 import { IRON, Timber } from './timber.ts';
@@ -21,7 +21,7 @@ interface Notice {
 const EAST = Math.PI / 2;
 
 /** The boards aboard, each in one of `level.rooms`. */
-function aboard(level: Level): (Notice & { room: number })[] {
+function aboard(level: SubLevel): (Notice & { room: number })[] {
   const { winch, dump, firebox, flywheel, levers, pegs, harpoons, spares, pumps } = level;
   const helm = level.posts.find((p) => p.kind === 'helm')!;
   const [upper, lower] = pumps as [typeof pumps[0], typeof pumps[0]];
@@ -142,7 +142,7 @@ function board(n: Notice, painted: THREE.Material, lit?: THREE.Light[]): THREE.G
 }
 
 /** `lit` gives the lights of a room. */
-export function innerNotices(level: Level, painted: THREE.Material, lit: (room: number) => THREE.Light[]): { group: THREE.Group; room: number }[] {
+export function innerNotices(level: SubLevel, painted: THREE.Material, lit: (room: number) => THREE.Light[]): { group: THREE.Group; room: number }[] {
   return aboard(level).map((n) => ({ group: board(n, painted, lit(n.room)), room: n.room }));
 }
 

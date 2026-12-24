@@ -1,9 +1,10 @@
 import { outOf } from '../sim/hull.ts';
 import { type Call, fromSub, menace } from '../sim/hunter.ts';
-import { type Level } from '../sim/level.ts';
+import { type Level, SUB } from '../sim/level.ts';
+import { canWake, vesselOf } from '../sim/levels.ts';
 import { potWater } from '../sim/diving.ts';
 import { headUnder } from '../sim/lungs.ts';
-import { brimming, type Passage, passages, running, roomAt, waterAt } from '../sim/water.ts';
+import { brimming, passages, running, roomAt, waterAt } from '../sim/water.ts';
 import { POT, LOW } from '../sim/level.ts';
 import { SALVAGE } from '../sim/salvage.ts';
 import { MOUTH, toLocal } from '../sim/diving.ts';
@@ -28,7 +29,8 @@ interface Roar { gain: GainNode; tone: BiquadFilterNode; panner: PannerNode; sou
 
 /** Every sound in the game, made from noise and tones as it plays. Listens to state, changes nothing. */
 export class Sound {
-  private readonly level: Level;
+  /** The vessel the crew is using. What only the sub has is always where the sub has it. */
+  private level: Level = SUB;
   private context: AudioContext | null = null;
   private out!: BiquadFilterNode;
   private noise!: AudioBuffer;
@@ -36,7 +38,7 @@ export class Sound {
   private slosh!: GainNode;
   private readonly falls: { gain: GainNode; tone: BiquadFilterNode; panner: PannerNode }[] = [];
   /** Doorways, in the order of the hatches, and then drains. */
-  private readonly ways: Passage[];
+  private ways = passages(SUB, SUB.hatches.map(() => true));
   private readonly roars = new Map<number, Roar>();
   private readonly walkers = new Map<number, Walker>();
   private open: boolean[] | null = null;
@@ -77,9 +79,18 @@ export class Sound {
   private lock = 0;
   private readonly abroad = new Map<number, boolean>();
 
-  constructor(level: Level) {
+  /** Forget what was heard aboard the last vessel, which has other things in other places. */
+  private board(level: Level): void {
     this.level = level;
     this.ways = passages(level, level.hatches.map(() => true));
+    this.open = null;
+    this.things.length = this.cranks.length = 0;
+    const now = this.context!.currentTime;
+    // Not every opening has ever had water through it, so there are gaps in this list, which `forEach` skips.
+    this.falls.forEach(({ gain }) => gain.gain.setTargetAtTime(0, now, 0.1));
+    this.fire.gain.gain.setTargetAtTime(0, now, 0.1);
+    this.engine.gain.setTargetAtTime(0, now, 0.1);
+    this.coal = this.jolted = this.called = null;
   }
 
   /** Browsers only allow sound to begin from a click. */
@@ -111,7 +122,7 @@ export class Sound {
     // The sea leaning on the hull, and water moving about inside it.
     this.rumble = this.hum(90, 0.16);
     this.slosh = this.hum(420, 0);
-    this.fire = this.torrent(this.level.firebox);
+    this.fire = this.torrent(SUB.firebox);
     this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
 
     this.music = new Music(c, this.noise, this.band);
@@ -125,7 +136,7 @@ export class Sound {
     this.engineTone.frequency.value = 120;
     this.engine = c.createGain();
     this.engine.gain.value = 0;
-    drone.connect(this.engineTone).connect(this.engine).connect(this.at(this.level.flywheel, 5));
+    drone.connect(this.engineTone).connect(this.engine).connect(this.at(SUB.flywheel, 5));
     drone.start();
   }
 
@@ -220,6 +231,8 @@ export class Sound {
   update(self: Player, ears: Spot, others: Player[], sub: Sub, patches: number, seen: { under: boolean; abroad: boolean; breaths: Breath[] }, dt: number): void {
     const c = this.context;
     if (!c || c.state !== 'running') return;
+    const level = vesselOf(sub);
+    if (level !== this.level) this.board(level);
     this.listen(self, ears);
     this.mix.gain.setTargetAtTime(this.effects, c.currentTime, 0.05);
     const now = c.currentTime;
@@ -237,21 +250,23 @@ export class Sound {
     const deep = self.out ? 0 : sub.levels[room]! - this.level.rooms[room]!.floor;
     this.slosh.gain.setTargetAtTime(Math.min(0.12, Math.max(0, deep) * 0.12) * (0.7 + 0.3 * Math.sin(now * 1.3)), now, 0.3);
 
-    this.craft(self, sub, dt);
-    this.hunter(self, sub);
-    this.wild(self, sub);
+    if (level.kind === 'sub') {
+      this.craft(self, sub, dt);
+      this.hunter(self, sub);
+      this.wild(self, sub);
+      this.raiders(self, others, sub);
+      this.pot([self, ...others], now);
+    }
     this.groan(self, sub, dt);
     this.water(sub, dt);
     this.pouring(sub);
     this.fittings(sub, patches, self);
     this.voyage(self, sub);
-    this.raiders(self, others, sub);
     this.clatter(sub, dt);
     // It stops dead when the sub is lost, and hangs back while its goblin is dead.
     this.music.level(sub.loss ? 0 : this.tunes * (self.dead ? 0.5 : 1), sub.loss ? 1.5 : 0.4);
     this.music.play(moodOf(this.level, sub, self), dt);
     this.lungs(self, others, sub, dt);
-    this.pot([self, ...others], now);
     for (const { id, way } of seen.breaths) {
       const p = id === self.id ? self : others.find((o) => o.id === id);
       if (p) this.breath(p, way, p === self && !self.dead, sub.suits[p.suit] ?? 1);
@@ -312,7 +327,8 @@ export class Sound {
 
   /** The tank's bell, one's own heart, the barrel, and the end. */
   private lungs(self: Player, others: Player[], sub: Sub, dt: number): void {
-    const { gauge, spares } = this.level;
+    const { gauge } = SUB;
+    const { spares } = this.level;
     for (const [i, mark] of TUNING.air.bells.entries()) {
       if (this.air <= mark || sub.air > mark) continue;
       // One stroke more at each mark.
@@ -328,7 +344,7 @@ export class Sound {
       for (const after of [0, 0.16]) this.ring(self, { pitch: 62, to: 38, loud: 0.75 * (0.75 - self.breath), long: 0.16, after });
     }
 
-    const waiting = [self, ...others].some((p) => p.dead && p.back < 6) && sub.air > 0 && !sub.loss;
+    const waiting = [self, ...others].some((p) => p.dead && p.back < 6) && canWake(sub) && !sub.loss;
     if (waiting && (this.knock -= dt) <= 0) {
       this.knock = 0.5 + Math.random() * 1.1;
       const knocks = 1 + Math.floor(Math.random() * 3);
@@ -392,7 +408,7 @@ export class Sound {
     const c = sub.craft;
     const now = this.context!.currentTime;
     const push = powerOf(c) * (0.25 + Math.abs(c.throttle) * 0.75);
-    const { firebox } = this.level;
+    const { firebox } = SUB;
     this.fire.gain.gain.setTargetAtTime(c.fire * 0.22 + Math.max(0, c.fire - TUNING.craft.roarAt) * 1.6, now, 0.3);
     this.fire.tone.frequency.setTargetAtTime(170 + c.fire * 330, now, 0.3);
     if (c.fire > 0.03 && (this.spit -= dt) <= 0) {
@@ -409,14 +425,14 @@ export class Sound {
     this.coal = c.fire;
     this.engine.gain.setTargetAtTime(push * 0.3, now, 0.4);
     this.engineTone.frequency.setTargetAtTime(90 + push * 190, now, 0.4);
-    const { flywheel } = this.level;
+    const { flywheel } = SUB;
     if (Math.floor(c.turns * 2) !== Math.floor(this.turns * 2)) {
       this.puff(flywheel, { pitch: 170, to: 60, loud: 0.5 + push, long: 0.16, type: 'lowpass' });
       this.puff(flywheel, { pitch: 1500, to: 700, loud: 0.1 + push * 0.12, long: 0.12, q: 1.5, after: 0.07 });
     }
     this.turns = c.turns;
 
-    const sonar = this.level.posts.find((p) => p.kind === 'sonar')!.at;
+    const sonar = SUB.posts.find((p) => p.kind === 'sonar')!.at;
     if (c.ping && c.ping.id !== this.pinged && c.ping.age < 1) {
       // Heard all over the sub, and by anything outside it.
       this.ring(sonar, { pitch: 1240, to: 1215, loud: 0.5, long: 2.2 }, 10);
@@ -461,7 +477,7 @@ export class Sound {
     }
 
     // Levers click along their teeth.
-    const helm = this.level.levers;
+    const helm = SUB.levers;
     for (const [i, [value, spot]] of ([[c.throttle, helm.throttle], [c.ballast, helm.ballast], [c.wheel, helm.throttle]] as const).entries()) {
       const tooth = Math.round(value * 5);
       if (tooth !== this.levers[i]) this.puff({ ...spot, y: spot.y + 0.8 }, { pitch: i === 2 ? 420 : 1700, loud: i === 2 ? 0.25 : 0.4, long: 0.04, q: 3 });
@@ -592,6 +608,7 @@ export class Sound {
     fall.gain.gain.setTargetAtTime(loud, now, 0.2);
     fall.tone.frequency.setTargetAtTime(pitch, now, 0.3);
     fall.panner.positionY.setTargetAtTime(spot.y, now, 0.1);
+    [fall.panner.positionX.value, fall.panner.positionZ.value] = [spot.x, spot.z];
   }
 
   private water(sub: Sub, dt: number): void {
@@ -643,7 +660,9 @@ export class Sound {
     const was = this.trip;
     this.trip = { ...trip, blown: craft.blown, dive };
     if (!was || was.dive !== dive) return;
-    const { winch, pen, dump, dock } = this.level;
+    const { winch, pen, dump } = SUB;
+    const { notes } = this.level.dock;
+    const note = notes[Math.floor(notes.length / 2)]!;
     const heap = { x: (pen.x0 + pen.x1) / 2, y: pen.y0 + 0.4, z: (pen.z0 + pen.z1) / 2 };
     const toll = (spot: Spot, after: number, loud: number) => {
       for (const [pitch, l, long] of [[523, 0.5, 2.6], [1307, 0.24, 1.6], [2110, 0.1, 0.8]] as const) this.ring(spot, { pitch, to: pitch * 0.994, loud: l * loud, long, after }, 8);
@@ -677,9 +696,9 @@ export class Sound {
       this.creak(self, 0.5);
     }
     if (trip.phase === 'dock') {
-      if (trip.job !== was.job) {
-        this.puff(dock.notes[1]!, { pitch: 2600, to: 900, loud: 0.5, long: 0.16 });
-        this.puff(dock.notes[1]!, { pitch: 160, to: 60, loud: 1.4, long: 0.14, type: 'lowpass', after: 0.22 });
+      if (trip.job !== was.job || trip.mission !== was.mission) {
+        this.puff(note, { pitch: 2600, to: 900, loud: 0.5, long: 0.16 });
+        this.puff(note, { pitch: 160, to: 60, loud: 1.4, long: 0.14, type: 'lowpass', after: 0.22 });
       }
       if (trip.going !== null && Math.ceil(trip.going) !== Math.ceil(was.going ?? 99) && (was.going === null || trip.going < 5)) toll({ ...self, y: self.y + 1.5 }, 0, 0.5);
     }

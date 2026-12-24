@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { atan, cameraPosition, color, float, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
-import { DOCK, type Level } from '../../sim/level.ts';
-import { JOBS } from '../../sim/salvage.ts';
+import { ARCH, DOCK, WING } from '../../sim/dock.ts';
+import type { SubLevel } from '../../sim/level.ts';
+import { type Job, JOBS } from '../../sim/salvage.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import type { Assets } from './assets.ts';
 import { Lantern } from './lantern.ts';
@@ -9,10 +10,14 @@ import { noiseTexture } from './noise.ts';
 import { paintedMaterial } from './painted.ts';
 import { Sign, slate, wrapped } from './signs.ts';
 import { IRON, Timber, WOOD } from './timber.ts';
+import { Wing } from './wing.ts';
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
+
+/** The lanterns by the gangplanks, which are bright only for the vessel that is going. */
+const GUIDES = { dive: 1, race: 3 } as const;
 
 /** The water's height, how far off the painted night hangs, how high it goes, and how much of the way round. */
 const TIDE = -0.95;
@@ -20,23 +25,26 @@ const NIGHT = { far: 46, high: 34, low: -3, arc: Math.PI * 1.3 };
 const LAMPS = [
   { x: DOCK.x - 0.2, y: 3.75, z: -1.5, rope: 0.7, live: true },
   { x: DOCK.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false },
+  { x: WING.x + 0.9, y: 3.9, z: -1.7, rope: 0.7, live: false, power: 12 },
+  { x: WING.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false, power: 9 },
 ];
 
-/** The boathouse the crew sets out from, at night, with the sub lying alongside. In the main scene, well away from the sub's rooms. */
+/** The boathouse the crew sets out from, at night, with the sub lying alongside, and the sailing wing beyond it. In the main scene, well away from the sub's rooms. */
 export class Dock {
   readonly group = new THREE.Group();
   private readonly lanterns: Lantern[];
   /**
-   * Lights cost the same wherever they are, so the dock has none of its own. It borrows these two
-   * from the sub, whose helm nobody is in while the crew is ashore.
+   * Lights cost the same wherever they are, so the dock has none of its own. It borrows these
+   * from the sub, which nobody is in while the crew is ashore.
    */
   private readonly borrowed: { light: THREE.PointLight; home: THREE.Vector3 }[];
   private readonly notes: Sign[];
   private readonly tin: Sign;
   private readonly time = uniform(0);
   private readonly sub: THREE.Object3D;
+  private readonly wing: Wing;
 
-  constructor(level: Level, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, borrowed: THREE.PointLight[]) {
+  constructor(level: SubLevel, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, ship: THREE.BufferGeometry, borrowed: THREE.PointLight[]) {
     this.borrowed = borrowed.map((light) => ({ light, home: light.position.clone() }));
     this.lanterns = LAMPS.map((l, i) => new Lantern(l, i + 4, assets, painted));
     // Out here the bars of the cage would throw shadows as big as houses.
@@ -53,7 +61,9 @@ export class Dock {
     t.planks({ at: v3(0, 0, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, 1, 0) }, { u0: x0, u1: x1, v0: z0, v1: z1 }, [], '#7a6450', wide);
     t.planks({ at: v3(0, 0, z0), u: v3(1, 0, 0), v: v3(0, 1, 0), out: v3(0, 0, 1) }, { u0: x0, u1: x1, v0: 0, v1: 4.3 }, [], '#5a4a44', wide);
     for (const [x, out] of [[x0, 1], [x1, -1]] as const) {
-      t.planks({ at: v3(x, 0, 0), u: v3(0, 0, 1), v: v3(0, 1, 0), out: v3(out, 0, 0) }, { u0: z0, u1: z1, v0: 0, v1: 4.3 }, [{ u0: 0.2, u1: 1.7, v0: 1.3, v1: 2.5 }], '#544a48', wide);
+      const way = out < 0;
+      t.planks({ at: v3(x, 0, 0), u: v3(0, 0, 1), v: v3(0, 1, 0), out: v3(out, 0, 0) }, { u0: z0, u1: z1, v0: 0, v1: 4.3 }, [way ? { u0: ARCH.z0, u1: ARCH.z1, v0: -0.1, v1: ARCH.top } : { u0: 0.2, u1: 1.7, v0: 1.3, v1: 2.5 }], '#544a48', wide);
+      if (way) continue;
       for (const z of [0.95]) t.beam(v3(x, 1.9, z), v3(0, 1, 0), v3(1, 0, 0), [1.24, 0.06, 0.07], '#6b5642');
       t.beam(v3(x + out * 0.03, 1.26, 0.95), v3(0, 0, 1), v3(0, 1, 0), [1.75, 0.07, 0.16], '#7d6246');
       t.beam(v3(x + out * 0.03, 2.54, 0.95), v3(0, 0, 1), v3(0, 1, 0), [1.75, 0.07, 0.12], '#7d6246');
@@ -136,6 +146,9 @@ export class Dock {
     });
     this.group.add(this.tin.mesh, warning.mesh);
 
+    this.wing = new Wing(assets, boards, lit, ship, TIDE);
+    this.group.add(this.wing.group);
+
     this.sub = sub;
     sub.position.set(DOCK.x, -4.1, 8.4);
     sub.traverse((o) => { o.userData.wet = { y: TIDE + 0.25 }; });
@@ -194,14 +207,20 @@ export class Dock {
     }
     this.time.value = time;
     for (const [i, l] of this.lanterns.entries()) {
-      l.update(time);
+      // Taking a job lights that gangplank, and dims the other.
+      const dim = i === GUIDES[trip.mission === 'dive' ? 'race' : 'dive'];
+      l.update(time, dim ? 0.15 : 1);
       const { light } = this.borrowed[i]!;
       light.intensity = l.light.intensity;
       light.position.copy(light.parent!.worldToLocal(l.flame.clone()));
     }
+    this.wing.update(trip, time);
     this.sub.position.y = -4.1 + Math.sin(time * 0.6) * 0.035;
     this.sub.rotation.x = Math.sin(time * 0.47) * 0.008;
-    for (const [i, note] of this.notes.entries()) note.write(`${trip.job === i}`, (g, w, h) => paintNote(g, w, h, i, trip.job === i));
+    for (const [i, note] of this.notes.entries()) {
+      const taken = trip.mission === 'dive' && trip.job === i;
+      note.write(`${taken}`, (g, w, h) => paintNote(g, w, h, JOBS[i]!, i, taken));
+    }
     this.tin.write(`${trip.bank},${trip.trips}`, (g, w, h) => {
       slate(g, w, h);
       g.font = `italic ${h * 0.12}px Georgia`;
@@ -214,8 +233,8 @@ export class Dock {
   }
 }
 
-function paintNote(g: CanvasRenderingContext2D, w: number, h: number, index: number, taken: boolean): void {
-  const job = JOBS[index]!;
+/** A job on a torn piece of paper. `index` says which of the papers. */
+export function paintNote(g: CanvasRenderingContext2D, w: number, h: number, job: Pick<Job, 'title' | 'ask' | 'from' | 'pay'>, index: number, taken: boolean): void {
   // Paper with torn edges.
   g.fillStyle = ['#e6d3a4', '#efe2c0', '#c9b48a'][index]!;
   g.beginPath();

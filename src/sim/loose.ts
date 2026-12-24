@@ -1,5 +1,5 @@
 import { TUNING } from '../tuning.ts';
-import { ASHORE, HULL, radiusAt } from './hull.ts';
+import { ASHORE } from './hull.ts';
 import type { Box, LooseKind } from './level.ts';
 import { type Body, bodyHeight, eyeHeight, pushOut, STEP, type Surroundings } from './movement.ts';
 
@@ -121,8 +121,7 @@ export function stepLoose(items: Loose[], bodies: (Body & { id: number; dead?: u
       if (b.y1 <= item.y + 0.3) floor = Math.max(floor, b.y1);
       else if (b.y0 > item.y) roof = Math.min(roof, b.y0);
     }
-    // Under the curve of the hull it stops where there is still width for it, or it would be squeezed out sideways for ever.
-    if (item.x < ASHORE) roof = Math.min(roof, HULL.axis + Math.sqrt(Math.max(0, radiusAt(item.x) ** 2 - (radius + 0.5) ** 2)));
+    if (item.x < ASHORE) roof = Math.min(roof, around.hull.roofAt(item.x, radius));
     const rides = Math.min(water - draught, roof - height);
     const buoyed = rides > floor + 0.005;
     const flying = !buoyed && (item.vy > 0 || item.y > floor + 0.02) || (buoyed && item.y > rides + 0.12) || item.vy > 0.5;
@@ -206,7 +205,7 @@ export function stepLoose(items: Loose[], bodies: (Body & { id: number; dead?: u
     const hops = Math.max(1, Math.ceil((Math.hypot(item.vx, item.vz) * STEP) / 0.1));
     for (let hop = 0; hop < hops; hop++) {
       const [dx, dz] = [(item.vx * STEP) / hops, (item.vz * STEP) / hops];
-      const next = pushOut(boxes, item.x + dx, item.z + dz, radius, item.y + 0.03, item.y + Math.min(height, 0.3));
+      const next = pushOut(boxes, item.x + dx, item.z + dz, radius, item.y + 0.03, item.y + Math.min(height, 0.3), item.y + 0.03, around.hull);
       if (flying) {
         // Off a wall it comes back, a little.
         const [lostX, lostZ] = [next.x - item.x - dx, next.z - item.z - dz];

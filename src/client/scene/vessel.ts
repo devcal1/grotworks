@@ -1,0 +1,144 @@
+import * as THREE from 'three/webgpu';
+import { GAP, opening, THICK } from '../../sim/level.ts';
+import { DECKS, ENDS, KEEL, NEST, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
+import { buildLadders } from './quarters.ts';
+import { BRASS, IRON, type Rect, Timber, WOOD } from './timber.ts';
+
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
+  new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
+
+export interface Livery { side: string; stripe: string; low: string; inside: string; deck: string; trim: string; sail: string }
+export const OURS: Livery = { side: '#6a4c34', stripe: '#8a6238', low: '#3f342e', inside: '#5d493a', deck: '#8a7052', trim: '#7d5a3a', sail: '#9a8a68' };
+/** Tidy, painted and smug. */
+export const THEIRS: Livery = { side: '#d9dccf', stripe: '#a8322a', low: '#2f6a4c', inside: '#b8bba8', deck: '#c2a878', trim: '#d0a23c', sail: '#efece0' };
+
+const { low, gun, top, wheel } = DECKS;
+/** Where the hull's outer boards lie beyond the inner ones, and how high she is behind the main deck. */
+const SKIN = 0.16;
+const POOP = wheel + 0.9;
+/** Her length as the boards run, just short of the ends, where her width falls to nothing. */
+const [AFT, FORE] = [ENDS.aft + 0.02, ENDS.fore - 0.02];
+
+/** A sailing ship in plain shapes, in the coordinates of `ship.ts`: everything about her that does not move. Finished in R6. */
+export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
+  const t = new Timber(seed);
+  const big = { wide: [0.3, 0.45] as [number, number], long: [2, 4.2] as [number, number] };
+  // Boards are flat, so on the outside of a bend they have to be short.
+  const short = { wide: [0.26, 0.4] as [number, number], long: [0.6, 1.3] as [number, number] };
+
+  // Her sides, inside and out, higher behind the main deck. Then the flat stern.
+  for (const side of [-1, 1]) for (const [u0, u1, v1] of [[AFT, -5, POOP], [-5, FORE, RAIL]] as const) {
+    const at = (out: number) => (u: number, v: number, sunk: number) => v3(u, v, side * Math.max(0, SHEER.halfAt(Math.min(Math.max(u, AFT), FORE), v) + out * (SKIN - sunk) + (out ? 0 : sunk)));
+    t.curve(at(1), { u0: u0 === AFT ? AFT - SKIN : u0, u1, v0: KEEL + 0.05, v1 }, [], (_, v) => (v < 0.1 ? look.low : v > 2.2 && v < 2.75 ? look.stripe : look.side), short);
+    t.curve(at(0), { u0, u1, v0: low - 0.1, v1 }, [], () => look.inside, big);
+    // Her rail.
+    for (let x = u0; x < u1 - 0.05; x += 0.8) {
+      const [a, b] = [x, Math.min(x + 0.82, u1)].map((n) => v3(n!, v1 + 0.03, side * (SHEER.halfAt(n!, v1) + SKIN / 2)));
+      t.beam(a!.clone().lerp(b!, 0.5), b!.clone().sub(a!), v3(0, 1, 0), [a!.distanceTo(b!) + 0.03, 0.08, 0.3], look.trim);
+    }
+  }
+  t.curve((u, v, sunk) => v3(AFT - SKIN + sunk, v, u * (SHEER.halfAt(AFT, v) + SKIN + 0.03)), { u0: -1, u1: 1, v0: KEEL + 0.05, v1: POOP }, [], (_, v) => (v > 2.2 && v < 2.75 ? look.stripe : look.side), { wide: [0.3, 0.45], long: [0.5, 1] });
+
+  /** A deck or a ceiling out to her sides. Across her, `v` is a share of her width there. */
+  const flat = (x0: number, x1: number, y: number, up: 1 | -1, colour: string, holes: { x: number; z: number }[] = []) => t.curve(
+    (u, v, sunk) => v3(u, y - up * sunk, v * SHEER.halfAt(u, y)), { u0: x0, u1: x1, v0: -1, v1: 1 },
+    holes.map(({ x, z }): Rect => ({ u0: x - GAP, u1: x + GAP, v0: (z - GAP) / SHEER.halfAt(x, y), v1: (z + GAP) / SHEER.halfAt(x, y) })), () => colour, { wide: [0.075, 0.11], long: [1.6, 3.6] },
+  );
+  const [down, aft, fore] = SHIP.ladders as [typeof SHIP.ladders[number], typeof SHIP.ladders[number], typeof SHIP.ladders[number]];
+  flat(-6, 7.6, low, 1, look.inside);
+  flat(-6, 7.6, gun - THICK, -1, look.inside, [down]);
+  flat(-10.6, 9.4, gun, 1, look.deck, [down]);
+  flat(-10.6, 9.4, top - THICK, -1, look.inside, [aft, fore]);
+  flat(AFT, 11.2, top, 1, look.deck, [aft, fore]);
+  flat(AFT, -5, wheel - THICK, -1, look.inside);
+  flat(AFT, -5, wheel, 1, look.deck);
+
+  /** A wall across her, cut to her sides, and running a little into the decks so that no light gets by. */
+  const wall = (x: number, faces: 1 | -1, y0: number, y1: number, doors: Rect[] = []) => t.curve(
+    (u, v, sunk) => v3(x - faces * sunk, v, THREE.MathUtils.clamp(u, -SHEER.halfAt(x, v), SHEER.halfAt(x, v))),
+    { u0: -SHEER.halfAt(x, y1), u1: SHEER.halfAt(x, y1), v0: y0 - 0.05, v1: y1 + 0.05 }, doors, () => look.inside, { wide: [0.26, 0.4], long: [1.2, 2.6] },
+  );
+  const door = SHIP.hatches[0]!;
+  const way = (y: number): Rect => ({ u0: door.z0, u1: door.z1, v0: y + door.y0 - gun, v1: y + door.y1 - gun });
+  wall(-6, 1, low, gun - THICK);
+  wall(7.6, -1, low, gun - THICK);
+  wall(9.4, -1, gun, top - THICK);
+  for (const [y0, y1] of [[gun, top - THICK], [top, wheel - THICK]] as const) {
+    wall(-10.6, 1, y0, y1);
+    wall(-5, 1, y0, y1, [way(y0)]);
+    wall(-5.3, -1, y0, y1, [way(y0)]);
+  }
+  wall(-10.6, 1, wheel, POOP);
+  wall(11, -1, top, RAIL);
+  t.beam(v3(-5, wheel - THICK / 2, 0), v3(0, 0, 1), v3(0, 1, 0), [SHEER.halfAt(-5, wheel) * 2, THICK + 0.04, 0.12], look.trim);
+  // The cabin's doorway has no door, so it is lined here.
+  const lined = way(top);
+  for (const z of [lined.u0, lined.u1]) t.beam(v3(-5.15, (lined.v0 + lined.v1) / 2, z), v3(0, 1, 0), v3(0, 0, 1), [lined.v1 - lined.v0, 0.06, 0.42], look.trim);
+  for (const y of [lined.v0, lined.v1]) t.beam(v3(-5.15, y, (lined.u0 + lined.u1) / 2), v3(0, 0, 1), v3(0, 1, 0), [lined.u1 - lined.u0 + 0.1, 0.06, 0.42], look.trim);
+
+  // The mast, its nest, and a yard with the sail rolled up on it.
+  const { x: mx } = SHIP.mast;
+  t.shape(new THREE.CylinderGeometry(0.13, 0.19, NEST + 2.4 - low, 16), place(mx, (NEST + 2.4 + low) / 2, 0), look.trim, WOOD, 0.4);
+  t.planks({ at: v3(0, NEST, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, 1, 0) }, { u0: 0.9, u1: 2.4, v0: -0.75, v1: 0.75 }, [], look.deck);
+  t.planks({ at: v3(0, NEST - THICK, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, -1, 0) }, { u0: 0.9, u1: 2.4, v0: -0.75, v1: 0.75 }, [], look.trim);
+  for (const y of [NEST + 0.3, NEST + 0.6]) {
+    for (const z of [-0.79, 0.79]) t.beam(v3(1.61, y, z), v3(1, 0, 0), v3(0, 1, 0), [1.6, 0.09, 0.06], look.trim);
+    t.beam(v3(0.86, y, 0), v3(0, 0, 1), v3(0, 1, 0), [1.6, 0.09, 0.06], look.trim);
+  }
+  for (const [x, z] of [[0.86, -0.79], [0.86, 0.79], [2.38, -0.79], [2.38, 0.79]] as const) t.beam(v3(x, NEST + 0.3, z), v3(0, 1, 0), v3(1, 0, 0), [0.66, 0.07, 0.07], look.trim);
+  t.shape(new THREE.CylinderGeometry(0.08, 0.08, 9.4, 12), place(mx - 0.3, 8.6, 0, Math.PI / 2), look.trim, WOOD, 0.4);
+  for (let i = -5; i <= 5; i++) t.shape(new THREE.SphereGeometry(0.27, 14, 10).scale(0.9, 0.85, 1.9), place(mx - 0.34 + t.random(-0.03, 0.03), 8.38 + t.random(-0.05, 0.05), i * 0.82), look.sail, WOOD, 0.25);
+  t.block([mx - 1.2, NEST + 1.85, -0.015], [mx - 0.15, NEST + 2.4, 0.015], look.stripe);
+  // Ropes that hold it up, and the pole at her bow.
+  const rope = (a: THREE.Vector3, b: THREE.Vector3) => t.shape(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, 0.028, 6), new THREE.Matrix4(), '#a08c62', WOOD, 0.4);
+  const head = v3(mx, NEST - 0.3, 0);
+  for (const s of [-1, 1]) for (const x of [-2.6, 0.2, 5.4]) rope(v3(x, RAIL, s * (SHEER.halfAt(x, RAIL) + 0.08)), head);
+  const tip = v3(14.4, 5, 0);
+  t.beam(v3(12.5, 4.2, 0), v3(3.8, 1.6, 0), v3(0, 1, 0), [4.4, 0.2, 0.2], look.trim);
+  rope(tip, v3(mx, NEST + 1.7, 0));
+  rope(v3(-10.9, POOP, 0), v3(mx, NEST + 1.7, 0));
+
+  // The wheel, the harpoon gun, the table in the cabin.
+  t.block([-7.35, wheel, -0.12], [-7.1, wheel + 0.85, 0.12], look.trim);
+  t.shape(new THREE.TorusGeometry(0.42, 0.04, 8, 24), place(-7.02, wheel + 0.95, 0, 0, Math.PI / 2), look.trim, WOOD, 0.6);
+  for (let i = 0; i < 4; i++) t.beam(v3(-7.02, wheel + 0.95, 0), v3(0, Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)), v3(1, 0, 0), [1.16, 0.035, 0.035], look.deck);
+  t.shape(new THREE.CylinderGeometry(0.12, 0.17, 0.85, 12), place(9.45, top + 0.42, 0), look.trim, WOOD, 0.5);
+  t.shape(new THREE.CylinderGeometry(0.075, 0.1, 1.5, 12), place(9.7, top + 1, 0, 0, 0, -Math.PI / 2 + 0.12), '#34333b', IRON, 0.6);
+  t.block([-10.05, top + 0.74, -0.8], [-9.15, top + 0.8, 0.8], look.trim);
+  for (const x of [-9.95, -9.25]) for (const z of [-0.7, 0.7]) t.block([x - 0.04, top, z - 0.04], [x + 0.04, top + 0.74, z + 0.04], look.trim);
+
+  // Cannons at shut ports, and what they eat.
+  for (const b of SHIP.boxes) {
+    const [x, z] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+    if (b.kind === 'cannon') {
+      const s = Math.sign(z);
+      t.block([x - 0.32, b.y0 + 0.12, z - 0.55], [x + 0.32, b.y0 + 0.4, z + 0.55], look.trim);
+      for (const [dx, dz] of [[-0.34, -0.38], [0.34, -0.38], [-0.34, 0.38], [0.34, 0.38]] as const) t.shape(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16), place(x + dx, b.y0 + 0.14, z + dz, 0, 0, Math.PI / 2), look.deck, WOOD, 0.5);
+      t.shape(new THREE.CylinderGeometry(0.13, 0.19, 1.45, 18), place(x, b.y0 + 0.6, z, s * Math.PI / 2), '#2f2e35', IRON, 0.6);
+      const side = SHEER.halfAt(x, 0.65);
+      for (const [out, d] of [[side - 0.05, 0.05], [side + SKIN, 0.05]] as const) t.block([x - 0.4, 0.3, s * out - d], [x + 0.4, 1.0, s * out + d], look.trim);
+    }
+    if (b.kind === 'powder') for (const dx of [-0.66, 0, 0.66]) for (const dz of [-0.25, 0.25]) t.shape(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 16), place(x + dx, b.y0 + 0.28 + (dz > 0 ? 0.3 : 0), z + dz), '#6e5238', WOOD, 0.4);
+    if (b.kind === 'shot') for (let i = 0; i < 30; i++) t.shape(new THREE.SphereGeometry(0.12, 12, 9), place(x - 0.56 + (i % 6) * 0.22, b.y0 + 0.12 + Math.floor(i / 18) * 0.2, z - 0.32 + (Math.floor(i / 6) % 3) * 0.3), '#33323a', IRON, 0.5);
+    if (b.kind === 'pump') {
+      t.shape(new THREE.CylinderGeometry(0.2, 0.24, 0.85, 16), place(x, b.y0 + 0.42, z), '#8f6330', BRASS, 0.5);
+      t.shape(new THREE.CylinderGeometry(0.07, 0.07, -low + gun - 0.9, 12), place(x + 0.16, (b.y0 + 0.8 + gun) / 2, z), '#33323a', IRON, 0.5);
+    }
+  }
+  // The post her bell hangs on.
+  const { bell } = SHIP;
+  t.beam(v3(bell.x + 0.02, bell.y + 0.2, bell.z), v3(1, 0, 0), v3(0, 1, 0), [0.3, 0.06, 0.08], look.trim);
+  t.shape(new THREE.SphereGeometry(0.15, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.4, 1), place(bell.x + 0.12, bell.y - 0.06, bell.z), '#c08a3a', BRASS, 0.7);
+  t.shape(new THREE.TorusGeometry(0.15, 0.018, 8, 24), place(bell.x + 0.12, bell.y - 0.06, bell.z, Math.PI / 2), '#a8742f', BRASS, 0.8);
+  // Ballast stones, where they are out of the way.
+  for (let i = 0; i < 16; i++) t.shape(new THREE.DodecahedronGeometry(0.2 + t.random(0, 0.12)), place(6.4 + t.random(0, 0.9), low + 0.12, t.random(-1.6, 1.6), i, i * 2, i * 3), '#55525a', WOOD, 0.2);
+  return t.geometry();
+}
+
+/** Her ladders, and linings for the holes they come up through. */
+export function shipLadders(painted: THREE.Material): THREE.Mesh {
+  const holes = SHIP.ladders.slice(1, 3).map((l) => opening([1, 1], l, top));
+  return buildLadders({ ladders: SHIP.ladders, openings: [...SHIP.openings, ...holes] }, painted);
+}
+

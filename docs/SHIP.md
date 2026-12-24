@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship through a storm, along a marked course, against a ship of
 gnomes. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: R1.** Todd approved the layout the same day. Nothing is built. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: R2.** Todd approved the layout the same day. R1 is built: both vessels, both boards, and a bare ship at anchor. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -112,6 +112,13 @@ slowly, and always with a warning: a port opens and a match glows. Their shots o
 the ships together, which drags the gnomes back and pulls us along. Goblins can wind the rope in for more. The gnomes run to chop it.
 Left too long in a big sea, it swings the ship side on to the waves, so cutting our own rope is sometimes the right thing.
 
+## Suggested, not decided
+
+- **A wreck to sail to.** On 2026-12-24, during R1, Todd suggested that the objective could be to navigate somewhere, dive to a shipwreck, and return to base.
+  R2 and R3 are the same either way. It has to be settled before R4, which builds the course and the finish. Claude's recommendation is to join it to the race:
+  sail through the gates to a wreck that the gnomes are also after, dive for what is on it, and get home first. The suits, rope and
+  swimming exist, but belong to the sub's mission (`dive.ts`) and would have to be shared. The risk is a second mission too like the first.
+
 ## Defaults Claude chose
 
 They stand unless Todd says otherwise.
@@ -156,7 +163,7 @@ Each ends as in `PLAN.md`: check, update, commit, push, `/clear`. Plain shapes u
 
 - Todd approves drawings of the ship's layout, as was done for the sub. Approved on 2026-12-24.
 
-#### [ ] R1: Room for a second mission
+#### [x] R1: Room for a second mission
 
 *Goal: the game can hold more than a submarine, and the sub has not changed.*
 
@@ -164,6 +171,14 @@ Each ends as in `PLAN.md`: check, update, commit, push, `/clear`. Plain shapes u
 - The sailing wing in plain shapes, with its board and gangplank. Whichever board a job was taken from decides which vessel casts off, and both missions come home to the same dock.
 
 **Done when** every existing check passes unchanged, `npm run dives` gives results like before, and a crew can choose either mission in the dock, and board and walk about a bare test ship.
+
+Done on 2026-12-24. Decided on the way:
+
+- With no job taken, the dive is the chosen mission, so the ship's gangplank is the one roped off. Coming home from either goes back to that.
+- Choosing the other board puts anyone already aboard, or on the gangplank, back on the quay.
+- The ship lies at anchor on a flat sea. Ringing the bell by the cabin door brings the crew home, until R4 gives her a finish.
+- Her sides hold goblins in at any height. Falling overboard comes with R3. Nothing leaks, and the pump has nothing to lift.
+- Each vessel's dock is the same boxes in that vessel's own coordinates, so boarding changes no coordinates.
 
 #### [ ] R2: The sea
 

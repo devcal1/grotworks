@@ -4,7 +4,7 @@ import type { Craft } from '../../sim/craft.ts';
 import { depthOf, powerOf } from '../../sim/craft.ts';
 import { HULL, inwardAt, mountAt } from '../../sim/hull.ts';
 import { fromSub } from '../../sim/hunter.ts';
-import { BINNACLE, type Level, LOW } from '../../sim/level.ts';
+import { BINNACLE, type SubLevel, LOW } from '../../sim/level.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
@@ -42,7 +42,7 @@ export class Works {
   /** On each pump: how much it is lifting, and a lamp that says whether that is any good. */
   private readonly pumps: { flow: Dial; lamp: THREE.UniformNode<'color', THREE.Color> }[];
 
-  constructor(level: Level, assets: Assets, painted: THREE.Material) {
+  constructor(level: SubLevel, assets: Assets, painted: THREE.Material) {
     const mesh = (t: Timber) => {
       const m = new THREE.Mesh(t.geometry(), painted);
       m.castShadow = m.receiveShadow = true;

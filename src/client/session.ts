@@ -2,7 +2,7 @@ import { unpackLoose } from '../sim/loose.ts';
 import { type ClientMessage, type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
 import type { Patch } from '../sim/damage.ts';
 import { ahead } from '../sim/diving.ts';
-import { SUB } from '../sim/level.ts';
+import { vesselOf } from '../sim/levels.ts';
 import { type Body, type Input, stepBody, type Surroundings } from '../sim/movement.ts';
 import { surroundings } from '../sim/water.ts';
 import type { Dials, Player, Sub } from '../sim/world.ts';
@@ -185,7 +185,7 @@ export class Session {
   }
 
   private receive(packed: ServerMessage): void {
-    const message = packed.t === 'snapshot' ? { ...packed, sub: { ...packed.sub, loose: unpackLoose(SUB.loose, packed.sub.loose) } } : packed;
+    const message = packed.t === 'snapshot' ? { ...packed, sub: { ...packed.sub, loose: unpackLoose(vesselOf(packed.sub).loose, packed.sub.loose) } } : packed;
     this.lastHeard = performance.now();
     if (message.t === 'welcome') {
       this.id = message.id;
@@ -205,7 +205,7 @@ export class Session {
       if (message.patches) this.patches = message.patches;
       const was = this.outside ? this.reckon(1) : null;
       const dive = this.snapshots.at(-2)?.sub.dive;
-      this.around = surroundings(SUB, message.sub);
+      this.around = surroundings(vesselOf(message.sub), message.sub);
       const me = message.players.find((p) => p.id === this.id);
       if (me) this.settle(me);
       if (was && dive === message.sub.dive) {
@@ -354,6 +354,8 @@ function blend(a: Body, b: Body, t: number): Body {
 }
 
 function blendSub(a: Sub, b: Sub, t: number): Sub {
+  // Another vessel has nothing in common with the last.
+  if (a.trip.mission !== b.trip.mission) return b;
   const mix = (from: number, to: number) => from + (to - from) * t;
   return {
     ...b,

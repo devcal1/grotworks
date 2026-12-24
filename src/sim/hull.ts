@@ -44,41 +44,78 @@ export function mountAt(x: number, y: number, side: number): Mount {
 /** The level direction something mounted faces. */
 export const outOf = (m: { yaw: number }) => ({ x: Math.sin(m.yaw), z: Math.cos(m.yaw) });
 
-/** Push an upright cylinder inside the hull. The hull is convex, so only its two ends can touch. */
-export function confine(x: number, z: number, radius: number, low: number, high: number): { x: number; z: number; moved: boolean } {
-  let moved = false;
-  if (x > ASHORE) return { x, z, moved };
-  for (let pass = 0; pass < 6; pass++) {
-    let worst = -1e-5;
-    let push = { x: 0, z: 0 };
-    for (const y of [low, high]) {
-      const across = Math.max(Math.hypot(y - HULL.axis, z), 1e-6);
-      const [gx, gz] = [taper(x), -z / across];
-      const steep = Math.hypot(gx, gz);
-      if (steep < 1e-6) continue;
-      const [nx, nz] = [gx / steep, gz / steep];
-      const room = radiusAt(x - nx * radius) - Math.hypot(y - HULL.axis, z - nz * radius);
-      if (room >= worst) continue;
-      worst = room;
-      const far = Math.min(-room / steep, 0.3);
-      push = { x: nx * far, z: nz * far };
-    }
-    if (worst === -1e-5) break;
-    x += push.x;
-    z += push.z;
-    moved = true;
-  }
-  return { x, z, moved };
+/** What anything aboard needs to know of the shape round it, whichever vessel that is. */
+export interface Hull {
+  /** Half its width at a height; 0 where there is none. */
+  halfAt(x: number, y: number): number;
+  /** `side` is -1 for port and 1 for starboard. */
+  mountAt(x: number, y: number, side: number): Mount;
+  /** Push an upright cylinder inside. */
+  confine(x: number, z: number, radius: number, low: number, high: number): { x: number; z: number; moved: boolean };
+  /** Is an upright cylinder inside? */
+  holds(x: number, z: number, radius: number, low: number, high: number): boolean;
+  /** How high something this wide can rise before the hull closes over it. */
+  roofAt(x: number, radius: number): number;
 }
 
-/** Is an upright cylinder inside the hull? */
-export function holds(x: number, z: number, radius: number, low: number, high: number): boolean {
-  if (x > ASHORE) return true;
-  for (const y of [low, high]) {
-    const across = Math.max(Math.hypot(y - HULL.axis, z), 1e-6);
-    const [gx, gz] = [taper(x), -z / across];
-    const steep = Math.hypot(gx, gz) || 1;
-    if (radiusAt(x - (gx / steep) * radius) < Math.hypot(y - HULL.axis, z - (gz / steep) * radius)) return false;
-  }
-  return true;
+/** A hull as slices across it. */
+interface Slices {
+  /** How far out it goes at a place along it, by the same measure as `across`. */
+  size(x: number, y: number): number;
+  /** How far out a place is. */
+  across(y: number, z: number): number;
+  /** The level part of the way in, not made to any length. */
+  lean(x: number, y: number, z: number): [number, number];
 }
+
+/** Collision for a convex hull. Only a cylinder's two ends can touch one. */
+export function within({ size, across, lean }: Slices): Pick<Hull, 'confine' | 'holds'> {
+  return {
+    confine(x, z, radius, low, high) {
+      let moved = false;
+      if (x > ASHORE) return { x, z, moved };
+      for (let pass = 0; pass < 6; pass++) {
+        let worst = -1e-5;
+        let push = { x: 0, z: 0 };
+        for (const y of [low, high]) {
+          const [gx, gz] = lean(x, y, z);
+          const steep = Math.hypot(gx, gz);
+          if (steep < 1e-6) continue;
+          const [nx, nz] = [gx / steep, gz / steep];
+          const room = size(x - nx * radius, y) - across(y, z - nz * radius);
+          if (room >= worst) continue;
+          worst = room;
+          const far = Math.min(-room / steep, 0.3);
+          push = { x: nx * far, z: nz * far };
+        }
+        if (worst === -1e-5) break;
+        x += push.x;
+        z += push.z;
+        moved = true;
+      }
+      return { x, z, moved };
+    },
+    holds(x, z, radius, low, high) {
+      if (x > ASHORE) return true;
+      for (const y of [low, high]) {
+        const [gx, gz] = lean(x, y, z);
+        const steep = Math.hypot(gx, gz) || 1;
+        if (size(x - (gx / steep) * radius, y) < across(y, z - (gz / steep) * radius)) return false;
+      }
+      return true;
+    },
+  };
+}
+
+/** The sub's. */
+export const ROUND: Hull = {
+  halfAt,
+  mountAt,
+  ...within({
+    size: radiusAt,
+    across: (y, z) => Math.hypot(y - HULL.axis, z),
+    lean: (x, y, z) => [taper(x), -z / Math.max(Math.hypot(y - HULL.axis, z), 1e-6)],
+  }),
+  // Where there is still width for it, or it would be squeezed out sideways for ever.
+  roofAt: (x, radius) => HULL.axis + Math.sqrt(Math.max(0, radiusAt(x) ** 2 - (radius + 0.5) ** 2)),
+};

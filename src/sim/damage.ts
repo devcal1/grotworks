@@ -1,5 +1,5 @@
 import { TUNING } from '../tuning.ts';
-import { type Mount, mountAt, outOf } from './hull.ts';
+import { type Hull, type Mount, outOf, ROUND } from './hull.ts';
 import type { Level, Panel } from './level.ts';
 import type { Body } from './movement.ts';
 import { bodyHeight } from './movement.ts';
@@ -22,8 +22,8 @@ export type Patch = Pick<Leak, 'id' | keyof Mount>;
 export const inflow = (leak: Leak) => L.fullRate * (0.02 + 0.98 * leak.size ** 2) * (1 - 0.6 * leak.fixed);
 
 /** A spot on a panel: `along` it and `up` it, each 0 to 1. */
-export const spotOn = (p: Panel, along: number, up: number) =>
-  ({ ...mountAt(p.x0 + (p.x1 - p.x0) * along, p.y0 + (p.y1 - p.y0) * up, p.side), room: p.room });
+export const spotOn = (p: Panel, along: number, up: number, hull: Hull = ROUND) =>
+  ({ ...hull.mountAt(p.x0 + (p.x1 - p.x0) * along, p.y0 + (p.y1 - p.y0) * up, p.side), room: p.room });
 
 /** Choose a fresh place on the hull, clear of other leaks and, if it can be, of old patches. */
 export function findSpot(level: Level, leaks: Leak[], patches: Patch[], random: () => number): Omit<Leak, 'id' | 'size' | 'fixed'> | null {
@@ -32,7 +32,7 @@ export function findSpot(level: Level, leaks: Leak[], patches: Patch[], random: 
   for (let attempt = 0; attempt < 40; attempt++) {
     let pick = random() * total;
     const panel = level.panels.find((p) => (pick -= p.x1 - p.x0 + 0.8) < 0) ?? level.panels[0]!;
-    const spot = spotOn(panel, random(), random());
+    const spot = spotOn(panel, random(), random(), level.hull);
     const gap = (o: { x: number; y: number; z: number }) => Math.hypot(o.x - spot.x, o.y - spot.y, o.z - spot.z);
     if (leaks.some((l) => gap(l) < 0.9)) continue;
     spare = spot;

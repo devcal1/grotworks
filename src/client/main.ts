@@ -1,5 +1,6 @@
 import { ASHORE } from '../sim/hull.ts';
 import { SUB } from '../sim/level.ts';
+import { vesselOf } from '../sim/levels.ts';
 import { aboard } from '../sim/diving.ts';
 import { findTarget } from '../sim/use.ts';
 import { cleanCode, cleanName } from '../net/protocol.ts';
@@ -67,7 +68,7 @@ const session = new Session({
   },
 });
 const controls = new Controls(canvas, (captured) => menu.setPlaying(captured));
-const sound = new Sound(SUB);
+const sound = new Sound();
 const settings = new Settings(({ music, sounds, mouse }) => {
   sound.tunes = music / 100;
   sound.effects = sounds / 100;
@@ -82,7 +83,7 @@ try {
   nameBox.value = cleanName(localStorage.getItem('grotworks:name') ?? '');
 } catch { /* Storage is blocked; it has to be typed again. */ }
 session.name = nameBox.value;
-const names = new NameTags(SUB);
+const names = new NameTags();
 const prompt = new Prompt();
 const fate = new Fate();
 const guide = new Guide();
@@ -145,16 +146,22 @@ async function run(): Promise<void> {
     // A new goblin looks where it is put, not where the last one was looking.
     if (self) {
       const { latest } = session;
+      const level = latest ? vesselOf(latest) : SUB;
       if (wasDead && !self.dead) {
-        controls.yaw = self.climbing > 0 ? SUB.spares.yaw : SUB.spawns[self.look % SUB.spawns.length]!.yaw;
+        controls.yaw = self.climbing > 0 ? level.spares.yaw : level.spawns[self.look % level.spawns.length]!.yaw;
         controls.pitch = 0;
       } else if (latest && dive && latest.dive !== dive) {
-        const spawns = latest.trip.phase === 'dock' ? SUB.dock.spawns : SUB.spawns;
+        const spawns = latest.trip.phase === 'dock' ? level.dock.spawns : level.spawns;
         controls.yaw = spawns[self.look % spawns.length]!.yaw;
         controls.pitch = 0;
         fate.blink();
       } else if (wasAshore && self.x < ASHORE) {
-        controls.yaw = SUB.aboard[0]!.yaw;
+        controls.yaw = level.aboard[0]!.yaw;
+        controls.pitch = 0;
+        fate.blink();
+      } else if (dive && !wasAshore && self.x > ASHORE) {
+        // Somebody chose the other vessel, and this one has been cleared.
+        controls.yaw = level.dock.spawns[0]!.yaw;
         controls.pitch = 0;
         fate.blink();
       }
@@ -183,10 +190,10 @@ async function run(): Promise<void> {
     const able = me && latest && controls.captured && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    prompt.show(able && me.post < 0 ? findTarget(SUB, latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) });
+    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, id: session.id, loose: latest.loose, octopuses: latest.octopuses }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) });
     const going = latest?.trip.going;
     const news = !able ? '' : going ? `Casting off in ${Math.ceil(going)}.` : guide.say(latest, me, now);
-    prompt.advise(me && !me.dead && (able || me.lock) ? me : null, news, now);
+    prompt.advise(me && !me.dead && (able || me.lock) ? me : null, latest, news, now);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
     if (!controls.captured) panel?.update(session.status === 'playing' ? latest?.dials : undefined);

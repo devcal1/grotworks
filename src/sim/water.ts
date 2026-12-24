@@ -1,5 +1,4 @@
 import { TUNING } from '../tuning.ts';
-import { halfAt } from './hull.ts';
 import type { Pose } from './diving.ts';
 import { type Box, DOOR, type Hatch, type Drain, type Level, type Opening, type Room, THICK } from './level.ts';
 import type { Surroundings } from './movement.ts';
@@ -23,7 +22,7 @@ function tableOf(room: Room): number[] {
   if (table) return table;
   const areaAt = (y: number) => {
     let area = 0;
-    for (let x = room.x0 + 0.05; x < room.x1; x += 0.1) area += 0.2 * halfAt(x, y);
+    for (let x = room.x0 + 0.05; x < room.x1; x += 0.1) area += 0.2 * room.hull.halfAt(x, y);
     // Never quite nothing, so a level can always be found.
     return Math.max(area, 0.5);
   };
@@ -251,6 +250,7 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE): Su
   const fade = (away: number) => Math.max(0, 1 - Math.max(0, away - 0.4) / W.pullReach);
 
   return {
+    hull: level.hull,
     boxes,
     posts: level.posts,
     ladders: level.ladders,

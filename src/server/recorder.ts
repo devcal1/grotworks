@@ -65,8 +65,8 @@ export class Recorder {
     }
     for (const [id, p] of was.players) if (!now.players.has(id)) say('left', { look: p.look });
     if (now.dials !== was.dials) say('dials', { ...world.dials });
-    if (now.phase !== was.phase || now.dive !== was.dive) say(now.phase, { dive: now.dive, job: now.job, crew: now.players.size });
-    else if (now.job !== was.job) say('took job', { job: now.job });
+    if (now.phase !== was.phase || now.dive !== was.dive) say(now.phase, { dive: now.dive, job: now.job, mission: now.mission, crew: now.players.size });
+    else if (now.job !== was.job || now.mission !== was.mission) say('took job', { job: now.job, mission: now.mission });
     if (now.dive === was.dive) {
       for (const id of now.leaks) if (!was.leaks.has(id)) say('leak', { id, room: world.harm.get(id)?.room, by: world.harm.get(id)?.by });
       for (const id of was.leaks) if (!now.leaks.has(id)) say('mended', { id, tonnes: round(world.harm.get(id)?.tonnes ?? 0) });
@@ -92,7 +92,7 @@ export class Recorder {
 function glance(world: World) {
   const { voyage: { is }, hunter } = world;
   return {
-    phase: is.phase as string, job: is.job, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
+    phase: is.phase as string, job: is.job, mission: is.mission as string, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
     octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
     running: world.craft.running, mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {

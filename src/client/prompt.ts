@@ -1,5 +1,6 @@
 import type { LooseKind } from '../sim/level.ts';
-import { SUB } from '../sim/level.ts';
+import { ROOM_NAMES, vesselOf } from '../sim/levels.ts';
+import { RACES } from '../sim/race.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
 import { canLeave } from '../sim/diving.ts';
@@ -23,12 +24,11 @@ const NAMES: Record<LooseKind, string> = {
   cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull',
 };
 
-const ROOMS: Record<string, string> = { helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft' };
 /** Less flow than this and a pump is only sucking air. */
 export const DRY_AT = 0.12;
 /** Whether it is worth pumping, and whether it is working. */
-function pumping(p: Pumping): string {
-  const room = ROOMS[SUB.rooms[p.room]!.name];
+function pumping(sub: Sub, p: Pumping): string {
+  const room = ROOM_NAMES[vesselOf(sub).rooms[p.room]!.name];
   const tonnes = Math.ceil(p.left);
   const much = `${tonnes} ${tonnes === 1 ? 'tonne' : 'tonnes'}`;
   if (!p.on) return p.left > 0.3 ? `Hold to pump out the ${room}, ${much}` : 'Pump. There is nothing to pump out';
@@ -51,12 +51,12 @@ export class Prompt {
   private keysUntil = 0;
 
   /** Which keys do what at a post, on a ladder or in a suit, for a few seconds after taking it. What `news` there is comes before any of that. */
-  advise(me: Player | null, news: string, now: number): void {
+  advise(me: Player | null, sub: Sub | null, news: string, now: number): void {
     // Whoever has just taken hold of something needs its keys more than advice.
     const post = me && !me.dead ? me.post : -1;
     if (post !== this.post) [this.post, this.keysUntil] = [post, post >= 0 ? now + 7000 : 0];
     if (now < this.keysUntil) news = '';
-    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? SUB.posts[me.post]!.kind : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
+    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : me.suit >= 0 ? 'suit' : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
       this.helpUntil = news ? Infinity : now + 12_000;
@@ -89,7 +89,7 @@ export class Prompt {
     else if (target?.kind === 'burn') words = `Burn the ${NAMES[sub!.loose[target.index]!.kind]}`;
     else if (target?.kind === 'put') words = 'Put it down. Click to throw it';
     else if (target?.kind === 'post') {
-      if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast' }[SUB.posts[target.index]!.kind];
+      if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast' }[vesselOf(sub!).posts[target.index]!.kind];
     } else if (target?.kind === 'suit') {
       if (!taken.suits.has(target.index)) {
         const air = Math.round((sub?.suits[target.index] ?? 0) * 100);
@@ -132,12 +132,16 @@ export class Prompt {
       const why = me?.load !== 3 ? '' : 'Too heavy alone. Get another diver, or bring the rope from under the sub. ';
       words = `${why}Let go`;
     } else if (target?.kind === 'note') {
-      words = sub!.trip.job === target.index ? 'This is the job you took' : `Take the job: ${JOBS[target.index]!.title}`;
-      use = sub!.trip.job !== target.index;
+      const { job, mission } = sub!.trip;
+      use = job !== target.index || mission !== target.mission;
+      words = use ? `Take the job: ${(target.mission === 'race' ? RACES : JOBS)[target.index]!.title}` : 'This is the job you took';
     } else if (target?.kind === 'plank') {
-      use = sub!.trip.job >= 0;
+      use = sub!.trip.job >= 0 && sub!.trip.mission === target.mission;
       words = use ? 'Go aboard' : 'Take a job from the board first';
-    } else if (target?.kind === 'pump') words = pumping(sub!.pumps[target.index]!);
+    } else if (target?.kind === 'bell') {
+      words = 'Hold to ring the bell and go home';
+      done = work;
+    } else if (target?.kind === 'pump') words = pumping(sub!, sub!.pumps[target.index]!);
     if (words !== this.said) {
       this.said = words;
       this.key.hidden = !use;

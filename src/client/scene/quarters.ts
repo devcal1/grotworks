@@ -97,7 +97,7 @@ function fires(level: Level): THREE.Mesh[] {
 }
 
 /** Ladders, and the timbers and iron round the holes they go through. */
-export function buildLadders(level: Level, painted: THREE.Material): THREE.Mesh {
+export function buildLadders(level: Pick<Level, 'ladders' | 'openings'>, painted: THREE.Material): THREE.Mesh {
   const t = new Timber(171);
   for (const l of level.ladders) {
     const x = l.x - 0.4;

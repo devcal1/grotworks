@@ -480,6 +480,13 @@ export const TUNING = {
     /** Seconds before the first leak. */
     grace: 50,
   },
+  /** The other mission, under sail. */
+  race: {
+    /** Goblins in the barrel at the start. */
+    spares: 6,
+    /** Seconds of ringing the bell to go home. */
+    bellSeconds: 1.2,
+  },
   /** What spaces trouble out. */
   director: {
     firstVisit: 70,

@@ -5,7 +5,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Entry, Event, Moment } from '../src/server/recorder.ts';
-import { SUB } from '../src/sim/level.ts';
+import type { MissionKind } from '../src/sim/dock.ts';
+import { LEVELS } from '../src/sim/levels.ts';
+import { RACES } from '../src/sim/race.ts';
 import { JOBS, SALVAGE } from '../src/sim/salvage.ts';
 
 const FOLDER = fileURLToPath(new URL('../recordings/', import.meta.url));
@@ -13,7 +15,9 @@ const NAMES = ['green', 'teal', 'yellow', 'purple'];
 const SMALL = new Set(['pinged', 'floored', 'engine on', 'engine off', 'mended', 'leak']);
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const place = (room: number) => (room === -2 ? 'outside' : SUB.rooms[room]?.name ?? 'a doorway');
+/** Recordings from before there was a ship do not say which mission it was. */
+const missionOf = (e: Event) => (e.mission as MissionKind | undefined) ?? 'dive';
+const place = (mission: MissionKind, room: number) => (room === -2 ? 'outside' : LEVELS[mission].rooms[room]?.name ?? 'a doorway');
 const mean = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
 const share = (list: unknown[], of: unknown[]) => `${Math.round((list.length / Math.max(1, of.length)) * 100)}%`;
 
@@ -28,15 +32,15 @@ export function longest(moments: Moment[], test: (m: Moment) => boolean): { from
   return best;
 }
 
-function words(e: Event): string {
+function words(e: Event, mission: MissionKind): string {
   const who = typeof e.look === 'number' ? `${NAMES[e.look]} ` : '';
-  if (e.what === 'died') return `${who}${e.cause}, ${place(e.room as number)}`;
-  if (e.what === 'leak') return `leak in ${place(e.room as number)} (${e.by})`;
+  if (e.what === 'died') return `${who}${e.cause}, ${place(mission, e.room as number)}`;
+  if (e.what === 'leak') return `leak in ${place(mission, e.room as number)} (${e.by})`;
   if (e.what === 'mended') return `leak mended after ${e.tonnes} tonnes`;
   if (e.what === 'stowed') return `stowed the ${SALVAGE[e.piece as number]!.name}, ${e.worth} brass aboard`;
   if (e.what === 'dumped') return `dropped ${e.pieces} pieces`;
   if (e.what === 'hunter') return `hunter: ${e.mood}`;
-  if (e.what === 'took job') return `took "${JOBS[e.job as number]?.title}"`;
+  if (e.what === 'took job') return `took "${(missionOf(e) === 'race' ? RACES : JOBS)[e.job as number]?.title}"`;
   if (e.what === 'dials') return `TUNING leaks ${e.leaks}, water ${e.water}, air ${e.air}, hunter ${e.hunter}`;
   if (e.what === 'dive') return `CAST OFF with ${e.crew}`;
   if (e.what === 'dock') return 'at the dock';
@@ -62,8 +66,8 @@ export function review(entries: Entry[], all = false): string {
     const under = over < 0 ? part : part.slice(0, over);
     const moments = under.filter((e): e is Moment => e.t === 'moment');
     const last = moments.at(-1) ?? { at: first.at };
-    lines.push(`\nDIVE ${first.dive}: ${clock(last.at - first.at)}, ${over < 0 ? 'unfinished' : (part[over] as Event).what}`);
-    for (const e of part) if (e.t === 'event' && (all || !SMALL.has(e.what))) lines.push(`  ${clock(e.at - first.at).padStart(6)}  ${words(e)}`);
+    lines.push(`\n${missionOf(first) === 'race' ? 'RACE' : 'DIVE'} ${first.dive}: ${clock(last.at - first.at)}, ${over < 0 ? 'unfinished' : (part[over] as Event).what}`);
+    for (const e of part) if (e.t === 'event' && (all || !SMALL.has(e.what))) lines.push(`  ${clock(e.at - first.at).padStart(6)}  ${words(e, missionOf(first))}`);
     const count = (what: string) => under.filter((e) => e.t === 'event' && e.what === what).length;
     const calm = longest(moments, (m) => m.leaks === 0 && !m.hunter);
     lines.push(`  leaks ${count('leak')}, mended ${count('mended')}, deaths ${count('died')}, rammed ${count('rammed')}, pings ${count('pinged')}, knocked over ${count('floored')}`);

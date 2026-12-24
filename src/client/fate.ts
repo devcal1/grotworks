@@ -1,12 +1,12 @@
-import { SUB } from '../sim/level.ts';
+import { type Level, SUB } from '../sim/level.ts';
+import { canWake, ROOM_NAMES, vesselOf } from '../sim/levels.ts';
 import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import { JOBS, SALVAGE } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
 import { called } from './names.ts';
 
-const PLACES: Record<string, string> = { helm: 'helm', hold: 'hold', engine: 'engine room', lock: 'diving lock', stores: 'stores', sonar: 'sonar nest', loft: 'crew loft' };
-const place = (room: number) => (room === OUTSIDE ? 'the open water' : SUB.rooms[room] ? `the ${PLACES[SUB.rooms[room]!.name]}` : 'a doorway');
+const place = (level: Level, room: number) => (room === OUTSIDE ? 'the open water' : level.rooms[room] ? `the ${ROOM_NAMES[level.rooms[room]!.name]}` : level.kind === 'ship' ? 'the open air' : 'a doorway');
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
@@ -20,7 +20,7 @@ export function lasted(seconds: number): string {
 }
 
 /** What killed the crew, in a sentence or two. */
-export function verdict(loss: Loss): { title: string; why: string } {
+export function verdict(loss: Loss, level: Level = SUB): { title: string; why: string } {
   const last = loss.deaths.at(-1);
   if (last?.cause === 'taken') return { title: 'It took the last of you', why: 'Nobody was left aboard to wake another goblin.' };
   if (last?.room === OUTSIDE) return { title: 'Nobody came back in', why: 'The last goblin died outside, and nobody was left aboard to wake another.' };
@@ -33,7 +33,7 @@ export function verdict(loss: Loss): { title: string; why: string } {
   if (!worst || worst.tonnes < 1) return { title: 'The sub flooded', why: 'There was more water inside than goblins could breathe.' };
   const open = worst.mended ? `before it was mended, after ${lasted(worst.seconds)}` : `and was open for ${lasted(worst.seconds)}`;
   const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.' }[worst.by];
-  return { title: 'The sub flooded', why: `The worst leak was in ${place(worst.room)}. It let in ${count(worst.tonnes, 'tonne')} of water ${open}.${cause}` };
+  return { title: 'The sub flooded', why: `The worst leak was in ${place(level, worst.room)}. It let in ${count(worst.tonnes, 'tonne')} of water ${open}.${cause}` };
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -60,13 +60,13 @@ export class Fate {
     if (dead && !loss) {
       const left = Math.ceil(me.back);
       const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
-      const next = sub.air <= 0 ? 'No air is left to wake another goblin.' : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
+      const next = !canWake(sub) ? (sub.ship ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }
     $('loss').hidden = !loss;
     this.home(me, sub);
     if (!loss || !me) return;
-    const { title, why } = verdict(loss);
+    const { title, why } = verdict(loss, vesselOf(sub!));
     this.write('loss-title', title);
     this.write('loss-why', why);
     this.write('loss-facts', `You lasted ${lasted(loss.seconds)} and mended ${count(loss.mended, 'leak')}.${loss.sunk ? ` ${loss.sunk} brass went down with you.` : ''}`);
@@ -76,7 +76,7 @@ export class Fate {
       const recent = loss.deaths.slice(-6);
       $('loss-deaths').replaceChildren(...recent.map((d) => {
         const item = document.createElement('li');
-        item.textContent = `${this.who(d.look, me)} ${ENDS[d.cause]} in ${place(d.room)}`;
+        item.textContent = `${this.who(d.look, me)} ${ENDS[d.cause]} in ${place(vesselOf(sub!), d.room)}`;
         return item;
       }));
     }

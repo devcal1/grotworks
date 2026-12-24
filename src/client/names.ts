@@ -3,6 +3,7 @@ import { toWorld } from '../sim/diving.ts';
 import { HULL, radiusAt } from '../sim/hull.ts';
 import { openWater } from '../sim/hunter.ts';
 import type { Box, Level } from '../sim/level.ts';
+import { vesselOf } from '../sim/levels.ts';
 import { shutBox } from '../sim/water.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
@@ -50,16 +51,11 @@ export function inSight(level: Level, sub: Pick<Sub, 'open' | 'craft'>, eye: Pla
 
 /** Each player's name over its goblin's head. */
 export class NameTags {
-  private readonly level: Level;
   private readonly box = document.getElementById('names')!;
   private readonly tags = new Map<number, HTMLSpanElement>();
   private readonly at = new THREE.Vector3();
 
-  constructor(level: Level) {
-    this.level = level;
-  }
-
-  /** `others` are in the sub's coordinates. `abroad` is whether the camera is out in the sea. */
+  /** `others` are in their vessel's coordinates. `abroad` is whether the camera is out in the sea. */
   update(others: Player[], sub: Sub | null, camera: THREE.PerspectiveCamera, abroad: boolean): void {
     const here = new Set(others.map((p) => p.id));
     for (const [id, tag] of this.tags) if (!here.has(id)) {
@@ -92,7 +88,7 @@ export class NameTags {
     if (far > gone) return 0;
     this.at.set(p.x, p.y + tall + 0.28, p.z).project(camera);
     if (this.at.z > 1 || Math.abs(this.at.x) > 1.1 || Math.abs(this.at.y) > 1.1) return 0;
-    if (!inSight(this.level, sub, camera.position, head, abroad)) return 0;
+    if (!inSight(vesselOf(sub), sub, camera.position, head, abroad)) return 0;
     const [x, y] = [(this.at.x * 0.5 + 0.5) * innerWidth, (0.5 - this.at.y * 0.5) * innerHeight];
     const size = Math.max(0.95, Math.min(1.5, 4.2 / far));
     tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%) scale(${size.toFixed(2)})`;

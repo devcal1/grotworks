@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, color, cos, exp, length, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { BLOCK, MOUTH } from '../../sim/diving.ts';
 import { HULL, inwardAt, type Mount, radiusAt } from '../../sim/hull.ts';
-import type { Level } from '../../sim/level.ts';
+import type { SubLevel } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
 import { noiseTexture } from './noise.ts';
 import { seaTime, through } from './sea.ts';
@@ -41,7 +41,7 @@ export class SubShell {
   private readonly warm = uniform(1);
   private spillage?: THREE.Material;
 
-  constructor(level: Level, assets: Assets, painted: THREE.Material) {
+  constructor(level: SubLevel, assets: Assets, painted: THREE.Material) {
     const t = new Timber(301);
     const girth = 2 * Math.PI * (HULL.radius + SKIN);
     const skin: Skin = (x, v, sunk) => {

@@ -3,6 +3,7 @@
  * winch's rope, and what it all came to. It knows nothing of water, leaks or breath.
  */
 import { TUNING } from '../tuning.ts';
+import type { MissionKind } from './dock.ts';
 import { clearance } from './seafloor.ts';
 import { BLOCK, MOUTH, type Place, type Pose, toWorld, WAIST } from './diving.ts';
 import { type Body, STEP } from './movement.ts';
@@ -54,7 +55,9 @@ export interface Result {
 /** Plain data, sent to browsers as it is. */
 export interface Trip {
   phase: Phase;
-  /** Which of JOBS the crew has taken, or -1. */
+  /** Which mission the crew has chosen, and so which vessel it has. Before it takes a job, the dive. */
+  mission: MissionKind;
+  /** Which of that mission's jobs the crew has taken, or -1: JOBS or RACES. */
   job: number;
   /** Seconds until casting off, once somebody is aboard. */
   going: number | null;
@@ -79,7 +82,7 @@ const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z
 type Diver = Body & { id: number };
 
 export class Voyage {
-  readonly is: Trip = { phase: 'dive', job: -1, going: null, bank: 0, trips: 0, pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
+  readonly is: Trip = { phase: 'dive', mission: 'dive', job: -1, going: null, bank: 0, trips: 0, pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
   /** Pieces lying where they came to rest. */
   private readonly resting = new Set<number>();
   dumped = 0;

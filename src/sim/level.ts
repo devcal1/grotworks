@@ -1,6 +1,11 @@
-import { halfAt, type Mount, mountAt } from './hull.ts';
+import { type Box, box, standing } from './boxes.ts';
+import { type Berth, BERTHS, GATHER, shoreFor } from './dock.ts';
+import { type Hull, type Mount, mountAt, ROUND } from './hull.ts';
+
+export type { Box, BoxKind } from './boxes.ts';
 
 /**
+ * What a vessel is made of, and the sub. The ship is in ship.ts.
  * The space goblins walk in. All coordinates are relative to the sub, never the world, so
  * walking is identical whether or not the sub is moving. Y is up from the middle deck; yaw 0
  * faces -Z. The bow is +X. Three decks inside a round hull (hull.ts):
@@ -12,15 +17,6 @@ import { halfAt, type Mount, mountAt } from './hull.ts';
  * The Blender scripts in art/ build every room from this file, so run `npm run art -- room` after changing
  * HELM, and `npm run art --` with a room's name after changing anything in it.
  */
-export type BoxKind = 'shell' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel'
-  | 'engine' | 'firebox' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'spares' | 'lever' | 'pot' | 'pen' | 'winch' | 'quay' | 'rope' | 'plank';
-
-export interface Box {
-  kind: BoxKind;
-  x0: number; y0: number; z0: number;
-  x1: number; y1: number; z1: number;
-}
-
 /** Somewhere to take hold of controls: where to stand, which way to face, and what to look at. */
 export interface Post { kind: 'helm' | 'sonar' | 'ballast'; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
@@ -38,6 +34,8 @@ export interface Room {
   floor: number;
   /** The highest water can stand. */
   ceiling: number;
+  /** What rounds off its sides. */
+  hull: Hull;
 }
 
 /** A doorway between two rooms on one deck, with a hatch that shuts it. */
@@ -70,7 +68,10 @@ export interface Panel { room: number; side: -1 | 1; x0: number; x1: number; y0:
 
 export type LooseKind = 'cask' | 'crate' | 'keg' | 'box' | 'bucket' | 'bottle' | 'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull';
 
-export interface Level {
+/** What every vessel has, whichever mission it is for. */
+interface Vessel {
+  hull: Hull;
+  /** Everything solid, the dock included. */
   boxes: Box[];
   spawns: { x: number; y: number; z: number; yaw: number }[];
   rooms: Room[];
@@ -82,6 +83,18 @@ export interface Level {
   /** The middle of each pump's crank, the way it faces, and the one room it draws from; -1 for whichever low room is fullest. */
   pumps: { x: number; y: number; z: number; yaw: number; room: number }[];
   posts: Post[];
+  /** The barrel that new goblins climb out of: the middle of its lid, its foot, and the way it faces. */
+  spares: { x: number; y: number; z: number; foot: number; yaw: number };
+  /** Where goblins land when they come aboard. */
+  aboard: { x: number; y: number; z: number; yaw: number }[];
+  /** Where it lies ashore, and where the crew gathers there. */
+  dock: Berth & { spawns: { x: number; y: number; z: number; yaw: number }[] };
+  loose: { kind: LooseKind; x: number; y: number; z: number }[];
+  fittings: Fittings;
+}
+
+export interface SubLevel extends Vessel {
+  kind: 'sub';
   /** The engine's flywheel, where it is stopped and started. */
   flywheel: { x: number; y: number; z: number };
   /** The foot of the sonar operator's chart stand. */
@@ -90,8 +103,6 @@ export interface Level {
   firebox: { x: number; y: number; z: number };
   /** The throttle in the helm and the ballast in the engine room: the foot of each stand. */
   levers: Record<'throttle' | 'ballast', { x: number; y: number; z: number }>;
-  /** The barrel that new goblins climb out of: the middle of its lid, its foot, and the way it faces. */
-  spares: { x: number; y: number; z: number; foot: number; yaw: number };
   /** The dial that shows how much air is left, on a wall that faces the bow. */
   gauge: { x: number; y: number; z: number; radius: number };
   /** Where each diving suit hangs. */
@@ -102,15 +113,19 @@ export interface Level {
   winch: { x: number; y: number; z: number };
   pen: Omit<Box, 'kind'>;
   dump: { x: number; y: number; z: number };
-  /** Where goblins land when they come aboard through the top hatch. */
-  aboard: { x: number; y: number; z: number; yaw: number }[];
-  /** Ashore: where they gather, the notes on the job board, and the end of the gangplank. */
-  dock: { x: number; spawns: { x: number; y: number; z: number; yaw: number }[]; notes: { x: number; y: number; z: number }[]; plank: { x: number; y: number; z: number } };
-  loose: { kind: LooseKind; x: number; y: number; z: number }[];
-  fittings: Fittings;
   /** Lamps hung outside, on the mast and over the screw. */
   riding: { x: number; y: number; z: number }[];
 }
+
+/** See ship.ts. */
+export interface ShipLevel extends Vessel {
+  kind: 'ship';
+  /** Rung to go home. */
+  bell: { x: number; y: number; z: number };
+  mast: { x: number; z: number; top: number };
+}
+
+export type Level = SubLevel | ShipLevel;
 
 /** Floors of the three decks, and how thick a deck is. */
 export const LOW = -2.6;
@@ -120,23 +135,14 @@ export const THICK = 0.2;
 /** Every doorway has the same lip to step over and the same low lintel. The lip is a grating that water runs through while the hatch is open. */
 export const DOOR = { half: 0.6, sill: 0.12, top: 1.8 };
 /** Half the width of the hole a ladder goes through. */
-const GAP = 0.45;
+export const GAP = 0.45;
 const WEST = Math.PI / 2;
 
-function box(kind: BoxKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box {
-  return { kind, x0, y0, z0, x1, y1, z1 };
-}
-
-/** A box standing on `y`, centred on x and z. */
-function standing(kind: BoxKind, x: number, y: number, z: number, w: number, h: number, d: number): Box {
-  return box(kind, x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2);
-}
-
 /** Walls and decks run out past the hull, which hides their ends. */
-const WIDE = 4.6;
+export const WIDE = 4.6;
 
 /** A wall across the sub from one height to another, with a doorway on each of some decks. */
-function bulkhead(x0: number, x1: number, y0: number, y1: number, decks: number[]): Box[] {
+export function bulkhead(x0: number, x1: number, y0: number, y1: number, decks: number[]): Box[] {
   const parts: Box[] = [];
   let from = y0;
   for (const deck of decks) {
@@ -148,7 +154,7 @@ function bulkhead(x0: number, x1: number, y0: number, y1: number, decks: number[
 }
 
 /** A deck whose top is at `y`, with square holes for ladders. */
-function deck(y: number, x0: number, x1: number, holes: { x: number; z: number }[]): Box[] {
+export function deck(y: number, x0: number, x1: number, holes: { x: number; z: number }[]): Box[] {
   const parts: Box[] = [];
   let from = x0;
   for (const h of [...holes].sort((a, b) => a.x - b.x)) {
@@ -161,9 +167,9 @@ function deck(y: number, x0: number, x1: number, holes: { x: number; z: number }
   return [...parts, box('shell', from, y - THICK, -WIDE, x1, y, WIDE)];
 }
 
-const hatch = (rooms: [number, number], swings: -1 | 1, x0: number, x1: number, floor: number): Hatch =>
+export const hatch = (rooms: [number, number], swings: -1 | 1, x0: number, x1: number, floor: number): Hatch =>
   ({ rooms, swings, x0, x1, y0: floor + DOOR.sill, y1: floor + DOOR.top, z0: -DOOR.half, z1: DOOR.half });
-const opening = (rooms: [number, number], at: { x: number; z: number }, y: number): Opening =>
+export const opening = (rooms: [number, number], at: { x: number; z: number }, y: number): Opening =>
   ({ rooms, x0: at.x - GAP, x1: at.x + GAP, z0: at.z - GAP, z1: at.z + GAP, y0: y - THICK, y1: y });
 
 /** The diving pot, standing over the hatch in the lock's floor. */
@@ -218,11 +224,11 @@ const CHART = { x: -6.0, z: -1.3 };
 /** Against the forward wall of the hold, to starboard. Everyone who passes sees what is in it. */
 const PEN = { x0: 2.2, x1: 3.86, y0: MID, y1: MID + 0.72, z0: 1.3, z1: 3.1 };
 const WINCH = { x: 3.4, y: MID, z: -1.45 };
-/** The dock is a long way from the sub's own rooms, in the same coordinates. */
-export const DOCK = { x: 200, x0: 193.6, x1: 206.4, z0: -3.4, z1: 3.4, plank: 202 };
 const ENGINE = { x0: -7.1, x1: -4.7 };
 
-export const SUB: Level = {
+export const SUB: SubLevel = {
+  kind: 'sub',
+  hull: ROUND,
   riding: [{ x: -2.05, y: 7.5, z: 0 }, { x: -12.0, y: 4.7, z: 0 }],
   boxes: [
     ...HELM.boxes,
@@ -264,22 +270,7 @@ export const SUB: Level = {
     box('bunk', 4.6, TOP, 1.6, 6.6, TOP + 0.4, 2.5),
     box('bunk', -1.6, TOP, 1.9, 0.4, TOP + 0.4, 2.8),
 
-    // The dock: a boathouse floor, a back wall, rope along the edge, and a gangplank up to the sub's back.
-    box('quay', DOCK.x0, -0.4, DOCK.z0, DOCK.x1, 0, DOCK.z1),
-    box('quay', DOCK.x0, 0, DOCK.z0 - 0.3, DOCK.x1, 4, DOCK.z0),
-    box('quay', DOCK.x0 - 0.3, 0, DOCK.z0, DOCK.x0, 4, DOCK.z1),
-    box('quay', DOCK.x1, 0, DOCK.z0, DOCK.x1 + 0.3, 4, DOCK.z1),
-    box('rope', DOCK.x0, 0, DOCK.z1 - 0.1, DOCK.plank - 0.65, 1.1, DOCK.z1),
-    box('rope', DOCK.plank + 0.65, 0, DOCK.z1 - 0.1, DOCK.x1, 1.1, DOCK.z1),
-    ...Array.from({ length: 6 }, (_, i) => box('plank', DOCK.plank - 0.55, -0.3, DOCK.z1 + i * 0.6, DOCK.plank + 0.55, 0.2 * (i + 1), DOCK.z1 + (i + 1) * 0.6)),
-    box('rope', DOCK.plank - 0.65, 0, DOCK.z1, DOCK.plank - 0.55, 2.4, DOCK.z1 + 3.7),
-    box('rope', DOCK.plank + 0.55, 0, DOCK.z1, DOCK.plank + 0.65, 2.4, DOCK.z1 + 3.7),
-    box('rope', DOCK.plank - 0.65, 0, DOCK.z1 + 3.6, DOCK.plank + 0.65, 2.4, DOCK.z1 + 3.7),
-    standing('barrel', DOCK.x0 + 0.6, 0, -2.7, 0.62, 0.85, 0.62),
-    standing('barrel', DOCK.x0 + 1.3, 0, -2.9, 0.62, 0.85, 0.62),
-    standing('crate', DOCK.x1 - 0.8, 0, -2.6, 1.1, 0.9, 1.1),
-    standing('crate', DOCK.x1 - 0.75, 0.9, -2.65, 0.6, 0.5, 0.6),
-    standing('crate', DOCK.x1 - 2.1, 0, -2.85, 0.8, 0.8, 0.8),
+    ...shoreFor('dive'),
   ],
   spawns: [
     { x: 6.9, y: MID, z: 0.9, yaw: -WEST },
@@ -295,7 +286,7 @@ export const SUB: Level = {
     { name: 'stores', x0: 2.9, x1: 8.6, floor: LOW, ceiling: MID - THICK },
     { name: 'sonar', x0: -7.6, x1: -2.4, floor: TOP, ceiling: 5 },
     { name: 'loft', x0: -2.1, x1: 7.4, floor: TOP, ceiling: 5 },
-  ],
+  ].map((r) => ({ ...r, hull: ROUND })),
   hatches: [
     hatch([1, 0], -1, 3.9, 4.2, MID),
     hatch([2, 1], 1, -2.4, -2.1, MID),
@@ -353,12 +344,7 @@ export const SUB: Level = {
   pen: PEN,
   dump: { x: 3.82, y: 1.25, z: 0.98 },
   aboard: [0, 1, 2, 3].map((i) => ({ x: 1.9 + (i % 2) * 0.7, y: TOP, z: -0.4 + Math.floor(i / 2) * 0.9, yaw: WEST })),
-  dock: {
-    x: DOCK.x,
-    spawns: [0, 1, 2, 3].map((i) => ({ x: DOCK.x - 1.8 + i * 1.2, y: 0, z: 1.6 - (i % 2) * 0.7, yaw: 0 })),
-    notes: [-0.95, 0, 0.95].map((x) => ({ x: DOCK.x + x, y: 1.25, z: DOCK.z0 + 0.04 })),
-    plank: { x: DOCK.plank, y: 1.9, z: DOCK.z1 + 4.1 },
-  },
+  dock: { ...BERTHS.dive, spawns: GATHER },
   loose: [
     { kind: 'crate', x: 4.75, y: MID, z: 2.95 }, { kind: 'crate', x: 4.8, y: MID, z: -3.0 }, { kind: 'crate', x: 5.5, y: MID, z: 3.05 }, { kind: 'cask', x: 7.6, y: MID, z: -2.85 }, { kind: 'cask', x: 8.3, y: MID, z: -2.6 }, { kind: 'cask', x: 8.9, y: MID, z: 2.2 }, { kind: 'bucket', x: 6.4, y: MID, z: -2.6 }, { kind: 'bottle', x: 8.2, y: MID, z: 1.6 }, { kind: 'box', x: 4.8, y: MID, z: -1.8 }, { kind: 'duck', x: 6.9, y: MID, z: 1.4 }, { kind: 'pan', x: 5.3, y: MID, z: 1.7 }, { kind: 'buoy', x: 9.6, y: MID, z: 0.9 }, { kind: 'boot', x: 6.2, y: MID, z: -3.1 }, { kind: 'bottle', x: 9.7, y: MID, z: -0.9 },
     { kind: 'keg', x: 0.3, y: MID, z: 3.1 }, { kind: 'keg', x: -0.4, y: MID, z: -2.9 }, { kind: 'box', x: 1.9, y: MID, z: -1.9 }, { kind: 'crate', x: 3.3, y: MID, z: -2.9 }, { kind: 'cask', x: 2.6, y: MID, z: -3.0 }, { kind: 'cask', x: -1.6, y: MID, z: -2.9 }, { kind: 'plank', x: 0.9, y: MID, z: -2.2 }, { kind: 'plank', x: 1.3, y: MID, z: -2.4 }, { kind: 'boot', x: -0.8, y: MID, z: 1.4 }, { kind: 'skull', x: 2.0, y: MID, z: 1.0 }, { kind: 'fish', x: -1.7, y: MID, z: -1.0 },
@@ -396,7 +382,7 @@ export function reachOf(room: Room): number {
   let most = 0;
   for (let i = 0; i <= 20; i++) {
     const x = room.x0 + ((room.x1 - room.x0) * i) / 20;
-    for (let j = 0; j <= 8; j++) most = Math.max(most, halfAt(x, room.floor + ((room.ceiling - room.floor) * j) / 8));
+    for (let j = 0; j <= 8; j++) most = Math.max(most, room.hull.halfAt(x, room.floor + ((room.ceiling - room.floor) * j) / 8));
   }
   return most;
 }

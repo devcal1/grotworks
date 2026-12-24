@@ -1,0 +1,143 @@
+/**
+ * The sailing ship: the race's vessel, laid out as Todd approved in reference/ship-layout. Y is up
+ * from the gun deck, the bow is +X, and yaw 0 faces -Z, as in the sub.
+ *
+ *                    crow's nest
+ *   wheel deck          | mast
+ *   cabin    |      main deck, open to the sky        harpoon gun
+ *   powder   |      gun deck                 spare crew |
+ *            |  bottom room: pump, shot      |
+ *
+ * Bare for now: nothing leaks, floods or sails until the later stages in docs/SHIP.md.
+ */
+import { box, standing } from './boxes.ts';
+import { BERTHS, GATHER, shoreFor } from './dock.ts';
+import { type Hull, within } from './hull.ts';
+import { bulkhead, deck, hatch, opening, type ShipLevel, THICK, WIDE } from './level.ts';
+
+/** The four floors she has, her keel, the top of her rail, and the floor of the crow's nest. */
+export const DECKS = { low: -2.3, gun: 0, top: 2.4, wheel: 4.5 };
+export const KEEL = -2.95;
+export const RAIL = 3.3;
+export const NEST = 9.9;
+/** From her stern to the tip of her bow. */
+export const ENDS = { aft: -11, fore: 11.6 };
+const WIDEST = 3.9;
+
+/** Half her width at the main deck. */
+export function beamAt(x: number): number {
+  if (x <= ENDS.aft || x >= ENDS.fore) return 0;
+  return x < 0 ? WIDEST - 1.5 * (x / ENDS.aft) ** 2.6 : WIDEST * (1 - (x / ENDS.fore) ** 2.4) ** (1 / 1.7);
+}
+/** How fast that grows towards the bow. */
+function taper(x: number): number {
+  if (x < 0) return x <= ENDS.aft ? 0 : ((1.5 * 2.6) / -ENDS.aft) * (x / ENDS.aft) ** 1.6;
+  const part = Math.min(x / ENDS.fore, 1);
+  return -(WIDEST / 1.7) * Math.max(1 - part ** 2.4, 1e-3) ** (1 / 1.7 - 1) * (2.4 / ENDS.fore) * part ** 1.4;
+}
+/** How much of that is left lower down. From a metre above the gun deck her sides are upright. */
+const narrow = (y: number) => (y <= KEEL ? 0 : Math.min(1, ((y - KEEL) / (1 - KEEL)) ** 0.38));
+const halfAt = (x: number, y: number) => beamAt(x) * narrow(y);
+
+/** Open above. Her sides hold goblins in at any height, so nobody falls overboard yet. */
+export const SHEER: Hull = {
+  halfAt,
+  mountAt(x, y, side) {
+    const slope = (halfAt(x, y + 0.01) - halfAt(x, y - 0.01)) / 0.02;
+    const n = { x: taper(x) * narrow(y), y: slope, z: -side };
+    return { x, y, z: side * halfAt(x, y), yaw: Math.atan2(n.x, n.z), tilt: Math.atan2(n.y, Math.hypot(n.x, n.z)) };
+  },
+  ...within({ size: halfAt, across: (_, z) => Math.abs(z), lean: (x, y, z) => [taper(x) * narrow(y), -Math.sign(z)] }),
+  roofAt: () => Infinity,
+};
+
+const { low: LOW, gun: GUN, top: TOP, wheel: WHEEL } = DECKS;
+const WEST = Math.PI / 2;
+/** The ladders' holes. No two decks' line up. */
+const DOWN = { x: -0.6, z: 0 };
+const AFT = { x: -3.6, z: 1.5 };
+const FORE = { x: 6, z: -1.2 };
+const MAST = { x: 2.2, z: 0, top: NEST };
+/** Up to the wheel, and up the front of the mast. */
+const STEPS = { x: -4.55, z: -2.2 };
+const SHROUD = { x: 2.85, z: 0 };
+const SPARES = { x: 8, y: GUN + 0.95, z: 0.5, foot: GUN, yaw: WEST };
+
+export const SHIP: ShipLevel = {
+  kind: 'ship',
+  hull: SHEER,
+  mast: MAST,
+  bell: { x: -4.9, y: TOP + 1.15, z: -1.2 },
+  boxes: [
+    // Decks, then what closes them off, from the bottom up.
+    box('shell', -11.5, LOW - 0.6, -WIDE, 12, LOW, WIDE),
+    ...deck(GUN, -11.5, 12, [DOWN]),
+    ...deck(TOP, -11.5, 12, [AFT, FORE]),
+    box('shell', -11.5, WHEEL - THICK, -WIDE, -5, WHEEL, WIDE),
+    box('shell', -11.5, LOW, -WIDE, -6, GUN - THICK, WIDE),
+    box('shell', 7.6, LOW, -WIDE, 12, GUN - THICK, WIDE),
+    box('shell', -11.5, GUN, -WIDE, -10.6, WHEEL + 0.9, WIDE),
+    box('shell', 9.4, GUN, -WIDE, 12, TOP - THICK, WIDE),
+    ...bulkhead(-5.3, -5, GUN, TOP - THICK, [GUN]),
+    ...bulkhead(-5.3, -5, TOP, WHEEL - THICK, [TOP]),
+    box('shell', 11, TOP, -WIDE, 12, RAIL, WIDE),
+
+    // The mast, and the nest it carries, open where its ladder comes up.
+    standing('mast', MAST.x, LOW, MAST.z, 0.36, NEST - THICK - LOW, 0.36),
+    box('shell', 0.9, NEST - THICK, -0.75, 2.4, NEST, 0.75),
+    box('rail', 0.82, NEST, -0.75, 0.9, NEST + 0.6, 0.75),
+    box('rail', 0.82, NEST, -0.83, 2.4, NEST + 0.6, -0.75),
+    box('rail', 0.82, NEST, 0.75, 2.4, NEST + 0.6, 0.83),
+
+    standing('wheel', -7.2, WHEEL, 0, 0.3, 1.3, 0.7),
+    standing('gun', 9.45, TOP, 0, 0.3, 1.1, 0.3),
+    standing('tabletop', -9.6, TOP, 0, 0.9, 0.8, 1.6),
+    ...[-1.9, 4.3].flatMap((x) => [-1, 1].map((side) => standing('cannon', x, GUN, side * 2.65, 0.75, 0.8, 1.5))),
+    standing('powder', -8.4, GUN, 0.3, 2, 0.9, 1),
+    standing('spares', SPARES.x, GUN, SPARES.z, 0.72, 0.95, 0.72),
+    standing('pump', -3.25, LOW, 0, 0.5, 0.85, 0.5),
+    standing('shot', 5.4, LOW, 0, 1.4, 0.6, 1.1),
+    ...shoreFor('race'),
+  ],
+  spawns: [0, 1, 2, 3].map((i) => ({ x: -1.9 + (i % 2) * 0.9, y: TOP, z: -0.6 + Math.floor(i / 2) * 1.2, yaw: -WEST })),
+  aboard: [0, 1, 2, 3].map((i) => ({ x: -1.9 + (i % 2) * 0.9, y: TOP, z: -0.6 + Math.floor(i / 2) * 1.2, yaw: -WEST })),
+  // The main deck is no room: nothing closes it in, and what falls on it runs off.
+  rooms: [
+    { name: 'bottom', x0: -6, x1: 7.6, floor: LOW, ceiling: GUN - THICK, hull: SHEER },
+    { name: 'guns', x0: -5, x1: 9.4, floor: GUN, ceiling: TOP - THICK, hull: SHEER },
+    { name: 'powder', x0: -10.6, x1: -5.3, floor: GUN, ceiling: TOP - THICK, hull: SHEER },
+    { name: 'cabin', x0: -10.6, x1: -5.3, floor: TOP, ceiling: WHEEL - THICK, hull: SHEER },
+  ],
+  hatches: [hatch([2, 1], 1, -5.3, -5, GUN)],
+  openings: [opening([0, 1], DOWN, GUN)],
+  drains: [],
+  ladders: [
+    { ...DOWN, y0: LOW, y1: GUN, stops: [GUN] },
+    { ...AFT, y0: GUN, y1: TOP, stops: [TOP] },
+    { ...FORE, y0: GUN, y1: TOP, stops: [TOP] },
+    { ...STEPS, y0: TOP, y1: WHEEL, stops: [WHEEL] },
+    { ...SHROUD, y0: TOP, y1: NEST, stops: [NEST] },
+  ],
+  panels: [],
+  pumps: [{ x: -3.6, y: LOW + 0.84, z: 0, yaw: -WEST, room: 0 }],
+  posts: [],
+  spares: SPARES,
+  dock: { ...BERTHS.race, spawns: GATHER },
+  loose: [
+    { kind: 'bucket', x: -4.4, y: GUN, z: -2.1 }, { kind: 'bucket', x: -4.0, y: GUN, z: -2.4 }, { kind: 'bucket', x: -4.4, y: GUN, z: -2.7 }, { kind: 'bucket', x: -3.6, y: GUN, z: -2.2 },
+    { kind: 'cask', x: 7.2, y: GUN, z: -1.6 }, { kind: 'keg', x: 7.8, y: GUN, z: -0.9 }, { kind: 'crate', x: 1.2, y: GUN, z: 2.4 }, { kind: 'duck', x: 0.6, y: GUN, z: -1.6 }, { kind: 'boot', x: 3.1, y: GUN, z: 1.1 },
+    { kind: 'crate', x: 3.2, y: LOW, z: -1.1 }, { kind: 'plank', x: 1.2, y: LOW, z: 0.8 }, { kind: 'plank', x: 1.5, y: LOW, z: 0.9 }, { kind: 'fish', x: -1.9, y: LOW, z: 0.7 },
+    { kind: 'cask', x: 0.4, y: TOP, z: 2.9 }, { kind: 'crate', x: 4.6, y: TOP, z: 2.4 }, { kind: 'buoy', x: -2.4, y: TOP, z: -2.8 }, { kind: 'bucket', x: 7.4, y: TOP, z: 1.0 },
+    { kind: 'bottle', x: -8.6, y: TOP, z: 1.4 }, { kind: 'skull', x: -6.4, y: TOP, z: -1.6 }, { kind: 'keg', x: -9.4, y: GUN, z: -1.3 }, { kind: 'keg', x: -8.8, y: GUN, z: -1.5 },
+  ],
+  fittings: {
+    portholes: [],
+    lanterns: [
+      { x: -7.6, y: WHEEL - THICK, z: 0.9, rope: 0.5, live: false },
+      { x: -7.6, y: TOP - THICK, z: -0.8, rope: 0.4, live: false },
+      { x: -2.4, y: TOP - THICK, z: -0.9, rope: 0.45, live: false },
+      { x: 5.0, y: TOP - THICK, z: 0.7, rope: 0.45, live: false },
+      { x: 1.0, y: GUN - THICK, z: 0.6, rope: 0.4, live: false },
+    ],
+  },
+};

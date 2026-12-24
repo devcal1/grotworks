@@ -3,7 +3,7 @@ import { cameraPosition, exp, float, Fn, length, Loop, pass, positionLocal, posi
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { toWorld } from '../../sim/diving.ts';
 import { HULL } from '../../sim/hull.ts';
-import type { Level } from '../../sim/level.ts';
+import type { SubLevel } from '../../sim/level.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { Beast } from './beast.ts';
 import { Bubbles } from './bubbles.ts';
@@ -50,7 +50,7 @@ export class Outside {
   private readonly eye = new THREE.Vector3();
   private readonly from = uniform(this.eye);
 
-  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: Level, assets: Assets, painted: THREE.Material, seabed: Seabed) {
+  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: SubLevel, assets: Assets, painted: THREE.Material, seabed: Seabed) {
     this.seabed = seabed;
     this.shell = new SubShell(level, assets, painted);
     this.hulk = new Hulk(painted);

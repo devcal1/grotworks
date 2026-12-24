@@ -4,8 +4,9 @@ import type { Player, Sub } from '../sim/world.ts';
 
 /** What a crew that has never been down is told, one line at a time, each when it first matters. The first that applies wins. */
 const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boolean }[] = [
-  { key: 'job', words: 'Take a note from the board. That is the job.', when: ({ trip }) => trip.phase === 'dock' && trip.job < 0 },
-  { key: 'plank', words: 'Now over the gangplank. The sub leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' },
+  { key: 'job', words: 'Take a note from a board. That is the job. This one is for the sub. Through the archway is one for the sailing ship.', when: ({ trip }) => trip.phase === 'dock' && trip.job < 0 },
+  { key: 'plank', words: 'Now over the gangplank. The sub leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' && trip.mission === 'dive' },
+  { key: 'ship plank', words: 'Now over the gangplank in the sailing wing. The ship leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' },
   { key: 'dump', words: 'The hold is empty and the sub is going up by itself. Hang on.', when: ({ craft }) => craft.blown },
   { key: 'quiet', words: 'Something heard you. Stop the engine, stop hammering, and wait for it to leave.', when: ({ hunter }) => hunter.mood === 'curious' || hunter.mood === 'hunting' },
   { key: 'shark', words: 'Sharks. When one stops and faces you it is about to charge. Meet it with the harpoon, or get out of its way.', when: ({ sharks }, me) => me.out && sharks.length > 0 },
@@ -28,6 +29,10 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player) => boole
   { key: 'alone', words: 'You are not alone down here. Most of them mean no harm.', when: ({ wild, craft }) => wild.some((w) => Math.hypot(w.x - craft.x, w.y - craft.y, w.z - craft.z) < 20) },
   { key: 'bell', words: 'Follow the bell on the sonar across the open sea. Silent water means nothing has heard you yet.', when: ({ craft }) => !!craft.ping },
 ];
+/** The same for the sailing ship, once she is out. */
+const AT_SEA: typeof LINES = [
+  { key: 'ship', words: 'She is only at anchor for now. Have a look round, and ring the bell by the cabin door to go home.', when: () => true },
+];
 const STAYS = 11_000;
 const REST = 2500;
 
@@ -43,7 +48,8 @@ export class Guide {
 
   say(sub: Sub, me: Player, now: number): string {
     if (sub.trip.trips > 0 || sub.loss || sub.trip.result || me.dead) return '';
-    const line = LINES.find((l) => l.key === this.now?.key);
+    const lines = sub.trip.mission === 'race' && sub.trip.phase !== 'dock' ? AT_SEA : LINES;
+    const line = lines.find((l) => l.key === this.now?.key);
     if (line && this.now) {
       // What to do ashore stays until it is done.
       const ashore = sub.trip.phase === 'dock';
@@ -52,7 +58,7 @@ export class Guide {
       this.quietUntil = now + (ashore ? 0 : REST);
     }
     if (now < this.quietUntil) return '';
-    const next = LINES.find((l) => (sub.trip.phase === 'dock' || !this.told.has(l.key)) && l.when(sub, me));
+    const next = lines.find((l) => (sub.trip.phase === 'dock' || !this.told.has(l.key)) && l.when(sub, me));
     if (!next) return '';
     this.now = { key: next.key, since: now };
     this.told.add(next.key);

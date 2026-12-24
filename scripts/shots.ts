@@ -315,6 +315,21 @@ const TOURS: Record<string, Tour> = {
   'dock-board': { at: [200, 1.3, -1.7], yaw: 0, pitch: -0.02, trip: { phase: 'dock', job: 1 } },
   'dock-sub': { at: [0, 0, 0], yaw: Math.PI + 0.15, pitch: 0.05, own: [199.2, 0, -2.2], trip: { phase: 'dock', job: 0 }, crew: [{ x: 201.2, y: 0, z: 1.6, yaw: -2.6 }, { x: 202, y: 0.8, z: 5.6, yaw: Math.PI, hold: { x: 202, y: 0.8, z: 5.6 } }] },
   'dock-wide': { at: [0, 0, 0], yaw: -2.2, pitch: 0.02, own: [194.6, 0, -2.0], trip: { phase: 'dock', job: 0 }, crew: [{ x: 198.6, y: 0, z: 0.6, yaw: 0.6 }, { x: 201, y: 0, z: 1.6, yaw: 1.4 }] },
+  'wing-arch': { at: [0, 0, 0], yaw: -Math.PI / 2 + 0.1, pitch: 0.06, own: [201.4, 0, 0.8], trip: { phase: 'dock', job: 0 }, crew: [{ x: 204.6, y: 0, z: 0.4, yaw: -1.6 }] },
+  wing: { at: [0, 0, 0], yaw: -2.0, pitch: 0.04, own: [208, 0, -1.8], trip: { phase: 'dock', job: 0, mission: 'race' }, crew: [{ x: 214, y: 0, z: 1.2, yaw: 1.2 }, { x: 226, y: 1.2, z: 5.7, yaw: Math.PI, hold: { x: 226, y: 1.2, z: 5.7 } }] },
+  'wing-board': { at: [218, 1.4, -1.2], yaw: 0, pitch: -0.02, trip: { phase: 'dock', job: 0, mission: 'race' } },
+  'wing-ship': { at: [0, 0, 0], yaw: Math.PI + 0.1, pitch: 0.2, own: [222.5, 0, -2.4], trip: { phase: 'dock', job: 0, mission: 'race' } },
+  'wing-gnomes': { at: [0, 0, 0], yaw: Math.PI - 0.25, pitch: 0.1, own: [212.4, 0, 2.7], trip: { phase: 'dock', job: 0, mission: 'race' } },
+  'wing-roped': { at: [0, 0, 0], yaw: Math.PI - 0.4, pitch: 0.02, own: [224.6, 0, 0], trip: { phase: 'dock', job: 0 } },
+  'ship-deck': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.02, own: [-4.2, 2.4, -0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: 4.4, y: 2.4, z: 1.2, yaw: 1.4 }, { x: -0.4, y: 2.4, z: 1.6, yaw: 0.6 }] },
+  'ship-aft': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.1, pitch: 0.06, own: [5.4, 2.4, 1.4], trip: { mission: 'race', job: 0 }, crew: [{ x: -7.8, y: 4.5, z: 0, yaw: -1.6 }, { x: -3.2, y: 2.4, z: -1.2, yaw: 1.4 }] },
+  'ship-wheel': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.12, own: [-8.8, 4.5, 0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: 0, y: 2.4, z: -1.4, yaw: 1.4 }] },
+  'ship-nest': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.2, pitch: -0.75, own: [1.3, 9.9, 0.3], trip: { mission: 'race', job: 0 }, crew: [{ x: -7.8, y: 4.5, z: 0, yaw: -1.6 }] },
+  'ship-guns': { at: [0, 0, 0], yaw: Math.PI / 2 + 0.1, pitch: -0.05, own: [8.4, 0, -0.6], trip: { mission: 'race', job: 0 }, crew: [{ x: 1.2, y: 0, z: 0.9, yaw: -1.4 }] },
+  'ship-powder': { at: [0, 0, 0], yaw: Math.PI / 2 - 0.2, pitch: -0.1, own: [-5.9, 0, -1.2], trip: { mission: 'race', job: 0 } },
+  'ship-cabin': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: -0.08, own: [-5.8, 2.4, 0.6], trip: { mission: 'race', job: 0 } },
+  'ship-bottom': { at: [0, 0, 0], yaw: Math.PI / 2 + 0.05, pitch: -0.05, own: [4.2, -2.3, 0.9], trip: { mission: 'race', job: 0 }, crew: [{ x: -2.6, y: -2.3, z: 0, yaw: Math.PI / 2, buttons: BUTTON.use }] },
+  'ship-side': { at: [9, 6, -13], yaw: Math.PI - 0.6, pitch: -0.25, trip: { mission: 'race', job: 0 } },
   'dock-water': { at: [0, 0, 0], yaw: Math.PI - 0.55, pitch: 0.02, own: [204.6, 0, 2.6], trip: { phase: 'dock', job: 0 } },
   // The wreck, and what is round it.
   'wreck-above': there(606, -148.5, 133, [600, -156, 113]),
@@ -444,6 +459,8 @@ try {
       world.leaks.length = 0;
       held = [];
       Object.assign(world, { air: 1, loss: null, lostAt: 0 });
+      world.choose(tour.trip?.mission ?? 'dive');
+      const { level } = world;
       world.voyage.reset();
       Object.assign(world.voyage.is, { phase: 'dive', job: -1, bank: 0, trips: 0 }, tour.trip);
       if (tour.trip) held.push([world.voyage.is, tour.trip]);
@@ -462,13 +479,13 @@ try {
       sharks = (tour.sharks ?? []).map(([ahead, up, aside, heading, mood], i) => ({ id: performance.now() * 10 + i, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), heading: heading + world.craft.heading, pitch: 0, mood, prey: 0 }));
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;
-      for (const [i, room] of SUB.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));
+      for (const [i, room] of level.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));
       for (const l of tour.leaks ?? []) {
         const p = SUB.panels[l.panel]!;
         Object.assign(world.addLeak(spotOn(p, l.along, l.up))!, { size: l.size, fixed: l.fixed ?? 0 });
       }
       for (const [i, bot] of bots.entries()) {
-        const place = tour.crew?.[i] ?? { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 };
+        const place: NonNullable<Tour['crew']>[number] = tour.crew?.[i] ?? (level.kind === 'ship' ? { x: -8 - i, y: 0, z: 1.6, yaw: 0 } : { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 });
         const spot = { x: place.x, y: place.y ?? 0, z: place.z };
         const out = 'out' in place && !!place.out;
         const fixed = out ? { ...toWorld(world.craft, spot), out } : spot;
@@ -479,12 +496,12 @@ try {
       const player = await page.evaluate('window.grotworks.session.id') as number;
       Object.assign(world.slope, { x: 0, z: 0 }, tour.slope);
       if (tour.slope) held.push([world.slope, tour.slope]);
-      for (const [i, l] of world.loose.entries()) Object.assign(l, laid(SUB.loose[i]!, i), i === tour.holds?.[0] ? { by: tour.holds[1] < 0 ? player : bots[tour.holds[1]]!.id } : {});
+      for (const [i, l] of world.loose.entries()) Object.assign(l, laid(level.loose[i]!, i), i === tour.holds?.[0] ? { by: tour.holds[1] < 0 ? player : bots[tour.holds[1]]!.id } : {});
       if (tour.world) held.push([world, tour.world]);
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);
       const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch, out: tour.out };
-      const [x, y, z] = tour.own ?? [10, 0, -0.8];
+      const [x, y, z] = tour.own ?? (level.kind === 'ship' ? [-9, 0, -2] : [10, 0, -0.8]);
       const spot = tour.own && tour.out ? { ...toWorld(world.craft, { x, y, z }), out: true } : { x, y, z };
       Object.assign(world.players.get(player)!, { ...spot, vx: 0, vy: 0, vz: 0, down: 0 });
       if (tour.own && tour.out) held.push([world.players.get(player)!, spot]);

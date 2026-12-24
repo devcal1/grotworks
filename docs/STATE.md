@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
-across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not.
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and R1 of `SHIP.md`. The whole sub is now finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
+across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, boarded and walked about, but does nothing yet.
 
 ## Running it
 
@@ -14,7 +14,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
-| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck and the dock; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
+| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
 Add to the address: `lag=80&jitter=40` for a pretend slow connection (milliseconds each way),
@@ -23,6 +23,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## What works
 
 - The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
+- Through an archway is the sailing wing, in plain shapes, with a board of its own. The board a job was taken from decides the vessel for the whole crew:
+  its gangplank is lit and the other is roped off. Taking a job on the other board changes it, and clears anyone aboard back to the quay.
+- The sailing ship: main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest, at anchor on a flat sea. The bell by the
+  cabin door takes the crew home. The gnomes' ship is moored across the water. Her barrel holds six spare goblins, and uses no air.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
@@ -109,7 +113,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## How it fits together
 
-- `src/sim/hull.ts` is the hull's round shape. Walls, collision, leaks and windows all take it from there, and
+- A `Level` (`level.ts`) is a vessel: `SUB` there, `SHIP` in `ship.ts`. Each has a `Hull` for its outer shape. `levels.ts` finds the one a crew is using
+  from its trip (`vesselOf`). `dock.ts` is the dock, which both levels include.
+- A `Mission` (`mission.ts`) is what only one vessel has: `dive.ts` runs the engine, air, suits, hunter, octopuses, sharks and salvage; `race.ts` the ship.
+  `World` runs what both share, and `World.choose()` changes from one to the other. `World.craft`, `air`, `hunter` and so on are the dive's.
+- `Sub.ship` is the ship's own state, or null on a dive. During a race the sub's fields are sent at rest.
+- `src/sim/hull.ts` is the sub's round shape (`ROUND`). Its walls, collision, leaks and windows all take it from there, and
   `art/grot/round.py` has a copy. Things on the hull have a `yaw` and a `tilt`.
 - `src/sim/level.ts` is the whole sub: boxes, rooms, hatches, ladders and their openings, and the hull panels that can leak.
   After changing `HELM` in it, run `npm run art -- room`; after changing anything in another room, `npm run art --` and its name.
@@ -124,7 +133,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
 - `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
-- `octopus.ts` and `sharks.ts` are those; `stepArms` in `world.ts` joins them to the sub and the divers, and `clingy` switches both off.
+- `octopus.ts` and `sharks.ts` are those; `stepArms` in `dive.ts` joins them to the sub and the divers, and `clingy` switches both off.
   `raiders.ts` draws them, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
 - `voyage.ts` is the trip: dock, dive, result, bank, and who holds which piece. `salvage.ts` lists the pieces and jobs, and
   `wreck.ts` is the wreck's solid shape. Goblins ashore are in the sub's coordinates too, far off at x past `ASHORE`.
@@ -150,7 +159,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
   specks, jellies and shoals, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `dock.ts` the dock and `signs.ts`
-  anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows two of the sub's lights, because every light costs the same wherever it is.
+  anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows four of the sub's lights, because every light costs the same wherever it is.
+- `aloft.ts` is the sailing ship and the sea round her, a third scene with its own pipeline, drawn while the camera is aboard her. `vessel.ts` builds both ships
+  in code, and `wing.ts` is the dock's sailing wing.
 - Each room's timbers have a layer of their own (`roomLayer`), so a lantern redraws shadows only of the room it hangs in.
 - `subshell.ts` planks the hull and `art/rigging.py` makes everything fixed to it. `SUB.riding` is where its lamps hang.
 - Lantern shadows are the dearest thing to draw. `shade` in `view.ts` lets one lantern at a time redraw its own, 30 times a second at most.
@@ -170,6 +181,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
+- The ship and the sailing wing are plain shapes until R6. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
@@ -188,7 +200,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage R1 in `SHIP.md`: room for a second mission, and the dock's sailing wing. Stage 13 in `PLAN.md` waits until the race is done.
+Stage R2 in `SHIP.md`: the sea, its waves and storms, and the ship riding them. Todd's idea of sailing to a wreck is noted there, to be settled before R4. Stage 13 in `PLAN.md` waits until the race is done.
 
 Stage 12 is complete and released as v0.4.0.
 

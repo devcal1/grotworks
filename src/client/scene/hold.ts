@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { type Level, MID, THICK } from '../../sim/level.ts';
+import { type SubLevel, MID, THICK } from '../../sim/level.ts';
 import { JOBS, SALVAGE, worthOf } from '../../sim/salvage.ts';
 import type { Sub } from '../../sim/world.ts';
 import { ease } from './goblin.ts';
@@ -17,11 +17,11 @@ export class Hold {
   private readonly lever: THREE.Group;
   private readonly slate: Sign;
   private readonly pieces = new Map<number, { mesh: THREE.Mesh; rest: number; speed: number }>();
-  private readonly level: Level;
+  private readonly level: SubLevel;
   private readonly painted: THREE.Material;
   private known = '';
 
-  constructor(level: Level, painted: THREE.Material, lit: THREE.Light[]) {
+  constructor(level: SubLevel, painted: THREE.Material, lit: THREE.Light[]) {
     this.level = level;
     this.painted = painted;
     const mesh = (t: Timber) => {
