@@ -5,7 +5,7 @@ rickety timber submarine down for salvage, keeps it from falling apart, and hide
 they can barely see. It has to look incredible and be fun.
 
 **Next stage: 13.** On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
-Stage 12 is built, and waits for a release. Stage 10's session has no answers written down yet.
+Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
 ## How we work
 

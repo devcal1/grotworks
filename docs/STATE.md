@@ -188,9 +188,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 13 in `PLAN.md`: the crew, finished. Stage 12 is on `main` but not released; publishing v0.4.0 is Todd's call.
+Stage 13 in `PLAN.md`: the crew, finished. Stage 12 is complete and released as v0.4.0.
 
-The lasting server is live and Todd and friends have reached it from their own networks. v0.3.0 was released on 2026-12-24, and runs there once Todd
+The lasting server is live and Todd and friends have reached it from their own networks. v0.4.0 was released on 2026-12-24, and runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.
 

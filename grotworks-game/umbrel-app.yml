@@ -2,7 +2,7 @@ manifestVersion: 1
 id: grotworks-game
 category: media
 name: Grotworks
-version: "0.3.0"
+version: "0.4.0"
 tagline: A leaky submarine for up to four goblins
 description: >-
   The game server for Grotworks, a co-op submarine survival game played in the browser.
@@ -11,9 +11,9 @@ description: >-
   To let others in, point a Cloudflare Tunnel route at http://grotworks-game_server_1:5173. The password shown here
   is the host's key: open the public address with /?host= and the password after it to get the tuning panel.
 releaseNotes: >-
-  Octopuses grab the sub and have to be stabbed off with a harpoon, while sharks circle. The winch has a rope outside that
-  ties to treasure, signs say how everything works, pumps show whether they are pumping, and the menu has settings for
-  music, sounds and mouse speed. Installing this ends any dive under way.
+  The whole sub is finished, inside and out. Every room is furnished and lit in its own way, from a glowing sonar nook to a
+  filthy engine room with turning gears, and from outside she has teeth, a mast with bunting and lamps of her own. The first
+  visit downloads about 26 MB. Installing this ends any dive under way.
 developer: devcal1
 website: https://github.com/devcal1/grotworks
 dependencies: []
