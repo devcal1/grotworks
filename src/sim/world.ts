@@ -17,13 +17,13 @@ import { BURNT, canCarry, hurl, laid, type Loose, SHAPE, stepLoose } from './loo
 import { aboard, type Pose, type Waters } from './diving.ts';
 import { type Cause, headUnder } from './lungs.ts';
 import type { Mission } from './mission.ts';
-import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
+import { type Body, BUTTON, CLIMB_STEPS, type Input, signOf, STEP, stepBody, type Surroundings } from './movement.ts';
 import { gnomesSent } from './gnomes.ts';
 import { armsSent } from './gunnery.ts';
 import { Racing, type Ship } from './race.ts';
 import { holdToRepair, type Repair } from './repair.ts';
 import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
-import { findTarget, type Outlook } from './use.ts';
+import { findTarget, type Outlook, type Target } from './use.ts';
 import { blankTally, type Result, type Tally, type Trip, Voyage } from './voyage.ts';
 import { covered, crammed, flow, lidBox, roomAt, type Flooding, levelOf, shutBox, surroundings, type Slope } from './water.ts';
 
@@ -41,6 +41,8 @@ export interface Player extends Body {
   seq: number;
   /** What its hands are doing. */
   task: 'hammer' | 'station' | 'carry' | 'hold' | null;
+  /** What it has its hands on while it has a task, and which one, so that browsers can put them there. A leak's `index` is its id. */
+  at: { kind: Target['kind']; index: number } | null;
   /** How far through heaving a hatch it is, 0 to 1. */
   work: number;
   /** 1 with full lungs, 0 is death. */
@@ -54,7 +56,13 @@ export interface Player extends Body {
   armed: boolean;
   /** Steps left of a stab with it. */
   jab: number;
+  /** The gesture it is making, counted from 1 in SIGNS, or 0, and the steps left of it. */
+  sign: number;
+  signing: number;
 }
+
+/** What a goblin can say with its hands. Each has a key, 1 to 5, and a movement called `sign-` and its name. */
+export const SIGNS = ['wave', 'point', 'cheer', 'hush', 'taunt'] as const;
 
 /** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, or the gnomes. */
 export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes';
@@ -359,7 +367,7 @@ export class World {
       id: this.nextId++, look, guise: apart(CLASSIC[look % CLASSIC.length]!, this.guises()), name: '', awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
       yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
-      task: null, work: 0, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0,
+      task: null, at: null, work: 0, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0,
     };
     this.players.set(player.id, player);
     this.queues.set(player.id, freshQueue());
@@ -858,6 +866,16 @@ export class World {
     player.work = 0;
   }
 
+  /** Hands with nothing better to do can talk. Any work, or a knock, cuts it short. */
+  private gesture(player: Player, buttons: number): void {
+    const busy = player.task || player.dead || player.down > 0 || player.climbing > 0 || player.lock || player.ladder >= 0;
+    const asked = signOf(buttons);
+    if (busy) player.signing = 0;
+    else if (asked && asked <= SIGNS.length) Object.assign(player, { sign: asked, signing: Math.round(TUNING.goblin.signSeconds / STEP) });
+    else if (player.signing > 0) player.signing--;
+    if (!player.signing) player.sign = 0;
+  }
+
   /** What a goblin's hands do this step. */
   private useHands(player: Player, buttons: number): void {
     const using = (buttons & BUTTON.use) !== 0;
@@ -886,6 +904,7 @@ export class World {
     // Coal comes out with the lantern key, which means nothing else without a suit.
     const raking = lamp && !using && player.suit < 0;
     const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.pose, player), this.outlook(player)) : null;
+    if (target) player.at = { kind: target.kind, index: 'index' in target ? target.index : 'id' in target ? target.id : 0 };
     if (player.out) {
       this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
@@ -1014,6 +1033,8 @@ export class World {
       stepBody(player, input, this.around);
       if (lock < 0 && !player.lock) this.undersea.cameIn();
       this.useHands(player, input.buttons);
+      if (!player.task || player.post >= 0) player.at = null;
+      this.gesture(player, input.buttons);
       player.seq = input.seq;
     }
   }

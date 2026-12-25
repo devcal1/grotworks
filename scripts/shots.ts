@@ -30,7 +30,7 @@ import { armed, type Cannon } from '../src/sim/gunnery.ts';
 import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
 import { DECKS, LADDER, NEST, SHIP } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
-import { BUTTON } from '../src/sim/movement.ts';
+import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
 import { heldAt, type Trip } from '../src/sim/voyage.ts';
 import { CLASSIC, type Guise } from '../src/sim/guise.ts';
@@ -49,7 +49,7 @@ const SPOTS: Record<string, { at: [number, number, number]; yaw: number; pitch: 
   ceiling: { at: [8.8, 1.0, -1.2], yaw: 1.2, pitch: 0.4 },
 };
 
-interface Pose { look: number; guise?: Guise; suit?: number; x: number; z: number; yaw: number; speed?: number; pitch?: number; crouched?: boolean; air?: boolean; asleep?: boolean; mood?: object }
+interface Pose { look: number; sign?: number;  guise?: Guise; suit?: number; x: number; z: number; yaw: number; speed?: number; pitch?: number; crouched?: boolean; air?: boolean; asleep?: boolean; mood?: object }
 interface Scene { at: [number, number, number]; yaw: number; pitch: number; cast: Pose[]; wait?: number; getUp?: boolean; sound?: [number, number, number] }
 const row = (each: Partial<Pose>[], looks = [0, 1, 2, 3]): Pose[] =>
   each.map((pose, i) => ({ look: looks[i % looks.length]!, x: 7.1, z: -1.15 + i * 0.72, yaw: Math.PI / 2 + 0.25, ...pose }));
@@ -80,6 +80,11 @@ const GOBLINS: Record<string, Scene> = {
   rise: { ...facing, wait: 420, getUp: true, cast: row([{ mood: { down: true } }, { mood: { down: true }, yaw: 0.1 }, { mood: { down: true }, yaw: 2.4 }, { mood: { down: true }, yaw: 0.6 }]) },
   falling: { ...facing, wait: 300, cast: row([{ mood: { down: true } }, { mood: { down: true }, yaw: 0.1 }, { mood: { down: true }, yaw: 2.4 }, { mood: { down: true }, yaw: 0.6 }]) },
   floored: { ...facing, wait: 1700, cast: row([{ mood: { down: true } }, { mood: { down: true }, yaw: 0.1 }, { asleep: true }, { asleep: true, yaw: 0.6 }]) },
+  signs: { ...facing, wait: 1000, cast: row([{ sign: 1 }, { sign: 2, yaw: 0.9 }, { sign: 3 }, { sign: 4 }]) },
+  'signs-more': { ...facing, wait: 1250, cast: row([{ sign: 5 }, { sign: 3 }, { sign: 2, pitch: 0.3, yaw: 2.2 }, { sign: 1, suit: 0 }]) },
+  panic: { ...facing, wait: 900, cast: row([{ mood: { fear: 1 }, speed: 3.3, yaw: 1.2 }, { mood: { fear: 1 }, speed: 3.3, yaw: 0.2 }, { mood: { fear: 1 } }, { mood: { fear: 1 }, yaw: 0.6 }]) },
+  dying: { ...facing, wait: 650, cast: row([{ mood: { down: true, dead: 'choked' } }, { mood: { down: true, dead: 'choked' }, yaw: 0.1 }, { mood: { down: true, dead: 'choked' }, yaw: 2.4 }, { mood: { down: true, dead: 'choked' }, yaw: 0.6 }]) },
+  died: { ...facing, wait: 2200, cast: row([{ mood: { down: true, dead: 'choked' } }, { mood: { down: true, dead: 'choked' }, yaw: 0.1 }, { mood: { down: true, dead: 'choked' }, yaw: 2.4 }, { mood: { down: true, dead: 'choked' }, yaw: 0.6 }]) },
   fear: { ...facing, wait: 1200, cast: row([{ mood: { fear: 1 } }, { mood: { fear: 1 } }, { mood: { fear: 1 } }, { mood: { fear: 1 } }]) },
   sound: { ...facing, wait: 350, sound: [7, 1, 5], cast: row([{}, {}, {}, {}]) },
 };
@@ -119,6 +124,8 @@ interface Tour extends Spot {
   own?: [number, number, number];
   /** Fields of the player, and of the world, held as they are for the picture. */
   me?: object;
+  /** Is the player holding E? */
+  use?: boolean;
   world?: object;
   /** Is what they carry a bucket with water in it? */
   full?: boolean;
@@ -186,7 +193,45 @@ const thing = (kind: string) => SHIP.loose.findIndex((l) => l.kind === kind);
 /** The post at the starboard cannon forward. The harpoon gun's is the next. */
 const AT_GUN = SHIP.posts.findIndex((p) => p.gun === 3);
 const HELM: Pick<Tour, 'at' | 'yaw' | 'pitch' | 'own' | 'me'> = { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-8, DECKS.wheel, 0], me: { post: 0 } };
+type Place = [number, number, number];
+/** Which way to look from somewhere at something. */
+const toward = ([x, y, z]: Place, [tx, ty, tz]: Place, eyes = 0) => ({ yaw: Math.atan2(x - tx, z - tz), pitch: Math.atan2(ty - y - eyes, Math.hypot(tx - x, tz - z)) });
+/** Somebody standing here with E held on that; or, given `hold`, doing as that says. */
+const doing = (x: number, y: number, z: number, at: Place, hold?: object) => ({ x, y, z, ...toward([x, y, z], at, 0.98), ...(hold ? { hold } : { buttons: BUTTON.use }) });
+/** A picture of them at it, and the same through the first one's own eyes. */
+const both = (name: string, at: Place, look: Place, crew: ReturnType<typeof doing>[], more: Partial<Tour> = {}): Record<string, Tour> => {
+  const [{ x, y, z, yaw, pitch, hold, buttons }] = crew as [{ x: number; y: number; z: number; yaw: number; pitch: number; hold?: object; buttons?: number }];
+  return { [`do-${name}`]: { at, ...toward(at, look), crew, ...more }, [`own-do-${name}`]: { at: [0, 0, 0], own: [x, y, z], yaw, pitch, ...(hold ? { me: hold } : {}), use: !!buttons, ...more } };
+};
+const AFLOAT = { trip: { mission: 'race' as const, job: 0 }, sea: { storm: 0.1, clock: 30 } };
 const TOURS: Record<string, Tour> = {
+  // Everybody's hands on what they are working.
+  ...both('helm', [7.6, 1.25, -1.5], [8.1, 0.75, 0], [doing(7.9, 0, 0, [8.5, 1, 0], { post: 0 })], { craft: { ...course(0.05, 20), wheel: 0.5, throttle: 0.6 } }),
+  ...both('sonar', [-5.0, 3.6, 1.5], [-5.9, 3.3, 0], [doing(-5.62, 2.5, 0, [-6.35, 3.4, 0], { post: 1 })]),
+  ...both('ballast', [-4.0, -1.35, 2.3], [-4.1, -1.8, 0.95], [doing(-3.88, LOW, 0.86, [-4.5, -1.6, 0.98], { post: 2 })]),
+  ...both('pump', [-0.1, 1.2, 1.0], [-1.3, 0.75, 1.6], [doing(-1.3, 0, 1.4, [-1.3, 0.84, 2.1])]),
+  ...both('hatch', [2.6, 1.2, 1.3], [3.7, 0.8, 0], [doing(3.1, 0, 0, [4.05, 0.95, 0])], { shut: [0], wait: 500 }),
+  ...both('engine', [-2.75, -1.3, -0.95], [-4.2, -1.75, 0], [doing(-3.95, LOW, 0, [-4.68, -1.86, 0])], { wait: 200 }),
+  ...both('fire', [-2.75, -1.3, -0.1], [-3.8, -1.9, -1.1], [doing(-3.2, LOW, -1.17, [-4.13, -1.98, -1.17])], { wait: 1000 }),
+  ...both('suit', [0.3, -1.5, -1.9], [-1.4, -1.8, -1.05], [doing(-1.05, LOW, -1.05, [-1.7, -1.65, -1.05])], { wait: 500 }),
+  ...both('dump', [2.6, 1.3, 2.3], [3.6, 0.9, 1.0], [doing(3.2, 0, 1.0, [3.82, 1.25, 0.98])], { trip: { stowed: HAUL }, wait: 500 }),
+  ...both('winch', [2.4, 1.3, -0.2], [3.3, 0.6, -1.4], [doing(2.8, 0, -1.45, [3.4, 0.75, -1.45])], { trip: { rope: { x: 0, y: 0, z: 0, by: 0, piece: 8, long: 14 } } }),
+  ...both('hammer', [2.4, 1.2, 1.7], [1.3, 0.8, 3.0], [doing(1.3, 0, 2.95, [1.3, 0.8, 4])], { leaks: [{ panel: 4, along: 0.8, up: 0.6, size: 0.4 }] }),
+  ...both('wheel', [-8.1, 5.4, -1.6], [-7.6, 4.8, 0], [doing(-8, DECKS.wheel, 0, [-7.05, 5.1, 0], { post: 0 })], { ...AFLOAT, ship: { wheel: 0.4 } }),
+  ...both('sails', [-0.2, 3.3, 1.0], [1.1, 2.7, 2.2], [doing(1.1, DECKS.top, 2.05, [1.1, 2.9, 2.6], { post: 2 })], AFLOAT),
+  ...both('gun', [3.4, 1.2, 0.5], [4.4, 0.8, 2.2], [doing(5.02, 0, 2.3, [4.3, 0.92, 3.4], { post: AT_GUN })], { ...AFLOAT, ship: { guns: battery({ 3: { step: 4, port: true, out: true } }) } }),
+  ...both('ram', [3.2, 1.2, 0.3], [4.4, 0.8, 1.6], [doing(4.3, 0, 1.0, [4.3, 0.92, 2.2])], { ...AFLOAT, ship: { guns: battery({ 3: { step: 1, work: 0.1 } }) }, wait: 500 }),
+  ...both('haul', [2.9, 1.2, 0.7], [4.4, 0.7, 2.0], [doing(4.3, 0, 1.2, [4.3, 0.92, 2.2])], { ...AFLOAT, ship: { guns: battery({ 3: { step: 4, port: true, out: false } }) }, wait: 450 }),
+  ...both('bow', [8.0, 3.2, -1.5], [9.0, 2.8, 0], [doing(8.65, DECKS.top, 0, [9.6, 2.95, 0], { post: AT_GUN + 1 })], { ...AFLOAT, ship: { bow: { step: 3, aim: 0.15, lift: 0.08, work: 0, bangs: 0 } } }),
+  ...both('drum', [4.2, 3.2, 0.5], [5.3, 2.7, 1.8], [doing(5.2, DECKS.top, 1.35, [5.2, 2.8, 2.05])], moored(0.2, {}, { rope: { x: WRECK.x + 5.2, y: -9, z: WRECK.z - 4, long: 13, by: 0, piece: -1 } })),
+  ...both('windlass', [7.2, 3.2, -1.3], [7.9, 2.6, 0.1], [doing(7.4, DECKS.top, 0.2, [8.1, 2.6, 0])], moored(0.2)),
+  ...both('cover', [4.6, 3.2, 0.4], [5.6, 2.3, -1.0], [doing(5.2, DECKS.top, -1.2, [6.0, 2.0, -1.2])], { ...AFLOAT, wait: 500 }),
+  ...both('bell', [-3.6, 3.3, 0.2], [-4.6, 2.9, -1.1], [doing(-4.4, DECKS.top, -1.2, [-4.9, 3.2, -1.2])], AFLOAT),
+  ...both('rail', [-1.8, 3.3, 1.2], [-0.6, 2.7, 3], [doing(-0.6, DECKS.top, 3.2, [-0.6, 3.3, 5])], { ...AFLOAT, sea: { storm: 0.6, clock: 40 } }),
+  'do-carry': { at: [6.6, 1.2, 0.6], ...toward([6.6, 1.2, 0.6], [5.8, 0.6, -1.4]), holds: [3, 0], crew: [{ x: 5.4, z: -0.9, yaw: -2.0 }, { x: 6.3, z: -2.0, yaw: 2.9 }] },
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((sign) => [`own-sign-${sign}`, { at: [0, 0, 0], own: [5.2, 0, 0.3], yaw: -WEST, pitch: -0.05, me: { sign, signing: 60 }, wait: 900 } satisfies Tour])),
+  'do-swim': { at: [2.6, 1.75, 0.9], yaw: WEST - 0.15, pitch: -0.12, wet: { helm: 1.35, hold: 1.35, lock: 9, stores: 9, engine: 3.95 }, wait: 1600, crew: [{ x: 0.6, y: 0.4, z: -0.9, yaw: -1.2 }, { x: 0.9, y: 0.4, z: 2.2, yaw: 0.4, buttons: BUTTON.forward }] },
+  'own-do-swim': { at: [0, 0, 0], own: [2.6, 0.4, 0.9], yaw: WEST, pitch: -0.12, wet: { helm: 1.35, hold: 1.35, lock: 9, stores: 9, engine: 3.95 }, wait: 1600 },
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
   'dry-hold-bow': { at: [-1.7, 1.35, 1.1], yaw: -WEST + 0.2, pitch: -0.12 },
   'dry-engine': { at: [-2.9, 1.15, -1.5], yaw: WEST + 0.35, pitch: -0.32 },
@@ -608,7 +653,9 @@ try {
     }
     // The player's own goblin waits out of shot.
     for (const [i, bot] of bots.entries()) bot.rename(['Grizelda', 'Sir Bilgewater'][i]!);
-    for (const [name, tour] of Object.entries(TOURS).filter(([name]) => !chosen || chosen.includes(name))) {
+    for (const [name, asked] of Object.entries(TOURS).filter(([name]) => !chosen || chosen.includes(name))) {
+      // The world alters what it is given, and two pictures may be given the same.
+      const tour = structuredClone(asked);
       world.leaks.length = 0;
       held = [];
       Object.assign(world, { air: 1, loss: null, lostAt: 0 });
@@ -684,6 +731,8 @@ try {
       }
       if ((tour.trip?.rope?.piece ?? -1) >= 0) Object.assign(world.voyage.is.pieces[tour.trip!.rope!.piece]!, toWorld(world.pose, level.kind === 'ship' ? { x: 5.4, y: -6.5, z: 5 } : { x: 0.6, y: -11, z: 0.8 }));
       // Going out swings the controls round to the world's directions, so let that happen first.
+      // So does letting go of E, or the next thing would not feel it.
+      await page.evaluate('window.grotworks.controls.take = () => 0');
       await sleep(250);
       const swing = tour.own && tour.out ? world.pose.heading : 0;
       await page.evaluate(`{
@@ -691,10 +740,11 @@ try {
         mirror.open = ${!!tour.mirror};
         view.still = ${JSON.stringify(still)};
         Object.defineProperty(controls, 'captured', { value: ${!!tour.own}, configurable: true });
-        Object.assign(controls, { yaw: ${tour.yaw - swing}, pitch: ${tour.pitch}, take: () => ${name === 'own-hammer' ? BUTTON.use : 0} });
+        Object.assign(controls, { yaw: ${tour.yaw - swing}, pitch: ${tour.pitch}, take: () => ${tour.use || name === 'own-hammer' ? BUTTON.use : 0} });
       }`);
       await sleep(tour.wait ?? 900);
       await shot(name);
+      console.log(`  ${[player, ...bots.map((b) => b.id)].map((id) => world.players.get(id)!).map((p) => `${p.task ?? 'nothing'} ${p.at?.kind ?? ''} ${p.post}`).join(', ')}`);
       console.log(`  loudest sound ${(await page.evaluate('(() => { const l = window.loudest; window.loudest = 0; return l; })()') as number).toFixed(2)}`);
       console.log(`  ${(await speed(0.5)).toFixed(0)} frames a second`);
     }
@@ -722,7 +772,7 @@ try {
     let id = 100;
     for (const [name, scene] of Object.entries(GOBLINS).filter(([name]) => wanted(name))) {
       const cast = scene.cast.map((c) => ({
-        id: id++, look: c.look, guise: c.guise ?? CLASSIC[c.look], armed: false, lamp: false, suit: c.suit ?? -1, ladder: -1, climbing: 0, load: 0, work: 0, x: c.x, y: c.air ? 0.4 : 0, z: c.z, yaw: c.yaw, pitch: c.pitch ?? 0, seq: 0, awake: !c.asleep, crouched: !!c.crouched,
+        id: id++, look: c.look, guise: c.guise ?? CLASSIC[c.look], armed: false, lamp: false, post: -1, at: null, task: null, sign: c.sign ?? 0, signing: c.sign ? Math.round(TUNING.goblin.signSeconds / STEP) : 0, out: false, adrift: false, lock: 0, down: 0, dead: null, suit: c.suit ?? -1, ladder: -1, climbing: 0, load: 0, work: 0, x: c.x, y: c.air ? 0.4 : 0, z: c.z, yaw: c.yaw, pitch: c.pitch ?? 0, seq: 0, awake: !c.asleep, crouched: !!c.crouched,
         grounded: !c.air, vx: -Math.sin(c.yaw) * (c.speed ?? 0), vy: c.air ? -2 : 0, vz: -Math.cos(c.yaw) * (c.speed ?? 0),
       }));
       const moods = cast.map((c, i) => [c.id, scene.cast[i]!.mood ?? {}]);

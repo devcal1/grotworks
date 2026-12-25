@@ -1,4 +1,4 @@
-import { BUTTON } from '../sim/movement.ts';
+import { BUTTON, SIGN_SHIFT } from '../sim/movement.ts';
 
 const KEYS: Record<string, number> = {
   KeyW: BUTTON.forward, ArrowUp: BUTTON.forward,
@@ -11,6 +11,8 @@ const KEYS: Record<string, number> = {
   KeyF: BUTTON.lamp,
   KeyC: BUTTON.crouch, ShiftLeft: BUTTON.crouch, ShiftRight: BUTTON.crouch,
 };
+/** Gestures, in the order of SIGNS. */
+const SIGN_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
 /** At the usual speed. */
 const RADIANS_PER_PIXEL = 0.0022;
 
@@ -23,6 +25,7 @@ export class Controls {
   private readonly held = new Set<string>();
   /** Pressed since the last step, so a quick tap between steps still counts. */
   private tapped = 0;
+  private sign = 0;
   private readonly surface: HTMLElement;
 
   constructor(surface: HTMLElement, onCapture: (captured: boolean) => void) {
@@ -39,6 +42,7 @@ export class Controls {
       this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * turn));
     });
     addEventListener('keydown', (e) => {
+      if (this.captured && !e.repeat && SIGN_KEYS.includes(e.code)) this.sign = SIGN_KEYS.indexOf(e.code) + 1;
       if (!this.captured || !(e.code in KEYS)) return;
       e.preventDefault();
       this.held.add(e.code);
@@ -66,8 +70,8 @@ export class Controls {
   }
 
   take(): number {
-    let buttons = this.tapped;
-    this.tapped = 0;
+    let buttons = this.tapped | (this.sign << SIGN_SHIFT);
+    this.tapped = this.sign = 0;
     for (const code of this.held) buttons |= KEYS[code]!;
     return buttons;
   }

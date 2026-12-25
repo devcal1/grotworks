@@ -63,12 +63,13 @@ export class Animator {
     }
   }
 
-  /** Lay a clip over what is there, `part` (0 to 1, wrapping) of the way through it. */
-  lay(name: string, part: number, weight = 1): void {
+  /** Lay a clip over what is there, `part` (0 to 1, wrapping) of the way through it. With `side`, only on bones that end in that. */
+  lay(name: string, part: number, weight = 1, side = ''): void {
     if (weight < 0.001) return;
     const move = this.moves.get(name)!;
     const time = (part === 1 ? 1 : part - Math.floor(part)) * move.seconds;
     for (const { bone, turns, at } of move.tracks) {
+      if (side && !bone.name.endsWith(side)) continue;
       const value = at.evaluate(time) as ArrayLike<number>;
       if (turns) bone.quaternion.slerp(turned.fromArray(value as number[]), weight);
       else bone.position.lerp(placed.fromArray(value as number[]), weight);

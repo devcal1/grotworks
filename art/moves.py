@@ -17,6 +17,7 @@ SIDES = (('_r', 1), ('_l', -1))
 FINGERS = [f'{d}{i}{s}' for d in DIGITS for i in (1, 2) for s in ('_r', '_l')]
 ARMS = [b + s for b in ('clavicle', 'arm', 'forearm', 'hand') for s in ('_r', '_l')] + FINGERS
 UPPER = ['spine', 'chest', *ARMS]
+HEAD = ['neck', 'head']
 sin, cos = np.sin, np.cos
 
 
@@ -209,18 +210,139 @@ def drowned(t):
 
 
 def climb(t):
-    """Hauling itself up out of the barrel, then both fists in the air at whoever let this happen."""
+    """
+    Up out of the barrel: hands over the rim, a look each way, then a wriggle and a heave, and both
+    fists in the air at whoever let this happen. The game puts the hands on the real rim until they let go.
+    """
     p = slouch(Pose(), .6 * (1 - t))
-    wriggle = sin(t * TAU * 3) * (1 - smooth((t - .6) / .2))
-    p.turn('hips', 0, 9 * wriggle, 5 * wriggle).turn('chest', -6 + 14 * smooth((t - .6) / .2), -8 * wriggle).turn('head', 6 - 8 * t, 10 * wriggle)
+    peek = smooth(t / .12) * (1 - smooth((t - .40) / .08))
+    look = float(keys(t, (.10, 0), (.18, 1), (.25, 1), (.33, -1), (.40, -1), (.46, 0)))
+    wriggle = sin((t - .4) * TAU * 3.4) * smooth((t - .40) / .06) * (1 - smooth((t - .68) / .1))
+    p.move(0, -.10 * peek, 0)
+    p.turn('hips', 0, 11 * wriggle, 7 * wriggle).turn('chest', -6 + 14 * smooth((t - .66) / .16), -10 * wriggle)
+    p.turn('neck', 0, 18 * look).turn('head', 4 - 8 * t, 34 * look + 12 * wriggle, 6 * look)
     rim = 1.2 * (1 - t)
-    shout = smooth((t - .62) / .14)
+    shout = smooth((t - .70) / .12)
     for s, m in SIDES:
-        p.foot(s, (m * .10, .085 + .07 * max(0, m * wriggle), .02), -10, -m * 12, (m * .4, 0, -1))
+        p.foot(s, (m * .10, .085 + .12 * max(0, m * wriggle), .02), -10, -m * 12, (m * .4, 0, -1))
         grip = np.array((.33, np.clip(rim + .06, .34, 1.02), -.17))
-        shake = np.array((.30, 1.02 + .07 * sin(t * TAU * 6 + m), -.20))
+        shake = np.array((.30, 1.02 + .09 * sin(t * TAU * 7 + m), -.20))
         p.hand(s, grip + (shake - grip) * shout, elbow=(1, -.2, .5))
         p.curl(s, .55 + .4 * shout, .6)
+    return p
+
+
+def die(t):
+    """Knees go, a hand reaches for somebody, and it topples on its face. Holds its last pose."""
+    s = t * 1.7
+    sag = smooth(s / .55)
+    drop = smooth((s - .5) / .35)
+    over = smooth((s - .85) / .38) ** 1.6
+    twitch = .10 * np.exp(-max(0, s - 1.25) * 7) * sin(s * 40) * (s > 1.23)
+    kneel = Pose().move(.03 * sin(s * 9) * sag, -.10 * sag - .12 * drop, .02).turn('hips', -6 - 8 * drop, 0, 6 * sin(s * 7) * sag * (1 - drop))
+    kneel.turn('spine', -12 * sag).turn('chest', -14 * sag + 18 * drop, 8 * drop).turn('neck', 10 * drop).turn('head', 6 - 16 * sag + 34 * drop, 8 * sin(s * 6) * sag)
+    for side, m in SIDES:
+        kneel.foot(side, (m * .14, .085 + .02 * drop, .02 + .20 * drop), -58 * drop, -m * 14, (m * .35, 0, -1))
+    # One hand at its throat, the other out for help.
+    kneel.hand('_l', np.array((.10, .84 - .16 * sag - .1 * drop, -.17)), euler(140, 0, -30), elbow=(1, -.5, .1)).curl('_l', .5, .4)
+    kneel.hand('_r', np.array((.27, .42, -.05)) + (np.array((.16, .86, -.44)) - np.array((.27, .42, -.05))) * sag * (1 - .45 * over), elbow=(.8, -.4, .3)).curl('_r', .05, 0)
+    if not over:
+        return kneel
+    flat = Pose().move(0, -.315, -.12).turn('hips', -84).turn('spine', 4).turn('chest', 5, 0, 5).turn('neck', 14, 18).turn('head', 16, 46, 8)
+    for side, m in SIDES:
+        flat.turn('thigh' + side, 2 + 5 * m, -m * 10, m * 12).turn('shin' + side, -14 - 14 * (m > 0) + 90 * twitch * (m > 0)).turn('foot' + side, -52)
+        flat.turn('arm' + side, 96 if m > 0 else 12, 0, m * 26).turn('forearm' + side, 16 + 60 * twitch, 0, 0).turn('hand' + side, 4)
+        flat.curl(side, .28, .2)
+    return mix(kneel, flat, float(over))
+
+
+# --- in the water -------------------------------------------------------------------------------------
+
+def tread(t):
+    """Keeping its chin up: bicycling legs and hands that push the water down in turn."""
+    a = t * TAU
+    p = Pose().move(.008 * sin(a), .012 * sin(a * 2), 0).turn('hips', -8, 6 * sin(a), 3 * sin(a)).turn('spine', -4).turn('chest', 2, -8 * sin(a)).turn('neck', 6).turn('head', 9, 3 * sin(a))
+    for s, m in SIDES:
+        k = a + (0 if m > 0 else np.pi)
+        p.foot(s, (m * .15, .17 + .09 * sin(k), -.03 + .15 * cos(k)), -24 - 20 * sin(k), -m * 18, (m * .5, 0, -1))
+        p.hand(s, (.40 + .05 * cos(k), .66 + .09 * sin(k), -.20 - .05 * cos(k)), euler(66 + 18 * sin(k), m * 10, m * 46), elbow=(.8, -.4, .6))
+        p.curl(s, .06, 0)
+    return p
+
+
+def swim(t):
+    """Dog paddle, chest down. The game tips the body over; here it only works its limbs and holds its head back."""
+    a = t * TAU
+    p = Pose().turn('hips', -6, 0, 9 * sin(a)).turn('spine', 5).turn('chest', 8, 0, 9 * sin(a)).turn('neck', 22).turn('head', 26, 6 * sin(a), -8 * sin(a))
+    for s, m in SIDES:
+        k = a + (0 if m > 0 else np.pi)
+        # Out ahead along the top, and pulled back underneath. "Ahead" is overhead for a body lying down.
+        p.hand(s, (.17 + .05 * max(0, sin(k)), .88 + .21 * cos(k), -.24 - .14 * -sin(k)), euler(128 + 34 * cos(k), 0, -m * 8), elbow=(.9, -.3, .2))
+        p.curl(s, .10, .1)
+        kick = sin(a * 2 + (0 if m > 0 else np.pi))
+        p.turn('thigh' + s, 14 + 22 * kick, -m * 8, m * 5).turn('shin' + s, -26 - 22 * max(0, -kick)).turn('foot' + s, -42)
+    return p
+
+
+# --- the whole body at work ------------------------------------------------------------------------------
+
+def brace(t):
+    """Feet planted one before the other, knees bent, weight thrown to and fro."""
+    a = t * TAU
+    p = slouch(Pose(), .35).move(0, -.075 + .012 * cos(a), .015 * sin(a)).turn('hips', -5 - 3 * sin(a), -8).turn('spine', -4 * sin(a)).turn('chest', -4 * sin(a), 6)
+    p.foot('_r', (.175, .085, .15), 0, -26, (.4, 0, -1)).foot('_l', (-.15, .085, -.13), 0, 12, (-.3, 0, -1))
+    for s, m in SIDES:
+        p.hand(s, (.19, .66, -.33), euler(92), elbow=(.9, -.6, .3)).curl(s, .75, .8)
+    return p
+
+
+def crank(t):
+    """Round with the handle: down and over it, then up and back. `t` is the handle's own turn, from the top."""
+    a = t * TAU
+    # The handle is at its highest at 0 and its lowest at a half.
+    low = .5 - .5 * cos(a)
+    p = slouch(Pose(), .25 + .8 * low).move(-.035 * sin(a), -.055 - .10 * low, .01).turn('hips', -3 - 7 * low, 7 * sin(a), -5 * sin(a)).turn('spine', -3 - 8 * low, 0, 5 * sin(a)).turn('chest', -8 * low, 9 * sin(a), 5 * sin(a)).turn('head', 9 * low)
+    p.foot('_r', (.185, .085, .11), 0, -26, (.5, 0, -1)).foot('_l', (-.175, .085, -.08), 0, 18, (-.5, 0, -1))
+    for s, m in SIDES:
+        p.hand(s, (.06 - m * .176 * sin(a) * m, .70 + .176 * cos(a), -.33), euler(92), elbow=(1, -.4, .3)).curl(s, .85, .9)
+    return p
+
+
+def haul(t):
+    """Hand over hand down a rope, sitting back on each pull."""
+    a = t * TAU
+    p = slouch(Pose(), .1).move(0, -.085 - .03 * cos(a * 2), .05 + .02 * cos(a * 2)).turn('hips', 7 + 4 * cos(a * 2), 9 * sin(a)).turn('spine', 5).turn('chest', 6 * cos(a * 2), 13 * sin(a), 5 * sin(a)).turn('head', -4)
+    p.foot('_r', (.17, .085, .10), 0, -24, (.5, 0, -1)).foot('_l', (-.15, .085, -.17), 6, 14, (-.3, 0, -1))
+    for s, m in SIDES:
+        u = (t + (0 if m > 0 else .5)) % 1
+        y = 1.02 - .42 * smooth(u / .6) if u < .6 else .60 + .42 * smooth((u - .6) / .4)
+        p.hand(s, (.06, y, -.30 + .07 * smooth(u / .6) - .05 * (u > .6)), euler(120 - 26 * u), elbow=(1, -.6, .3))
+        p.curl(s, .9 if u < .62 else .35, .8)
+    return p
+
+
+def shovel(t):
+    """Dig low on the right, swing up and across, let fly ahead, and back. Both hands on the shaft, the left one leading."""
+    dig = (.27, .50, -.02), (-.20, .27, -.24)     # Where the right wrist is, and the left in its own mirrored terms.
+    lift = (.31, .66, .06), (-.10, .52, -.33)
+    fling = (.16, .74, -.20), (.06, .66, -.50)
+    right = keys(t, (0, lift[0]), (.16, dig[0]), (.30, np.add(dig[0], (-.03, -.04, -.10))), (.55, lift[0]), (.70, fling[0]), (.80, fling[0]), (1, lift[0]))
+    left = keys(t, (0, lift[1]), (.16, dig[1]), (.30, np.add(dig[1], (0, -.03, -.13))), (.55, lift[1]), (.70, fling[1]), (.80, fling[1]), (1, lift[1]))
+    low = float(keys(t, (0, .2), (.16, 1), (.30, 1), (.55, .25), (.70, 0), (.8, 0), (1, .2)))
+    toss = float(keys(t, (0, 0), (.5, 0), (.70, 1), (.82, 1), (1, 0)))
+    p = slouch(Pose(), .2 + low).move(.02 * low, -.05 - .13 * low, .05 - .10 * toss).turn('hips', -6 - 10 * low, -14 * low + 6 * toss).turn('spine', -4 - 10 * low, -8 * low).turn('chest', -8 * low - 4 * toss, -16 * low + 14 * toss).turn('head', 10 * low, 10 * low)
+    p.foot('_r', (.18, .085, .13), -10 * toss, -28, (.5, 0, -1)).foot('_l', (-.15, .085, -.16), 0, 10, (-.3, 0, -1))
+    p.hand('_r', right, euler(70, 20, 10), elbow=(1, -.2, .6)).hand('_l', left, euler(74, -20, 0), elbow=(.9, -.5, .3))
+    return p.curl('_r', .85, .9).curl('_l', .85, .9)
+
+
+def stoop(t):
+    """Bent double over something low."""
+    a = t * TAU
+    p = slouch(Pose(), 1.0).move(0, -.17 + .01 * sin(a), .06).turn('hips', -20).turn('spine', -12).turn('chest', -8 + 2 * sin(a)).turn('neck', 10).turn('head', 16)
+    p.foot('_r', (.19, .085, .08), 0, -28, (.8, .1, -1)).foot('_l', (-.17, .085, -.10), 0, 18, (-.7, .1, -1))
+    for s, m in SIDES:
+        p.hand(s, (.17, .33, -.38), euler(70), elbow=(1, -.2, .4)).curl(s, .5, .4)
     return p
 
 
@@ -272,6 +394,130 @@ def choke(t):
     for s, m in SIDES:
         p.hand(s, (.075, .865 + .012 * sin(a * 2 + m), -.215), euler(150, 0, 0) @ euler(0, 0, m * 38), elbow=(1, -.5, .1), on='chest')
         p.curl(s, .45 + .2 * sin(a * 2), .4)
+    return p
+
+
+def listen(t):
+    """At the sonar: a hand behind one ear, and every now and then a lean closer."""
+    a = t * TAU
+    near = smooth((sin(a) + .2) / .9)
+    p = Pose().turn('spine', -5 - 5 * near, 0, 2).turn('chest', -5 - 5 * near, 6).turn('neck', 2 + 4 * near).turn('head', 4, -13 - 4 * near, 8 + 4 * near)
+    p.hand('_l', (.215, .995 - .035 * near, -.105 - .06 * near), euler(168, 26, 34), elbow=(1, -.6, -.1)).curl('_l', .16, .1)
+    p.hand('_r', (.21, .72, -.30), euler(80), elbow=(.9, -.5, .3), on='chest').curl('_r', .1, .1)
+    return p
+
+
+def sew(t):
+    """Stitching: one hand holds the cloth down and the other draws the thread right out."""
+    a = t * TAU
+    out = smooth(np.clip(sin(a) * .8 + .3, 0, 1))
+    p = Pose().turn('spine', -11).turn('chest', -12, -9 * out).turn('neck', -4).turn('head', -8, 8 * out)
+    p.hand('_l', (.10, .56, -.33), euler(66, -30, 0), elbow=(1, -.5, .2)).curl('_l', .30, .3)
+    p.hand('_r', (.06 + .30 * out, .57 + .28 * out, -.34 + .08 * out), euler(90 + 40 * out, 20, 0), elbow=(1, -.2, .3)).curl('_r', .62, .9)
+    return p
+
+
+def cling(t):
+    """Hugging something for dear life."""
+    a = t * TAU
+    p = Pose().turn('spine', -9).turn('chest', -11 + 1.5 * sin(a * 3)).both('clavicle', 0, 0, 13).turn('neck', -6).turn('head', 4, 24)
+    for s, m in SIDES:
+        p.hand(s, (.10, .70 + .05 * m, -.36), euler(94) @ euler(0, m * 58, 0), elbow=(1, -.3, -.1)).curl(s, .6, .6)
+    return p
+
+
+def throw(t):
+    """Up over the head and away. The thing has left its hands by a third of the way."""
+    k = float(keys(t, (0, 0), (.12, .1), (.34, 1), (.55, 1), (1, 0)))
+    p = Pose().turn('spine', 12 - 26 * k).turn('chest', 14 - 30 * k).turn('head', -4 + 10 * k)
+    for s, m in SIDES:
+        p.hand(s, keys(t, (0, (.20, 1.12, -.06)), (.20, (.19, 1.10, -.30)), (.36, (.20, .92, -.46)), (.62, (.24, .60, -.36)), (1, (.27, .46, -.12))), euler(150 - 70 * k), elbow=(1, -.2, .3))
+        p.curl(s, .05, -.1)
+    return p
+
+
+# --- fright -------------------------------------------------------------------------------------------
+
+def panic(t):
+    """Both arms over its head and no plan at all."""
+    a = t * TAU
+    p = Pose().turn('spine', 5, 0, 5 * sin(a)).turn('chest', 8, 10 * sin(a), 5 * sin(a)).both('clavicle', 0, 0, 16)
+    for s, m in SIDES:
+        k = a * 2 + (0 if m > 0 else 2.3)
+        p.hand(s, (.27 + .09 * sin(k), 1.13 + .05 * cos(k), -.05 - .12 * sin(k + .8)), euler(176, 0, m * (14 + 26 * sin(k))), elbow=(1, -.1, .1), on='chest')
+        p.curl(s, -.05 + .1 * sin(k), -.2)
+    return p
+
+
+def cower(t):
+    """Holding its head on."""
+    a = t * TAU
+    p = Pose().turn('spine', -12 + .7 * sin(a * 9)).turn('chest', -14 + 1.5 * sin(a)).both('clavicle', 0, 0, 17).turn('neck', -8).turn('head', -6 + .8 * sin(a * 8), 7 * sin(a))
+    for s, m in SIDES:
+        p.hand(s, (.165, 1.085 + .004 * sin(a * 9 + m), -.055), euler(196, 0, m * 62), elbow=(1, -.25, -.35), on='chest')
+        p.curl(s, .30, .1)
+    return p
+
+
+# --- gestures, each 2.4 seconds, up and down included -------------------------------------------------------
+
+def up(t, rise=.12, fall=.86):
+    """0 at both ends and 1 in between, to raise and lower whatever a gesture uses."""
+    return float(smooth(t / rise) * (1 - smooth((t - fall) / (1 - fall))))
+
+
+REST = (.285, .42, -.06)
+
+
+def raised(k, to):
+    return np.asarray(REST) + (np.asarray(to) - np.asarray(REST)) * k
+
+
+def sign_wave(t):
+    k, w = up(t), sin(t * TAU * 5)
+    p = Pose().turn('spine', 0, 0, 5 * k).turn('chest', 4 * k, -6 * k, 7 * k + 3 * w * k).turn('head', 0, 0, -8 * k).turn('clavicle_r', 0, 0, 22 * k)
+    p.hand('_r', raised(k, (.37 + .10 * w, 1.20 - .02 * abs(w), -.08)), euler(20 + 158 * k, 0, (-24 * w - 4) * k), elbow=(1, -.3, .2)).curl('_r', .2 - .3 * k, .1 - .4 * k)
+    p.hand('_l', raised(k, (.23, .50, -.02)), euler(0, 0, 60 * k), elbow=(1, .1, .6)).curl('_l', .6, .5)
+    return p
+
+
+def sign_point(t):
+    """The game aims this arm along the goblin's own gaze."""
+    k = up(t, .10, .88)
+    jab = .035 * max(0, sin(t * TAU * 4)) * k
+    p = Pose().turn('spine', -4 * k, 9 * k).turn('chest', -4 * k, 16 * k).turn('head', 0, -16 * k).turn('clavicle_r', 0, 12 * k, 8 * k)
+    p.hand('_r', raised(k, (.10, .84, -.42 - jab)), euler(92 * k), elbow=(1, -.5, .3)).curl('_r', .85, .8)
+    for i in (1, 2):
+        p.local[f'index{i}_r'] = np.eye(3)
+    p.hand('_l', raised(k, (.23, .50, -.02)), euler(0, 0, 60 * k), elbow=(1, .1, .6)).curl('_l', .6, .5)
+    return p
+
+
+def sign_cheer(t):
+    k, b = up(t), abs(sin(t * TAU * 2.5))
+    p = Pose().turn('spine', 7 * k).turn('chest', 9 * k + 5 * b * k).turn('head', 10 * k).both('clavicle', 0, 0, 20 * k)
+    for s, m in SIDES:
+        p.hand(s, raised(k, (.31, 1.10 + .13 * b, -.08)), euler(172 * k, 0, m * 8 * k), elbow=(1, -.2, .2)).curl(s, .30 + .65 * k, .3 + .5 * k)
+    return p
+
+
+def sign_hush(t):
+    """A finger to its lips, and the other hand patting the air down."""
+    k, pat = up(t), sin(t * TAU * 3)
+    p = Pose().turn('spine', -9 * k).turn('chest', -11 * k).turn('neck', -3 * k).turn('head', 4 * k, 5 * pat * k).both('clavicle', 0, 0, 9 * k)
+    p.hand('_r', raised(k, (.030, .845, -.305)), euler(168 * k, 28 * k, 0), elbow=(1, -.45, .1)).curl('_r', .30 + .62 * k, .8 * k)
+    for i in (1, 2):
+        p.local[f'index{i}_r'] = np.eye(3)
+    p.hand('_l', raised(k, (.30, .56 + .05 * pat, -.34)), euler(76 * k, 0, -20 * k), elbow=(1, -.2, .3)).curl('_l', .2 - .2 * k, 0)
+    return p
+
+
+def sign_taunt(t):
+    """Thumbs in its ears, fingers flapping."""
+    k, w = up(t), sin(t * TAU * 6)
+    p = Pose().turn('spine', -6 * k, 0, 5 * w * k).turn('chest', -4 * k, 0, 5 * w * k).turn('neck', 8 * k).turn('head', 9 * k, 0, -13 * w * k).both('clavicle', 0, 0, 18 * k)
+    for s, m in SIDES:
+        p.hand(s, raised(k, (.245, 1.03, -.09)), euler(178 * k, -m * 64 * k, m * 16 * k), elbow=(1, -.1, .1)).curl(s, .22 + (-.12 + .32 * w * m) * k, -.4 * k)
     return p
 
 
@@ -337,6 +583,82 @@ def hands_choke(t):
     return own((.200, .860 + .07 * c, -.300), (.200, .860 - .07 * c, -.300), ready(1, 40 + 14 * c), ready(-1, 40 - 14 * c), .25 - .3 * c, .25 + .3 * c, .0)
 
 
+def hands_swim(t):
+    """Breast stroke: out ahead together, then swept apart and back."""
+    out = keys(t, (0, 0), (.30, 1), (.72, 2), (1, 3))
+    at = keys(float(out), (0, (.13, .74, -.20)), (1, (.07, .80, -.40)), (2, (.36, .76, -.24)), (3, (.13, .74, -.20)))
+    flat = float(keys(t, (0, 60), (.3, 84), (.45, 70), (.72, 50), (1, 60)))
+    tip = float(keys(t, (0, 20), (.3, 10), (.45, 62), (.72, 70), (1, 20)))
+    return own(at, at, euler(flat, 0, tip), euler(flat, 0, -tip), .06, .06, .0)
+
+
+def hands_panic(t):
+    a = t * TAU * 2
+    return own((.23, .93 + .07 * sin(a), -.30), (.23, .93 + .07 * sin(a + 2.3), -.30), ready(1, 66 + 22 * sin(a)), ready(-1, 66 + 22 * sin(a + 2.3)), -.05, -.05, -.2)
+
+
+def hands_climb(t):
+    """Over the barrel's rim, and then both fists."""
+    shout = smooth((t - .70) / .12)
+    y = .80 + .14 * shout + .05 * shout * sin(t * TAU * 7)
+    return own((.21, y - .16 * smooth((t - .4) / .3) * (1 - shout), -.30), (.21, y - .16 * smooth((t - .4) / .3) * (1 - shout), -.30), ready(1, 10 + 56 * shout), ready(-1, 10 + 56 * shout), .55 + .4 * shout, .55 + .4 * shout, .6)
+
+
+def hands_shovel(t):
+    low = float(keys(t, (0, .2), (.16, 1), (.30, 1), (.55, .25), (.70, 0), (.8, 0), (1, .2)))
+    toss = float(keys(t, (0, 0), (.5, 0), (.70, 1), (.82, 1), (1, 0)))
+    return own((.25 - .05 * toss, .80 - .13 * low, -.20 - .06 * toss), (-.02 + .09 * toss, .74 - .15 * low + .07 * toss, -.36 - .06 * toss), euler(70, 24, 0), euler(84, -24, 0), .85, .85, .9)
+
+
+def hands_throw(t):
+    at = keys(t, (0, (.17, 1.10, -.22)), (.22, (.15, 1.0, -.38)), (.5, (.20, .72, -.34)), (1, (.222, .60, -.275)))
+    return own(at, at, ready(1, 40 * (1 - t)), ready(-1, 40 * (1 - t)), .0, .0, -.2)
+
+
+LOW = (.222, .56, -.24)
+
+
+def shown(k, to):
+    return np.asarray(LOW) + (np.asarray(to) - np.asarray(LOW)) * k
+
+
+def hands_sign_wave(t):
+    k, w = up(t), sin(t * TAU * 5)
+    return own(shown(k, (.20 + .07 * w, .93, -.31)), LOW, euler(80 + 94 * k, 0, -22 * w * k), ready(-1), -.05, .3, -.2)
+
+
+def pointing(p):
+    for i in (1, 2):
+        p.local[f'index{i}_r'] = np.eye(3)
+    return p
+
+
+def hands_sign_point(t):
+    k = up(t, .10, .88)
+    return pointing(own(shown(k, (.12, .84, -.36 - .03 * max(0, sin(t * TAU * 4)) * k)), LOW, euler(80 + 14 * k, 8 * k, 0), ready(-1), .85, .3, .8))
+
+
+def hands_sign_cheer(t):
+    k, b = up(t), abs(sin(t * TAU * 2.5))
+    at = shown(k, (.22, .86 + .09 * b, -.32))
+    return own(at, at, euler(80 + 88 * k), euler(80 + 88 * k), .3 + .65 * k, .3 + .65 * k, .8)
+
+
+def hands_sign_hush(t):
+    k, pat = up(t), sin(t * TAU * 3)
+    return pointing(own(shown(k, (.045, .80, -.25)), shown(k, (.24, .78 + .035 * pat, -.34)), euler(80 + 84 * k, 20 * k, 0), ready(-1, 4 * k), .3 + .6 * k, .1, .8 * k))
+
+
+def hands_sign_taunt(t):
+    k, w = up(t), sin(t * TAU * 6)
+    at = shown(k, (.27, .97, -.27))
+    return own(at, at, euler(80 + 90 * k, -60 * k, 0), euler(80 + 90 * k, 60 * k, 0), .1 + .3 * w * k, .1 - .3 * w * k, -.3)
+
+
+def fingers(amount, thumb):
+    return lambda t: Pose().curl('_r', amount, thumb).curl('_l', amount, thumb)
+
+
 RUN = dict(reach=.46, stance=.36, lift=.13, drop=.035, bounce=.026, lean=15, swing=1.15, roll=5)
 WALK = dict(reach=.36, stance=.60, lift=.055, drop=.030, bounce=.009, lean=4, swing=.65)
 write_rig('public/models/goblin-moves.glb', clips={
@@ -351,6 +673,28 @@ write_rig('public/models/goblin-moves.glb', clips={
     'rise': clip(1.0, rise),
     'drowned': clip(4.0, drowned),
     'climb': clip(1.6, climb),
+    'die': clip(1.7, die),
+    'tread': clip(1.5, tread),
+    'swim': clip(1.0, swim),
+    'brace': clip(1.4, brace),
+    'crank': clip(1.0, crank),
+    'haul': clip(1.0, haul),
+    'shovel': clip(1.0, shovel),
+    'stoop': clip(1.6, stoop),
+    'listen': clip(5.0, listen, UPPER + HEAD),
+    'sew': clip(1.6, sew, UPPER + HEAD),
+    'cling': clip(2.4, cling, UPPER + HEAD),
+    'throw': clip(.55, throw, UPPER + HEAD),
+    'panic': clip(.9, panic, UPPER),
+    'cower': clip(2.0, cower, UPPER + HEAD),
+    'sign-wave': clip(2.4, sign_wave, UPPER + HEAD),
+    'sign-point': clip(2.4, sign_point, UPPER + HEAD),
+    'sign-cheer': clip(2.4, sign_cheer, UPPER + HEAD),
+    'sign-hush': clip(2.4, sign_hush, UPPER + HEAD),
+    'sign-taunt': clip(2.4, sign_taunt, UPPER + HEAD),
+    # Only fingers: round a bar, and flat against something. For hands the game has put somewhere itself.
+    'grip': clip(.1, fingers(.82, .85), FINGERS),
+    'flat': clip(.1, fingers(.12, .05), FINGERS),
     'choke': clip(1.1, choke, UPPER),
     'carry': clip(2.0, carry, UPPER),
     'hammer': clip(.75, hammer, UPPER),
@@ -363,4 +707,14 @@ write_rig('public/models/goblin-moves.glb', clips={
     'hands-hammer': clip(.75, hands_hammer, ARMS),
     'hands-choke': clip(1.1, hands_choke, ARMS),
     'hands-station': clip(2.6, hands_station, ARMS),
+    'hands-swim': clip(1.4, hands_swim, ARMS),
+    'hands-panic': clip(.9, hands_panic, ARMS),
+    'hands-climb': clip(1.6, hands_climb, ARMS),
+    'hands-shovel': clip(1.0, hands_shovel, ARMS),
+    'hands-throw': clip(.55, hands_throw, ARMS),
+    'hands-sign-wave': clip(2.4, hands_sign_wave, ARMS),
+    'hands-sign-point': clip(2.4, hands_sign_point, ARMS),
+    'hands-sign-cheer': clip(2.4, hands_sign_cheer, ARMS),
+    'hands-sign-hush': clip(2.4, hands_sign_hush, ARMS),
+    'hands-sign-taunt': clip(2.4, hands_sign_taunt, ARMS),
 })

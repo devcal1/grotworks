@@ -4,6 +4,9 @@ import { ASHORE, type Hull, ROUND } from './hull.ts';
 import type { Box, Ladder } from './level.ts';
 
 export const BUTTON = { forward: 1, back: 2, left: 4, right: 8, jump: 16, crouch: 32, use: 64, lamp: 128, throw: 256 } as const;
+/** Above the buttons, in the same number: which gesture was asked for, from 1, or 0. */
+export const SIGN_SHIFT = 9;
+export const signOf = (buttons: number) => (buttons >> SIGN_SHIFT) & 7;
 
 /** One step's worth of intent. The browser and server run the same inputs through `stepBody`. */
 export interface Input {

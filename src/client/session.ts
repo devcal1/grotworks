@@ -68,7 +68,7 @@ export class Session {
   /** Every mended leak so far. Replaced, never changed, when there are more. */
   patches: Patch[] = [];
   /** What our own goblin is up to beyond moving, by the server's latest word. */
-  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { name: '', guise: CLASSIC[0]!, task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0 };
+  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { name: '', guise: CLASSIC[0]!, task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0 };
   /** The latest state of the sub, for predicting our own movement in it. */
   private around: Surroundings | null = null;
 
@@ -229,7 +229,7 @@ export class Session {
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
     this.look = me.look;
-    this.own = { name: me.name, guise: me.guise, task: me.task, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp, armed: me.armed, jab: me.jab };
+    this.own = { name: me.name, guise: me.guise, task: me.task, at: me.at, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp, armed: me.armed, jab: me.jab, sign: me.sign, signing: me.signing };
     const body = bodyOf(me);
     for (const [i, input] of this.pending.entries()) this.advance(body, input, i);
     if (this.body && this.before && this.body.out === body.out && this.before.out === body.out) {

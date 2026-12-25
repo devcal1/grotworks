@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: the second half of stage 13, from its clear point.** The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 14.** The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -476,7 +476,7 @@ art is made. A second playtest would be offered only then, and only if Todd want
 
 `/clear`
 
-#### [ ] Stage 13: The crew, finished
+#### [x] Stage 13: The crew, finished
 
 First half, built:
 
@@ -485,10 +485,11 @@ First half, built:
 
 `/clear`
 
-Second half:
+Second half, built:
 
-- [ ] Better animation for stations, carrying, panic, death and the spare-crew barrel, plus a few
+- [x] Better animation for stations, carrying, panic, death and the spare-crew barrel, plus a few
   gestures. Hands that reach the real wheel, crank, levers and carried things, and a pose for swimming inside.
+  The gestures are wave, point, cheer, hush and taunt, on keys 1 to 5, and work ends them.
 
 **Done when** four goblins are told apart at a glance in lantern light, and every action reads
 clearly from across the sub.

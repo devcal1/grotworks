@@ -21,7 +21,7 @@ import { Lantern } from './lantern.ts';
 import { Leaks } from './leaks.ts';
 import { Spring } from './motion.ts';
 import { flameAt, paintedMaterial } from './painted.ts';
-import { buildQuarters, HatchDoor } from './quarters.ts';
+import { buildCrank, buildQuarters, HatchDoor } from './quarters.ts';
 import { Rigging } from './rigging.ts';
 import { SeaChart } from './seachart.ts';
 import { Rival } from './rival.ts';
@@ -69,7 +69,7 @@ export class Aloft {
   private readonly swingX = new Spring();
   private readonly swingZ = new Spring();
   private readonly lanterns: Lantern[];
-  private readonly doors: HatchDoor[];
+  readonly doors: HatchDoor[];
   private readonly flood: Flood;
   private readonly leaks: Leaks;
   private readonly deckwork: Deckwork;
@@ -121,10 +121,7 @@ export class Aloft {
     this.afloat = new Afloat(assets, painted);
     this.battery = new Battery(assets, painted, (kind) => this.afloat.shapes[kind], this.spray);
     const pump = SHIP.pumps[0]!;
-    this.crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
-    this.crank.scale.setScalar(2);
-    this.crank.position.set(pump.x - Math.sin(pump.yaw) * 0.02, pump.y - 0.1, pump.z);
-    this.crank.rotation.y = pump.yaw;
+    this.crank = buildCrank(pump, SHIP, assets, painted);
 
     // Nothing that casts this shadow ever moves in her coordinates, so it is drawn once.
     this.sun.position.copy(SUN).multiplyScalar(20).setY(13);
@@ -165,7 +162,7 @@ export class Aloft {
     // The nearest flame, for light through thin ears.
     const near = this.lanterns.reduce((a, b) => (a.flame.distanceTo(camera.position) < b.flame.distanceTo(camera.position) ? a : b));
     flameAt.value.copy(near.flame);
-    for (const [i, door] of this.doors.entries()) door.update(sub.open[i]!, dt);
+    for (const [i, door] of this.doors.entries()) door.update(sub.open[i]!, dt, crew.reduce((most, p) => (p.at?.kind === 'hatch' && p.at.index === i ? Math.max(most, p.work) : most), 0));
     const eye = camera.position;
     const under = waterAt(SHIP, sub, eye.x, eye.y, eye.z) - eye.y > 0.01 || (eye.y > DECKS.top && eye.x > -5 || Math.abs(eye.z) > SHEER.halfAt(eye.x, eye.y)) && seaOn(at, eye.x, eye.z) - eye.y > 0.03;
     submerged.value = under ? 1 : 0;

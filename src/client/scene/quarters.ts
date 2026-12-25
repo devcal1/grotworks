@@ -2,9 +2,10 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, length, positionLocal, positionWorld, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { DOOR, type Hatch, type Level } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
+import { CRANK, crankAt, setBack } from './acts.ts';
 import { ease } from './goblin.ts';
 import { paintedMaterial } from './painted.ts';
-import { BRASS, IRON, Timber } from './timber.ts';
+import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 /** Every room but the helm, as built by art/cabin.py, with the parts of them that glow, and the ladders and hatches between. */
 
@@ -143,11 +144,27 @@ function grating(t: Timber, x: number, y0: number, y1: number, z0: number, z1: n
   }
 }
 
+/** A pump's crank: a wheel with a wooden handle on its rim. */
+export function buildCrank(pump: Level['pumps'][number], level: Level, assets: Assets, painted: THREE.Material): THREE.Mesh {
+  const crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
+  // Drawn at half its size here, as the wheel it is on is doubled.
+  const t = new Timber(657);
+  t.shape(new THREE.CylinderGeometry(0.012, 0.012, 0.13, 8), place(0, CRANK.round / 2, 0.135, Math.PI / 2), '#34333b', IRON, 0.5);
+  t.shape(new THREE.CylinderGeometry(0.0165, 0.0145, 0.095, 12), place(0, CRANK.round / 2, CRANK.out / 2, Math.PI / 2), '#a8814f', WOOD, 0.7);
+  t.shape(new THREE.SphereGeometry(0.018, 12, 8), place(0, CRANK.round / 2, CRANK.out / 2 + 0.05), '#8f6330', BRASS, 0.7);
+  crank.add(new THREE.Mesh(t.geometry(), painted));
+  crank.scale.setScalar(2);
+  crank.position.copy(crankAt(pump, setBack(level)));
+  crank.rotation.y = pump.yaw;
+  return crank;
+}
+
 /** A hatch that swings on its hinge as the simulation opens and shuts it. */
 export class HatchDoor {
   readonly group = new THREE.Group();
   private readonly leaf = new THREE.Group();
   private readonly wheel: THREE.Mesh;
+  private readonly back: THREE.Mesh;
   private readonly wide: number;
   private readonly hatch: Hatch;
   private swing: number | null = null;
@@ -181,7 +198,7 @@ export class HatchDoor {
     this.wheel = new THREE.Mesh(assets.props.get('handwheel')!, painted);
     this.wheel.scale.setScalar(1.5);
     this.wheel.position.set(this.wide / 2, tall / 2, 0.05);
-    const back = this.wheel.clone();
+    const back = this.back = this.wheel.clone();
     back.rotation.y = Math.PI;
     back.position.z = -0.05;
     this.leaf.add(leaf, this.wheel, back);
@@ -193,11 +210,22 @@ export class HatchDoor {
     this.group.add(frame, this.leaf);
   }
 
-  update(open: boolean, dt: number): void {
+  /** The middle of whichever of its two wheels is nearer to somebody, and the way that one faces. */
+  handle(from: THREE.Vector3): { at: THREE.Vector3; out: THREE.Vector3 } {
+    this.leaf.updateWorldMatrix(true, false);
+    const out = at(0, 0, 1).transformDirection(this.leaf.matrixWorld);
+    const middle = at(this.wide / 2, (this.hatch.y1 - this.hatch.y0) / 2, 0).applyMatrix4(this.leaf.matrixWorld);
+    if (out.dot(from.clone().sub(middle)) < 0) out.negate();
+    return { at: middle.addScaledVector(out, 0.2), out };
+  }
+
+  /** `heave` is how far through opening or shutting it somebody is. */
+  update(open: boolean, dt: number, heave = 0): void {
     const target = open ? 1 : 0;
     this.swing = this.swing === null ? target : ease(this.swing, target, 5, dt);
     // Shut, the leaf lies along the doorway; open, it is folded back against the wall.
     this.leaf.rotation.y = -Math.PI / 2 + this.hatch.swings * this.swing * 2.95;
-    this.wheel.rotation.z = this.swing * 5;
+    this.wheel.rotation.z = this.swing * 5 + heave * 6;
+    this.back.rotation.z = -this.wheel.rotation.z;
   }
 }

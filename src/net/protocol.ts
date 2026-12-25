@@ -4,7 +4,7 @@ import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 25;
+export const PROTOCOL = 26;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -117,7 +117,7 @@ export function readClientMessage(text: string): ClientMessage | null {
       if (!Number.isFinite(i.yaw) || !Number.isFinite(i.pitch)) return null;
       inputs.push({
         seq: i.seq,
-        buttons: i.buttons & 511,
+        buttons: i.buttons & 4095,
         yaw: i.yaw % (Math.PI * 2),
         pitch: Math.max(-1.55, Math.min(1.55, i.pitch)),
       });

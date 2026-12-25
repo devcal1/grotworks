@@ -4,6 +4,7 @@ import { BURNT, carriedAt, type Loose, SHAPE } from '../../sim/loose.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
+import { heldBefore } from './hands.ts';
 import { Glow } from './seamarks.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
@@ -61,9 +62,7 @@ export class Afloat {
       const holder = mine ? self : item.by ? crew.find((p) => p.id === item.by) : undefined;
       const spot = new THREE.Vector3(item.x, item.y, item.z);
       if (mine) {
-        // In front of the eyes and low, so that one can still see over it.
-        const { radius, height } = SHAPE[item.kind];
-        spot.set(0.04, -0.34 - height * 0.62, -0.42 - radius * 1.25).applyQuaternion(camera.quaternion).add(camera.position);
+        spot.copy(heldBefore(item.kind)).applyQuaternion(camera.quaternion).add(camera.position);
       } else if (holder) Object.assign(spot, carriedAt(holder, item.kind));
       if (own.by !== item.by) {
         // Into or out of somebody's arms: slide there rather than jump.

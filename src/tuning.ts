@@ -27,6 +27,8 @@ export const TUNING = {
     crouchHeight: 0.76,
     eye: 1.1,
     crouchEye: 0.62,
+    /** How long a gesture lasts. */
+    signSeconds: 2.4,
     walkSpeed: 3.3,
     crouchSpeed: 1.5,
     groundGrip: 14,

@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built, the first half of 13, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing and the goblins themselves are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 13 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing and the goblins themselves are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -15,7 +15,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
-| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
+| `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
 Add to the address: `lag=80&jitter=40` for a pretend slow connection (milliseconds each way),
@@ -122,6 +122,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   goblin itself can be seen. Results and losses use it too. Without one, a goblin goes by its colour. Recordings hold no names.
 - A mirror on the boathouse wall changes how a goblin looks: four faces, eight skins, five kinds of ears, nine things on top, and hair, overalls and shirts.
   W and S choose what, A and D change it, E leaves. The browser remembers. The server keeps skins apart, so two who want the same one get different ones.
+- Goblins turn to what they work and put their hands on it: wheels, cranks, levers, ropes, hatches, guns, rungs and whatever they carry. The player's own hands do too.
+- They run about with their arms up in a panic, cower, fold up and die, swim indoors, and clamber out of the barrel. Keys 1 to 5 wave, point, cheer, hush and taunt; the point is at whatever its goblin is looking at.
 - Goblins pull faces: fear, strain, shouting, grins and sulks, snoring and chattering teeth. Divers wear a canvas suit with bands in the colour of their overalls.
 - Bubbles on the screen count down held breath.
 - Music, made in the browser. 80s funk while all is well, turning to techno as things go wrong, from 106 to 160 beats a minute.
@@ -223,6 +225,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `src/sim/guise.ts` lists every choice of looks. A `Guise` is one number for each. `look` is only a goblin's seat in the crew. `mirror.ts` is the choosing, all in the browser but for the result.
 - `body.ts` joins a goblin's pieces into one mesh and mixes its colours. The models hold shares of three inks and, in `_SHADE`, how dark the creases are, so any piece takes any colour.
   All goblin files must have the same bones in the same order: after a change to `rig.py`, rebuild them all, with `goblin-moves`. `face.ts` moves brows, jaw and lips after the clips.
+- `acts.ts` says what each goblin's hands are on, from `Player.at`, `post` and `ladder` and the same numbers that turn the machines; if a wheel or crank is moved or resized, change it there too. `reach.ts` then bends the arms to it, over whatever movement `goblin.ts` or `hands.ts` has laid.
+  First-person hands are drawn nearer or further along the line of sight until an arm can reach, which looks the same. `Player.sign` and `signing` are the gesture and the steps left of it.
 - `names.ts` puts names over heads, as page text over the picture. `cleanName` in `protocol.ts` is what the server lets through.
 - `music.ts` is the band. `moodOf()` says how things stand, and `Leader` picks the tune on each beat. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
@@ -241,11 +245,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
 - From inside, sharks, divers and their lanterns cannot be seen through the windows.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
-- The wreck, salvage and dock are shapes made in code. Goblins do not reach for what they carry.
+- The wreck, salvage and dock are shapes made in code.
 - Simulated crews hardly ever get to fire the harpoon gun, so what it is worth in a race is not known.
 - The gnomes have one gun a side, in the after port. When they pump or mend, they do it below, out of sight.
 - The brass in the tin is forgotten when the server restarts, and buys nothing yet.
-- Swimming inside the sub uses the jumping pose, and station hands do not reach for the real wheel or crank.
+- A goblin at work is drawn up to 0.75 m from where the simulation has it, to stand close enough. Hands do not feel for solid things in between, so an arm can pass through a door left open beside the winch.
+- In first person a hand lets go when what it holds goes behind, or right across the face.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
 - Goblins walk through each other, and small clutter does not block them.
 - Rooms live in memory. After a server restart, a returning crew gets a fresh, dry sub.
@@ -254,7 +259,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-The second half of stage 13 in `PLAN.md`: animations and gestures.
+Stage 14 in `PLAN.md`: the deep, finished.
 
 The race and the new goblins are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 

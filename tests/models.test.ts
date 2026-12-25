@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { LABOURS, STANCES } from '../src/client/scene/acts.ts';
+import { SIGNS } from '../src/sim/world.ts';
 import { FACES, TOPS } from '../src/sim/guise.ts';
 
 interface Gltf {
@@ -17,9 +19,11 @@ function read(name: string): Gltf {
 
 const paired = ['brow', 'lip', 'ear', 'eartip', 'eye', 'lid', 'arm', 'forearm', 'hand', 'grip', 'thigh', 'shin', 'foot'].flatMap((b) => [`${b}_r`, `${b}_l`]);
 const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'carry', ...paired];
-const BODY = ['idle', 'walk', 'run', 'crouch', 'creep', 'air', 'sleep', 'knocked', 'rise', 'drowned', 'climb'];
-const TASKS = ['carry', 'hammer', 'station', 'choke'];
-const HANDS = ['idle', 'run', 'crouch', 'air', ...TASKS].map((c) => `hands-${c}`);
+const BODY = ['idle', 'walk', 'run', 'crouch', 'creep', 'air', 'sleep', 'knocked', 'rise', 'drowned', 'climb', 'die', 'tread', 'swim', ...STANCES];
+const ARMS = ['carry', 'hammer', 'station', 'choke'];
+const SIGNED = SIGNS.map((s) => `sign-${s}`);
+const TASKS = [...new Set([...ARMS, ...LABOURS]), 'throw', 'panic', 'cower', ...SIGNED];
+const HANDS = ['idle', 'run', 'crouch', 'air', 'swim', 'panic', 'climb', 'shovel', 'throw', ...ARMS, ...SIGNED].map((c) => `hands-${c}`);
 
 test('every goblin has every bone', () => {
   // One skeleton drives a mesh made of pieces from all of these, so their bones must also be in the same order.
@@ -43,7 +47,7 @@ test('every choice at the mirror has something to show', () => {
 test('every movement exists, and tasks leave the legs alone', () => {
   const { nodes, animations } = read('goblin-moves');
   const clips = new Map(animations!.map((a) => [a.name, a.channels.map((c) => nodes[c.target.node]!.name)]));
-  assert.deepEqual([...BODY, ...TASKS, ...HANDS].filter((c) => !clips.has(c)), []);
+  assert.deepEqual([...BODY, ...TASKS, ...HANDS, 'grip', 'flat'].filter((c) => !clips.has(c)), []);
   for (const task of TASKS) {
     assert.deepEqual(clips.get(task)!.filter((b) => /^(root|hips|thigh|shin|foot)/.test(b)), [], task);
   }

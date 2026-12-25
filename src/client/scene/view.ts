@@ -15,6 +15,7 @@ import { roomAt, waterAt, surfaceMid } from '../../sim/water.ts';
 import { DIALS, type Player, type Sub } from '../../sim/world.ts';
 import { BLACKOUT } from '../fate.ts';
 import { type Breath, Breathing } from '../breathing.ts';
+import { Doings } from './acts.ts';
 import { Afloat } from './afloat.ts';
 import { Aloft, CALM } from './aloft.ts';
 import { type Assets, loadAssets } from './assets.ts';
@@ -38,7 +39,7 @@ import { Pot } from './pot.ts';
 import { innerNotices } from './notices.ts';
 import { Graspers, harpoon } from './raiders.ts';
 import { Porthole, setSea, setTilt } from './porthole.ts';
-import { buildLadders, buildQuarters, HatchDoor, roomLayer, setGlowTime } from './quarters.ts';
+import { buildCrank, buildLadders, buildQuarters, HatchDoor, roomLayer, setGlowTime } from './quarters.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
 import { daylight, seaTime } from './sea.ts';
@@ -63,13 +64,15 @@ const calm = (level: SubLevel): Sub => ({
   levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS }, ship: null,
 });
 
+/** How far through heaving a hatch anybody is. */
+export const heaveOn = (index: number, crew: (Player | null)[]) => crew.reduce((most, p) => (p?.at?.kind === 'hatch' && p.at.index === index ? Math.max(most, p.work) : most), 0);
 const alike = (a: Guise, b: Guise) => a.every((v, i) => v === b[i]);
 
 const RACING = { trip: { mission: 'race' as const } };
 
 const nobody: Omit<Player, 'id'> = {
   look: 0, guise: CLASSIC[0]!, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
-  name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0,
+  name: '', task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0,
 };
 
 /** Draws the game. Everyone is given in their vessel's coordinates, in it or not. Reads state, never changes it. */
@@ -110,6 +113,7 @@ export class View {
   private readonly graspers = new Graspers();
   /** The harpoons on the wall of the lock. */
   private readonly rack: THREE.Mesh[];
+  private readonly doings = new Doings();
   readonly breathing = new Breathing();
   /** Breaths that began this frame, for the sound to follow. */
   breaths: Breath[] = [];
@@ -193,10 +197,7 @@ export class View {
       return door;
     });
     this.cranks = level.pumps.map((p) => {
-      const crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
-      crank.scale.setScalar(2);
-      crank.position.set(p.x - Math.sin(p.yaw) * 0.12, p.y - 0.1, p.z - Math.cos(p.yaw) * 0.12);
-      crank.rotation.y = p.yaw;
+      const crank = buildCrank(p, level, assets, painted);
       soak(crank, inside(p));
       return crank;
     });
@@ -336,7 +337,7 @@ export class View {
       const { x0, x1 } = this.level.rooms[i]!;
       Object.assign(wet, { y: surfaceMid(this.level.rooms[i]!, sub.levels[i]!, sub.slope) - (sub.slope.x * (x0 + x1)) / 2 + 0.01, sx: sub.slope.x, sz: sub.slope.z });
     }
-    for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt);
+    for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt, racing ? 0 : heaveOn(i, [...others, self]));
     for (const [i, crank] of this.cranks.entries()) crank.rotation.z = sub.cranks[i]! * Math.PI * 2;
     this.leaks.update(sub.leaks, racing ? [] : patches, surface, time, dt);
     setSea(sub.craft, sub.hunter, sub.wild, time);
@@ -370,6 +371,7 @@ export class View {
       goblin.dispose();
       this.goblins.delete(id);
     }
+    this.doings.update(given, this.vessel, (i, from) => (racing ? this.aloft.doors : this.hatches)[i]!.handle(from), time);
     for (const player of others) {
       let goblin = this.goblins.get(player.id);
       const guise = player.guise ?? CLASSIC[player.look % CLASSIC.length]!;
@@ -527,6 +529,7 @@ export class View {
     const depth = waterAt(this.vessel, sub, p.x, p.y, p.z) - p.y;
     const gasping = !p.dead && p.breath < 0.6;
     return {
+      act: this.doings.of(p), threw: this.doings.threw(p),
       task: gasping && !p.task ? 'choke' : p.task === 'hold' ? 'station' : p.task ?? undefined,
       down: p.down > 0, dead: !!p.dead, afloat: depth > 0.6,
       fear: Math.max(THREE.MathUtils.smoothstep(depth, 0.45, 1.1), 1 - p.breath, this.dread * 0.95),
@@ -634,7 +637,7 @@ export class View {
     const home = this.abroad ? this.sea(sub).scene : this.sailing ? this.aloft.scene : this.scene;
     if (this.hands.group.parent !== home) home.add(this.hands.group);
     this.hands.group.visible = !this.still && !self.dead && !this.primping;
-    this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), time, dt);
+    this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), this.doings, self.out ? -100 : waterAt(this.vessel, sub, self.x, self.y, self.z), time, dt);
   }
 
   private adrift = 0;
