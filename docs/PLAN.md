@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 16: online.** All built; only the final name is still to choose. Stage 15 is built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 17: power and fire**, the first of Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 16 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -38,6 +38,7 @@ stage says so.
 
 | Topic | Decision |
 |---|---|
+| Name | Grotworks. Todd confirmed it as final on 2026-12-25 |
 | Platform | Browser, joined by link, nothing to install |
 | Players' computers | Gaming PCs, 60 fps. Ordinary laptops are not a target |
 | Crew | Winnable with two, up to four. Solo starts, for development only |
@@ -538,9 +539,9 @@ Second half, built:
 
 `/clear`
 
-#### [ ] Stage 16: Online
+#### [x] Stage 16: Online
 
-*Mostly done early, on 2026-12-24: the game runs on Todd's Umbrel at a permanent address, and restarts on failure. See `HOSTING.md`. The abuse limits were finished on 2026-12-25. The final name is still to choose.*
+*Mostly done early, on 2026-12-24: the game runs on Todd's Umbrel at a permanent address, and restarts on failure. See `HOSTING.md`. The abuse limits were finished on 2026-12-25, and Todd kept the name Grotworks.*
 
 - Ask Todd for the final name.
 - Compare small servers near the players, with current prices, and let Todd choose. Todd
