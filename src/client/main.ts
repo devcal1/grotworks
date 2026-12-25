@@ -6,7 +6,7 @@ import { findTarget } from '../sim/use.ts';
 import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { cleanCode, cleanName } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
-import { Sound } from './audio.ts';
+import { rehearse, Sound } from './audio.ts';
 import { Calls } from './calls.ts';
 import { Fate } from './fate.ts';
 import { Guide } from './guide.ts';
@@ -128,6 +128,7 @@ const menu: Menu = new Menu({
 async function run(): Promise<void> {
   const view = await View.create(canvas, SUB, query.has('webgl'));
   console.info(`Drawing with ${view.backend}`);
+  rehearse();
 
   const linked = cleanCode(query.get('crew') ?? '');
   if (linked) session.join(linked);

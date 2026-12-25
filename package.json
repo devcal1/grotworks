@@ -15,6 +15,7 @@
     "dives": "node scripts/dives.ts",
     "races": "node scripts/races.ts",
     "review": "node scripts/review.ts",
+    "listen": "node scripts/listen.ts",
     "shots": "node scripts/shots.ts",
     "art": "node art/build.ts"
   },

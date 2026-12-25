@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 14 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 14 of `PLAN.md` are built, with the first half of 15, the sounds, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -14,6 +14,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
+| `npm run listen` | Records 34 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
@@ -137,7 +138,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - 14 seconds under water drowns a goblin; an empty tank chokes everyone in 22. The dead float or lie
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
-- Sounds, all made in the browser, now with bubbles, choking, heartbeat, bell and barrel.
+- Sounds are all made in the browser: boards, iron, glass, coal, steam, water and creaking timber, four takes of each. Every room has an echo of its own, from the snug helm to the ringing engine room, the boathouse and the open sea.
+  Walls, decks and shut hatches dull what is behind them, so shutting a hatch on a leak or the engine can be heard. The hunter, whales and pings echo away through the sea. Deep down, bolts let go and the hull hums.
+- Goblins talk gibberish, each in its own voice: they mutter, grunt at pumps and winches, yelp, panic, snore, complain on waking, and put a noise to each gesture. In a helmet it is tinny and under water it bubbles. Near the hunter they fall silent, but for their teeth.
 - Of three simulated dives for each crew size (two, three, four), careful crews always got home; careless ones 2, 0 and 1 times;
   greedy ones that go to the bottom of the trench 1, 1 and 3; and ones that ignore the hunter 2, 0 and 1. They took 7 to 25 minutes.
   Octopuses made dives harder for all but the careful: before them, careless crews got home 9 times in 12.
@@ -147,7 +150,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   hold, wet lock, larder and crew loft. Outside, the sub has painted planks, a toothed bow, a shed for a tower, a mast with bunting, and lamps.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   cross to the wreck using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside, 180 to 200 at the wreck and in the trench; aboard the ship, about 100 to 170. A first visit downloads about 58 MB, some 19 of them the two sailing ships, and later ones almost
+- On this computer, uncapped, about 75 to 165 fps aboard (the hold is slowest) and 150 to 260 outside, 180 to 200 at the wreck and in the trench; aboard the ship, about 100 to 170. A first visit downloads about 58 MB, some 19 of them the two sailing ships, and later ones almost
   nothing; loading takes 3 to 4 seconds here besides the download.
   Everything is drawn once while loading, so no place stalls the first time it is seen.
 
@@ -242,14 +245,16 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
 - `src/client/fate.ts` is everything the page says about breath, death, defeat and coming home. `awards.ts` picks the jokes,
   `prompt.ts` says what E will do, and `guide.ts` gives the hints.
-- `src/client/audio.ts` works out every sound from changes in state. The server sends no sound events.
+- `src/client/audio.ts` works out every sound from changes in state. The server sends no sound events. `cast` plays one of the takes that `foley.ts` works out while loading, `puff` and `ring` are bare noise and tones, and `say` is a goblin.
+  `acoustics.ts` is echoes, and how clearly each room is heard from another (`clearness`); `gibberish.ts` is what goblins say and the throat that says it. A reach of 8 or more carries through walls. Sounds too faint to hear are never made.
+  While `seaward` is set, sounds are made out in the sea, and while `inHelmet` is, in one's own helmet. `chatting` in `face.ts` moves the jaw and starts the muttering.
 
 ## Known limits
 
 - Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest, and the simulated ones often leave the wreck with nothing.
 - Whoever boards the ship early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
-- Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
+- Nobody has listened to the sounds or the music. Only their level, pitch, tempo and freedom from errors were checked. `npm run listen` leaves files to play.
 - Divers do not see the sub lean from outside.
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
 - The hunter in the portholes is a flat outline worked out in the shader, not the model, so it only looks right from the side. If its pose or shape changes, change both.
@@ -265,14 +270,15 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
 - Goblins walk through each other, and small clutter does not block them.
 - Rooms live in memory. After a server restart, a returning crew gets a fresh, dry sub.
+- The two-player smoothness test with a delay can fail now and then in a full `npm run check`, when every core is busy. Run `node --test tests/two-players.test.ts` alone before believing it.
 - `shots` needs its Chrome flags on this computer; the reasons are beside each flag. Do not run
   it while Blender is baking: they share the graphics card, and frame rates mean nothing.
 
 ## Next
 
-Stage 15 in `PLAN.md`: sound, feel and speed. It is long, and has no clear point marked yet; the sound pass on its own would make a good first half.
+The second half of stage 15 in `PLAN.md`: weight on every action, settings for keys, field of view and camera sway, then loading time, frame rate and long sessions. The stage ends with a full four-player simulated dive at 60 fps without errors.
 
-The race, the new goblins and the finished deep are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep and the new sounds are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

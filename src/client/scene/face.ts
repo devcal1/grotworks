@@ -34,6 +34,9 @@ export interface Feeling {
   startled: number;
 }
 
+/** Is a goblin talking to itself, and how much? The sound of it goes by this too. */
+export const chatting = (time: number, seed: number) => Math.max(0, Math.sin(time * 0.47 + seed * 1.9) - 0.72) * 3.5;
+
 /** Brows, jaw and the corners of the mouth. The eyes, lids and ears are goblin.ts's. Runs after every clip is laid. */
 export class Face {
   private readonly now: Shape = { ...SHAPES.calm };
@@ -83,7 +86,6 @@ export class Face {
     if (is.dead) return 0;
     if (is.asleep) return 0.07 + 0.06 * Math.sin(time * 1.96);
     if (is.fear > 0.5) return Math.abs(Math.sin(time * 31)) * 0.045 * is.fear;
-    const talking = Math.max(0, Math.sin(time * 0.47 + this.seed * 1.9) - 0.72) * 3.5;
-    return talking * Math.max(0, Math.sin(time * 14) * Math.sin(time * 5.3 + 1)) * 0.11;
+    return chatting(time, this.seed) * Math.max(0, Math.sin(time * 14) * Math.sin(time * 5.3 + 1)) * 0.11;
   }
 }

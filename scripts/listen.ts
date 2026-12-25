@@ -1,0 +1,179 @@
+/**
+ * Records the game's sounds, a scene at a time, and measures them, since nobody here can listen.
+ * Usage: npm run listen -- [output folder] [--only=name,name]
+ * Leaves a WAV of each scene, to be played, and prints its loudness, its peak, where its middle pitch
+ * lies, and how many short sounds overlapped. Needs Chrome, but no window and no graphics card.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import puppeteer from 'puppeteer-core';
+import { createServer } from 'vite';
+
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const out = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'shots/sounds');
+mkdirSync(out, { recursive: true });
+
+/** Runs in the browser. Everything it needs, it imports there. */
+const record = async (name: string): Promise<{ samples: string; rate: number; crowd: number }> => {
+  const load = (path: string) => import(/* @vite-ignore */ path);
+  const [{ Sound }, { World }, { SUB }] = await Promise.all(['/src/client/audio.ts', '/src/sim/world.ts', '/src/sim/level.ts'].map(load));
+  const world = new World();
+  const crew = [0, 1, 2, 3].map(() => world.addPlayer());
+  const sub = structuredClone(world.sub());
+  sub.trip.phase = 'dive';
+  const [self, a, b, c] = crew.map((p) => ({ ...structuredClone(p), awake: true, grounded: true }));
+  const room = (of: string) => SUB.rooms.find((r: { name: string }) => r.name === of);
+  const stand = (p: typeof self, of: string, dx = 0, z = 0) => Object.assign(p, { x: (room(of).x0 + room(of).x1) / 2 + dx, y: room(of).floor, z, vx: 0, vy: 0, vz: 0 });
+  stand(self, 'helm');
+  for (const [i, p] of [a, b, c].entries()) stand(p, 'loft', i);
+  const seen = { under: false, abroad: false, breaths: [] as object[] };
+  let others = [a, b, c];
+  const sound = new Sound();
+  sound.tunes = 0;
+  const depth = (of: string, deep: number) => { sub.levels[SUB.rooms.indexOf(room(of))] = room(of).floor + deep; };
+  const steam = (t: number) => Object.assign(sub.craft, { running: true, fire: 0.75, throttle: 1, turns: t * 1.7, vx: 4 });
+  const walk = (p: typeof self, t: number) => Object.assign(p, { x: p.x, vx: 3.2 * Math.sign(Math.sin(t)), grounded: true });
+  const call = (kind: string, mood: string) => (t: number) => {
+    Object.assign(sub.hunter, { mood, x: sub.craft.x + 18, y: sub.craft.y, z: sub.craft.z + 10, call: { ...sub.hunter.call, kind, id: t > 0.6 ? 2 : 1 } });
+  };
+  const signs = (sign: number) => (t: number) => {
+    const turn = Math.floor(t / 1.6);
+    for (const [i, p] of [a, b, c].entries()) Object.assign(stand(p, 'helm', 0.5 + i * 0.4, 0.6), turn === i ? { sign, signing: 60 } : { sign: 0, signing: 0 });
+  };
+  const leak = (id: number, of: string, size: number) => ({ id, room: SUB.rooms.indexOf(room(of)), size, fixed: 0, x: room(of).x0 + 1.5, y: room(of).floor + 1.2, z: 2, yaw: 0, tilt: 0 });
+  const scenes: Record<string, (t: number) => void> = {
+    still: () => {},
+    'engine-beside': (t) => { stand(self, 'engine', 1); steam(t); },
+    'engine-from-helm': (t) => steam(t),
+    'engine-hatches-shut': (t) => { steam(t); sub.open = sub.open.map(() => false); },
+    walking: (t) => walk(self, t),
+    wading: (t) => { depth('helm', 0.35); walk(self, t); },
+    hammering: () => { Object.assign(stand(a, 'helm', 0.8), { task: 'hammer' }); },
+    'pump-wet': (t) => { stand(self, 'hold'); Object.assign(sub.pumps[0], { on: true, flow: 0.8 }); sub.cranks[0] = t * 0.9; },
+    'pump-dry': (t) => { stand(self, 'hold'); Object.assign(sub.pumps[0], { on: true, flow: 0 }); sub.cranks[0] = t * 0.9; },
+    dripping: () => { depth('helm', 0.1); sub.leaks = [leak(1, 'helm', 0.08)]; },
+    jet: () => { sub.leaks = [leak(1, 'helm', 0.9)]; },
+    hatches: (t) => { stand(self, 'hold', 1); sub.open = sub.open.map((_: boolean, i: number) => i > 0 || Math.floor(t / 1.5) % 2 === 0); },
+    waving: signs(1), pointing: signs(2), cheering: signs(3), hushing: signs(4), taunting: signs(5),
+    dying: (t) => { for (const [i, p] of [a, b, c].entries()) Object.assign(stand(p, 'helm', 0.6), { dead: t > 0.5 + i * 1.5 ? 'choked' : null }); },
+    floored: (t) => { for (const [i, p] of [a, b, c].entries()) Object.assign(stand(p, 'helm', 0.6), { down: t > 0.5 + i * 1.2 ? 20 : 0 }); },
+    hauling: () => { for (const p of [a, b]) Object.assign(stand(p, 'helm', 0.6), { task: 'station', at: { kind: 'pump', index: 0 } }); },
+    sleeping: () => { Object.assign(stand(a, 'helm', 0.6), { awake: false }); },
+    'call-curious': call('curious', 'curious'), 'call-hunting': call('hunting', 'hunting'), 'call-losing': call('losing', 'losing'),
+    'call-charge': call('charge', 'hunting'), 'call-stalking': call('stalking', 'stalking'), 'call-lunge': call('lunge', 'stalking'),
+    ping: (t) => { if (t > 0.4) sub.craft.ping = { id: 1, age: 0, x: 0, y: 0, z: 0, echoes: [30, 45, 80], shape: null }; },
+    rammed: (t) => { sub.craft.jolt = { id: t > 0.5 ? 1 : 0, x: 6, y: 0, z: 2, hard: 2 }; },
+    strained: () => { sub.craft.strain = 0.9; },
+    outside: () => { Object.assign(self, { out: true, suit: 0, grounded: false }); Object.assign(seen, { abroad: true, breaths: Math.random() < 0.012 ? [{ id: self.id, way: Math.random() < 0.5 ? 'in' : 'out' }] : [] }); },
+    music: () => { sound.tunes = 0.7; },
+    'music-and-engine': (t) => { sound.tunes = 0.7; steam(t); },
+    everything: (t) => {
+      sound.tunes = 0.7;
+      steam(t);
+      for (const name of ['helm', 'hold', 'engine', 'lock']) depth(name, 0.5);
+      sub.leaks = ['helm', 'hold', 'engine', 'lock', 'stores', 'loft'].map((of, i) => leak(i + 1, of, 0.3 + i * 0.1));
+      Object.assign(stand(a, 'helm', 0.7), { task: 'hammer' });
+      Object.assign(stand(b, 'hold', 0.7), { task: 'station', at: { kind: 'pump', index: 0 } });
+      Object.assign(sub.pumps[0], { on: true, flow: 0.8 });
+      sub.cranks[0] = t;
+      walk(self, t);
+      Object.assign(stand(c, 'helm', -0.5), { sign: 1 + (Math.floor(t / 1.5) % 5), signing: 60 });
+      call(t > 3 ? 'charge' : 'hunting', 'hunting')(t);
+      sub.hunter.call.id = t > 3 ? 3 : 2;
+      sub.craft.jolt = { id: t > 5 ? 1 : 0, x: 6, y: 0, z: 2, hard: 2 };
+    },
+  };
+  if (name === '?') return { samples: Object.keys(scenes).join(), rate: 0, crowd: 0 };
+  const act = scenes[name]!;
+  // What was so before the ears opened is not news.
+  act(0);
+  sound.start();
+  const context = sound.context as AudioContext;
+  const tap = context.createScriptProcessor(4096, 2, 2);
+  const heard: Float32Array[] = [];
+  let going = false;
+  tap.onaudioprocess = (e) => { if (going) heard.push(e.inputBuffer.getChannelData(0).slice(), e.inputBuffer.getChannelData(1).slice()); };
+  sound.master.connect(tap).connect(context.destination);
+  await context.resume();
+  let [crowd, last] = [0, performance.now()];
+  const began = last + 700;
+  const seconds = 6;
+  await new Promise<void>((done) => {
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const t = Math.max(0, (now - began) / 1000);
+      going = now > began;
+      act(t);
+      sound.update(self, self, others, structuredClone(sub), 0, seen, (now - last) / 1000);
+      crowd = Math.max(crowd, sound.live);
+      last = now;
+      if (t > seconds) { clearInterval(timer); done(); }
+    }, 16);
+  });
+  const both = new Int16Array(heard.length * 4096);
+  for (let i = 0; i < heard.length; i += 2) for (let k = 0; k < 4096; k++) for (const s of [0, 1]) both[(i * 4096) + k * 2 + s] = Math.max(-1, Math.min(1, heard[i + s]![k]!)) * 32767;
+  const bytes = new Uint8Array(both.buffer);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  others = [];
+  return { samples: btoa(text), rate: context.sampleRate, crowd };
+};
+
+function wav(data: Buffer, rate: number): Buffer {
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22); head.writeUInt32LE(rate, 24);
+  head.writeUInt32LE(rate * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+}
+
+/** Loudness of the whole and of its loudest tenth of a second, its peak, and the pitch half its changes lie under, by counting them. */
+function measure(data: Buffer, rate: number) {
+  const s = new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.length));
+  const db = (x: number) => (20 * Math.log10(Math.max(x, 1e-6))).toFixed(1);
+  let [sum, peak, slope, full] = [0, 0, 0, 0];
+  const parts: number[] = [];
+  const part = Math.floor(rate / 10) * 2;
+  for (let i = 0; i < s.length; i++) {
+    const v = s[i]! / 32768;
+    sum += v * v;
+    peak = Math.max(peak, Math.abs(v));
+    if (Math.abs(v) > 0.999) full++;
+    if (i > 1) slope += (v - s[i - 2]! / 32768) ** 2;
+    parts[Math.floor(i / part)] = (parts[Math.floor(i / part)] ?? 0) + v * v;
+  }
+  return { loud: db(Math.sqrt(sum / s.length)), burst: db(Math.sqrt(Math.max(...parts) / part)), peak: db(peak), pitch: Math.round((Math.sqrt(slope / Math.max(sum, 1e-9)) * rate) / (2 * Math.PI)), clipped: full };
+}
+
+const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error', appType: 'custom' });
+await server.listen();
+const chrome = await puppeteer.launch({
+  executablePath: process.env.CHROME ?? '/usr/bin/google-chrome-stable', headless: true,
+  args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--password-store=basic'],
+});
+let failed = false;
+try {
+  const { port } = server.httpServer!.address() as { port: number };
+  const visit = async (name: string) => {
+    const page = await chrome.newPage();
+    page.on('pageerror', (e) => { failed = true; console.error(`${name}: ${e}`); });
+    await page.goto(`http://127.0.0.1:${port}/src/client/foley.ts`);
+    const got = await page.evaluate(record, name);
+    await page.close();
+    return got;
+  };
+  const names = (await visit('?')).samples.split(',').filter((n) => !only || only.includes(n));
+  console.log(`${'scene'.padEnd(22)}loudness  burst   peak  pitch  at once`);
+  // A few at a time, or they get in one another's way.
+  for (let i = 0; i < names.length; i += 9) await Promise.all(names.slice(i, i + 9).map(async (name) => {
+    const { samples, rate, crowd } = await visit(name);
+    const data = Buffer.from(samples, 'base64');
+    writeFileSync(join(out, `${name}.wav`), wav(data, rate));
+    const m = measure(data, rate);
+    console.log(`${name.padEnd(22)}${m.loud.padStart(8)}${m.burst.padStart(7)}${m.peak.padStart(7)}${String(m.pitch).padStart(7)}${String(crowd).padStart(9)}${m.clipped ? `  CLIPPED ${m.clipped}` : ''}`);
+  }));
+} finally {
+  await chrome.close();
+  await server.close();
+}
+process.exit(failed ? 1 : 0);
