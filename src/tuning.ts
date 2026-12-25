@@ -19,6 +19,12 @@ export const TUNING = {
     rejoinSeconds: 90,
     /** How long an empty room survives. */
     emptyRoomSeconds: 600,
+    /** Limits on abuse, well clear of real players: a browser sends about 30 messages a second. */
+    messagesPerSecond: 120,
+    messageBurst: 900,
+    /** How long a new connection has to say who it is. */
+    helloSeconds: 15,
+    mostConnections: 200,
   },
   crew: { max: 4 },
   goblin: {

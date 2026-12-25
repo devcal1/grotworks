@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 16: online.** Most of it is done; the final name is still to choose. Stage 15 is built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 16: online.** All built; only the final name is still to choose. Stage 15 is built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -540,7 +540,7 @@ Second half, built:
 
 #### [ ] Stage 16: Online
 
-*Mostly done early, on 2026-12-24: the game runs on Todd's Umbrel at a permanent address. See `HOSTING.md`. The final name is still to choose.*
+*Mostly done early, on 2026-12-24: the game runs on Todd's Umbrel at a permanent address, and restarts on failure. See `HOSTING.md`. The abuse limits were finished on 2026-12-25. The final name is still to choose.*
 
 - Ask Todd for the final name.
 - Compare small servers near the players, with current prices, and let Todd choose. Todd

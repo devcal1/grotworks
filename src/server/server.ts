@@ -59,7 +59,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   http.on('upgrade', (req, socket, head) => {
     if (req.url?.split('?')[0] === SOCKET_PATH) {
-      sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, crews, options, hostKey));
+      if (sockets.clients.size >= TUNING.net.mostConnections) return void socket.destroy();
+      sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, crews, options, hostKey, visitor(req)));
     } else if (!options.dev) {
       socket.destroy();
     }
@@ -112,17 +113,49 @@ const silent = new WeakSet<WebSocket>();
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, mostCrews = Infinity }: ServerOptions, hostKey: string): void {
+/**
+ * Whose connection this is, as Cloudflare tells it; undefined for anyone who did not come through the tunnel.
+ * One home has a whole /64 of IPv6 addresses, so only that half counts. Kept in memory only, never written down.
+ */
+export function visitor(req: Pick<IncomingMessage, 'headers'>): string | undefined {
+  const address = req.headers['cf-connecting-ip'];
+  if (typeof address !== 'string') return undefined;
+  if (!address.includes(':')) return address;
+  const [front = '', back] = address.toLowerCase().split('::');
+  const groups = front ? front.split(':') : [];
+  if (back !== undefined) {
+    const tail = back ? back.split(':') : [];
+    while (groups.length + tail.length < 8) groups.push('0');
+    groups.push(...tail);
+  }
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':');
+}
+
+function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, mostCrews = Infinity }: ServerOptions, hostKey: string, from?: string): void {
+  const { messagesPerSecond, messageBurst, helloSeconds } = TUNING.net;
   let crew: Crew | undefined;
   let seat: Exclude<ReturnType<Crew['join']>, string> | undefined;
+  /** Messages this connection may still send at once. A browser catching up after a stall sends a lot together. */
+  let allowance = messageBurst;
+  let lastHeard = performance.now();
+  const impatience = setTimeout(() => ws.terminate(), helloSeconds * 1000);
+
+  /** Nobody may hold more than a third of the crews, so that one stranger cannot lock everyone else out. */
+  const noRoom = () => crews.size >= mostCrews
+    || (from !== undefined && [...crews.values()].filter((c) => c.opener === from).length >= Math.ceil(mostCrews / 3));
 
   ws.on('pong', () => silent.delete(ws));
   ws.on('error', () => ws.terminate());
   ws.on('close', () => {
+    clearTimeout(impatience);
     if (crew && seat) crew.drop(seat, ws, performance.now());
   });
   ws.on('message', (data) => {
     silent.delete(ws);
+    const now = performance.now();
+    allowance = Math.min(messageBurst, allowance + (now - lastHeard) / 1000 * messagesPerSecond) - 1;
+    lastHeard = now;
+    if (allowance < 0) return ws.terminate();
     const message = readClientMessage(String(data));
     if (!message) return;
 
@@ -146,17 +179,17 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, most
     if (message.v !== PROTOCOL) return refuse('version');
 
     if (message.crew === undefined) {
-      if (crews.size >= mostCrews) return refuse('busy');
+      if (noRoom()) return refuse('busy');
       let code = makeCode();
       while (crews.has(code)) code = makeCode();
-      crew = new Crew(code, performance.now(), docked, record);
+      crew = new Crew(code, performance.now(), docked, record, from);
       crews.set(code, crew);
     } else {
       crew = crews.get(message.crew);
       // A returning crew outlives a server restart: the first one back reopens the room.
       if (!crew && message.token && isCode(message.crew)) {
-        if (crews.size >= mostCrews) return refuse('busy');
-        crew = new Crew(message.crew, performance.now(), docked, record);
+        if (noRoom()) return refuse('busy');
+        crew = new Crew(message.crew, performance.now(), docked, record, from);
         crews.set(message.crew, crew);
       }
       if (!crew) return refuse('no-crew');
@@ -164,6 +197,7 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, most
     const result = crew.join(ws, message);
     if (typeof result === 'string') return refuse(result);
     seat = result;
+    clearTimeout(impatience);
   });
 
   function refuse(why: Refusal) {

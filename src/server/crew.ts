@@ -28,10 +28,14 @@ export class Crew {
   private emptySince: number;
   private readonly recorder: Recorder | null;
 
+  /** Who opened it, if known. See `visitor` in server.ts. */
+  readonly opener: string | undefined;
+
   /** `record` is a folder to write its dives down in. */
-  constructor(code: string, now: number, docked = true, record?: string) {
+  constructor(code: string, now: number, docked = true, record?: string, opener?: string) {
     this.world = new World({ docked });
     this.code = code;
+    this.opener = opener;
     this.emptySince = now;
     this.recorder = record ? new Recorder(record, code) : null;
   }

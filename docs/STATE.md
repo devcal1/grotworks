@@ -282,15 +282,15 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
 - Goblins walk through each other, and small clutter does not block them.
 - Rooms live in memory. After a server restart, a returning crew gets a fresh, dry sub.
-- The two-player smoothness test with a delay can fail now and then in a full `npm run check`, when every core is busy. Run `node --test tests/two-players.test.ts` alone before believing it.
+- Tests with two real connections, in `tests/two-players.test.ts` and `tests/aboard.test.ts`, can fail in a full `npm run check`, when every core is busy. Run the file alone before believing it.
 - `shots` needs its Chrome flags on this computer; the reasons are beside each flag. Do not run
   it while Blender is baking: they share the graphics card, and frame rates mean nothing.
 
 ## Next
 
-Stage 16 in `PLAN.md`, Online, most of which is done. What is left is the final name, which is Todd's to choose. After it comes Part D.
+Stage 16 in `PLAN.md`, Online. What is left is the final name, which is Todd's to choose. After it comes Part D.
 
-The race, the new goblins, the finished deep, the new sounds, the settings and the feel are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel and the limits on abuse are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 
