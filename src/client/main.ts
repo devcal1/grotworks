@@ -218,7 +218,7 @@ async function run(): Promise<void> {
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0 }) : null;
+    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
     atMirror = target?.kind === 'mirror';
     prompt.show(target, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     const going = latest?.trip.going;

@@ -178,7 +178,7 @@ test('a diver the ship sails away from is lost', () => {
 
 test('nothing on deck is out of reach, and nobody dives from the rail without a suit', () => {
   const { w, crew: [p] } = overWreck(1);
-  const outlook = { trip: w.trip, craft: w.craft, pose: w.pose, sea: w.sea, id: p!.id, loose: w.loose, octopuses: [] };
+  const outlook = { trip: w.trip, craft: w.craft, pose: w.pose, sea: w.sea, id: p!.id, loose: w.loose, octopuses: [], fires: [], boxes: [] };
   const see = (x: number, z: number, look: { x: number; y: number; z: number }, suit = -1) => {
     at(p!, x, z);
     return findTarget(SHIP, [], { ...p!, suit, ...facing(p!, look, 0) }, outlook)?.kind;

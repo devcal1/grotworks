@@ -30,10 +30,12 @@ function aboard(level: SubLevel): (Notice & { room: number })[] {
   return [
     { room: 0, title: 'WHEEL', lines: [['E', 'take hold'], ['A D', 'steer'], ['W S', 'speed']], x: helm.x + 1.42, y: 1.5, z: -1.02, yaw: -EAST, post: -0.6 },
     { room: 0, title: 'LOOSE THINGS', lines: [['E', 'pick up'], ['click', 'throw'], 'Wood burns'], x: 4.26, y: 1.08, z: 1.1, yaw: EAST },
-    { room: 1, title: 'LEAKS', lines: [['E', 'hold to hammer'], 'until it stops'], x: -2.04, y: 1.45, z: -2.2, yaw: EAST },
+    { room: 1, title: 'LEAKS', lines: [['E', 'hold: stuff in rags'], 'Fetch what it wants', 'from the stores, then', ['E', 'hold to hammer']], x: -2.04, y: 1.45, z: -2.2, yaw: EAST, wide: 0.54, high: 0.44 },
     { room: 1, title: 'PUMP', lines: pump, x: upper.x, y: 1.62, z: upper.z + 0.42, yaw: Math.PI, post: 0.7 },
     { room: 1, title: 'WINCH', lines: ['A diver ties the rope', 'to some treasure', ['E', 'hold to wind it in']], x: 3.84, y: 1.5, z: winch.z - 0.68, yaw: -EAST },
     { room: 1, title: 'DO NOT', lines: [['E', 'hold: drops the haul'], 'and up she goes'], x: 3.84, y: 1.83, z: dump.z, yaw: -EAST, wide: 0.44, high: 0.28 },
+    { room: 1, title: 'SHORT OF PARTS?', lines: [['E', 'hold: break up the haul']], x: level.pen.x0 - 0.1, y: 0.5, z: (level.pen.z0 + level.pen.z1) / 2, yaw: -EAST, wide: 0.6, high: 0.22 },
+    { room: 4, title: 'PARTS', lines: ['Split wood: a plank', 'Torn iron: a plate', 'Burnt box: some wire'], x: level.racks[1]!.x + 0.04, y: LOW + 1.8, z: level.racks[1]!.z, yaw: EAST, wide: 0.62, high: 0.38 },
     { room: 2, title: 'PUMP', lines: pump, x: -2.47, y: LOW + 1.78, z: lower.z, yaw: -EAST },
     { room: 2, title: 'ENGINE', lines: [['E', 'hold: start or stop'], 'Stopped is silent'], x: flywheel.x - 0.12, y: LOW + 1.76, z: 0, yaw: EAST, post: 0.4 },
     { room: 2, title: 'FIREBOX', lines: [['E', 'hold to shovel coal'], ['F', 'hold to rake it out']], x: firebox.x - 0.2, y: firebox.y + 1.1, z: firebox.z, yaw: EAST, post: 0.6 },

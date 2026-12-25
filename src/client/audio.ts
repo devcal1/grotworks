@@ -43,7 +43,7 @@ const SAID: Saying[] = ['hail', 'look', 'cheer', 'hush', 'taunt'];
 /** What each loose thing sounds like when it lands: the stuff, how small, and how loud. */
 const LANDS: Partial<Record<LooseKind, readonly [Stuff, number, number]>> = {
   cask: ['thump', 0.85, 1.4], crate: ['thump', 1.1, 1.3], keg: ['thump', 1.5, 1.1], box: ['knock', 1, 1], plank: ['knock', 1.3, 1], bucket: ['knock', 0.9, 0.9], buoy: ['thump', 1.8, 0.8],
-  bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], match: ['knock', 2.4, 0.3],
+  bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], match: ['knock', 2.4, 0.3], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
 };
 /** Short sounds at once, past which only the loud ones are let through. */
 const CROWD = 70;
@@ -623,6 +623,20 @@ export class Sound {
       if (what === 'blow') {
         this.cast(at, 'nail', 0.95);
         if (doer && Math.random() < 0.18) this.say(doer, 'heave', doer === self ? 0.16 : 0.26);
+      } else if (what === 'fit') {
+        // It goes home against the hull, with the whole boat behind it.
+        this.cast(at, open ? 'clang' : 'thump', 0.8, { rate: open ? 0.95 : 1.2 });
+        this.cast(at, 'creak', 0.3, { after: 0.08 });
+        if (doer) this.say(doer, 'heave', doer === self ? 0.2 : 0.3);
+      } else if (what === 'rag') {
+        this.cast(at, 'flop', 0.42, { rate: 0.85 + Math.random() * 0.35 });
+        if (Math.random() < 0.35) this.cast(at, 'splash', 0.18, { after: 0.04, rate: 1.6 });
+      } else if (what === 'hang') this.cast(at, index === 0 ? 'knock' : 'clink', 0.5, { rate: index === 1 ? 0.62 : 1.05 });
+      else if (what === 'smash') {
+        this.cast(at, 'crack', 0.95, { reach: 4 });
+        this.cast(at, 'thump', 0.8, { after: 0.05 });
+        this.cast(at, 'clang', 0.55, { after: 0.12, rate: 1.5 });
+        this.cast(at, 'coins', 0.4, { after: 0.25 });
       } else if (what === 'take') this.puff(at, { pitch: 520, to: 900, loud: 0.22, long: 0.09 });
       else if (what === 'let') {
         this.puff(at, { pitch: 500, to: 1500, loud: 0.35, long: 0.16, q: 0.8 });

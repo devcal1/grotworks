@@ -128,6 +128,31 @@ export const TUNING = {
     /** Seconds of hammering for the smallest and the largest leak. */
     seconds: [3, 9],
   },
+  parts: {
+    /** Planks, iron plates and copper coils in the rack when she sails. */
+    racks: [8, 8, 3],
+    /** How many more of each there can ever be lying about, out of crates and broken salvage. */
+    spare: [7, 6, 4],
+    /** Share of leaks that are sprung iron, and want a plate. */
+    iron: 0.4,
+    /** The sub's leaks take this many times longer to open up, since mending them means a walk. */
+    slower: 2,
+    rags: {
+      /** Seconds to stuff a leak, seconds until the rags are out again, and how much of the water they stop. */
+      seconds: 2.2,
+      lasts: 34,
+      stops: 0.75,
+      /** How fast a stuffed leak still grows, and the size at which it spits them back. */
+      grows: 0.5,
+      tooBig: 0.7,
+    },
+    /** Seconds to break up a piece of salvage, how many parts a heavy one makes, and how loud it is. */
+    breakSeconds: 3.5,
+    heavy: 3,
+    noise: 0.5,
+    /** Planks, plates and coils in a crate of fittings. */
+    crate: [3, 2, 1],
+  },
   hatch: {
     /** Seconds of heaving, plus more for each metre the water stands higher on one side. */
     seconds: 0.55,
@@ -760,7 +785,7 @@ export const TUNING = {
   power: {
     /** What the dynamo makes with the engine idling over a good fire, and how much of that full throttle takes. */
     /** How often leaks open on a dive, now that they are not the only trouble. */
-    leaks: 0.85,
+    leaks: 0.6,
     idle: 3.7,
     pull: 1.3,
     /** What each circuit takes: lamps, sonar, scrubber, pump motor. Never let them all fit in `idle`. */

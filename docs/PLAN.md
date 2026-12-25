@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 18: fetched parts**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 17 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 19: crew codes, earnings and the sub's upgrades**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 18 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -58,6 +58,12 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Power and fire belong to the sub only**, not to the race. Added at stage 17, with the next three.
 - **Wiring wears out by itself**, now and then while all is calm: a box crackles for 16 seconds and then shorts.
   Switching its circuit off settles it. Without this most dives never saw a fire.
+- **Parts belong to the sub only.** Aboard the race's ship a leak is still only held at with E. Added at stage 18, with the next four.
+- **The rack** holds 8 planks, 8 iron plates and 3 coils of wire. Two leaks in five are torn iron. Leaks grow half as fast as before,
+  since each now takes a trip to the lowest deck, and wet boxes fail a little less.
+- **Rags** stop three quarters of a leak and work loose in about 34 seconds. Past seven tenths of its full size a leak spits them out. They make no noise.
+- **Breaking up salvage** takes the cheapest piece aboard and makes whatever is wanted most: one part, or three from a heavy piece.
+- **Two crates of fittings** at the wreck each spill three planks, two plates and a coil into the hold.
 - **Recharging at the wreck means running the engine**, which makes noise. The jars last about six minutes of one circuit.
 - **Fires are gentler on small crews**, as leaks are, and leaks come a little slower than before fire was added.
 - **After a wipe** the crew can retry the same mission, with its salvage reset.
@@ -563,7 +569,7 @@ Each is its own stage, built with finished art and checked by simulated dives. T
 be revisited after the playtest; each gets a detailed plan when it starts.
 
 - [x] **17. Power and fire.** Detailed plan below.
-- [ ] **18. Fetched parts.** Find the damage, fetch the right part, fit it. Parts are finite.
+- [x] **18. Fetched parts.** Detailed plan below.
 - [ ] **19. Crew codes, earnings and the sub's upgrades.** A small repair bill after a wipe.
 - [ ] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers.
 - [ ] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
@@ -601,6 +607,37 @@ One goblin too few, and one switch too many. The crew has to choose what runs, a
 
 **Done when** simulated careful crews still come home, careless ones lose dives to fire as well as water, and
 the board, a short, a fire and a smoky room all look and sound right in pictures and recordings.
+
+`/clear`
+
+#### [x] Stage 18: Fetched parts
+
+Seeing the leak is no longer enough. Somebody has to know what it wants, run for it, and get back before
+the room does not need mending any more. And there are only so many.
+
+**Damage wants the right part**
+- Split planking wants a plank. A sprung iron seam wants an iron plate. A burnt-out box wants a copper coil.
+  Each looks different from across the room, so a crew can shout for the right one.
+- Fitting it is one touch, and then it is hammered home as before, two goblins twice as fast.
+- With nothing to fit, bare hands stuff a leak with rags. That slows it for half a minute, unless it is already too big.
+
+**Parts are finite**
+- They hang in a rack in the stores, on the lowest deck, where water goes first. What is left can be seen and counted.
+- One goblin carries one part. They can be put down anywhere, thrown, handed on by leaving them, and put back.
+  Planks lying about will do, but they also burn.
+- When they run out, salvage is broken up at the pen for whatever is wanted most: the cheapest piece first, a heavy one for three parts.
+  So a crew can spend its haul to stay afloat.
+- A crate of fittings lies on the shelf and another down the trench. Sent up, it spills its parts into the hold.
+
+The race keeps its hammers: aboard the ship a leak is still only held at with E.
+
+**How it is built**
+1. Simulation: `parts.ts`, another `Repair` in `repair.ts`, the rack in `level.ts`, targets, tests.
+2. Simulated crews fetch, stuff, fit and break up salvage; balance with `npm run dives`.
+3. The rack, plates and coils, torn iron, rags, prompts, hints, notices, sounds and recordings; pictures to check them.
+
+**Done when** simulated careful crews still come home about as often as before, the rack runs low on a bad dive, and each kind of
+damage and part can be told apart in pictures.
 
 `/clear`
 

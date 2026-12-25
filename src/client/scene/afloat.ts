@@ -5,12 +5,13 @@ import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
 import { heldBefore } from './hands.ts';
+import { coil, plate } from './parts.ts';
 import { Glow } from './seamarks.ts';
 import { carry } from './sight.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 /** How each kind sits in the arms, turned from how it stands. */
-const HELD: Partial<Record<LooseKind, [number, number, number]>> = { buoy: [1.35, 0, 0], pan: [0.5, 0, 0], plank: [0, Math.PI / 2, 0], fish: [0.4, 0.6, 0], harpoon: [0, Math.PI / 2 - 0.25, 0.1], bottle: [0.3, 0, 0] };
+const HELD: Partial<Record<LooseKind, [number, number, number]>> = { buoy: [1.35, 0, 0], pan: [0.5, 0, 0], plank: [0, Math.PI / 2, 0], fish: [0.4, 0.6, 0], plate: [1.05, 0, 0], coil: [0.35, 0, 0.5], harpoon: [0, Math.PI / 2 - 0.25, 0.1], bottle: [0.3, 0, 0] };
 /** Extra size for models made for something else. */
 const SIZE: Partial<Record<LooseKind, number>> = { cask: 0.8, crate: 0.72 };
 
@@ -102,7 +103,7 @@ export class Afloat {
 }
 
 /** The things simple enough to build here, all standing on y = 0. */
-function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match', THREE.BufferGeometry> {
+function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match' | 'plate' | 'coil', THREE.BufferGeometry> {
   const m = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const ball = (r: number, x = 1, y = 1, z = 1) => new THREE.SphereGeometry(r, 18, 12).scale(x, y, z);
   const build = (seed: number, draw: (t: Timber) => void) => {
@@ -111,6 +112,8 @@ function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 's
     return t.geometry();
   };
   return {
+    plate: build(311, plate),
+    coil: build(312, coil),
     plank: build(301, (t) => {
       t.block([-0.5, 0, -0.09], [0.5, 0.05, 0.09], '#8d7050');
       for (const x of [-0.42, 0.42]) t.shape(ball(0.014), m(x, 0.05, 0.03), '#3a3840', IRON, 0.7);

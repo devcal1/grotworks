@@ -1,6 +1,7 @@
 import { BEATS } from './levers.ts';
 import type { Level } from '../../sim/level.ts';
 import { BURNT, type Loose } from '../../sim/loose.ts';
+import { isPart } from '../../sim/parts.ts';
 import { waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import type { Act } from './acts.ts';
@@ -28,6 +29,8 @@ export interface Beat {
     | 'zap' | 'main' | 'flip'
     /** A fire taking hold, one going out, a sack brought down on one, a bucket filled, and one thrown. */
     | 'flare' | 'out' | 'beat' | 'fill' | 'douse'
+    /** A part put where it was wanted (open if it is iron), a fistful of rags shoved in, something hung in the rack or taken from it, and salvage broken up. */
+    | 'fit' | 'rag' | 'hang' | 'smash'
     /** What comes off wiring and flames all the time, for the eye alone. */
     | 'spark' | 'ember';
   at: Spot;
@@ -42,8 +45,15 @@ export interface Beat {
   open?: boolean;
 }
 
-interface Goer { grounded: boolean; fall: number; wet: boolean; down: boolean; jab: number; rung: number; part: number | null; sack: number | null }
+interface Goer { grounded: boolean; fall: number; wet: boolean; down: boolean; jab: number; rung: number; part: number | null; sack: number | null; stuff: number | null }
 interface Thing { x: number; y: number; z: number; vx: number; vy: number; vz: number; by: number; rest: number; full: boolean }
+
+/** Whoever is at something, or 0. */
+const nearest = (crew: Player[], at: Spot) => {
+  const away = (p: Player) => Math.hypot(p.x - at.x, p.z - at.z) + (p.dead || p.out ? 99 : Math.abs(p.y + 0.8 - at.y));
+  const p = [...crew].sort((a, b) => away(a) - away(b))[0];
+  return p && away(p) < 2.6 ? p.id : 0;
+};
 
 /**
  * Notices what has just happened, from nothing but how things stand each frame. The camera, the hands, the dust and
@@ -52,14 +62,14 @@ interface Thing { x: number; y: number; z: number; vx: number; vy: number; vz: n
 export class Beats {
   private readonly goers = new Map<number, Goer>();
   private things: Thing[] = [];
-  private was: { of: string; open: boolean[]; fire: number; leaks: Set<number>; jolt: number; cranks: number[]; wound: number; main: boolean; on: boolean[]; broken: boolean[]; fires: Map<number, Spot & { size: number }> } | null = null;
+  private was: { of: string; open: boolean[]; fire: number; leaks: Map<number, boolean>; rack: number[]; wired: boolean[]; stowed: number; jolt: number; cranks: number[]; wound: number; main: boolean; on: boolean[]; broken: boolean[]; fires: Map<number, Spot & { size: number }> } | null = null;
 
   step(sub: Sub, level: Level, crew: Player[], doing: (p: Player) => Act | null, dt: number): Beat[] {
     const beats: Beat[] = [];
     if (dt <= 0) return beats;
     const of = `${sub.dive} ${level.kind} ${sub.trip.phase === 'dock'}`;
     const jolt = sub.ship?.jolt ?? sub.craft.jolt;
-    const now = { of, open: [...sub.open], fire: sub.craft.fire, leaks: new Set(sub.leaks.map((l) => l.id)), jolt: jolt.id, cranks: sub.cranks.map((c) => Math.floor(c * 2)), wound: Math.floor(sub.trip.wound * 4), main: sub.grid.main, on: [...sub.grid.on], broken: sub.grid.boxes.map((b) => b.broken), fires: new Map(sub.fires.map((f) => [f.id, f])) };
+    const now = { of, open: [...sub.open], fire: sub.craft.fire, leaks: new Map(sub.leaks.map((l) => [l.id, !!l.needs])), rack: [...sub.rack], wired: sub.grid.boxes.map((b) => b.wired), stowed: sub.trip.stowed.length, jolt: jolt.id, cranks: sub.cranks.map((c) => Math.floor(c * 2)), wound: Math.floor(sub.trip.wound * 4), main: sub.grid.main, on: [...sub.grid.on], broken: sub.grid.boxes.map((b) => b.broken), fires: new Map(sub.fires.map((f) => [f.id, f])) };
     const { was } = this;
     this.was = now;
     // Another dive, or the other vessel: everything has moved, and nothing has happened.
@@ -79,11 +89,16 @@ export class Beats {
       }
       if (firebox && Math.abs(sub.craft.fire - was.fire) > 0.05) beats.push({ what: 'coal', at: firebox, hard: 1, who: worker('fire', 0), open: sub.craft.fire > was.fire });
       for (const l of sub.leaks) if (!was.leaks.has(l.id)) beats.push({ what: 'crack', at: l, yaw: l.yaw, hard: 1, who: 0 });
+      for (const l of sub.leaks) if (!l.needs && was.leaks.get(l.id)) beats.push({ what: 'fit', at: l, yaw: l.yaw, hard: 1, who: nearest(crew, l), open: l.iron });
       if (jolt.id && jolt.id !== was.jolt) beats.push({ what: 'jolt', at: jolt, hard: jolt.hard, who: 0 });
       for (const [i, half] of now.cranks.entries()) if (half !== was.cranks[i] && level.pumps[i]) beats.push({ what: 'crank', at: level.pumps[i], hard: half % 2 ? 1 : -1, who: worker('pump', i) });
       if (level.kind === 'sub') {
         const { board, junctions } = level;
         for (const [i, broken] of now.broken.entries()) if (broken && !was.broken[i]) beats.push({ what: 'zap', at: junctions[i]!, yaw: junctions[i]!.yaw, hard: 1, who: 0, index: i });
+        for (const [i, wired] of now.wired.entries()) if (wired && !was.wired[i]) beats.push({ what: 'fit', at: junctions[i]!, yaw: junctions[i]!.yaw, hard: 1, who: nearest(crew, junctions[i]!), open: true });
+        for (const [i, many] of now.rack.entries()) if (many !== was.rack[i]) beats.push({ what: 'hang', at: level.racks[i]!, hard: 1, who: nearest(crew, level.racks[i]!), index: i, open: many < was.rack[i]! });
+        // Going up in a hurry empties the hold too, but not like this.
+        if (now.stowed < was.stowed && !sub.craft.blown) beats.push({ what: 'smash', at: { x: level.pen.x0 + 0.1, y: level.pen.y1 + 0.1, z: (level.pen.z0 + level.pen.z1) / 2 }, hard: 1, who: worker('wreck', 0) });
         if (now.main !== was.main) beats.push({ what: 'main', at: board.main, hard: 1, who: worker('main', 0), open: !now.main });
         for (const [i, on] of now.on.entries()) if (on !== was.on[i]) beats.push({ what: 'flip', at: board.switches[i]!, hard: 1, who: worker('switch', i), index: i, open: !on });
         for (const [id, f] of now.fires) if (!was.fires.has(id)) beats.push({ what: 'flare', at: f, hard: 1, who: 0 });
@@ -93,17 +108,19 @@ export class Beats {
     }
     for (const p of crew) this.goer(p, sub, level, doing, dt, beats);
     for (const id of this.goers.keys()) if (!crew.some((p) => p.id === id)) this.goers.delete(id);
-    for (const [i, l] of sub.loose.entries()) this.thing(i, l, crew, dt, beats);
+    const stoked = !!was && was.of === of && sub.craft.fire > was.fire + 0.01;
+    for (const [i, l] of sub.loose.entries()) this.thing(i, l, crew, dt, beats, stoked);
     return beats;
   }
 
   private goer(p: Player, sub: Sub, level: Level, doing: (p: Player) => Act | null, dt: number, beats: Beat[]): void {
     const sacking = p.task === 'station' && p.at?.kind === 'blaze';
-    const act = p.task === 'hammer' || sacking ? doing(p) : null;
+    const stuffing = p.task === 'station' && p.at?.kind === 'leak';
+    const act = p.task === 'hammer' || sacking || stuffing ? doing(p) : null;
     const depth = p.out ? 3 : waterAt(level, sub, p.x, p.y, p.z) - p.y;
     const now: Goer = {
       grounded: p.grounded || p.ladder >= 0 || p.out || p.adrift || p.climbing > 0, fall: 0, wet: depth > 0.25,
-      down: p.down > 0, jab: p.jab, rung: p.ladder >= 0 ? Math.floor(p.y / RUNG) : NaN, part: act?.move === 'hammer' ? act.part ?? null : null, sack: sacking ? act?.part ?? null : null,
+      down: p.down > 0, jab: p.jab, rung: p.ladder >= 0 ? Math.floor(p.y / RUNG) : NaN, part: act?.move === 'hammer' ? act.part ?? null : null, sack: sacking ? act?.part ?? null : null, stuff: stuffing ? act?.part ?? null : null,
     };
     const was = this.goers.get(p.id);
     if (!now.grounded) now.fall = Math.max(was?.fall ?? 0, -p.vy);
@@ -120,6 +137,7 @@ export class Beats {
       const fire = sub.fires.find((f) => f.id === p.at?.index);
       if (fire) add('beat', 1, { x: fire.x, y: fire.y + 0.1 + fire.size * 0.3, z: fire.z });
     }
+    if (now.stuff !== null && was.stuff !== null && Math.floor(now.stuff) !== Math.floor(was.stuff)) add('rag', 1, act?.at ?? feet);
     // Past the moment it lands, however long the frame took to come.
     if (now.part !== null && was.part !== null && (now.part - LANDS + 1) % 1 < (now.part - was.part + 1) % 1 && dt < 0.4) {
       add('blow', 1, act?.at ?? feet);
@@ -127,7 +145,7 @@ export class Beats {
     }
   }
 
-  private thing(i: number, l: Loose, crew: Player[], dt: number, beats: Beat[]): void {
+  private thing(i: number, l: Loose, crew: Player[], dt: number, beats: Beat[], stoked: boolean): void {
     const was = this.things[i];
     const { x, y, z, by } = l;
     if (!was) {
@@ -146,7 +164,8 @@ export class Beats {
     if (by !== was.by) {
       if (by > 0) beats.push({ what: 'take', at: l, hard: 1, who: by, index: i });
       else if (by === 0) beats.push({ what: 'let', at: l, hard: Math.hypot(vx, vy, vz), who: Math.max(0, was.by), index: i });
-      else if (by === BURNT) beats.push({ what: 'burn', at: { x: was.x, y: was.y, z: was.z }, hard: 1, who: Math.max(0, was.by), index: i });
+      // A part that is gone may only have been fitted, or hung up again.
+      else if (by === BURNT && (stoked || !isPart(l.kind))) beats.push({ what: 'burn', at: { x: was.x, y: was.y, z: was.z }, hard: 1, who: Math.max(0, was.by), index: i });
       was.rest = 0.12;
     } else if (!by && was.rest <= 0 && before > 2 && before < 20 && struck > 2.2) {
       was.rest = 0.13;

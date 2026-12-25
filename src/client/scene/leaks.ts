@@ -10,6 +10,7 @@ import { HULL, type Mount, outOf } from '../../sim/hull.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
 import { noiseTexture } from './noise.ts';
+import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 /** Square to the hull, as a thing built facing +Z. */
 const leaning = (at: Mount) => new THREE.Euler(-at.tilt, at.yaw, 0, 'YXZ');
@@ -26,6 +27,86 @@ const amount = each('amount');
 const fall = each('fall');
 const size = each('size');
 const rise = each('rise');
+
+const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
+  new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
+/** Made the first time it is wanted, and shared from then on. */
+const once = <T>(make: () => T) => {
+  let made: T | undefined;
+  return () => made ??= make();
+};
+const bolt = (t: Timber, x: number, y: number, z: number, big = 1) => {
+  t.shape(new THREE.CylinderGeometry(0.03 * big, 0.034 * big, 0.012, 14), at(x, y, z, Math.PI / 2), '#3a3840', IRON, 0.5);
+  t.shape(new THREE.SphereGeometry(0.022 * big, 12, 8).scale(1, 1, 0.7), at(x, y, z + 0.008), '#8d8578', IRON, 0.7);
+};
+/** An old riveted plate in the planking, and the hole torn in it: iron turned out in petals, about the same size across as the split wood. */
+const TORN = once(() => {
+  // Clear of the planks, some of which stand out further than others.
+  const out = 0.045;
+  const sheet = new Timber(931);
+  // In four, round where it has gone.
+  sheet.block([-0.34, 0.12, -0.03], [0.34, 0.3, out + 0.022], '#4d4a50', IRON);
+  sheet.block([-0.34, -0.3, -0.03], [0.34, -0.12, out + 0.022], '#4a4348', IRON);
+  for (const s of [-1, 1]) sheet.block([s * 0.23 - 0.11, -0.13, -0.03], [s * 0.23 + 0.11, 0.13, out + 0.021], '#4d4549', IRON);
+  for (const x of [-0.3, -0.15, 0, 0.15, 0.3]) for (const y of [-0.26, 0.26]) bolt(sheet, x, y, out + 0.024, 0.6);
+  for (const x of [-0.3, 0.3]) for (const y of [-0.1, 0.1]) bolt(sheet, x, y, out + 0.024, 0.6);
+  // Rust that has run from it for years.
+  for (const [x, long] of [[-0.15, 0.16], [0.02, 0.2], [0.17, 0.12]] as const) sheet.block([x - 0.02, -0.29 - long, -0.03], [x + 0.02, -0.29, out - 0.012], '#6e3a1e', [0, 1, 1]);
+  const burst = new Timber(932);
+  burst.shape(new THREE.CircleGeometry(0.17, 20), at(0, 0, out + 0.026), '#050607', IRON, 0);
+  const petals = 9;
+  for (let i = 0; i < petals; i++) {
+    const a = (i / petals) * Math.PI * 2 + burst.random(-0.12, 0.12);
+    const long = burst.random(0.1, 0.19);
+    const petal = new THREE.ConeGeometry(0.062, long, 3).scale(1, 1, 0.2).translate(0, long / 2, 0);
+    // From the edge of the hole, curling out into the room.
+    const turn = new THREE.Matrix4().makeRotationZ(a).multiply(at(0, 0.135, out + 0.02, burst.random(0.6, 1.25)));
+    burst.shape(petal, turn, i % 3 ? '#77717a' : '#8a5a3c', IRON, 0.8);
+  }
+  burst.shape(new THREE.TorusGeometry(0.15, 0.016, 6, 22).scale(1, 0.94, 1), at(0, 0, out + 0.026), '#6d6870', IRON, 0.8);
+  return { sheet: sheet.geometry(), burst: burst.geometry() };
+});
+/** The new plate over it, and four bolts to go in one by one. */
+const PATCH = once(() => {
+  const plate = new Timber(933);
+  plate.block([-0.27, -0.27, 0.09], [0.27, 0.27, 0.118], '#5b5f68', IRON);
+  for (const s of [-1, 1]) {
+    plate.block([-0.27, s * 0.255 - 0.018, 0.02], [0.27, s * 0.255 + 0.018, 0.126], '#747983', IRON);
+    plate.block([s * 0.255 - 0.018, -0.27, 0.02], [s * 0.255 + 0.018, 0.27, 0.126], '#747983', IRON);
+  }
+  // Tar squeezed out all round, and dents.
+  plate.shape(new THREE.TorusGeometry(0.29, 0.035, 6, 4).rotateZ(Math.PI / 4).scale(1.18, 1.18, 0.7), at(0, 0, 0.05), '#141216', WOOD, 0.1);
+  for (const [x, y] of [[0.05, 0.08], [-0.09, -0.04], [0.02, -0.12]] as const) plate.shape(new THREE.CircleGeometry(0.035, 12), at(x, y, 0.1195), '#3d4048', IRON, 0.1);
+  const bolts = [[-0.19, 0.19], [0.19, -0.19], [0.19, 0.19], [-0.19, -0.19]] as const;
+  return [plate.geometry(), ...bolts.map(([x, y], i) => {
+    const t = new Timber(934 + i);
+    bolt(t, x, y, 0.127, 1.35);
+    return t.geometry();
+  })];
+});
+/** Shirts, sacking and somebody's trousers, wadded up. */
+const RAGS = once(() => {
+  const t = new Timber(940);
+  const cloth = ['#6e4038', '#8a7a58', '#4a5650', '#5b5660', '#94825e', '#4f4036'];
+  for (let i = 0; i < 9; i++) {
+    const ring = i ? (i < 5 ? 0.1 : 0.17) : 0;
+    const a = i * 1.62 + (i > 4 ? 0.8 : 0);
+    const lump = new THREE.SphereGeometry(1, 26, 18);
+    const p = lump.getAttribute('position');
+    // Gathered into folds, all running to where it has been shoved in.
+    for (let j = 0; j < p.count; j++) {
+      const [x, y, z] = [p.getX(j), p.getY(j), p.getZ(j)];
+      const fold = 1 + 0.13 * Math.sin(Math.atan2(y, x) * 7 + z * 3 + i * 2) + 0.09 * Math.sin(x * 8 + y * 5 + i) + 0.07 * Math.sin(y * 13 - z * 6 + i * 3);
+      p.setXYZ(j, x * fold * 0.13, y * fold * 0.1, z * fold * 0.085);
+    }
+    lump.computeVertexNormals();
+    t.shape(lump, at(Math.cos(a) * ring, Math.sin(a) * ring, 0.1 - ring * 0.25, t.random(-0.3, 0.3), t.random(-0.3, 0.3), t.random(0, 3)), cloth[i % cloth.length]!, [0, 1, 1], 0.12);
+  }
+  // A few ends hanging out, and a button.
+  for (let i = 0; i < 4; i++) t.beam(new THREE.Vector3(-0.12 + i * 0.085, -0.24 - (i % 2) * 0.05, 0.07), new THREE.Vector3(0.15 * (i - 1.5), -1, 0.12), new THREE.Vector3(0, 0.1, 1), [0.2, 0.012, 0.055], cloth[(i * 2) % cloth.length]!, { finish: [0, 1, 1], crooked: 0.02 });
+  t.shape(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), at(0.05, 0.04, 0.19, Math.PI / 2), '#c9a24a', BRASS, 0.5);
+  return t.geometry();
+});
 
 /** Every open leak and every mended one. */
 export class Leaks {
@@ -76,7 +157,7 @@ export class Leaks {
     for (const leak of leaks) {
       let breach = this.open.get(leak.id);
       if (!breach) {
-        breach = new Breach(leak, this.boardUp(leak), this.assets, this.painted, this.spray, this.dribble);
+        breach = new Breach(leak, this.boardUp(leak), this.level ? RAGS() : null, this.assets, this.painted, this.spray, this.dribble);
         this.open.set(leak.id, breach);
         this.group.add(breach.group);
         if (this.level) carry(this.level, breach.group, leak, 0.6, 0.6);
@@ -85,12 +166,21 @@ export class Leaks {
     }
   }
 
-  /** Crooked planks over a leak. The same leak always gets the same crookedness, on every screen. */
+  /** Crooked planks over a leak, or an iron plate and its bolts. The same leak always gets the same crookedness, on every screen. */
   private boardUp(at: Patch): THREE.Group {
     const group = new THREE.Group();
     group.position.set(at.x, at.y, at.z);
     group.rotation.copy(leaning(at));
     const luck = Math.abs(Math.sin(at.id * 12.9898) * 43758.5453) % 1;
+    if (at.iron) {
+      for (const g of PATCH()) {
+        const part = new THREE.Mesh(g, this.painted);
+        part.castShadow = part.receiveShadow = true;
+        group.add(part);
+      }
+      group.rotation.z += (luck - 0.5) * 0.5;
+      return group;
+    }
     for (const name of PLANKS) {
       const plank = new THREE.Mesh(this.assets.props.get(name)!, this.painted);
       plank.castShadow = plank.receiveShadow = true;
@@ -105,12 +195,14 @@ class Breach {
   readonly group = new THREE.Group();
   private readonly planks: THREE.Object3D;
   private readonly hole: THREE.Mesh;
+  private readonly rags: THREE.Mesh | null = null;
+  private loose = 0;
   private readonly streak: THREE.Mesh;
   private readonly spray: THREE.Mesh;
   private readonly gush: Gush = { speed: 0, amount: 0, fall: 1, size: 0, rise: 0 };
-  private readonly landed = PLANKS.map(() => 1);
+  private readonly landed = [1, 1, 1, 1, 1];
 
-  constructor(leak: Leak, planks: THREE.Object3D, assets: Assets, painted: THREE.Material, spray: THREE.Mesh, dribble: THREE.Mesh) {
+  constructor(leak: Leak, planks: THREE.Object3D, rags: THREE.BufferGeometry | null, assets: Assets, painted: THREE.Material, spray: THREE.Mesh, dribble: THREE.Mesh) {
     this.planks = planks;
     const inner = new THREE.Group();
     inner.position.set(leak.x, leak.y, leak.z);
@@ -119,8 +211,21 @@ class Breach {
     const level = new THREE.Group();
     level.position.copy(inner.position);
     level.rotation.y = leak.yaw;
-    this.hole = new THREE.Mesh(assets.props.get('breach')!, painted);
+    this.hole = new THREE.Mesh(leak.iron ? TORN().burst : assets.props.get('breach')!, painted);
     this.hole.rotation.z = leak.id * 2.4;
+    if (leak.iron) {
+      // The old plate it burst through, which stays the size it is.
+      const sheet = new THREE.Mesh(TORN().sheet, painted);
+      sheet.receiveShadow = true;
+      sheet.rotation.z = (leak.id % 5 - 2) * 0.05;
+      inner.add(sheet);
+    }
+    if (rags) {
+      this.rags = new THREE.Mesh(rags, painted);
+      this.rags.rotation.z = leak.id * 1.7;
+      this.rags.castShadow = true;
+      inner.add(this.rags);
+    }
     this.spray = spray.clone();
     this.spray.position.set(0, 0, 0.03);
     this.spray.renderOrder = 7;
@@ -135,8 +240,8 @@ class Breach {
 
   update(leak: Leak, surface: Surface, dt: number): void {
     const n = outOf(leak);
-    const held = 1 - leak.fixed * 0.85;
-    const jetting = THREE.MathUtils.smoothstep(leak.size, TUNING.leaks.jetAt * 0.45, TUNING.leaks.jetAt);
+    const held = (1 - leak.fixed * 0.85) * (1 - TUNING.parts.rags.stops * leak.rags);
+    const jetting = (leak.rags > 0.5 ? 0 : 1) * THREE.MathUtils.smoothstep(leak.size, TUNING.leaks.jetAt * 0.45, TUNING.leaks.jetAt);
     const { gush } = this;
     gush.size = leak.size;
     const speed = THREE.MathUtils.lerp(0.22, jetSpeed(leak.size), jetting) * held;
@@ -150,12 +255,30 @@ class Breach {
     this.spray.visible = this.streak.visible = !drowned;
     this.streak.scale.set(0.14 + leak.size * 0.3, gush.fall / Math.cos(leak.tilt), 1);
     this.hole.scale.setScalar(0.35 + leak.size * 0.85);
+    // It opens wider, and stays on top of its plate.
+    if (leak.iron) this.hole.scale.z = 1;
     // Planks are slapped on one by one as the hammering goes on.
+    const fitted = !!this.rags && !leak.needs;
     for (const [i, plank] of this.planks.children.entries()) {
-      const on = leak.fixed > [0.02, 0.36, 0.7][i]!;
+      // The plate goes on whole, and then a bolt at a time.
+      const on = (!i && fitted) || leak.fixed > (leak.iron ? [0, 0.12, 0.36, 0.6, 0.84] : [0.02, 0.36, 0.7])[i]!;
       plank.visible = on;
       this.landed[i] = on ? Math.max(0, this.landed[i]! - dt * 7) : 1;
       plank.position.z = this.landed[i]! * 0.35;
+      // Only held there until it has been hammered, with the water shoving at it.
+      if (!i && fitted) {
+        const free = 1 - THREE.MathUtils.smoothstep(leak.fixed, 0, 0.3);
+        plank.position.z += free * (0.035 + Math.sin(time.value * 23 + leak.id) * 0.008 * leak.size);
+        plank.rotation.x = free * 0.07;
+      }
+    }
+    if (this.rags) {
+      this.rags.visible = leak.rags > 0.02 && !fitted;
+      // Pushed further out as they work loose, and shuddering.
+      this.loose += dt * (6 + (1 - leak.rags) * 26);
+      const wide = (0.42 + leak.size * 0.75) * (0.45 + 0.55 * Math.sqrt(leak.rags));
+      this.rags.scale.set(wide, wide, wide * (0.8 + Math.sin(this.loose) * 0.05));
+      this.rags.position.z = 0.02 + (1 - leak.rags) * 0.05 + Math.sin(this.loose * 1.7) * 0.006;
     }
   }
 }

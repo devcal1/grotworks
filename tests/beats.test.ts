@@ -59,6 +59,26 @@ test('a new leak and a hatch are each noticed once', () => {
   assert.deepEqual(kinds(run(0.5)), ['slam']);
 });
 
+test('a part taken from the rack, one fitted and salvage broken up are each noticed once', () => {
+  const { w, run } = hold();
+  w.undersea.rack[1]!--;
+  assert.deepEqual(kinds(run(0.3)), ['hang']);
+  const leak = w.addLeak()!;
+  Object.assign(leak, { needs: 'plate', iron: true });
+  run(0.3);
+  // What was in somebody's arms goes into the hull, and not up in smoke.
+  const plate = w.loose.find((l) => l.kind === 'plate')!;
+  plate.by = 1;
+  run(0.2);
+  leak.needs = null;
+  plate.by = BURNT;
+  assert.deepEqual(kinds(run(0.3)), ['fit']);
+  w.voyage.is.stowed.push(0);
+  run(0.2);
+  w.voyage.wreck(0);
+  assert.deepEqual(kinds(run(0.3)), ['smash']);
+});
+
 test('a hammer comes down once in each swing, whatever the frame rate', () => {
   for (const dt of [1 / 144, 1 / 30, 1 / 7]) {
     const { w, p } = hold();

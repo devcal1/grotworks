@@ -23,6 +23,10 @@ export class Kick {
       // Down is a nod, and forward a shove.
       if (own) switch (what) {
         case 'blow': this.push({ nod: -0.42, lean: side * 0.12, shove: 0.12, hands: -0.1 }); break;
+        case 'fit': this.push({ nod: -0.3, shove: 0.5, hands: -0.4 }); break;
+        case 'rag': this.push({ nod: -0.12, shove: 0.22, lean: side * 0.06 }); break;
+        case 'hang': this.push({ nod: -0.12, shove: 0.16, hands: -0.2 }); break;
+        case 'smash': this.push({ nod: -1.0, lean: side * 0.4, dip: -0.4, hands: -0.6 }); break;
         case 'land': this.push({ nod: -0.09 * Math.min(hard, 7), dip: -0.27 * Math.min(hard, 7), hands: -0.36 * Math.min(hard, 7) }); break;
         case 'fell': this.push({ nod: 1.5, lean: side * 0.8, dip: -0.6 }); break;
         case 'splash': this.push({ nod: -0.25, dip: 0.3, hands: 0.6 }); break;

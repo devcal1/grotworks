@@ -22,6 +22,7 @@ import { type Assets, loadAssets } from './assets.ts';
 import { type Beat, Beats } from './beats.ts';
 import { Blazes } from './blazes.ts';
 import { Board, lampsAt } from './board.ts';
+import { Rack } from './parts.ts';
 import { Grit } from './grit.ts';
 import { Kick } from './kick.ts';
 import { Bubbles } from './bubbles.ts';
@@ -69,7 +70,7 @@ const FAR = { in: 60, out: 250, aloft: 900 };
 const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: SubLevel): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), dials: { ...DIALS }, ship: null,
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], dials: { ...DIALS }, ship: null,
 });
 
 /** How far through heaving a hatch anybody is. */
@@ -110,6 +111,7 @@ export class View {
   private readonly spares: Spares;
   private readonly works: Works;
   private readonly board: Board;
+  private readonly parts: Rack;
   readonly blazes: Blazes;
   /** The light of the sonar's glass, and the soft light that fills the rooms for whatever moves. */
   private readonly screen: THREE.PointLight;
@@ -247,6 +249,8 @@ export class View {
     this.afloat = new Afloat(assets, painted);
     this.works = new Works(level, assets, painted);
     this.board = new Board(level, assets, painted);
+    this.parts = new Rack(level, this.afloat.shapes, painted);
+    soak(this.parts.group, inside({ ...level.racks[0]!, x: level.racks[0]!.x + 0.3 }));
     this.pot = new Pot(painted);
     this.pegs = new Pegs(level, assets, painted);
     for (const o of [this.pot.group, this.pegs.group]) soak(o, inside(level.pegs[0]!));
@@ -274,8 +278,8 @@ export class View {
     const portholes = level.fittings.portholes.map((p) => new Porthole(p, giantOutline));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust();
-    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
-    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.board.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
+    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.parts.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.board.group, this.parts.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -486,6 +490,7 @@ export class View {
     }
     this.doings.update(given, this.vessel, (i, from) => (racing ? this.aloft.doors : this.hatches)[i]!.handle(from), time);
     this.beats = this.happened.step(given, this.vessel, everyone, (p) => this.doings.of(p), dt);
+    this.parts.update(sub, this.beats, time, dt);
     if (self && !this.watching && !this.primping) this.kick.feel(this.beats, self);
     this.kick.step(dt);
     this.fly(given, dt);

@@ -6,12 +6,15 @@ import { aboard, canLeave, DEEP, LOCK_STEPS, splash, WAIST } from './diving.ts';
 import { Fires, inSmoke } from './fire.ts';
 import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
 import { ASHORE } from './hull.ts';
+import { BURNT, carriedAt, type Loose } from './loose.ts';
 import { LOW, POT, SUB } from './level.ts';
 import { breathe, type Cause, used } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { BUTTON, STEP } from './movement.ts';
 import { type Octopus, octopusAt, Octopuses } from './octopus.ts';
 import { drowned, freshGrid, type Grid, live, mend, PUMP, SCRUBBER, short, SONAR, stepBoxes, stepPower } from './power.ts';
+import { cheapest, fullRack, makes, type Part, PARTS, scarcest } from './parts.ts';
+import { fetchToRepair } from './repair.ts';
 import { SALVAGE } from './salvage.ts';
 import { Sharks } from './sharks.ts';
 import type { Target } from './use.ts';
@@ -42,6 +45,9 @@ export class Diving implements Mission {
   director!: Director;
   grid!: Grid;
   fires!: Fires;
+  /** What is left in the rack of each kind of part. */
+  rack: number[] = fullRack();
+  readonly repair = fetchToRepair;
   /** Turn off to keep her circuits from shorting. For tests and pictures. */
   sparking = true;
   private prowler!: Prowler;
@@ -69,6 +75,7 @@ export class Diving implements Mission {
     this.director = new Director();
     this.grid = freshGrid();
     this.fires = new Fires(SUB, this.random);
+    this.rack = fullRack();
     this.deepest = this.knockRest = 0;
     this.nextFray = TUNING.power.frays[1]!;
     this.hands = null;
@@ -152,6 +159,7 @@ export class Diving implements Mission {
     const { heavy, shape } = SALVAGE[index]!;
     this.world.racket += TUNING.noise.thump * (heavy ? 2 : 1);
     if (shape === 'flask') this.tank = Math.min(1, this.tank + TUNING.salvage.flask);
+    if (shape === 'fittings') for (const [i, many] of TUNING.parts.crate.entries()) for (let n = 0; n < many; n++) this.make(PARTS[i]!);
   }
 
   /** The sub's own movement, what it runs into, and what the sea hears of it. */
@@ -253,13 +261,45 @@ export class Diving implements Mission {
     }
   }
 
+  /** One of a kind of part out of nowhere, or none if every one there could be is lying about. */
+  private unused(kind: Part): Loose | undefined {
+    return this.world.loose.find((l) => l.kind === kind && l.by === BURNT);
+  }
+
+  /** A new part, tumbling out onto the deck in front of the pen. None if there are as many about as there can be, since the rack needs the rest. */
+  private make(kind: Part): Loose | null {
+    const item = this.unused(kind);
+    if (!item || this.world.loose.filter((l) => l.kind === kind && l.by === BURNT).length <= this.rack[PARTS.indexOf(kind)]!) return null;
+    const { x0, y1, z0, z1 } = SUB.pen;
+    return Object.assign(item, { by: 0, still: false, full: false, afloat: false, thrown: 0, x: x0 - 0.4, y: y1, z: z0 + 0.3 + this.random() * (z1 - z0 - 0.6), vx: -0.5 - this.random(), vy: 0.6, vz: this.random() - 0.5 });
+  }
+
+  /** A part where it was wanted, or back in the rack. */
+  fit(player: Player, item: Loose, target: Target): void {
+    const { world } = this;
+    if (target.kind === 'rack') this.rack[target.index]!++;
+    else if (target.kind === 'fit') {
+      if (target.to === 'leak') Object.assign(world.leaks.find((l) => l.id === target.index)!, { needs: null });
+      else {
+        const { x, y, z } = SUB.junctions[target.index]!;
+        const box = this.grid.boxes[target.index]!;
+        // Not with the thing still spitting, nor under water.
+        if (box.wired || box.sparks > 0 || drowned(target.index, this.waterAt(x, y, z))) return;
+        box.wired = true;
+      }
+      world.did(player).fitted++;
+    } else return;
+    item.by = BURNT;
+  }
+
   /** What browsers are told of it all. */
-  powerSent(): { grid: Grid; fires: Fires['all']; smoke: number[] } {
+  powerSent(): { grid: Grid; fires: Fires['all']; smoke: number[]; rack: number[] } {
     const g = this.grid;
     return {
       grid: { ...g, on: [...g.on], charge: round(g.charge), made: round(g.made, 100), drawn: round(g.drawn, 100), boxes: g.boxes.map((b) => ({ ...b, fixed: round(b.fixed), damp: round(b.damp, 100), sparks: round(b.sparks, 100) })) },
       fires: this.fires.all.map((f) => ({ ...f, x: round(f.x, 100), y: round(f.y, 100), z: round(f.z, 100), size: round(f.size) })),
       smoke: this.fires.smoke.map((s) => round(s)),
+      rack: [...this.rack],
     };
   }
 
@@ -424,7 +464,39 @@ export class Diving implements Mission {
       this.world.spent.add(player.id);
       return this.world.rest(player);
     }
+    if (target.kind === 'rack') {
+      const kind = PARTS[target.index]!;
+      const item = this.rack[target.index]! > 0 && this.unused(kind);
+      this.world.rest(player);
+      this.world.spent.add(player.id);
+      if (!item) return;
+      this.rack[target.index]!--;
+      Object.assign(item, { by: player.id, full: false, still: false }, carriedAt(player, kind));
+      player.task = 'carry';
+      return;
+    }
     player.task = 'station';
+    if (target.kind === 'wreck') {
+      // What it makes is settled as it comes apart.
+      const { voyage, leaks, loose } = this.world;
+      const piece = cheapest(voyage.is.stowed);
+      if (piece < 0) return this.world.rest(player);
+      player.task = 'hammer';
+      this.world.bustle += TUNING.parts.noise;
+      player.work += STEP / TUNING.parts.breakSeconds;
+      if (player.work < 1) return;
+      voyage.wreck(piece);
+      this.world.did(player).wrecked++;
+      this.world.spent.add(player.id);
+      this.world.rest(player);
+      for (let n = 0; n < makes(SALVAGE[piece]!); n++) {
+        const item = this.make(scarcest({ rack: this.rack, loose, leaks, boxes: this.grid.boxes }));
+        if (n || !item) continue;
+        item.by = player.id;
+        player.task = 'carry';
+      }
+      return;
+    }
     if (target.kind === 'main') {
       // It drops at a touch, and has to be heaved back up.
       player.work += this.grid.main ? 1 : STEP / TUNING.power.resetSeconds;

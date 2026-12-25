@@ -18,6 +18,8 @@ export interface Junction {
   /** Burnt out until somebody mends it, and how far along that is, 0 to 1. */
   broken: boolean;
   fixed: number;
+  /** Has it a new coil in it, waiting to be wired up? */
+  wired: boolean;
   /** How near a live one is to shorting, 0 to 1. It crackles all the while. */
   damp: number;
   /** Worn through, and crackling by itself until it is switched off. */
@@ -44,7 +46,7 @@ export interface Grid {
 
 export const freshGrid = (): Grid => ({
   main: true, on: [true, true, true, false], charge: 1, made: 0, drawn: 0, trips: 0,
-  boxes: CIRCUITS.map(() => ({ broken: false, fixed: 0, damp: 0, frayed: false, sparks: 0 })),
+  boxes: CIRCUITS.map(() => ({ broken: false, fixed: 0, wired: false, damp: 0, frayed: false, sparks: 0 })),
 });
 
 /** Is this circuit doing its work? */
@@ -102,15 +104,15 @@ export function stepBoxes(g: Grid, { waterAt, leaks, fires }: Trouble): number[]
 }
 
 export function short(g: Grid, circuit: number): void {
-  Object.assign(g.boxes[circuit]!, { broken: true, fixed: 0, damp: 0, frayed: false, sparks: P.sparks } satisfies Junction);
+  Object.assign(g.boxes[circuit]!, { broken: true, fixed: 0, wired: false, damp: 0, frayed: false, sparks: P.sparks } satisfies Junction);
   g.charge *= 1 - P.spills;
   trip(g);
 }
 
-/** Work at a burnt-out box for some seconds. True once it is mended. */
+/** Work at a burnt-out box with a new coil in it for some seconds. True once it is mended. */
 export function mend(box: Junction, seconds: number): boolean {
   box.fixed += seconds / P.mendSeconds;
   if (box.fixed < 1) return false;
-  Object.assign(box, { broken: false, fixed: 0, damp: 0 });
+  Object.assign(box, { broken: false, fixed: 0, wired: false, damp: 0 });
   return true;
 }

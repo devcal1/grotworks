@@ -1,5 +1,5 @@
 /** Simulated goblins that walk, swim, hammer and pump through the same buttons as people. */
-import { aboard, MOUTH, type Place, toLocal, WAIST } from '../src/sim/diving.ts';
+import { aboard, canLeave, MOUTH, type Place, toLocal, WAIST } from '../src/sim/diving.ts';
 import { HULL } from '../src/sim/hull.ts';
 import { octopusAt } from '../src/sim/octopus.ts';
 import { LOW, MID, POT, SUB, TOP } from '../src/sim/level.ts';
@@ -9,6 +9,8 @@ import { type Craft, type Hands } from '../src/sim/craft.ts';
 import type { Leak } from '../src/sim/damage.ts';
 import { inSmoke } from '../src/sim/fire.ts';
 import { drowned, PUMP, SCRUBBER, SONAR } from '../src/sim/power.ts';
+import { cheapest, isPart, type Part, PARTS } from '../src/sim/parts.ts';
+import { takesRags } from '../src/sim/repair.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { CELL, facing, Paths, type Spot } from './paths.ts';
 
@@ -55,6 +57,8 @@ export class Crew {
   /** Seconds a goblin stands about before each new job, as people do, and the smallest leak it bothers with. */
   dither = 0;
   shrugs = 0;
+  /** Things that could not be got hold of, and when to try again. */
+  private readonly missed = new Map<number, number>();
   private readonly since = new Map<number, { key: string; at: number }>();
 
   constructor(size: number, habit: Habit, seed: number, docked = false) {
@@ -98,6 +102,11 @@ export class Crew {
   protected get waiting(): boolean {
     const p = this.world.players.get(this.fender);
     return !!p && !p.dead && (p.suit >= 0 || p.out);
+  }
+
+  /** Nobody gets out through the floor of a sub that is sitting on the bottom. */
+  protected get aground(): boolean {
+    return this.waiting && !canLeave(this.world.craft);
   }
 
   /** Send someone to deal with what has hold of the hull. Returns who it is, already given its job. */
@@ -190,7 +199,9 @@ export class Crew {
     // Blind and in the dark, nobody listens.
     const dark = !world.undersea.grid.main || !world.undersea.grid.on[SONAR];
     const wirer = sails ? this.electrician(hands.filter((p) => p !== pilot && p !== stoker && (p !== ears || dark)), this.hush || (still && !c.running)) : null;
-    const engineer = sails ? this.engineer(hands.filter((p) => p !== pilot && p !== stoker && p !== wirer?.who && (hands.length < 4 || p !== ears)), !this.hush && !still) : null;
+    // Nobody trims the boat or listens for echoes while a leak goes begging.
+    const begging = world.leaks.filter((l) => l.size > 0.2 && ![...this.jobs].some(([id, j]) => hands.some((p) => p.id === id) && j?.key.endsWith(`leak ${l.id}`))).length > 0;
+    const engineer = sails ? this.engineer(hands.filter((p) => p !== pilot && p !== stoker && p !== wirer?.who && (hands.length < 4 || p !== ears)), !this.hush && !still, begging) : null;
     for (const p of world.players.values()) {
       if (p === fender) continue;
       if (wirer && p === wirer.who) {
@@ -217,11 +228,13 @@ export class Crew {
 
   /** What the pilot would do with every control, knowing what the crew knows. */
   protected wish(): Hands & { ballast: number } {
+    if (this.aground) return { wheel: 0, throttle: 0, ballast: 1 };
     return this.hush ? { wheel: 0, throttle: 0, ballast: level(this.world.craft) } : { ...this.helm, ballast: depthWish(this.world.craft, this.stopping) };
   }
 
   /** Whoever looks after the fire and the ballast, if either wants it. */
-  protected engineer(free: Player[], going: boolean): { who: Player; job: Job } | null {
+  protected engineer(all: Player[], going: boolean, begging = false): { who: Player; job: Job } | null {
+    const free = all.filter((p) => !this.bearing(p));
     const c = this.world.craft;
     const who = free.at(-1);
     if (!who) return null;
@@ -233,6 +246,7 @@ export class Crew {
     // Once at it, fill the firebox properly, but not so that it roars.
     const stoking = this.jobs.get(who.id)?.key === 'fire';
     if (going && deep < TUNING.craft.douse && c.fire < (stoking ? 0.75 : 0.3)) return { who, job: { key: 'fire', x: SUB.firebox.x + 0.75, y: LOW, z: SUB.firebox.z, look: SUB.firebox } };
+    if (begging && !this.aground) return null;
     const off = Math.abs(this.trim - c.ballast);
     // The lever does not stay where it is put, so a climb or a dive means staying with it.
     this.trimming = off > 0.28 || Math.abs(this.trim) > (this.trimming ? 0.1 : 0.28);
@@ -253,7 +267,8 @@ export class Crew {
   }
 
   /** Somebody to the board, if it wants anything: the main first, then whatever stands wrong. */
-  protected electrician(free: Player[], resting: boolean): { who: Player; job: Job } | null {
+  protected electrician(all: Player[], resting: boolean): { who: Player; job: Job } | null {
+    const free = all.filter((p) => !this.bearing(p));
     const { grid } = this.world.undersea;
     const who = free.find((p) => this.jobs.get(p.id)?.key.startsWith('board')) ?? free.at(-1);
     if (!who) return null;
@@ -268,12 +283,45 @@ export class Crew {
     return at(`${wrong}`, SUB.board.switches[wrong]!, !grid.on[wrong]);
   }
 
+  /** What a goblin has in its arms, if it is a part that something aboard is waiting for. */
+  protected bearing(p: Player): Part | null {
+    const { world } = this;
+    const kind = world.loose.find((l) => l.by === p.id)?.kind;
+    if (!kind || !isPart(kind)) return null;
+    const wanted = world.leaks.some((l) => l.needs === kind) || (kind === 'coil' && world.undersea.grid.boxes.some((b) => b.broken && !b.wired));
+    return wanted ? kind : null;
+  }
+
+  /** Where to get a part from, and how far round that makes the trip: the rack, or something lying about, or the haul. */
+  private source(p: Player, part: Part, to: Spot): { job: Omit<Job, 'key'> & { key: string }; far: number } | null {
+    const { world } = this;
+    const i = PARTS.indexOf(part);
+    const rack = SUB.racks[i]!;
+    const places: (Spot & { key: string; look: Spot; extra: number })[] = [];
+    if (world.undersea.rack[i]! > 0) places.push({ key: 'fetch rack', x: rack.x + 0.75, y: LOW, z: Math.min(rack.z, 1.6), look: rack, extra: 0 });
+    for (const [n, l] of world.loose.entries()) {
+      if (l.kind !== part || l.by || (this.missed.get(n) ?? 0) > world.tick) continue;
+      if (world.waterAt(l.x, l.y, l.z) < l.y + 0.5) for (const near of paths.round(l)) if (l.y - near.y < 1.6) places.push({ key: `fetch ${n}`, ...near, look: { x: l.x, y: l.y + 0.05, z: l.z }, extra: l.afloat ? 7 : 4 });
+    }
+    const { pen } = SUB;
+    if (!places.length && cheapest(world.voyage.is.stowed) >= 0) places.push({ key: 'fetch pen', x: pen.x0 - 0.5, y: MID, z: (pen.z0 + pen.z1) / 2, look: { x: pen.x0 + 0.15, y: pen.y1, z: (pen.z0 + pen.z1) / 2 }, extra: 8 });
+    let best: ReturnType<Crew['source']> = null;
+    for (const { extra, ...place } of places) {
+      const [there, back] = [paths.steps(p, place), paths.steps(place, to)];
+      if (there >= 0 && back >= 0 && (!best || (there + back) * CELL + extra < best.far)) best = { job: place, far: (there + back) * CELL + extra };
+    }
+    return best;
+  }
+
   /** The most pressing leak this goblin could see to, or the pump. */
   protected chore(p: Player, taken: Map<string, number>): Job | null {
     const { world } = this;
     let best: Job | null = null;
     let bestCost = Infinity;
     if (!p.dead) {
+      const held = this.bearing(p);
+      /** Is somebody else already on the way with one? */
+      const coming = (part: Part, waiting: number) => [...world.players.values()].filter((q) => q !== p && !q.dead && this.bearing(q) === part).length >= waiting;
       for (const leak of world.leaks) {
         // While hiding, one hammer at most, and only for a leak that cannot wait.
         if (this.hush && (leak.size < 0.4 || taken.size)) continue;
@@ -282,6 +330,20 @@ export class Crew {
         for (const spot of besides(leak)) {
           const far = paths.steps(p, spot);
           if (far < 0) continue;
+          if (leak.needs && leak.needs !== held) {
+            if (held) continue;
+            // Somebody is seeing to it. Rags will help until they are back.
+            const fetched = (taken.get(key) ?? 0) > 0 || coming(leak.needs, world.leaks.filter((l) => l.needs === leak.needs).length);
+            const from = fetched ? null : this.source(p, leak.needs, spot);
+            if (from) {
+              const cost = from.far - leak.size * 8 - (this.jobs.get(p.id)?.key === `${from.job.key} for ${key}` ? 5 : 0);
+              if (cost < bestCost) [best, bestCost] = [{ ...from.job, key: `${from.job.key} for ${key}` }, cost];
+            } else if (takesRags(leak) && leak.rags < 0.4 && leak.size > 0.2 && !taken.has(`rags ${leak.id}`)) {
+              const cost = far * CELL + 2 - leak.size * 8;
+              if (cost < bestCost) [best, bestCost] = [{ key: `rags ${leak.id}`, ...spot, look: leak }, cost];
+            }
+            continue;
+          }
           // Whoever has started on one sees it through.
           const mine = this.jobs.get(p.id)?.key === key ? 5 : 0;
           const cost = far * CELL - leak.size * 8 + (taken.get(key) ?? 0) * 12 - mine;
@@ -302,6 +364,11 @@ export class Crew {
         const { x, y, z, yaw } = SUB.junctions[i]!;
         if (!b.broken || b.sparks || taken.has(`box ${i}`) || drowned(i, world.waterAt(x, y, z))) continue;
         const spot = { x: x + Math.sin(yaw) * 0.75, y: SUB.rooms[SUB.junctions[i]!.room]!.floor, z };
+        if (!b.wired && held !== 'coil') {
+          const from = held || coming('coil', 1) ? null : this.source(p, 'coil', spot);
+          if (from && from.far + 4 < bestCost) [best, bestCost] = [{ ...from.job, key: `${from.job.key} for box ${i}` }, from.far + 4];
+          continue;
+        }
         const cost = paths.steps(p, spot) * CELL + 4;
         if (cost >= 4 && cost < bestCost) [best, bestCost] = [{ key: `box ${i}`, ...spot, look: { x, y, z } }, cost];
       }
@@ -311,14 +378,17 @@ export class Crew {
       const own = wet[engine.room]!;
       const rest = Math.max(...wet.filter((_, i) => i !== engine.room));
       const choice = own > 1.5 && own >= rest && !taken.has('pump 1') ? 1 : Math.max(own, rest) > 1.5 && !taken.has('pump 0') ? 0 : own > 1.5 && !taken.has('pump 1') ? 1 : -1;
-      if (choice >= 0 && bestCost > 6 && !best?.key.startsWith('blaze')) best = choice ? { key: 'pump 1', x: engine.x - 0.7, y: LOW, z: engine.z, look: engine } : { key: 'pump 0', x: hold.x, y: MID, z: hold.z - 0.7, look: hold };
+      if (choice >= 0 && !held && bestCost > 6 && !/^blaze|^fetch.*leak/.test(best?.key ?? '')) best = choice ? { key: 'pump 1', x: engine.x - 0.7, y: LOW, z: engine.z, look: engine } : { key: 'pump 0', x: hold.x, y: MID, z: hold.z - 0.7, look: hold };
     }
-    if (best) taken.set(best.key, (taken.get(best.key) ?? 0) + 1);
+    const key = best?.key.split(' for ').at(-1);
+    if (key) taken.set(key, (taken.get(key) ?? 0) + 1);
     return best;
   }
 
   /** Is it still making up its mind about this? */
-  protected dithers(p: Player, key: string): boolean {
+  protected dithers(p: Player, job: string): boolean {
+    // Going for a part and coming back with it is all one errand.
+    const key = job.split(' for ').at(-1)!;
     const now = this.world.tick * STEP;
     const last = this.since.get(p.id);
     if (last?.key !== key) this.since.set(p.id, { key, at: now });
@@ -338,8 +408,11 @@ export class Crew {
     const still = { buttons: 0, yaw: p.yaw, pitch: 0 };
     if (p.out && !p.dead) return this.fight(p);
     if (!job || p.dead || p.lock) return still;
-    // Something picked up by mistake goes straight down again: nobody hammers with a duck in their arms.
-    if (this.world.loose.some((l) => l.by === p.id)) return { ...still, buttons: this.world.tick % 6 < 3 ? BUTTON.use : 0 };
+    // Something picked up by mistake goes straight down again: nobody hammers with a duck in their arms. Looking up, so that it goes nowhere else.
+    const held = this.world.loose.some((l) => l.by === p.id);
+    if (held && (!this.bearing(p) || !/^(leak|box|fetch)/.test(job.key))) return { ...still, pitch: 1.3, buttons: this.world.tick % 6 < 3 ? BUTTON.use : 0 };
+    // Got it. The next look round says where it goes.
+    if (held && !/^(leak|box)/.test(job.key)) return still;
     if (this.dither && this.dithers(p, job.key)) return still;
     if (p.post >= 0) {
       // Let go of the wrong post, or work the right one.
@@ -356,7 +429,12 @@ export class Crew {
       return { ...still, buttons };
     }
     if (job.want !== undefined && (job.want === this.world.undersea.grid.on[Number(job.key.slice(6))] || (paths.arrived(p, job) && this.world.tick % 6 > 2))) return paths.arrived(p, job) ? facing(p, job.look, 0) : still;
-    if (paths.arrived(p, job)) return facing(p, job.look, job.post !== undefined && this.world.tick % 6 < 3 ? 0 : BUTTON.use);
+    const piece = /^fetch (\d+)/.exec(job.key)?.[1];
+    if (piece && paths.arrived(p, job) && this.world.tick % 45 === 0) {
+      const l = this.world.loose[Number(piece)]!;
+      if (!l.by) this.missed.set(Number(piece), this.world.tick + 900);
+    }
+    if (paths.arrived(p, job)) return facing(p, job.look, (job.post !== undefined && this.world.tick % 6 < 3) || this.world.spent.has(p.id) ? 0 : BUTTON.use);
     return paths.toward(p, job, this.world.flooding());
   }
 }

@@ -1,4 +1,5 @@
 import { canLeave } from '../sim/diving.ts';
+import { PARTS } from '../sim/parts.ts';
 import { live } from '../sim/power.ts';
 import { JOBS } from '../sim/salvage.ts';
 import { WRECK } from '../sim/shallows.ts';
@@ -18,9 +19,11 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'smoke', words: 'Smoke hangs under the ceiling. Get down below it to breathe.', when: ({ smoke }, me) => !me.out && smoke.some((s) => s > 0.35) },
   { key: 'main', words: 'The main has fallen, and nothing has any current. The big red lever is on the gallery over the engine. Hold E to push it back up.', when: ({ grid }, me) => !me.out && !grid.main },
   { key: 'crackle', words: 'Something is crackling. One of the four wiring boxes is about to burn out. Switch it off at the board over the engine and it will settle.', when: ({ grid }, me) => !me.out && grid.boxes.some((b, i) => b.damp > 0.05 && live(grid, i)) },
-  { key: 'burnt box', words: 'A wiring box has burnt out, and what it feeds is dead. Find the box and hold E to mend it.', when: ({ grid }, me) => !me.out && grid.boxes.some((b) => b.broken) },
+  { key: 'burnt box', words: 'A wiring box has burnt out, and what it feeds is dead. Fetch a coil of wire from the rack in the stores, put it in the box and hold E to mend it.', when: ({ grid }, me) => !me.out && grid.boxes.some((b) => b.broken) },
+  { key: 'no parts', words: 'There is none left of something you need. Hold E at the pen in the hold to break up salvage for more. The cheapest piece goes first.', when: ({ rack, leaks, grid, trip }, me) => !me.out && trip.stowed.length > 0 && PARTS.some((part, i) => !rack[i] && (leaks.some((l) => l.needs === part) || (part === 'coil' && grid.boxes.some((b) => b.broken && !b.wired)))) },
   { key: 'jars', words: 'The jars are nearly flat. Run the engine to fill them, or switch something off at the board.', when: ({ grid }, me) => !me.out && grid.main && grid.charge < 0.2 && grid.made < grid.drawn },
-  { key: 'leak', words: 'Water is coming in. Find the leak and hammer it shut.', when: ({ leaks }) => leaks.length > 0 },
+  { key: 'leak', words: 'Water is coming in. Split wood wants a plank and torn iron a plate, from the rack in the stores on the lowest deck. Fit it, then hold E to hammer.', when: ({ leaks }) => leaks.length > 0 },
+  { key: 'rags', words: 'With empty hands, hold E at a leak to stuff it with rags. They slow it for half a minute, while somebody fetches the part.', when: ({ leaks }, me) => !me.out && leaks.some((l) => l.needs) },
   { key: 'pump', words: 'Water runs down to the lowest deck. The pumps in the hold and the engine room throw it back out.', when: ({ leaks, levels }, me) => !leaks.length && levels[3]! > -2.45 && !me.out },
   { key: 'job done', words: 'You have what you came for. Go up to the surface to get paid, or stay and get rich.', when: ({ trip }, me) => !me.out && !!JOBS[trip.job]?.done(trip.stowed) },
   { key: 'line', words: 'Something is tied to the rope. Somebody has to work the winch in the hold.', when: ({ trip }, me) => trip.rope.piece >= 0 && !me.out },

@@ -8,7 +8,7 @@ import type { MissionKind } from './dock.ts';
 import { groundAt as shelfAt, onWreck } from './shallows.ts';
 import { fromHalf, HALVES } from './wreck.ts';
 
-export type Shape = 'kettle' | 'lamp' | 'clock' | 'plates' | 'boot' | 'flask' | 'cup' | 'skull' | 'crown' | 'capstan' | 'figurehead' | 'cannon' | 'strongbox' | 'idol';
+export type Shape = 'kettle' | 'lamp' | 'clock' | 'plates' | 'boot' | 'flask' | 'cup' | 'skull' | 'crown' | 'capstan' | 'figurehead' | 'cannon' | 'strongbox' | 'idol' | 'fittings';
 
 export interface Kind {
   shape: Shape;
@@ -47,6 +47,9 @@ export const SALVAGE: Kind[] = [
   // The bottom, where nobody has been.
   { shape: 'crown', name: 'crown', worth: 95, x: 598, z: 166 },
   { shape: 'idol', name: 'smiling idol', worth: 220, heavy: true, x: 612, z: 167 },
+  // Parts to mend with, which spill out as it lands in the hold.
+  { shape: 'fittings', name: 'crate of fittings', worth: 4, x: 588, z: 127 },
+  { shape: 'fittings', name: 'crate of fittings', worth: 4, x: 584, z: 147 },
 ];
 
 /** Half the height each lies above the ground at, near enough. */

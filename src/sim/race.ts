@@ -12,6 +12,7 @@ import { type Arms, armed } from './gunnery.ts';
 import { type Cause, breathe } from './lungs.ts';
 import type { Loose } from './loose.ts';
 import type { Mission } from './mission.ts';
+import { holdToRepair } from './repair.ts';
 import { BUTTON, STEP } from './movement.ts';
 import { ride, type Sway } from './ocean.ts';
 import { type Haul, heelOf, type Rig, rigged, stepRig, windAt } from './sails.ts';
@@ -61,6 +62,7 @@ const SPAN = 1.75;
 const SILL = DECKS.top + BULWARK;
 
 export class Racing implements Mission {
+  readonly repair = holdToRepair;
   readonly is: Ship = afloat();
   private readonly world: World;
   /** Has the bell been rung? */

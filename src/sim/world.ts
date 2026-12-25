@@ -23,7 +23,7 @@ import { gnomesSent } from './gnomes.ts';
 import { armsSent } from './gunnery.ts';
 import type { Grid } from './power.ts';
 import { Racing, type Ship } from './race.ts';
-import { holdToRepair, type Repair } from './repair.ts';
+import { type Repair, takesRags } from './repair.ts';
 import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
 import { findTarget, type Outlook, type Target } from './use.ts';
 import { blankTally, type Result, type Tally, type Trip, Voyage } from './voyage.ts';
@@ -144,6 +144,8 @@ export interface Sub extends Flooding {
   grid: Grid;
   fires: Fire[];
   smoke: number[];
+  /** What is left in the rack of each kind of part. */
+  rack: number[];
   dials: Dials;
   /** The ship's own state, on a race. The sub's is then at rest. */
   ship: Ship | null;
@@ -232,7 +234,8 @@ export class World {
   private nextLeak: number;
   private leakId = 1;
   private readonly random: () => number;
-  private readonly repair: Repair;
+  /** How damage is mended, if not the mission's own way. For tests. */
+  private readonly mending: Repair | undefined;
   /** Steps before each goblin can be knocked over again. */
   private readonly mercy = new Map<number, number>();
   /** Goblins that must let go of E before they start another hatch. */
@@ -240,12 +243,12 @@ export class World {
   /** Who had the lamp key down last step. */
   private readonly lamps = new Set<number>();
 
-  constructor({ level = SUB, random = Math.random, luck = Math.random, repair = holdToRepair, docked = false }: WorldOptions = {}) {
+  constructor({ level = SUB, random = Math.random, luck = Math.random, repair, docked = false }: WorldOptions = {}) {
     this.docked = docked;
     this.nextLeak = docked ? TUNING.voyage.grace : TUNING.leaks.first;
     this.level = level;
     this.random = random;
-    this.repair = repair;
+    this.mending = repair;
     this.undersea = new Diving(this, random);
     this.racing = new Racing(this, random, luck);
     this.around = this.fit();
@@ -266,6 +269,10 @@ export class World {
 
   get mission(): Mission {
     return this.trip.mission === 'dive' ? this.undersea : this.racing;
+  }
+
+  private get repair(): Repair {
+    return this.mending ?? this.mission.repair;
   }
 
   /** Where the vessel is, and what is round her. */
@@ -340,7 +347,7 @@ export class World {
       ...this.undersea.powerSent(),
       dials: this.dials,
       ship: this.trip.mission === 'race' ? this.shipSent() : null,
-      leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
+      leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed), rags: round(l.rags, 100) })),
       loose: this.loose,
     };
   }
@@ -499,12 +506,17 @@ export class World {
       item.by = target.id;
       // Whatever E was doing for its new owner, it is not putting this down.
       this.spent.add(target.id);
-    } else Object.assign(item, { by: 0, still: false, vx: player.vx, vy: 0, vz: player.vz });
+    } else if (target?.kind === 'fit' || target?.kind === 'rack') {
+      this.mission.fit?.(player, item, target);
+      // Keep holding, and the hammering begins.
+      if (target.kind === 'fit') this.spent.delete(player.id);
+    } else if (target?.kind === 'wrong') player.task = 'carry';
+    else Object.assign(item, { by: 0, still: false, vx: player.vx, vy: 0, vz: player.vz });
   }
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, ...(this.trip.mission === 'dive' && { fires: this.undersea.fires.all, boxes: this.undersea.grid.boxes }) };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.trip.mission === 'dive' ? this.undersea.fires.all : [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -743,7 +755,9 @@ export class World {
   /** Spring a leak somewhere, or at a chosen panel spot. */
   addLeak(spot = findSpot(this.level, this.leaks, this.patches, this.random), by: Harm = 'wear'): Leak | null {
     if (!spot) return null;
-    const leak: Leak = { ...spot, id: this.leakId++, size: 0, fixed: 0 };
+    const leak: Leak = { ...spot, id: this.leakId++, size: 0, fixed: 0, needs: null, iron: false, rags: 0 };
+    leak.needs = this.repair.needs(this.random);
+    leak.iron = leak.needs === 'plate';
     this.leaks.push(leak);
     this.harm.set(leak.id, { room: leak.room, born: this.tick, ended: 0, tonnes: 0, by });
     return leak;
@@ -751,6 +765,7 @@ export class World {
 
   private stepLeaks(): void {
     const L = TUNING.leaks;
+    const R = TUNING.parts.rags;
     const wear = this.mission.wear();
     const leaking = this.leaking && !this.loss && wear;
     if (leaking) this.nextLeak -= STEP * TUNING.crewed.pace[this.crew() - 1]! * (1 + wear.strain * L.strained) * wear.pace * this.dials.leaks;
@@ -767,7 +782,8 @@ export class World {
     }
     for (const leak of this.leaks) {
       // Hammering at a leak also keeps it from getting worse.
-      if (leak.fixed === 0 || !this.workedOn.has(leak.id)) leak.size = Math.min(1, leak.size + STEP / L.growSeconds);
+      if (leak.fixed === 0 || !this.workedOn.has(leak.id)) leak.size = Math.min(1, leak.size + (STEP / L.growSeconds) * (this.level.kind === 'sub' ? (leak.rags > 0.3 ? R.grows : 1) / TUNING.parts.slower : 1));
+      if (leak.rags) leak.rags = takesRags(leak) ? Math.max(0, leak.rags - STEP / R.lasts) : 0;
     }
     this.workedOn.clear();
     for (let i = this.leaks.length - 1; i >= 0; i--) {
@@ -775,7 +791,7 @@ export class World {
       if (leak.fixed < 1) continue;
       this.leaks.splice(i, 1);
       this.harm.get(leak.id)!.ended = this.tick;
-      this.patches.push({ id: leak.id, x: round(leak.x), y: round(leak.y), z: round(leak.z), yaw: round(leak.yaw), tilt: round(leak.tilt) });
+      this.patches.push({ id: leak.id, x: round(leak.x), y: round(leak.y), z: round(leak.z), yaw: round(leak.yaw), tilt: round(leak.tilt), iron: leak.iron });
     }
   }
   private readonly workedOn = new Set<number>();
@@ -977,11 +993,16 @@ export class World {
       return;
     }
     if (target.kind === 'leak') {
-      this.bustle += TUNING.noise.hammer;
-      this.did(player).hammered += STEP;
-      this.repair.work(this.leaks.find((l) => l.id === target.id)!, STEP);
-      this.workedOn.add(target.id);
-      player.task = 'hammer';
+      const leak = this.leaks.find((l) => l.id === target.id)!;
+      const { needs } = leak;
+      if (!this.repair.work(leak, STEP)) return this.rest(player);
+      if (!needs) {
+        // Rags make no noise.
+        this.bustle += TUNING.noise.hammer;
+        this.did(player).hammered += STEP;
+        this.workedOn.add(target.id);
+      }
+      player.task = needs ? 'station' : 'hammer';
       player.work = 0;
       return;
     }

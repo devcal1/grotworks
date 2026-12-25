@@ -147,7 +147,9 @@ export class Paths {
       const want = costs.indexOf(Math.min(...costs));
       const goal = [level.ladders[ladder]!.y0, ...level.ladders[ladder]!.stops][want]!;
       if (p.grounded && goal < p.y - 0.15) return { yaw: face(level.ladders[ladder]!), pitch: 0, buttons: BUTTON.forward };
-      if (Math.abs(goal - p.y) > (want ? 0.15 : 0.005)) return { pitch: 0, yaw: Math.PI / 2, buttons: goal > p.y ? BUTTON.jump : BUTTON.crouch };
+      // Nobody afloat gets their feet right down to the deck.
+      const floats = isSwimming(p, waterAt(level, state, p.x, p.y, p.z));
+      if (Math.abs(goal - p.y) > (want ? 0.15 : floats ? 1.2 : 0.005)) return { pitch: 0, yaw: Math.PI / 2, buttons: goal > p.y ? BUTTON.jump : BUTTON.crouch };
     }
     let next: { x: number; z: number } = to;
     if (map[here]! > 1 || map[here] === -1) {

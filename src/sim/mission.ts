@@ -1,6 +1,7 @@
 import type { Pose, Waters } from './diving.ts';
 import type { Loose } from './loose.ts';
 import type { Cause } from './lungs.ts';
+import type { Repair } from './repair.ts';
 import type { Target } from './use.ts';
 import type { Slope } from './water.ts';
 import type { Harm, Player } from './world.ts';
@@ -37,8 +38,12 @@ export interface Mission {
   landed(index: number): void;
   /** E on something only this mission has. `raking` is F instead. */
   use(player: Player, target: Target, raking: boolean): void;
+  /** How its damage is mended. */
+  readonly repair: Repair;
   /** What a goblin carries, put into something only this mission has. False if it will not go. */
   feed?(player: Player, item: Loose, index: number): boolean;
+  /** A part fitted where it was wanted, or hung back in the rack. */
+  fit?(player: Player, item: Loose, target: Target): void;
   /** Hands on the controls at one of its posts. */
   man(player: Player, on: (bit: number) => number): void;
 }

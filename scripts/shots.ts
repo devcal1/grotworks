@@ -21,7 +21,7 @@ import { groundAt, MARKS, VOICES } from '../src/sim/seafloor.ts';
 import type { Shark } from '../src/sim/sharks.ts';
 import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
-import { LOW, POT, SUB } from '../src/sim/level.ts';
+import { LOW, POT, SUB, TOP } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
 import type { Gnomes } from '../src/sim/gnomes.ts';
 import type { Ship } from '../src/sim/race.ts';
@@ -36,6 +36,7 @@ import { heldAt, type Trip } from '../src/sim/voyage.ts';
 import { CLASSIC, type Guise } from '../src/sim/guise.ts';
 import type { Expression } from '../src/client/scene/face.ts';
 import { freshGrid, type Grid, type Junction } from '../src/sim/power.ts';
+import type { Part } from '../src/sim/parts.ts';
 import { LOOT } from '../src/sim/salvage.ts';
 import { WRECK } from '../src/sim/shallows.ts';
 
@@ -123,7 +124,11 @@ interface Tour extends Spot {
   rogue?: number;
   /** Which loose thing somebody carries, and who: -1 for the player. */
   holds?: [number, number];
-  leaks?: { panel: number; along: number; up: number; size: number; fixed?: number }[];
+  leaks?: { panel: number; along: number; up: number; size: number; fixed?: number; iron?: boolean; rags?: number; fitted?: boolean }[];
+  /** What is left in the parts rack. */
+  rack?: number[];
+  /** Leaks already mended: which panel and what with. */
+  mended?: { panel: number; along: number; up: number; iron: boolean }[];
   /** Goblins standing somewhere, looking somewhere, holding buttons. */
   crew?: { x: number; y?: number; z: number; yaw: number; pitch?: number; buttons?: number; down?: boolean; out?: boolean; hold?: object }[];
   /** Stand the player here, and see through its eyes instead of a fixed camera. */
@@ -135,6 +140,9 @@ interface Tour extends Spot {
   world?: object;
   /** Is what they carry a bucket with water in it? */
   full?: boolean;
+  /** Parts in the arms of the crew, and of the player. */
+  carries?: Part[];
+  mine?: Part;
   /** The weather on a race, 0 to 1, how long the sea has been going, and the ship's heading. `stopped` holds the sea at that moment. */
   sea?: { storm: number; clock?: number; heading?: number; stopped?: boolean };
   /** Where the sub is and what it is doing, and whether it has just pinged. */
@@ -179,7 +187,7 @@ const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wi
   craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 /** Making for a mark, this many metres short of it, with the sail set as it should be. */
 const sailing = (mark: number, short: number, storm: number, more: Partial<Ship> = {}): Pick<Tour, 'trip' | 'sea' | 'ship'> => {
@@ -222,7 +230,7 @@ const TOURS: Record<string, Tour> = {
   ...both('suit', [0.3, -1.5, -1.9], [-1.4, -1.8, -1.05], [doing(-1.05, LOW, -1.05, [-1.7, -1.65, -1.05])], { wait: 500 }),
   ...both('dump', [2.6, 1.3, 2.3], [3.6, 0.9, 1.0], [doing(3.2, 0, 1.0, [3.82, 1.25, 0.98])], { trip: { stowed: HAUL }, wait: 500 }),
   ...both('winch', [2.4, 1.3, -0.2], [3.3, 0.6, -1.4], [doing(2.8, 0, -1.45, [3.4, 0.75, -1.45])], { trip: { rope: { x: 0, y: 0, z: 0, by: 0, piece: 8, long: 14 } } }),
-  ...both('hammer', [2.4, 1.2, 1.7], [1.3, 0.8, 3.0], [doing(1.3, 0, 2.95, [1.3, 0.8, 4])], { leaks: [{ panel: 4, along: 0.8, up: 0.6, size: 0.4 }] }),
+  ...both('hammer', [2.4, 1.2, 1.7], [1.3, 0.8, 3.0], [doing(1.3, 0, 2.95, [1.3, 0.8, 4])], { leaks: [{ panel: 4, along: 0.8, up: 0.6, size: 0.4, fitted: true }] }),
   ...both('wheel', [-8.1, 5.4, -1.6], [-7.6, 4.8, 0], [doing(-8, DECKS.wheel, 0, [-7.05, 5.1, 0], { post: 0 })], { ...AFLOAT, ship: { wheel: 0.4 } }),
   ...both('sails', [-0.2, 3.3, 1.0], [1.1, 2.7, 2.2], [doing(1.1, DECKS.top, 2.05, [1.1, 2.9, 2.6], { post: 2 })], AFLOAT),
   ...both('gun', [3.4, 1.2, 0.5], [4.4, 0.8, 2.2], [doing(5.02, 0, 2.3, [4.3, 0.92, 3.4], { post: AT_GUN })], { ...AFLOAT, ship: { guns: battery({ 3: { step: 4, port: true, out: true } }) } }),
@@ -255,6 +263,26 @@ const TOURS: Record<string, Tour> = {
   'own-ladder': { at: [0, 0, 0], yaw: WEST, pitch: 0.2, own: [0.9, 0.9, 0], me: { x: 0.9, y: 0.9, z: 0, ladder: 0 } },
   shut: { at: [1.9, 1.2, -0.6], yaw: -WEST - 0.2, pitch: -0.05, shut: [0] },
   drip: { at: [0.9, 1.1, 1.5], yaw: Math.PI - 0.3, pitch: -0.08, leaks: [{ panel: 4, along: 0.6, up: 0.6, size: 0.15 }] },
+  rack: { at: [4.5, -1.25, 1.35], ...toward([4.5, -1.25, 1.35], [2.98, -1.6, 1.6]) },
+  'rack-low': { at: [4.2, -1.3, 0.9], ...toward([4.2, -1.3, 0.9], [2.98, -1.65, 1.6]), rack: [3, 1, 1] },
+  'own-rack': { at: [0, 0, 0], own: [3.8, LOW, 1.5], ...toward([3.8, LOW + 0.95, 1.5], [2.98, LOW + 1.0, 1.6]) },
+  'rack-empty': { at: [0, 0, 0], own: [3.75, LOW, 1.5], ...toward([3.75, LOW + 0.95, 1.5], [2.98, LOW + 1.0, 1.7]), rack: [3, 0, 1] },
+  'leak-iron': { at: [0.9, 1.1, 1.8], ...toward([0.9, 1.1, 1.8], [0.9, 1.1, 3.1]), leaks: [{ panel: 4, along: 0.35, up: 0.6, size: 0.5, iron: true }, { panel: 4, along: 0.85, up: 0.6, size: 0.5 }], wait: 1300 },
+  'leak-fitted': { at: [0.9, 1.1, 1.8], ...toward([0.9, 1.1, 1.8], [0.9, 1.1, 3.1]), leaks: [{ panel: 4, along: 0.35, up: 0.6, size: 0.5, iron: true, fitted: true, fixed: 0.45 }, { panel: 4, along: 0.85, up: 0.6, size: 0.5, fitted: true }], wait: 1300 },
+  'leak-rags': { at: [0.9, 1.1, 1.8], ...toward([0.9, 1.1, 1.8], [0.9, 1.1, 3.1]), leaks: [{ panel: 4, along: 0.35, up: 0.6, size: 0.5, iron: true, rags: 1 }, { panel: 4, along: 0.85, up: 0.6, size: 0.5, rags: 0.45 }], wait: 1000 },
+  'leak-mended': { at: [0.9, 1.1, 1.8], ...toward([0.9, 1.1, 1.8], [0.9, 1.1, 3.1]), mended: [{ panel: 4, along: 0.35, up: 0.6, iron: true }, { panel: 4, along: 0.85, up: 0.6, iron: false }] },
+  'own-leak-iron': { at: [0, 0, 0], own: [1.0, 0, 2.6], yaw: Math.PI, pitch: 0, leaks: [{ panel: 4, along: 0.6, up: 0.6, size: 0.45, iron: true }], wait: 900 },
+  ...both('stuff', [2.4, 1.2, 1.7], [1.3, 0.8, 3.0], [doing(1.3, 0, 2.95, [1.3, 0.8, 4])], { leaks: [{ panel: 4, along: 0.8, up: 0.6, size: 0.4 }], wait: 1300 }),
+  'do-plate': { at: [6.6, 1.2, 0.6], ...toward([6.6, 1.2, 0.6], [5.8, 0.6, -1.4]), carries: ['plate', 'coil'], crew: [{ x: 5.4, z: -0.9, yaw: -2.0 }, { x: 6.3, z: -1.7, yaw: 3.4 }] },
+  'own-plate': { at: [0, 0, 0], own: [1.0, 0, 2.6], yaw: Math.PI, pitch: -0.1, mine: 'plate', leaks: [{ panel: 4, along: 0.6, up: 0.6, size: 0.45, iron: true }] },
+  'own-plank': { at: [0, 0, 0], own: [1.0, 0, 2.6], yaw: Math.PI, pitch: -0.1, mine: 'plank', leaks: [{ panel: 4, along: 0.6, up: 0.6, size: 0.45, iron: true }] },
+  'own-coil': { at: [0, 0, 0], own: [-3.1, TOP, -1.45], ...toward([-3.1, TOP + 0.95, -1.45], [-2.4, TOP + 1.05, -1.5]), mine: 'coil', boxes: { 1: { broken: true, sparks: 0, wired: false } }, wait: 1500 },
+  'own-box': { at: [0, 0, 0], own: [-3.1, TOP, -1.45], ...toward([-3.1, TOP + 0.95, -1.45], [-2.4, TOP + 1.05, -1.5]), boxes: { 1: { broken: true, sparks: 0, wired: false } }, wait: 1500 },
+  'box-burnt': { at: [-3.1, TOP + 1.15, -1.35], ...toward([-3.1, TOP + 1.15, -1.35], [-2.4, TOP + 1.05, -1.5]), boxes: { 1: { broken: true, sparks: 0, wired: false } }, wait: 1500 },
+  'box-wired': { at: [-3.1, TOP + 1.15, -1.35], ...toward([-3.1, TOP + 1.15, -1.35], [-2.4, TOP + 1.05, -1.5]), boxes: { 1: { broken: true, sparks: 0, wired: true } }, wait: 1500 },
+  ...both('wreck', [1.0, 1.35, 0.6], [2.2, 0.6, 2.2], [doing(1.75, 0, 2.2, [2.35, 0.72, 2.2])], { trip: { stowed: [0, 1, 6, 4, 18] }, wait: 1300 }),
+  'pen-notice': { at: [0.9, 1.1, 2.0], ...toward([0.9, 1.1, 2.0], [2.2, 0.55, 2.2]), trip: { stowed: [0, 1, 18, 11] } },
+  fittings: { at: [1.9, 1.5, 1.1], ...toward([1.9, 1.5, 1.1], [3.0, 0.3, 2.2]), trip: { stowed: [18, 19, 0] } },
   jets: {
     at: [2.6, 1.3, 0.3], yaw: 2.35, pitch: -0.12, wet: { hold: 0.1, lock: 0.5 }, wait: 1400,
     leaks: [{ panel: 4, along: 0.75, up: 0.6, size: 0.95 }, { panel: 4, along: 0.1, up: 0.4, size: 0.6, fixed: 0.45 }],
@@ -296,7 +324,7 @@ const TOURS: Record<string, Tour> = {
     crew: [{ x: 0.7, z: 1.9, yaw: 0.4, down: true }],
   },
   // Through the player's own eyes.
-  'own-hammer': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.12, own: [1.3, 0, 3.2], wait: 1500, leaks: [{ panel: 4, along: 0.8, up: 0.6, size: 0.4 }] },
+  'own-hammer': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.12, own: [1.3, 0, 3.2], wait: 1500, leaks: [{ panel: 4, along: 0.8, up: 0.6, size: 0.4, fitted: true }] },
   'own-hatch': { at: [0, 0, 0], yaw: -WEST, pitch: -0.05, own: [2.7, 0, 0], shut: [0] },
   // Air, death and coming back.
   barrel: { at: [2.6, 3.7, 0.6], yaw: -0.45, pitch: -0.2 },
@@ -740,8 +768,10 @@ try {
       for (const [i, room] of level.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));
       for (const l of tour.leaks ?? []) {
         const p = level.panels[l.panel]!;
-        Object.assign(world.addLeak(spotOn(p, l.along, l.up, level.hull))!, { size: l.size, fixed: l.fixed ?? 0 });
+        Object.assign(world.addLeak(spotOn(p, l.along, l.up, level.hull))!, { size: l.size, fixed: l.fixed ?? 0, rags: l.rags ?? 0, iron: !!l.iron, needs: level.kind === 'ship' || l.fitted || l.fixed ? null : l.iron ? 'plate' : 'plank' });
       }
+      world.patches.length = 0;
+      for (const [i, m] of (tour.mended ?? []).entries()) world.patches.push({ id: Math.round(performance.now()) + i, ...spotOn(level.panels[m.panel]!, m.along, m.up, level.hull), iron: m.iron });
       for (const [i, bot] of bots.entries()) {
         const place: NonNullable<Tour['crew']>[number] = tour.crew?.[i] ?? (level.kind === 'ship' ? { x: -8 - i, y: 0, z: 1.6, yaw: 0 } : { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 });
         const spot = { x: place.x, y: place.y ?? 0, z: place.z };
@@ -755,6 +785,11 @@ try {
       Object.assign(world.slope, { x: 0, z: 0 }, tour.slope);
       if (tour.slope) held.push([world.slope, tour.slope]);
       for (const [i, l] of world.loose.entries()) Object.assign(l, laid(level.loose[i]!, i), i === tour.holds?.[0] ? { by: tour.holds[1] < 0 ? player : bots[tour.holds[1]]!.id, full: !!tour.full } : {});
+      for (const [who, kind] of [[player, tour.mine], ...bots.map((b, i) => [b.id, tour.carries?.[i]] as const)] as const) {
+        const item = kind && world.loose.find((l) => l.kind === kind && l.by <= 0);
+        if (item) item.by = who;
+      }
+      world.undersea.rack = [...tour.rack ?? TUNING.parts.racks];
       if (tour.world) held.push([world, tour.world]);
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);

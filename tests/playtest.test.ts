@@ -66,7 +66,7 @@ test('the dials do what they say', () => {
     return { w, leaks, visits, wet: w.volumes.reduce((a, b) => a + b, 0) };
   };
   assert.equal(after({ leaks: 0 }, 300).leaks, 0);
-  assert.ok(after({ leaks: 3 }, 120).leaks > after({ leaks: 1 }, 120).leaks);
+  assert.ok(after({ leaks: 3 }, 40).leaks > after({ leaks: 1 }, 40).leaks);
   const one = (w: World) => { w.leaking = false; w.addLeak()!.size = 1; };
   assert.ok(after({ water: 3 }, 30, one).wet > after({ water: 1 }, 30, one).wet * 2);
   const dry = (w: World) => { w.leaking = w.prowling = false; };

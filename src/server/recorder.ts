@@ -6,6 +6,7 @@
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
 import { join } from 'node:path';
 import { STEP } from '../sim/movement.ts';
+import { PARTS } from '../sim/parts.ts';
 import { CIRCUITS } from '../sim/power.ts';
 import { roomAt } from '../sim/water.ts';
 import type { World } from '../sim/world.ts';
@@ -73,7 +74,10 @@ export class Recorder {
       for (const id of now.leaks) if (!was.leaks.has(id)) say('leak', { id, room: world.harm.get(id)?.room, by: world.harm.get(id)?.by });
       for (const id of was.leaks) if (!now.leaks.has(id)) say('mended', { id, tonnes: round(world.harm.get(id)?.tonnes ?? 0) });
       if (now.stowed > was.stowed) say('stowed', { piece: world.voyage.is.stowed.at(-1), worth: world.voyage.worth });
-      if (now.stowed < was.stowed) say('dumped', { pieces: was.stowed - now.stowed });
+      if (now.stowed < was.stowed && now.wrecked === was.wrecked) say('dumped', { pieces: was.stowed - now.stowed });
+      if (now.wrecked > was.wrecked) say('broke up', { pieces: now.wrecked - was.wrecked, left: now.rack });
+      if (now.fitted > was.fitted) say('fitted', { left: now.rack });
+      if (now.rack.some((n, i) => !n && was.rack[i])) say('rack empty', { of: PARTS.filter((_, i) => !now.rack[i] && was.rack[i]) });
     }
     if (now.rogue && now.rogue !== was.rogue) say('great wave');
     if (now.gust && now.gust !== was.gust) say('gust');
@@ -108,10 +112,12 @@ export class Recorder {
 /** The few things whose changes are worth a line. */
 function glance(world: World) {
   const { voyage: { is }, hunter } = world;
+  const sum = (what: 'fitted' | 'wrecked') => [...world.tally.values()].reduce((all, t) => all + t[what], 0);
   return {
     phase: is.phase as string, job: is.job, mission: is.mission as string, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
     fires: new Set(world.undersea.fires.all.map((f) => f.id)), main: world.undersea.grid.main,
     broken: world.undersea.grid.boxes.map((b) => (b.broken ? '1' : '0')).join(''), on: world.undersea.grid.on.map((o) => (o ? '1' : '0')).join(''),
+    rack: [...world.undersea.rack], fitted: sum('fitted'), wrecked: sum('wrecked'),
     octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
     running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, shots: world.racing.armoury.shots, tow: !!world.racing.is.tow, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {

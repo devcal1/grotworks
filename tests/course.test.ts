@@ -136,7 +136,7 @@ test('a split sail is sewn up from the nest, by anyone with empty hands', () => 
   Object.assign(p!, { x: 1.25, y: NEST, z: 0.3, vx: 0, vy: 0, vz: 0 });
   const look = { yaw: -Math.PI / 2, pitch: -0.4 };
   step(0.2, [{ buttons: 0, ...look }]);
-  const outlook = { trip: world.trip, craft: world.craft, pose: world.pose, sea: world.sea, id: p!.id, loose: world.loose, octopuses: [], crew: [p!], torn: true };
+  const outlook = { trip: world.trip, craft: world.craft, pose: world.pose, sea: world.sea, id: p!.id, loose: world.loose, octopuses: [], fires: [], boxes: [], crew: [p!], torn: true };
   assert.equal(findTarget(SHIP, [], p!, outlook)?.kind, 'sew');
   assert.notEqual(findTarget(SHIP, [], p!, { ...outlook, torn: false })?.kind, 'sew');
   assert.notEqual(findTarget(SHIP, [], { ...p!, y: DECKS.top }, outlook)?.kind, 'sew');

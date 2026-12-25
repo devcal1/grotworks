@@ -13,6 +13,8 @@ const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: T
   { of: (t) => t.bailed, lot: 15, title: 'Smells of bucket', why: (t) => `threw ${t.bailed} ${t.bailed === 1 ? 'bucket' : 'buckets'} of sea back where it came from` },
   { of: (t) => t.doused, lot: 4, title: 'Slightly smoked', why: (t) => `put out ${t.doused} ${t.doused === 1 ? 'fire' : 'fires'}, and swears they did not start any` },
   { of: (t) => t.rewired, lot: 3, title: 'Does not need gloves', why: (t) => `mended ${t.rewired} ${t.rewired === 1 ? 'box' : 'boxes'} of live wires and now hums a little` },
+  { of: (t) => t.fitted, lot: 8, title: 'Mostly nails', why: (t) => `carried ${t.fitted} ${t.fitted === 1 ? 'part' : 'parts'} to where the water was` },
+  { of: (t) => t.wrecked, lot: 2, title: 'No eye for antiques', why: (t) => `broke up ${t.wrecked} ${t.wrecked === 1 ? 'treasure' : 'treasures'} for the nails` },
   { of: (t) => t.pings, lot: 40, title: 'Told everything where we were', why: (t) => `pinged ${times(t.pings)}` },
   { of: (t) => t.steered, lot: 400, title: 'Blames the current', why: (t) => `had the wheel for ${long(t.steered)}` },
   { of: (t) => t.hoisted, lot: 90, title: 'Knows the ropes', why: (t) => `pulled ropes for ${long(t.hoisted)}, some of them the right ones` },

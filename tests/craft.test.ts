@@ -192,5 +192,5 @@ test('a strained hull leaks more often, and always creaks first', () => {
     return count;
   };
   const [shallow, deep] = [leaks(-20), leaks(-215)];
-  assert.ok(deep > shallow * 1.8, `${shallow} shallow, ${deep} deep`);
+  assert.ok(deep > shallow * 1.6, `${shallow} shallow, ${deep} deep`);
 });

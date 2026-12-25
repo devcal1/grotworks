@@ -127,5 +127,5 @@ test('a thing squeezed between walls and a crowd of others never flies off or st
   assert.equal(w.loss, null);
   assert.ok(w.loose.some((l) => l.x !== 9.4));
   assert.ok(performance.now() - began < 5000);
-  for (const l of w.loose) assert.ok(Math.abs(l.x) < 11.2 && Math.abs(l.z) < 4.1 && Math.hypot(l.vx, l.vz) <= 14.01, `${l.kind} at ${l.x}, ${l.z}`);
+  for (const l of w.loose) if (l.by !== BURNT) assert.ok(Math.abs(l.x) < 11.2 && Math.abs(l.z) < 4.1 && Math.hypot(l.vx, l.vz) <= 14.01, `${l.kind} at ${l.x}, ${l.z}`);
 });

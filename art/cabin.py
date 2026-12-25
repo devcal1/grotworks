@@ -428,7 +428,8 @@ def stores():
         put(more.sack(rng, tall, ['#9a8461', '#8d7350', '#a5916c'][int(tall * 100) % 3]).move(x, LOW, z))
     put(seeded('barrel', 72, 0.42, 0.55, 'mended').move(5.9, LOW, 1.55))
     put(seeded('rope_coil', 73).move(3.25, LOW, 1.55))
-    put(on_wall(more.poster(rng, 0.4, 0.5, 0), X0, 1, 1.5, -1.2), on_wall(hung_coil(rng, 0.5, 0.26, 0.018), X0, 1, 2.15, -0.75))
+    # To port of the door. The game hangs the rack of parts on the other side.
+    put(on_wall(more.poster(rng, 0.4, 0.5, 0), X0, 1, -1.95, -1.2), on_wall(hung_coil(rng, 0.5, 0.26, 0.018), X0, 1, -0.98, -0.62))
     put(seeded('swag', 75, 1.3, 0.24, 0.7).move(7.3, HIGH - 0.13, 0))
     put(flat_on(patch(rng, 0.8, 0.2, -0.3), 6.0, -0.6, -1, 0.02))
 

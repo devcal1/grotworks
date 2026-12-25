@@ -39,6 +39,9 @@ function words(e: Event, mission: MissionKind): string {
   if (e.what === 'mended') return `leak mended after ${e.tonnes} tonnes`;
   if (e.what === 'stowed') return `stowed the ${LOOT[mission][e.piece as number]!.name}, ${e.worth} brass aboard`;
   if (e.what === 'dumped') return `dropped ${e.pieces} pieces`;
+  if (e.what === 'broke up') return `broke up ${e.pieces} of the haul for parts`;
+  if (e.what === 'fitted') return `fitted a part, ${(e.left as number[]).join(', ')} left`;
+  if (e.what === 'rack empty') return `no ${(e.of as string[]).join(' or ')} left`;
   if (e.what === 'hunter') return `hunter: ${e.mood}`;
   if (e.what === 'took job') return `took "${(missionOf(e) === 'race' ? RACES : JOBS)[e.job as number]?.title}"`;
   if (e.what === 'dials') return `TUNING leaks ${e.leaks}, water ${e.water}, air ${e.air}, hunter ${e.hunter}, fire ${e.fire}`;

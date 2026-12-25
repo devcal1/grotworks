@@ -96,6 +96,10 @@ export class Grit {
       const wet = ground < y - 0.25 ? false : floor(x, y + 1.5, z) > y + 0.03;
       switch (b.what) {
         case 'blow': sparks(7); chips(5); puff(2, 0.6); break;
+        case 'fit': if (b.open) sparks(16, 1.2); else chips(12, 1); puff(3, 0.7); drops(8, [-0.2, 1], 0.9); break;
+        case 'rag': drops(7, [-0.3, 0.8], 0.7); break;
+        case 'hang': puff(2, 0.6); break;
+        case 'smash': chips(46, 0.4); sparks(18, 0.4); puff(16, 1.6); break;
         case 'land': if (wet) drops(14, [0.6, 2.2], 1.1); else puff(Math.min(18, Math.round(b.hard * 2.6)), 1.1); break;
         case 'fell': puff(6); break;
         case 'splash': drops(34, [0.8, 1.3 + Math.min(2.4, b.hard * 0.6)], 1.3); break;

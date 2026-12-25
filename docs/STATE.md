@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 17 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 18 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -10,10 +10,10 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm install` | Once, after cloning. Needs Node 24 or newer |
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
-| `npm run check` | Types, build and all tests at once, about a minute and a half. Run it alone: some tests measure smoothness |
+| `npm run check` | Types, build and all tests at once, about two minutes. Run it alone: some tests measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
-| `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
+| `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
 | `npm run listen` | Records 45 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
@@ -58,7 +58,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Careful simulated crews that do not stop at the wreck get home in 11 to 15 minutes, though pairs only 9 times in 12. Those that stop for two and a half minutes got home in 20 of 24 races, in 14 to 21 minutes; staying five and a half, about two in three did. Of eight crews of four that never shorten sail, four were lost and the rest limped home. Ones that only pump sink.
   In 36 races against the gnomes, unarmed crews that stopped at the wreck took the purse in 20. With somebody on the cannon, crews of three and four took it in 12 of 20.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
-  Salvage glints from far off, and the best is deepest. There are 18 pieces, set out in `salvage.ts`.
+  Salvage glints from far off, and the best is deepest. There are 20 pieces, two of them crates of parts, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
   with the total. Heavy pieces need two divers, or the rope.
 - The winch's rope hangs from a block under the hold, with a glowing hook. A diver takes the end with E, swims it up to 38 metres, and ties
@@ -98,7 +98,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   each for the lamps, the sonar, the fan that cleans the air, and a motor on the pumps. All four want more than is made. Flat jars drop the main, and holding E at the lever puts it back.
 - Without lamps the lanterns only glimmer, and candles, fires and hand lanterns are what is left. Without the sonar its glass and tubes go dark. Without the fan the air goes faster and smoke stays.
 - Each circuit has a box on a wall: lamps in the helm, sonar in the nest, fan in the stores, pump in the lock. A live one that is wet, sprayed, scorched, knocked or simply worn crackles and spits, then burns out with a bang,
-  drops the main and often starts a fire. Switched off in time, it settles. E mends a burnt one.
+  drops the main and often starts a fire. Switched off in time, it settles. A burnt one shows charred sticks inside, and wants a coil of wire before E mends it.
 - Fires grow, spread, burn loose things, eat the shared air, scorch whoever is close and leave black marks. Smoke fills a room from the ceiling down and rolls through doorways: crouch to breathe under it, or wear a suit.
   Hold E to beat a fire with a wet sack, throw a bucket of water on it, or let the water rise. An overfed firebox spits embers.
 - The hunter comes to steady noise. Curious: a rising call, asked twice, and slow violet on the sonar's rim. Hunting:
@@ -119,8 +119,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   see the same ones, from the windows, outside, and as soft green marks on a ping. Whales sing. None does harm. They flee a ping or a
   hard knock, and all of them, and the shoals of small fish, vanish while the hunter is about.
 - The portholes show the real sea floor. The camera, lanterns and water sway with the sub.
-- Leaks start as drips and grow in a minute to jets that knock goblins flat. Hold E to nail planks
-  over one; two goblins are twice as fast, and the planks stay.
+- Leaks start as drips and grow in about two minutes to jets that knock goblins flat. In the sub each wants a part first: split planking a plank, torn iron an iron plate. E puts it on, then holding E hammers it home;
+  two goblins are twice as fast, and the patch stays. With empty hands, holding E stuffs a leak with rags, which slows it for half a minute unless it is already too big. On the ship planks are always to hand.
+- A rack in the stores holds 8 planks, 8 plates and 3 coils of wire, and shows exactly what is left. Parts can be dropped, thrown, and put back.
+  When something runs short, holding E at the pen in the hold breaks up the cheapest salvage for whatever is wanted most. Crates of fittings from the wreck spill parts into the hold.
 - Water runs between rooms through doorways, faster the deeper it is, and through the grating in each door's lip while the hatch is
   open. Two drains, which cannot be shut, join the engine room and the diving lock. Ripples and froth show which way it runs. It slows, floats and submerges
   goblins, and currents in doorways carry them. The sub leans towards
@@ -153,8 +155,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Sounds are all made in the browser: boards, iron, glass, coal, steam, water and creaking timber, four takes of each. Every room has an echo of its own, from the snug helm to the ringing engine room, the boathouse and the open sea.
   Walls, decks and shut hatches dull what is behind them, so shutting a hatch on a leak or the engine can be heard. The hunter, whales and pings echo away through the sea. Deep down, bolts let go and the hull hums.
 - Goblins talk gibberish, each in its own voice: they mutter, grunt at pumps and winches, yelp, panic, snore, complain on waking, and put a noise to each gesture. In a helmet it is tinny and under water it bubbles. Near the hunter they fall silent, but for their teeth.
-- Of four simulated dives for each crew size (two, three, four), careful crews always got home, in 13 to 20 minutes. Careless ones never did, and got home 4 times in 12 when fires could not grow.
-  Greedy ones, that go to the bottom of the trench, got home 0, 3 and 4 times. Most dives by pairs and threes have a fire or two; careful fours usually prevent them.
+- In simulated dives by crews of two, three and four, careful ones got home 9 times in 9, in 13 to 19 minutes, fitting 10 to 18 parts. Greedy ones, that go to the bottom of the trench, got home 10 times in 24, and broke up 3 to 8 pieces of their haul for parts.
+  With almost the same numbers, noisy ones got home twice in 9 and careless ones never. Most dives by pairs and threes have a fire or two; careful fours usually prevent them.
 - The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen, hunter and fire, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Each room has its own character: glowing sonar nook, filthy engine room with turning gears and firelight that follows the fire, cluttered
@@ -177,7 +179,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `src/sim/level.ts` is the whole sub: boxes, rooms, hatches, ladders and their openings, and the hull panels that can leak.
   After changing `HELM` in it, run `npm run art -- room`; after changing anything in another room, `npm run art --` and its name.
 - `src/sim/world.ts` runs everything. `water.ts` moves water, `damage.ts` is leaks and jets, `repair.ts`
-  is how leaks are mended (kept separate so fetched parts can replace it), `use.ts` picks what E
+  is how leaks are mended (`holdToRepair` on the ship, `fetchToRepair` in the sub), `parts.ts` is what parts there are and which is scarcest, `use.ts` picks what E
   does, `loose.ts` is everything that can be carried or thrown (sent as bare whole numbers, see `packLoose`), and `lungs.ts` is breath and oxygen. Death, waking and wipes are
   in `world.ts`; `leaking` and `mortal` there switch off trouble for tests and pictures.
 - `src/sim/seafloor.ts` is the sea floor as a grid of heights, shared by collision, sonar and portholes. `MARKS` is the low road across it;
@@ -188,7 +190,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
 - `power.ts` is the board, jars and boxes, and `fire.ts` the fires and smoke. `dive.ts` joins them to the rest, and `sparking` there switches off trouble. They are sent as `Sub.grid`, `fires` and `smoke`.
-  `board.ts` draws the first, `blazes.ts` the second. `hearth.ts` is firelight on walls, worked out for each room so that it does not shine through them.
+  `board.ts` draws the first, `blazes.ts` the second. The rack is `Diving.rack`, sent as `Sub.rack` and drawn by `parts.ts` in `scene/`. Parts in it are loose things that are nowhere, and `make` in `dive.ts` never uses up the ones it has promised. `hearth.ts` is firelight on walls, worked out for each room so that it does not shine through them.
 - `octopus.ts` and `sharks.ts` are those; `stepArms` in `dive.ts` joins them to the sub and the divers, and `clingy` switches both off.
   `raiders.ts` draws them, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
 - `voyage.ts` is the trip: dock, dive, result, bank, and who holds which piece. `salvage.ts` lists the pieces and jobs, and
@@ -296,7 +298,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 17 in `PLAN.md`, Power and fire, the first of Part D. It needs a detailed plan when it starts.
+Stage 19 in `PLAN.md`: crew codes, earnings and the sub's upgrades. It needs a detailed plan when it starts.
 
 The race, the new goblins, the finished deep, the new sounds, the settings, the feel and the limits on abuse are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 

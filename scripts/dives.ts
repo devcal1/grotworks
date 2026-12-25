@@ -45,12 +45,12 @@ if (!isMainThread) {
 
   const mean = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
   console.log(`${total} dives in ${((performance.now() - started) / 1000).toFixed(0)}s\n`);
-  console.log('crew        home lost stuck | minutes   air  water | deaths rams visits mended | fires shorts dark | pieces brass');
+  console.log('crew        home lost stuck | minutes   air  water | deaths rams visits mended | fires shorts dark | fitted broken left | pieces brass');
   for (const temper of tempers) for (const size of sizes) {
     const set = done.filter((o) => o.temper === temper && o.size === size);
-    const n = (k: 'minutes' | 'air' | 'wettest' | 'deaths' | 'rams' | 'visits' | 'mended' | 'pieces' | 'brass' | 'fires' | 'shorts' | 'dark', wide: number, places = 1) => mean(set.map((o) => o[k])).toFixed(places).padStart(wide);
+    const n = (k: 'minutes' | 'air' | 'wettest' | 'deaths' | 'rams' | 'visits' | 'mended' | 'pieces' | 'brass' | 'fires' | 'shorts' | 'dark' | 'fitted' | 'wrecked' | 'left', wide: number, places = 1) => mean(set.map((o) => o[k])).toFixed(places).padStart(wide);
     const ends = (end: Outcome['end']) => String(set.filter((o) => o.end === end).length);
-    console.log(`${temper.padEnd(9)}${size} ${ends('home').padStart(5)}${ends('lost').padStart(5)}${ends('stuck').padStart(6)} |${n('minutes', 8)}${n('air', 6, 2)}${n('wettest', 7, 0)} |${n('deaths', 7)}${n('rams', 5)}${n('visits', 7)}${n('mended', 7)} |${n('fires', 6)}${n('shorts', 7)}${n('dark', 5, 0)} |${n('pieces', 7)}${n('brass', 6, 0)}`);
+    console.log(`${temper.padEnd(9)}${size} ${ends('home').padStart(5)}${ends('lost').padStart(5)}${ends('stuck').padStart(6)} |${n('minutes', 8)}${n('air', 6, 2)}${n('wettest', 7, 0)} |${n('deaths', 7)}${n('rams', 5)}${n('visits', 7)}${n('mended', 7)} |${n('fires', 6)}${n('shorts', 7)}${n('dark', 5, 0)} |${n('fitted', 7)}${n('wrecked', 7)}${n('left', 5)} |${n('pieces', 7)}${n('brass', 6, 0)}`);
   }
   if (process.argv.includes('--list')) for (const o of done.sort((a, b) => a.temper.localeCompare(b.temper) || a.size - b.size || a.seed - b.seed)) console.log(JSON.stringify(o));
 }

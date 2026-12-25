@@ -6,6 +6,7 @@ import { mountAt } from '../src/sim/hull.ts';
 import { LOW, MID, SUB } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { eyeHeight } from '../src/sim/movement.ts';
+import { holdToRepair } from '../src/sim/repair.ts';
 import { TUNING } from '../src/tuning.ts';
 import { capacity, heightAt, levelOf, surfaceMid, volumeAt } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
@@ -136,10 +137,13 @@ test('a shut hatch holds the water back', () => {
   assert.ok(w.volumes[STORES]! < 0.01);
 });
 
+/** Where only the hammering matters, no parts are wanted. */
+const handy = () => Object.assign(new World({ random: seeded(5), repair: holdToRepair }), { leaking: false, mortal: false });
+
 test('every place that can leak can be reached and mended, by whoever comes', () => {
   for (const panel of SUB.panels) {
     for (const part of [0, 0.5, 1]) for (const up of [0, 1]) {
-      const w = quiet();
+      const w = handy();
       const p = w.addPlayer();
       const leak = w.addLeak(spotOn(panel, part, up))!;
       const where = `${SUB.rooms[panel.room]!.name} ${leak.x},${leak.y},${leak.z}`;
@@ -154,7 +158,7 @@ test('every place that can leak can be reached and mended, by whoever comes', ()
 
 test('two goblins mend twice as fast', () => {
   const time = (crew: number) => {
-    const w = quiet();
+    const w = handy();
     const leak = w.addLeak({ ...mountAt(0.6, 1, 1), room: HOLD })!;
     leak.size = 0.4;
     const all = Array.from({ length: crew }, () => w.addPlayer());

@@ -284,7 +284,7 @@ describe('two players', { concurrency: true }, () => {
     const { world } = server.crews.get(a.session.crew)!;
     world.leaking = false;
     for (const mender of [a, b]) {
-      const leak = world.addLeak({ ...mountAt(9.7, 1, 1), room: 0 })!;
+      const leak = Object.assign(world.addLeak({ ...mountAt(9.7, 1, 1), room: 0 })!, { needs: null });
       const other = mender === a ? b : a;
       await until(() => [a, b].every((s) => s.session.latest?.leaks[0]?.id === leak.id));
       Object.assign(world.players.get(mender.session.id)!, { ...besides(leak)[0], vx: 0, vz: 0 });

@@ -36,7 +36,7 @@ export class Board {
   private readonly flow: Dial;
   /** The stuff in each jar, which glows while there is any strength in it. */
   private readonly acid = uniform(new THREE.Color());
-  private readonly boxes: { door: THREE.Group; tint: Tint; inside: Tint; open: number }[];
+  private readonly boxes: { door: THREE.Group; tint: Tint; inside: Tint; open: number; coils: THREE.Mesh; burnt: THREE.Mesh }[];
   private readonly fan = new THREE.Group();
   private readonly motor: THREE.Mesh;
   /** Wet sacks, for whoever is beating at a fire. */
@@ -162,8 +162,13 @@ export class Board {
         b.shape(new THREE.CylinderGeometry(0.036, 0.036, 0.04, 12), place(s * 0.08, s * (h + 0.03), 0.05), '#8f6330', BRASS, 0.6);
       }
       // Coils and posts, seen once the door is off its catch.
+      const [wound, ash] = [new Timber(860 + i), new Timber(865 + i)];
       for (const x of [-0.08, 0.02]) {
-        b.shape(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 14), place(x, 0.02, 0.05), '#8a3d1c', BRASS, 0.5);
+        wound.shape(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 14), place(x, 0.02, 0.05), '#b9602e', BRASS, 0.5);
+        for (let n = 0; n < 8; n++) wound.shape(new THREE.TorusGeometry(0.035, 0.006, 5, 16), place(x, -0.065 + n * 0.024, 0.05, Math.PI / 2), '#d9803f', BRASS, 0.6);
+        // What is left of them: a black stick, and wire hanging off it.
+        ash.shape(new THREE.CylinderGeometry(0.012, 0.018, 0.2, 7), place(x, 0.02, 0.05, 0, 0, x * 0.8), '#0c0a0b', WOOD, 0.1);
+        for (let n = 0; n < 3; n++) ash.shape(new THREE.TorusGeometry(0.034 + n * 0.008, 0.005, 5, 12, 3.6 - n * 0.5), place(x + 0.01 * n, -0.05 + n * 0.055, 0.06, 1.1 + n * 0.4, n, n * 1.7), '#241512', IRON, 0.2);
         for (const y of [-0.09, 0.13]) b.shape(new THREE.CylinderGeometry(0.043, 0.043, 0.016, 14), place(x, y, 0.05), '#1d1a1e', IRON, 0.2);
       }
       b.shape(new THREE.TorusGeometry(0.05, 0.008, 6, 16, 4.2), place(0.1, -0.05, 0.06, 0.3, 0.4), '#a3412c', WOOD, 0.1);
@@ -189,9 +194,11 @@ export class Board {
       });
       name.mesh.position.set(w, -0.06, 0.028);
       door.add(mesh(d), eye, name.mesh);
-      at.add(mesh(b), inner.mesh, door);
+      const [coils, burnt] = [mesh(wound), mesh(ash)];
+      burnt.visible = false;
+      at.add(mesh(b), coils, burnt, inner.mesh, door);
       this.group.add(at);
-      return { door, tint, inside: inner.tint, open: 0 };
+      return { door, tint, inside: inner.tint, open: 0, coils, burnt };
     });
 
     // Above the scrubber's box: a drum of quicklime with a fan in its mouth.
@@ -282,6 +289,8 @@ export class Board {
       const there = this.boxes[i]!;
       there.open = ease(there.open, box.broken ? 1 : 0, box.broken ? 9 : 5, dt);
       there.door.rotation.y = -there.open * 1.95 - (there.open > 0.5 ? Math.sin(time * 1.3 + i) * 0.05 : 0) - (box.damp > 0.04 ? Math.abs(Math.sin(time * 41)) * 0.03 : 0);
+      there.coils.visible = !box.broken || box.wired;
+      there.burnt.visible = !there.coils.visible;
       there.tint.value.copy(this.bulbs[i]!.value);
       // It spits for a while after it has gone, and then only smoulders.
       const arc = box.sparks > 0 ? (nervous ? 9 : 0.4) : 0;

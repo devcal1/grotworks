@@ -221,7 +221,7 @@ test('a great wave is seen coming, stands far above the rest, and strikes when i
 test('every place a leak can open can be reached and stood beside', () => {
   const paths = new Paths(SHIP, [DECKS.low, DECKS.gun, DECKS.top, DECKS.wheel], -11.5, 24);
   for (const p of SHIP.panels) for (const along of [0, 0.3, 0.7, 1]) for (const up of [0, 0.5, 1]) {
-    const leak = { ...spotOn(p, along, up, SHIP.hull), id: 1, size: 0.1, fixed: 0 };
+    const leak = { ...spotOn(p, along, up, SHIP.hull), id: 1, size: 0.1, fixed: 0, needs: null, iron: false, rags: 0 };
     const spots = paths.besides(leak);
     assert.ok(spots.some((s) => paths.steps(SHIP.spawns[0]!, s) >= 0), `room ${p.room} at ${leak.x.toFixed(1)}`);
   }

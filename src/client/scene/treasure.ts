@@ -23,6 +23,19 @@ const GEM: Finish = [0.3, 0.12, 1];
 
 /** How each piece is made, about its own middle. `rich` is the better sort of a thing there are two of. */
 const MAKE: Record<Shape, (t: Timber, rich: boolean) => void> = {
+  fittings(t) {
+    // An open crate, with what it holds sticking out of the top.
+    for (const y of [-0.24, -0.11, 0.02]) {
+      for (const z of [-0.2, 0.2]) t.beam(v3(0, y, z), v3(1, 0, 0), v3(0, 0, 1), [0.6, 0.025, 0.115], '#8a6c4a');
+      for (const x of [-0.29, 0.29]) t.beam(v3(x, y, 0), v3(0, 0, 1), v3(1, 0, 0), [0.4, 0.025, 0.115], '#7a5b40');
+    }
+    for (const x of [-0.28, 0.28]) for (const z of [-0.18, 0.18]) t.block([x - 0.025, -0.28, z - 0.025], [x + 0.025, 0.09, z + 0.025], '#5f4836');
+    t.block([-0.28, -0.28, -0.19], [0.28, -0.25, 0.19], '#5f4836');
+    for (const [x, lean] of [[-0.2, 0.12], [-0.12, 0.04], [-0.05, -0.06]] as const) t.beam(v3(x, 0.05, -0.05 + x * 0.3), v3(lean, 1, 0.1), v3(1, 0, 0), [0.56, 0.035, 0.15], '#9a7a54');
+    for (const x of [0.06, 0.11]) t.beam(v3(x, 0, 0.02), v3(0.1, 1, 0), v3(1, 0, 0.1), [0.38, 0.02, 0.32], '#6a6f79', { finish: IRON });
+    t.shape(rod(0.08, 0.08, 0.12, 16), place(0.2, 0.08, 0.05, 0.3, 0, 0.3), '#d9803f', BRASS, 0.6);
+    for (const s of [-1, 1]) t.shape(rod(0.1, 0.1, 0.02, 16), place(0.2 - s * 0.02, 0.08 + s * 0.067, 0.05 + s * 0.02, 0.3, 0, 0.3), '#7a5638', WOOD, 0.4);
+  },
   kettle(t) {
     t.shape(lathe([[0, -0.2], [0.19, -0.2], [0.25, -0.08], [0.22, 0.08], [0.12, 0.17], [0, 0.18]]), place(0, 0, 0), '#9c5b38', BRASS, 0.5);
     t.shape(rod(0.03, 0.055, 0.3), place(0.27, 0.05, 0, 0, 0, -0.85), '#9c5b38', BRASS, 0.5);

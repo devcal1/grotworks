@@ -107,11 +107,12 @@ test('worn wiring crackles by itself, and settles if it is switched off in time'
   }
 });
 
-test('a broken box is mended by hand, once it is dry', () => {
+test('a broken box with a new coil in it is mended by hand, once it is dry', () => {
   const w = quiet(() => 0.99);
   const p = w.addPlayer();
   const { grid } = w.undersea;
   short(grid, SCRUBBER);
+  grid.boxes[SCRUBBER]!.wired = true;
   grid.main = true;
   assert.ok(!live(grid, SCRUBBER));
   const box = SUB.junctions[SCRUBBER]!;

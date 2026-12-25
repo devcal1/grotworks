@@ -61,7 +61,7 @@ function rim(hub: V3, round: number, angle: number, inward: number): Grip {
 
 /** Half the width between two hands on each thing carried, how far up it they are, and whether they go beneath. */
 const HOLDS: Partial<Record<LooseKind, [wide: number, up: number, under?: boolean]>> = {
-  cask: [0.24, 0.24], crate: [0.29, 0.22], keg: [0.2, 0.2], box: [0.22, 0.14], bucket: [0.155, 0.13], plank: [0.1, 0.0, true], buoy: [0.2, 0.06], fish: [0.09, 0.0, true], pan: [0.13, 0.02], harpoon: [0.05, 0.04, true],
+  cask: [0.24, 0.24], crate: [0.29, 0.22], keg: [0.2, 0.2], box: [0.22, 0.14], bucket: [0.155, 0.13], plank: [0.1, 0.0, true], plate: [0.2, 0.0], coil: [0.115, 0.07], buoy: [0.2, 0.06], fish: [0.09, 0.0, true], pan: [0.13, 0.02], harpoon: [0.05, 0.04, true],
 };
 
 interface Remembered { throttle: number; ballast: number; pushed: number; ping: number; pinged: number }
@@ -256,6 +256,7 @@ export class Doings {
     const none: Grips = [undefined, undefined];
     if (kind === 'leak') {
       const leak = sub.leaks.find((l) => l.id === index);
+      if (leak?.needs) return this.stuff(p, v3(leak.x, leak.y, leak.z));
       return leak ? this.nail(p, v3(leak.x, leak.y, leak.z), leak.yaw) : { move: 'hammer', hands: none };
     }
     if (kind === 'sew') return { move: 'sew', hands: none };
@@ -297,6 +298,8 @@ export class Doings {
         const { right } = this.toward(p, v3(level.board.main.x, at.y, at.z));
         return { move: 'brace', part: p.work * 2, at: v3(level.board.main.x, at.y, at.z), stand: 0.62, hands: this.both(at, right, 0.085) };
       }
+      // Whatever is on top of the heap.
+      if (kind === 'wreck') return this.nail(p, v3(level.pen.x0 + 0.12, level.pen.y1 + 0.1, THREE.MathUtils.clamp(p.z, level.pen.z0 + 0.2, level.pen.z1 - 0.2)), -Math.PI / 2);
       if (kind === 'box') {
         const { x, y, z, yaw } = level.junctions[index]!;
         return this.nail(p, v3(x + Math.sin(yaw) * 0.06, y, z + Math.cos(yaw) * 0.06), yaw);
@@ -389,6 +392,18 @@ export class Doings {
     const head: Grip = { at: at.clone().addScaledVector(out, 0.09).addScaledVector(UP, -0.24), bar: UP, palm: right.clone().negate(), hold: struck ** 2, loose: true };
     const flat: Grip = { at: at.clone().addScaledVector(right, -0.24).addScaledVector(out, 0.05).addScaledVector(UP, -0.03), palm: out.clone().negate(), along: v3(0, 0.8, 0).addScaledVector(right, 0.5) };
     return { move: 'hammer', part: u, at, stand: 0.5, hands: [head, flat] };
+  }
+
+  /** Shoving rags in with one fist after the other. `part` counts the shoves. */
+  private stuff(p: Player, at: V3): Act {
+    const { ahead, right } = this.toward(p, at);
+    const part = this.time * 3.1 + p.id * 0.37;
+    const hand = (s: number): Grip => {
+      const u = part / 2 + (s > 0 ? 0 : 0.5);
+      const back = Math.sin((u - Math.floor(u)) * Math.PI) ** 2;
+      return { at: at.clone().addScaledVector(ahead, -0.07 - back * 0.26).addScaledVector(right, s * (0.12 + back * 0.08)).addScaledVector(UP, -0.05 - back * 0.1), palm: ahead, along: UP };
+    };
+    return { move: 'station', part, at, stand: 0.52, hands: [hand(1), hand(-1)] };
   }
 
   private wind(p: Player): Act {

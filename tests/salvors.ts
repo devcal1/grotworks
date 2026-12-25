@@ -154,6 +154,7 @@ export class Salvors extends Crew {
     const c = this.world.craft;
     if (!c.through) return super.wish();
     const goal = this.stops[this.stop]?.at;
+    if (this.aground) return { wheel: 0, throttle: 0, ballast: 1 };
     if (this.waiting && !this.hanging) return { wheel: 0, throttle: -(c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading)) * 0.4, ballast: Math.max(-0.5, Math.min(0.6, -c.vy * 1.5)) };
     if (!goal) return { wheel: 0, throttle: 0, ballast: this.leaving ? 1 : 0 };
     const [dx, dz] = [goal.x - c.x, goal.z - c.z];

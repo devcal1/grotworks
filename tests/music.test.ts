@@ -11,7 +11,7 @@ test('the music is calm when all is well and quickens with every kind of trouble
   const sub = w.sub();
   const calm = danger(SUB, sub, p);
   assert.ok(calm < 0.05, `${calm}`);
-  const leak = { id: 1, room: 0, size: 0.5, fixed: 0, x: 0, y: 0, z: 0, yaw: 0, tilt: 0 };
+  const leak = { id: 1, room: 0, size: 0.5, fixed: 0, needs: null, iron: false, rags: 0, x: 0, y: 0, z: 0, yaw: 0, tilt: 0 };
   const troubles = {
     leaks: danger(SUB, { ...sub, leaks: [leak, leak] }, p),
     water: danger(SUB, { ...sub, levels: SUB.rooms.map((r) => r.floor + 0.8) }, p),

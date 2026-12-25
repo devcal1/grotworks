@@ -9,6 +9,7 @@ import { type Arms, takes } from './gunnery.ts';
 import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
+import { isPart, PARTS } from './parts.ts';
 import { LOOT } from './salvage.ts';
 import type { Craft } from './craft.ts';
 import { type Octopus, octopusAt } from './octopus.ts';
@@ -25,6 +26,11 @@ export type Target =
   /** The power board's main lever, one of its switches, and the box a circuit runs through, if that needs mending. */
   | { kind: 'main' }
   | { kind: 'switch' | 'box'; index: number }
+  /** Something in one's arms that damage has been waiting for, and something that is no use to it. `index` is the leak's id, or which box. */
+  | { kind: 'fit' | 'wrong'; to: 'leak' | 'box'; index: number }
+  /** One of the bins in the parts rack, to take from or put back in; and the haul, to be broken up. */
+  | { kind: 'rack'; index: number }
+  | { kind: 'wreck' }
   /** Flames where they should not be. */
   | { kind: 'blaze'; id: number }
   /** Something lying about; and with something in one's arms, putting it down or in the fire. */
@@ -61,7 +67,7 @@ export type Target =
   | { kind: 'feed'; index: number };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard the sub, and which of her circuits' boxes are broken. */ fires?: Fire[]; boxes?: { broken: boolean }[] }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard the sub, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -102,6 +108,19 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     // Hands full.
     const f = level.kind === 'sub' && level.firebox;
     if (f && SHAPE[on!.loose[mine]!.kind].burns && on!.craft.fire < 1) consider({ kind: 'burn', index: mine }, f.x, f.y, f.z, 1, 0.75);
+    if (level.kind === 'sub') {
+      const { kind } = on!.loose[mine]!;
+      for (const { id, needs, x, y, z } of leaks) if (needs) consider({ kind: needs === kind ? 'fit' : 'wrong', to: 'leak', index: id }, x, y, z, 1.15, needs === kind ? 0.72 : 0.85);
+      for (const [index, j] of level.junctions.entries()) {
+        const b = on!.boxes[index];
+        if (b?.broken && !b.wired) consider({ kind: kind === 'coil' ? 'fit' : 'wrong', to: 'box', index }, j.x, j.y, j.z, 1.08, kind === 'coil' ? 0.75 : 0.85);
+      }
+      if (isPart(kind)) {
+        const index = PARTS.indexOf(kind);
+        const r = level.racks[index]!;
+        if (body.x > r.x) consider({ kind: 'rack', index }, r.x, r.y, r.z, 1, 0.8);
+      }
+    }
     if (level.kind === 'ship') for (const p of on!.crew ?? []) {
       if (p.id === on!.id || !canCarry(p) || on!.loose.some((l) => l.by === p.id)) continue;
       const chest = { x: p.x, y: p.y + 0.75, z: p.z };
@@ -142,9 +161,12 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     const { flywheel: f, board } = level;
     consider({ kind: 'main' }, board.main.x, board.main.y, board.main.z, 1, 0.85);
     for (const [index, s] of board.switches.entries()) consider({ kind: 'switch', index }, s.x, s.y, s.z, 1, 0.85);
-    for (const [index, j] of level.junctions.entries()) if (on?.boxes?.[index]?.broken) consider({ kind: 'box', index }, j.x, j.y, j.z, 1.08, 0.75);
+    for (const [index, j] of level.junctions.entries()) if (on?.boxes[index]?.broken) consider({ kind: 'box', index }, j.x, j.y, j.z, 1.08, 0.75);
     consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
     consider({ kind: 'fire' }, level.firebox.x, level.firebox.y, level.firebox.z, 1.02, 0.75);
+    // It hangs on a wall with the harpoons on the other side.
+    for (const [index, r] of level.racks.entries()) if (body.x > r.x) consider({ kind: 'rack', index }, r.x, r.y, r.z, 1, 0.8);
+    if (on?.trip.stowed.length) consider({ kind: 'wreck' }, level.pen.x0 + 0.15, level.pen.y1, (level.pen.z0 + level.pen.z1) / 2, 0.98, 0.75);
     consider({ kind: 'harpoon' }, level.harpoons.x, level.harpoons.y, level.harpoons.z, 1, 0.75);
     consider({ kind: 'dump' }, level.dump.x, level.dump.y, level.dump.z, 1, 0.9);
     consider({ kind: 'pot' }, POT.x, LOW + 1, POT.z, 0.98, 0.7);

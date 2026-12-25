@@ -7,6 +7,8 @@ import { bowJob, type Cannon, gunJob, rangeOf } from '../sim/gunnery.ts';
 import { SHIP } from '../sim/ship.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
+import { cheapest, makes, PARTS, scarcest } from '../sim/parts.ts';
+import { takesRags } from '../sim/repair.ts';
 import { canLeave } from '../sim/diving.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
 import type { Player, Pumping, Sub } from '../sim/world.ts';
@@ -30,8 +32,9 @@ const HELP: Record<string, string> = {
 };
 
 const NAMES: Record<LooseKind, string> = {
-  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', match: 'match', harpoon: 'harpoon',
+  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', match: 'match', harpoon: 'harpoon', plate: 'iron plate', coil: 'coil of wire',
 };
+const a = (kind: LooseKind) => `${/^[aeiou]/.test(NAMES[kind]) ? 'an' : 'a'} ${NAMES[kind]}`;
 
 /** Less flow than this and a pump is only sucking air. */
 export const DRY_AT = 0.12;
@@ -142,8 +145,32 @@ export class Prompt {
     const kinds = LOOT[sub?.trip.mission ?? 'dive'];
     const ship = sub?.ship;
     if (target?.kind === 'leak') {
-      words = 'Hammer';
-      done = sub?.leaks.find((l) => l.id === target.id)?.fixed ?? 0;
+      const leak = sub?.leaks.find((l) => l.id === target.id);
+      const rags = !!leak?.needs && takesRags(leak);
+      words = !leak?.needs ? 'Hold to hammer' : `${rags ? 'Hold to stuff it with rags' : 'Too big for rags'}. It wants ${a(leak.needs)}, from the stores`;
+      use = !leak?.needs || rags;
+      done = (leak?.needs ? leak.rags : leak?.fixed) ?? 0;
+    } else if (target?.kind === 'fit') {
+      const held = sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'plank';
+      words = target.to === 'box' && sub!.grid.boxes[target.index]!.sparks > 0 ? 'It is still spitting. Give it a moment' : `Put the ${NAMES[held]} in, then hold to hammer`;
+      use = target.to === 'leak' || !(sub!.grid.boxes[target.index]!.sparks > 0);
+    } else if (target?.kind === 'wrong') {
+      const wants = target.to === 'box' ? 'coil' : sub!.leaks.find((l) => l.id === target.index)?.needs;
+      words = wants ? `Wrong thing. It wants ${a(wants)}, from the stores` : '';
+      use = false;
+    } else if (target?.kind === 'rack') {
+      const kind = PARTS[target.index]!;
+      const left = sub!.rack[target.index]!;
+      const back = sub!.loose.some((l) => l.by === me?.id);
+      use = back || left > 0;
+      words = back ? `Put the ${NAMES[kind]} back` : left ? `Take ${a(kind)}, ${left} left` : `No ${NAMES[kind].replace('coil', 'coils').replace(/(plank|plate)$/, '$1s')} left. Break up some of the haul, at the pen in the hold`;
+    } else if (target?.kind === 'wreck') {
+      const { stowed } = sub!.trip;
+      const kind = kinds[cheapest(stowed)];
+      const part = scarcest({ rack: sub!.rack, loose: sub!.loose, leaks: sub!.leaks, boxes: sub!.grid.boxes });
+      const many = kind ? makes(kind) : 0;
+      words = kind ? `Hold to break up the ${kind.name}, ${kind.worth} brass, for ${many > 1 ? 'parts' : a(part)}` : '';
+      done = work;
     } else if (target?.kind === 'hatch') {
       words = sub?.open[target.index] ? 'Shut hatch' : 'Open hatch';
       done = work;
@@ -161,8 +188,10 @@ export class Prompt {
       const box = boxes[target.index]!;
       words = `${on[target.index] ? 'Switch off' : 'Switch on'} ${FEEDS[target.index]}${box.broken ? '. Its box has burnt out' : on[target.index] && box.damp > 0.04 ? '. Its box is crackling' : ''}`;
     } else if (target?.kind === 'box') {
-      words = `Hold to mend the box for ${FEEDS[target.index]}`;
-      done = sub!.grid.boxes[target.index]!.fixed;
+      const box = sub!.grid.boxes[target.index]!;
+      words = box.wired ? `Hold to mend the box for ${FEEDS[target.index]}` : `The box for ${FEEDS[target.index]} has burnt out. It wants ${a('coil')}, from the stores`;
+      use = box.wired;
+      done = box.fixed;
     } else if (target?.kind === 'blaze') {
       words = 'Hold to beat out the fire';
       done = 1 - (sub!.fires.find((f) => f.id === target.id)?.size ?? 1);
