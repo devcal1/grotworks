@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 18 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 19 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -13,7 +13,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run check` | Types, build and all tests at once, about two minutes. Run it alone: some tests measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
-| `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
+| `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers, and `--owned` with everything Mungo sells |
 | `npm run listen` | Records 45 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
@@ -26,6 +26,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## What works
 
 - The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
+- Mungo's wall, in the boathouse by the window, sells six things for the sub: a crate of fittings aboard every dive, 62 metres of winch rope, a lever in the helm that slams every hatch, second tanks, a quieter screw, and ribs that let her go 30 metres deeper. Each hangs over its price, is bought by holding E, and can then be seen on her.
+- A crew's brass, trips and fittings are kept under its code, through restarts. Anyone with the code can open that crew again, and the menu offers to carry on with the last one. A dozen wrong codes from one visitor make them wait.
+- Losing the sub or the ship costs a small bill, never more than half the tin. Fittings are never lost.
 - Through an archway is the sailing wing, with a board of its own, a boat being tarred, a sail being mended, the gnomes' cup in a locked case, and a gnome behind a little fence who watches whoever is about. The board a job was taken from decides the vessel for the whole crew:
   its gangplank is lit and the other is roped off. Taking a job on the other board changes it, and clears anyone aboard back to the quay.
 - The sailing ship: an old, patched pirate ship with a main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest, all furnished. Daylight below follows the weather, the lightning, and what is open. She lies low in a real swell.
@@ -61,7 +64,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   Salvage glints from far off, and the best is deepest. There are 20 pieces, two of them crates of parts, set out in `salvage.ts`.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
   with the total. Heavy pieces need two divers, or the rope.
-- The winch's rope hangs from a block under the hold, with a glowing hook. A diver takes the end with E, swims it up to 38 metres, and ties
+- The winch's rope hangs from a block under the hold, with a glowing hook. A diver takes the end with E, swims it up to 38 metres (62 with the longer rope), and ties
   it to any piece with E. Then somebody holds E at the winch. An empty rope can be wound back too.
 - Now and then below 25 metres an octopus takes hold over a window, its arms spread across the glass. It slows the sub and squeezes leaks open.
   A diver with one of the two harpoons from the lock stabs it three times (click or E). Sharks circle meanwhile, stop, stare with red eyes, and charge.
@@ -204,6 +207,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
   It also goes out to stab octopuses. `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
+- `yard.ts` in `src/sim` is Mungo's six wares, the bill, and the `Ledger` that is kept; prices and effects are `yard` in `tuning.ts`. `fitted(trip, ware)` says whether the crew has one. What is owned is in `Trip.owned`, so every client sees it. `stall.ts` in `scene/` draws the wall, and `fitted.ts` what is on the sub; pieces on the hull are found by name, so the copy of her at the dock shows them too. `ledgers.ts` in `src/server` keeps the files: `saves/`, or `SAVES`.
 - `tests/tempers.ts` says how careful, careless, noisy and greedy crews behave, and how long they dither. Bots know where every leak
   is, so real crews will do worse.
 - `World.dials` are the live adjustments, multiples of `tuning.ts`. `recorder.ts` compares the world before and after each step.
@@ -286,21 +290,22 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The salvage and the dock are shapes made in code.
 - Simulated crews hardly ever get to fire the harpoon gun, so what it is worth in a race is not known.
 - The gnomes have one gun a side, in the after port. When they pump or mend, they do it below, out of sight.
-- The brass in the tin is forgotten when the server restarts, and buys nothing yet.
+- Crews' files are never cleared away, and nothing shows how many there are. Only the last crew is remembered by the menu.
+- Mungo sells nothing for the sailing ship.
 - A goblin at work is drawn up to 0.75 m from where the simulation has it, to stand close enough. Hands do not feel for solid things in between, so an arm can pass through a door left open beside the winch.
 - In first person a hand lets go when what it holds goes behind, or right across the face.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
 - Goblins walk through each other, and small clutter does not block them.
-- Rooms live in memory. After a server restart, a returning crew gets a fresh, dry sub.
+- Rooms live in memory. After a server restart, a returning crew is at the dock with a dry sub, and has lost the dive it was on but not its brass or fittings.
 - Tests with two real connections, in `tests/two-players.test.ts` and `tests/aboard.test.ts`, can fail in a full `npm run check`, when every core is busy. Run the file alone before believing it.
 - `shots` needs its Chrome flags on this computer; the reasons are beside each flag. Do not run
   it while Blender is baking: they share the graphics card, and frame rates mean nothing.
 
 ## Next
 
-Stage 19 in `PLAN.md`: crew codes, earnings and the sub's upgrades. It needs a detailed plan when it starts.
+Stage 20 in `PLAN.md`: specialties, where practice at a station unlocks new abilities. It needs a detailed plan when it starts.
 
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel and the limits on abuse are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts and Mungo's wall are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 19: crew codes, earnings and the sub's upgrades**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 18 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 20: specialties**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 19 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,11 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **The code is the key.** Anyone with a crew's code can open it and spend its brass, and codes are never thrown away. Added at stage 19, with the next four.
+- **Anyone in the crew can buy**, by holding E for 1.2 seconds. What is bought cannot be sold.
+- **Prices** are 80 to 270 brass, 960 for all six. A careful dive brings home about 160, a greedy one up to 800.
+- **Mungo sells for the sub only.** The race pays into the same tin and gets the same bill, but its ship cannot be fitted out.
+- **The bill** is 20 brass, 4 for each open hole and 5 for each fitting, and at most half the tin. Giving up the race costs nothing.
 - **Power and fire belong to the sub only**, not to the race. Added at stage 17, with the next three.
 - **Wiring wears out by itself**, now and then while all is calm: a box crackles for 16 seconds and then shorts.
   Switching its circuit off settles it. Without this most dives never saw a fire.
@@ -120,7 +125,7 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **The hunter hears divers move.** Hanging still loses it. It stalks first, and always calls before it lunges.
   Sonar shows a stalking hunter in sickly green.
 - **A dive ends at the surface**, anywhere at all, once the sub has been below 40 metres. Whatever is in the
-  hold is banked. The bank is kept only while the server runs, until stage 19. Added at stage 9.
+  hold is banked. The bank is kept under the crew's code. Added at stage 9, changed at stage 19.
 - **Leaving the dock:** the sub goes 3 seconds after everyone is aboard, or 45 seconds after the first. There are three
   jobs, paying 50, 90 and 160 brass on top of what the salvage is worth. Taking none is allowed.
 - **Light salvage** takes one diver, who sends it up a chute from the hatch. **Heavy salvage** takes two divers, or one
@@ -570,7 +575,7 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 
 - [x] **17. Power and fire.** Detailed plan below.
 - [x] **18. Fetched parts.** Detailed plan below.
-- [ ] **19. Crew codes, earnings and the sub's upgrades.** A small repair bill after a wipe.
+- [x] **19. Crew codes, earnings and the sub's upgrades.** Detailed plan below.
 - [ ] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers.
 - [ ] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
   by hand, outside.
@@ -638,6 +643,41 @@ The race keeps its hammers: aboard the ship a leak is still only held at with E.
 
 **Done when** simulated careful crews still come home about as often as before, the rack runs low on a bad dive, and each kind of
 damage and part can be told apart in pictures.
+
+`/clear`
+
+#### [x] Stage 19: Crew codes, earnings and upgrades
+
+The brass buys something, and the crew that earned it can come back to it another day.
+
+**The crew's code is its save**
+- The server writes down each crew's brass, trips and fittings under its code, once it has come home or been billed.
+  Anyone with the code can open that crew again, days later or after a restart. There are no accounts.
+- The menu remembers the last crew and offers to carry on with it. The slate by the tin shows the code.
+- Guessing codes is slowed down, and a crew that has never earned anything is not kept.
+
+**Mungo's wall**, in the boathouse by the window: six things for the sub, each hanging over its price. Hold E to buy one.
+It is fitted for good, for everyone, and can be seen on her. As the design document asks, they are tools and options, not raw power.
+
+| Ware | What it changes |
+|---|---|
+| Crate of fittings | Every dive starts with more planks, plates and wire lying in the hold |
+| Longer rope | The winch reaches the trench from over the shelf |
+| Slamming lever | One pull in the helm shuts every hatch in the sub |
+| Second tanks | Each suit carries half as much air again |
+| Quiet screw | Going fast is much harder to hear |
+| Iron ribs | The hull starts to strain 30 metres deeper |
+
+**The bill.** After a wipe Mungo raises her and puts her right, for a little brass: more for open holes and for fittings, never over half the tin,
+and nothing is ever taken back. The race pays into the same tin and gets the same bill.
+
+**How it is built**
+1. Simulation: `yard.ts` with wares, bills and the ledger, each ware's effect, targets, tests.
+2. Server: `ledgers.ts` keeps the files. Reopening, refusing and saving, tests.
+3. The wall, the fittings on the sub, menu, prompts, hints, sounds, pictures; and simulated crews with everything fitted.
+
+**Done when** a crew can earn, buy, leave, restart the server and come back to the same sub; every ware can be seen and does what it says;
+and simulated careful crews can afford something after a dive or two.
 
 `/clear`
 

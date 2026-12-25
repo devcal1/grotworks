@@ -35,7 +35,7 @@ function shell(r: number): THREE.BufferGeometry {
   return g;
 }
 
-let made: { helmet: THREE.BufferGeometry; glass: THREE.BufferGeometry; tank: THREE.BufferGeometry; pane: THREE.Material; flame: THREE.Material } | null = null;
+let made: { helmet: THREE.BufferGeometry; glass: THREE.BufferGeometry; tank: THREE.BufferGeometry; more: THREE.BufferGeometry; pane: THREE.Material; flame: THREE.Material } | null = null;
 function parts() {
   if (made) return made;
   const h = new Timber(401);
@@ -67,6 +67,14 @@ function parts() {
   t.shape(new THREE.SphereGeometry(0.075, 14, 10).scale(1, 1.15, 0.45), place(0, -0.05, -0.155, 0.12), '#4a4850', IRON, 0.65);
   for (const s of [-1, 1]) t.shape(new THREE.TorusGeometry(0.155, 0.013, 5, 26).scale(1, 1.05, 1.6), place(s * 0.085, 0.0, 0.02, 0, Math.PI / 2), '#4d3626', [0, 0.85, 1], 0.4);
 
+  // A slimmer bottle either side of the first, in the red that Mungo paints everything.
+  const m = new Timber(403);
+  for (const s of [-1, 1]) {
+    m.shape(new THREE.CapsuleGeometry(0.062, 0.24, 6, 16), place(s * 0.158, -0.05, 0.215), '#a3412c', IRON, 0.5);
+    for (const y of [-0.13, 0.04]) m.shape(new THREE.TorusGeometry(0.066, 0.009, 6, 20), place(s * 0.158, y, 0.215, Math.PI / 2), '#8f6330', BRASS, 0.7);
+    m.shape(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.158, 0.13, 0.215), new THREE.Vector3(s * 0.12, 0.2, 0.225), new THREE.Vector3(0, 0.215, 0.24)]), 10, 0.01, 6), new THREE.Matrix4(), '#a87434', BRASS, 0.6);
+  }
+
   const panes = WINDOWS.map(({ way, wide }) => new THREE.SphereGeometry(R + 0.004, 20, 8, 0, Math.PI * 2, 0, wide)
     .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way)));
   const glass = new THREE.BufferGeometry();
@@ -86,7 +94,7 @@ function parts() {
   pane.colorNode = vec3(0.3, 0.5, 0.5).mul(edge.mul(0.35).add(0.03)).add(vec3(1, 0.85, 0.6).mul(glint).mul(0.35));
   const flame = new THREE.MeshBasicNodeMaterial({ fog: false });
   flame.colorNode = (color('#ffb45c') as unknown as THREE.Node<'vec3'>).mul(normalView.z.clamp(0, 1).mul(7).add(4)).mul(smoothstep(0.09, 0, positionLocal.y).mul(0.5).add(0.6));
-  return made = { helmet: h.geometry(), glass, tank: t.geometry(), pane, flame };
+  return made = { helmet: h.geometry(), glass, tank: t.geometry(), more: m.geometry(), pane, flame };
 }
 
 /** The helmet, its middle at the origin. */
@@ -133,25 +141,26 @@ const mesh = (g: THREE.BufferGeometry, painted: THREE.Material) => {
   return m;
 };
 
-/** Everything but the lantern, hung on a goblin's bones. Returns the pieces, to show and hide. */
+/** Everything but the lantern, hung on a goblin's bones. Returns the pieces, to show and hide; the last is the second tanks. */
 export function dress(bone: (name: string) => THREE.Bone, painted: THREE.Material): THREE.Object3D[] {
-  const { tank } = parts();
+  const { tank, more } = parts();
   const helmet = makeHelmet(painted);
   helmet.position.set(0, 0.125, -0.035).divideScalar(SQUEEZE);
   helmet.scale.setScalar(1 / SQUEEZE);
   bone('head').add(helmet);
   const back = mesh(tank, painted);
-  bone('chest').add(back);
-  return [helmet, back];
+  const extra = mesh(more, painted);
+  bone('chest').add(back, extra);
+  return [helmet, back, extra];
 }
 
 /** The suits waiting on their pegs in the lock, with a dial on each to show its air. */
 export class Pegs {
   readonly group = new THREE.Group();
-  private readonly suits: { hung: THREE.Group; hand: THREE.Mesh }[];
+  private readonly suits: { hung: THREE.Group; hand: THREE.Mesh; extra: THREE.Mesh }[];
 
   constructor(level: Pick<Level, 'pegs'>, assets: Assets, painted: THREE.Material) {
-    const { tank } = parts();
+    const { tank, more } = parts();
     const [canvas, cloth] = [emptySuit(assets), fleshMaterial(assets)];
     this.suits = level.pegs.map((peg) => {
       // The rack is behind it, and it faces the room.
@@ -162,14 +171,15 @@ export class Pegs {
       const helmet = makeHelmet(painted);
       helmet.position.y = 0.2;
       const back = mesh(tank, painted);
-      back.position.set(0, -0.24, 0);
+      const extra = mesh(more, painted);
+      for (const m of [back, extra]) m.position.set(0, -0.24, 0);
       // As a goblin wears it, with its boots just off the boards.
       const suit = mesh(canvas, cloth);
       suit.position.set(0, -0.92, 0.03);
       const lamp = makeLantern(assets);
       lamp.flame.visible = false;
       lamp.group.position.set(0.44, -0.44, -0.02);
-      hung.add(helmet, back, suit, lamp.group);
+      hung.add(helmet, back, extra, suit, lamp.group);
       const dial = mesh(assets.props.get('gauge')!, painted);
       dial.rotation.y = Math.PI;
       dial.scale.setScalar(0.8);
@@ -180,7 +190,7 @@ export class Pegs {
       hand.position.set(-0.34, 0.1, -0.02);
       stand.add(hung, dial, hand);
       this.group.add(stand);
-      return { hung, hand };
+      return { hung, hand, extra };
     });
     const t = new Timber(404);
     for (const peg of level.pegs) {
@@ -193,8 +203,10 @@ export class Pegs {
     this.group.add(mesh(t.geometry(), painted));
   }
 
-  update(suits: number[], crew: Player[]): void {
-    for (const [i, { hung, hand }] of this.suits.entries()) {
+  /** `more` is whether they have their second tanks. */
+  update(suits: number[], crew: Player[], more = false): void {
+    for (const [i, { hung, hand, extra }] of this.suits.entries()) {
+      extra.visible = more;
       hung.visible = !crew.some((p) => p.suit === i && !p.dead);
       hand.rotation.z = (0.75 - 1.5 * (suits[i] ?? 0)) * Math.PI * -0.9;
     }

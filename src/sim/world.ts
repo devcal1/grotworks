@@ -27,6 +27,7 @@ import { type Repair, takesRags } from './repair.ts';
 import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
 import { findTarget, type Outlook, type Target } from './use.ts';
 import { blankTally, type Result, type Tally, type Trip, Voyage } from './voyage.ts';
+import { billFor, type Ledger, priceOf, WARES } from './yard.ts';
 import { covered, crammed, flow, lidBox, roomAt, type Flooding, levelOf, shutBox, surroundings, type Slope } from './water.ts';
 
 export interface Player extends Body {
@@ -107,8 +108,9 @@ export interface Loss {
   woken: number;
   /** The leak that let in the most water: tonnes, and seconds open. */
   worst: { room: number; tonnes: number; seconds: number; mended: boolean; by: Harm } | null;
-  /** Brass that was in the hold. */
+  /** Brass that was in the hold, and what raising and mending her took out of the tin. */
   sunk: number;
+  bill: number;
   /** Tonnes of sea that came over the ship's sides. */
   shipped: number;
   /** Who has asked for another dive, and whether anyone would sooner go back to the dock. */
@@ -159,6 +161,8 @@ export interface WorldOptions {
   repair?: Repair;
   /** Begin at the dock, and go back to it. Otherwise every dive starts already under way. */
   docked?: boolean;
+  /** What the crew has from before. */
+  ledger?: Ledger;
 }
 
 const laidOut = (level: Level): Loose[] => level.loose.map(laid);
@@ -210,7 +214,7 @@ export class World {
   mortal = true;
   dive = 1;
   loss: Loss | null = null;
-  readonly voyage = new Voyage();
+  readonly voyage: Voyage;
   readonly docked: boolean;
   /** Both missions, though only one is under way. */
   readonly divers = new Divers(this);
@@ -243,7 +247,8 @@ export class World {
   /** Who had the lamp key down last step. */
   private readonly lamps = new Set<number>();
 
-  constructor({ level = SUB, random = Math.random, luck = Math.random, repair, docked = false }: WorldOptions = {}) {
+  constructor({ level = SUB, random = Math.random, luck = Math.random, repair, docked = false, ledger }: WorldOptions = {}) {
+    this.voyage = new Voyage(ledger);
     this.docked = docked;
     this.nextLeak = docked ? TUNING.voyage.grace : TUNING.leaks.first;
     this.level = level;
@@ -595,6 +600,7 @@ export class World {
     trip.phase = 'dive';
     this.diveStart = this.tick;
     for (const p of this.players.values()) if (p.x > ASHORE) this.board(p);
+    this.mission.castOff?.();
   }
 
   /** In through the sub's top hatch, or over the ship's rail. */
@@ -694,8 +700,10 @@ export class World {
     const harms = [...this.harm].sort(([, a], [, b]) => b.tonnes - a.tonnes);
     const [id, worst] = harms[0] ?? [];
     this.lostAt = this.tick;
+    const bill = billFor(this.trip, this.leaks.length);
+    this.trip.bank -= bill;
     this.loss = {
-      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [], sunk: this.voyage.worth, shipped: Math.round(this.racing.shipped), ashore: false,
+      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [], sunk: this.voyage.worth, bill, shipped: Math.round(this.racing.shipped), ashore: false,
       worst: worst ? {
         room: worst.room, tonnes: Math.round(worst.tonnes), seconds: Math.round(((worst.ended || this.tick) - worst.born) * STEP),
         mended: !this.leaks.some((l) => l.id === id), by: worst.by,
@@ -750,6 +758,7 @@ export class World {
       // E is still down from asking for this dive.
       this.spent.add(p.id);
     }
+    if (this.trip.phase === 'dive') this.mission.castOff?.();
   }
 
   /** Spring a leak somewhere, or at a chosen panel spot. */
@@ -954,7 +963,12 @@ export class World {
     // Coal comes out with the lantern key, which means nothing else without a suit.
     const raking = lamp && !using && player.suit < 0;
     const target = (using || raking) && player.down === 0 && player.climbing === 0 && !this.spent.has(player.id) ? findTarget(this.level, this.leaks, aboard(this.pose, player), this.outlook(player)) : null;
-    if (target) player.at = { kind: target.kind, index: 'index' in target ? target.index : 'id' in target ? target.id : 0 };
+    if (target) {
+      const at = { kind: target.kind, index: 'index' in target ? target.index : 'id' in target ? target.id : 0 };
+      // What was done to one thing does not count towards the next.
+      if (player.at && (player.at.kind !== at.kind || player.at.index !== at.index)) player.work = 0;
+      player.at = at;
+    }
     if (player.out) {
       this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
@@ -966,6 +980,15 @@ export class World {
     }
     // The mirror is its player's own affair. See mirror.ts.
     if (target.kind === 'mirror') return this.rest(player);
+    if (target.kind === 'ware') {
+      player.task = 'station';
+      if (this.trip.owned.includes(WARES[target.index]!.key) || this.trip.bank < priceOf(target.index)) return this.rest(player);
+      player.work += STEP / TUNING.yard.buySeconds;
+      if (player.work < 1) return;
+      this.voyage.buy(target.index);
+      this.spent.add(player.id);
+      return this.rest(player);
+    }
     if (target.kind === 'note' || target.kind === 'plank') {
       this.rest(player);
       this.spent.add(player.id);
@@ -1044,6 +1067,12 @@ export class World {
     player.task = 'station';
     const on = (bit: number) => Number((buttons & bit) !== 0);
     this.mission.man(player, on);
+  }
+
+  /** Every hatch bangs shut at once, but for those with somebody in the way. */
+  slam(): void {
+    for (const i of this.level.hatches.keys()) if (this.open[i] && !this.blocked(i)) this.open[i] = false;
+    this.around = surroundings(this.level, this.flooding(), this.pose, this.sea);
   }
 
   private blocked(index: number): boolean {

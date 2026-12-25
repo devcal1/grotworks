@@ -23,13 +23,16 @@ import { type Beat, Beats } from './beats.ts';
 import { Blazes } from './blazes.ts';
 import { Board, lampsAt } from './board.ts';
 import { Rack } from './parts.ts';
+import { Fitted } from './fitted.ts';
+import { fitted } from '../../sim/yard.ts';
 import { Grit } from './grit.ts';
 import { Kick } from './kick.ts';
 import { Bubbles } from './bubbles.ts';
 import { Dock } from './dock.ts';
 import { Dust } from './dust.ts';
 import { Flood, type Lamp } from './flood.ts';
-import { ease, Goblin, type Mood } from './goblin.ts';
+import { ease } from './ease.ts';
+import { Goblin, type Mood } from './goblin.ts';
 import { outline } from './giant.ts';
 import { Hands } from './hands.ts';
 import { Hold } from './hold.ts';
@@ -112,6 +115,9 @@ export class View {
   private readonly works: Works;
   private readonly board: Board;
   private readonly parts: Rack;
+  private readonly bought: Fitted;
+  /** The crew's code, for whatever has it written on. */
+  code = '';
   readonly blazes: Blazes;
   /** The light of the sonar's glass, and the soft light that fills the rooms for whatever moves. */
   private readonly screen: THREE.PointLight;
@@ -251,6 +257,9 @@ export class View {
     this.board = new Board(level, assets, painted);
     this.parts = new Rack(level, this.afloat.shapes, painted);
     soak(this.parts.group, inside({ ...level.racks[0]!, x: level.racks[0]!.x + 0.3 }));
+    this.bought = new Fitted(level, painted, [...inRoom(0).map((l) => l.light), air]);
+    for (const { mesh, room } of this.bought.ribs) soak(mesh, room);
+    soak(this.bought.slam, 0);
     this.pot = new Pot(painted);
     this.pegs = new Pegs(level, assets, painted);
     for (const o of [this.pot.group, this.pegs.group]) soak(o, inside(level.pegs[0]!));
@@ -278,8 +287,8 @@ export class View {
     const portholes = level.fittings.portholes.map((p) => new Porthole(p, giantOutline));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust();
-    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.parts.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
-    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.board.group, this.parts.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
+    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.parts.group, this.bought.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.board.group, this.parts.group, this.bought.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -462,7 +471,7 @@ export class View {
     this.graspers.update(sub.octopuses, dt);
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
     for (const [i, m] of this.rack.entries()) m.visible = i >= gone;
-    this.dock.update(sub.trip, this.camera.position, time, this.primping);
+    this.dock.update(sub.trip, this.camera.position, time, this.primping, this.code);
     this.works.update(sub, this.camera.position, this.sight.sees(this.nest), time, dt);
     this.board.update(sub, [...others, ...(self ? [self] : [])], time, dt);
     // Three quarters of a turn each way, and it never quite rests.
@@ -478,7 +487,9 @@ export class View {
     this.sailing = racing && !this.abroad && (this.still ? this.still.at[0] : self?.x ?? ASHORE) < ASHORE;
     seaTime.value = time;
     this.pot.update(everyone.find((p) => p.lock)?.lock ?? 0, flames, dt);
-    this.pegs.update(sub.suits, everyone);
+    const tanks = fitted(given.trip, 'tanks');
+    this.pegs.update(sub.suits, everyone, tanks);
+    this.bought.update(sub, everyone, dt);
     this.breaths = this.breathing.step(everyone, given.suits, (p) => Math.max(this.dread, Math.min(1, Math.hypot(p.vx, p.vy, p.vz) / 4) * 0.5), dt);
     for (const p of everyone) this.breathe(p, given, time);
     this.bubbles.update(time, dt);
@@ -510,6 +521,7 @@ export class View {
       if (goblin.group.parent !== home) home.add(goblin.group);
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, given);
       carry(this.level, goblin.group, home === this.scene ? player : null);
+      goblin.tanks = tanks;
       goblin.wet.y = player.out ? -100 : Math.max(-100, waterAt(this.vessel, given, player.x, player.y, player.z));
       goblin.update(player, time, dt);
       if (!goblin.landed) continue;

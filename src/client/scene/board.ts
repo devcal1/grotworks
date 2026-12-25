@@ -5,7 +5,7 @@ import { type Grid, LAMPS, live, PUMP, SCRUBBER } from '../../sim/power.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import type { Act } from './acts.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { FALLS, LONG, PROUD, UNDER } from './levers.ts';
 import { Sign } from './signs.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';

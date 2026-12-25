@@ -97,7 +97,8 @@ export function burn(c: Craft, drowned: boolean): void {
 }
 
 export const depthOf = (craft: Pick<Craft, 'y'>) => -craft.y;
-export const strainAt = (depth: number) => Math.max(0, (depth - C.safeDepth) / (C.crushDepth - C.safeDepth));
+/** `braced` is how many metres deeper than usual she can bear. */
+export const strainAt = (depth: number, braced = 0) => Math.max(0, (depth - braced - C.safeDepth) / (C.crushDepth - C.safeDepth));
 
 const toward = (from: number, to: number, most: number) => from + Math.max(-most, Math.min(most, to - from));
 const approach = (from: number, to: number, rate: number) => to + (from - to) * Math.exp(-rate * STEP);
@@ -123,14 +124,14 @@ export function handle(craft: Craft, hands: Hands | null, trimmed = true): void 
 export interface Strike { x: number; y: number; z: number; hard: number }
 
 /** Move the sub for one step, carrying some tonnes of water it should not have, and of salvage. `held` is the share of its speed that something has taken. */
-export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0, held = 0): Strike | null {
+export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0, held = 0, braced = 0): Strike | null {
   const c = craft;
   const power = powerOf(c);
   const drive = c.throttle * power;
   c.turns += (C.idleTurns + Math.abs(c.throttle) * C.fullTurns) * power * STEP;
   // A throttle left open pulls away as soon as there is steam.
   if (Math.abs(drive) > 0.1) c.moored = false;
-  c.strain = strainAt(depthOf(c));
+  c.strain = strainAt(depthOf(c), braced);
   if (c.moored) return null;
 
   const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];

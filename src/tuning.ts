@@ -25,6 +25,9 @@ export const TUNING = {
     /** How long a new connection has to say who it is. */
     helloSeconds: 15,
     mostConnections: 200,
+    /** Wrong crew codes one visitor may try, and the seconds each takes to be forgiven. A saved crew is only as safe as its code. */
+    wrongCodes: 12,
+    codeSeconds: 30,
   },
   crew: { max: 4 },
   goblin: {
@@ -132,7 +135,7 @@ export const TUNING = {
     /** Planks, iron plates and copper coils in the rack when she sails. */
     racks: [8, 8, 3],
     /** How many more of each there can ever be lying about, out of crates and broken salvage. */
-    spare: [7, 6, 4],
+    spare: [10, 8, 5],
     /** Share of leaks that are sprung iron, and want a plate. */
     iron: 0.4,
     /** The sub's leaks take this many times longer to open up, since mending them means a walk. */
@@ -152,6 +155,23 @@ export const TUNING = {
     noise: 0.5,
     /** Planks, plates and coils in a crate of fittings. */
     crate: [3, 2, 1],
+  },
+  /** What brass buys, and what losing the sub costs. See yard.ts. */
+  yard: {
+    price: { crate: 80, rope: 110, slam: 130, tanks: 160, screw: 210, ribs: 270 },
+    /** Seconds of holding E to buy, so that nobody spends the crew's brass by accident. */
+    buySeconds: 1.2,
+    /** Metres of the longer rope. */
+    cable: 62,
+    /** How much more air the second tanks hold than one, the share of the screw's noise that is left, and metres deeper that the ribs let her go. */
+    tanks: 1.5,
+    hushed: 0.5,
+    braced: 30,
+    /** Seconds of hauling on the slamming lever, and how loud it is. */
+    slamSeconds: 0.5,
+    slam: 0.3,
+    /** Brass for raising a lost vessel, for each hole left in her and each thing fitted to her, and the most of the tin it can take. */
+    bill: { raise: 20, hole: 4, ware: 5, most: 0.5 },
   },
   hatch: {
     /** Seconds of heaving, plus more for each metre the water stands higher on one side. */

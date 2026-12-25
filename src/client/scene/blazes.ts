@@ -8,7 +8,7 @@ import type { SubLevel } from '../../sim/level.ts';
 import { live } from '../../sim/power.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { type Hearth, noHearth } from './hearth.ts';
 import { noiseTexture } from './noise.ts';
 import { roomLayer } from './sight.ts';

@@ -53,7 +53,7 @@ function cloudflared(): string {
   const own = existsSync(opt) ? readdirSync(opt).filter((d) => d.startsWith('cloudflared-')).sort().at(-1) : undefined;
   return process.env.CLOUDFLARED ?? (own ? join(opt, own, 'cloudflared') : 'cloudflared');
 }
-const serve = (port: number) => startServer({ port, record: at('recordings') });
+const serve = (port: number) => startServer({ port, record: at('recordings'), saves: at('saves') });
 // Any free port will do if the usual one is taken, since everyone comes through the link.
 const { port, hostKey, close } = await serve(Number(process.env.PORT ?? 5173)).catch((e: NodeJS.ErrnoException) => {
   if (e.code !== 'EADDRINUSE') throw e;

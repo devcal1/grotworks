@@ -23,7 +23,7 @@
     <p id="loss-why"></p>
     <p id="loss-facts"></p>
     <ul id="loss-deaths"></ul>
-    <p id="loss-again"><kbd>E</kbd> Same job, new sub &ensp; <kbd>F</kbd> Back to the dock</p>
+    <p id="loss-again"><kbd>E</kbd> Same job again &ensp; <kbd>F</kbd> Back to the dock</p>
     <p id="loss-ready" role="status"></p>
   </section>
   <section id="home" hidden>
@@ -49,6 +49,7 @@
       <input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Nameless goblin">
     </form>
     <section id="lobby">
+      <button id="resume" class="main" hidden></button>
       <button id="start" class="main">Start a crew</button>
       <form id="join">
         <label for="code">or join one</label>
@@ -58,6 +59,7 @@
     </section>
     <section id="aboard" hidden>
       <p>Crew code <strong id="crew"></strong></p>
+      <p class="note">Your brass and the sub are kept under it. Come back with it any day.</p>
       <button id="play" class="main" disabled>Go aboard</button>
       <button id="copy">Copy invite link</button>
       <button id="leave">Leave crew</button>

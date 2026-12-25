@@ -8,7 +8,7 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:24-alpine
 WORKDIR /game
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=5173 RECORDINGS=/recordings
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=5173 RECORDINGS=/recordings SAVES=/recordings/crews
 COPY --from=build /game/package.json ./
 COPY --from=build /game/node_modules/ws node_modules/ws
 COPY --from=build /game/dist dist

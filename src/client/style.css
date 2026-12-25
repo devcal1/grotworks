@@ -33,8 +33,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ffb45e; outline-
 button:disabled { opacity: 0.5; cursor: default; }
 button.main { font-size: 1.4rem; background: #a44e1f; border-color: #e08a45; }
 button.main:hover { background: #bd5d28; }
+/* A new crew is the lesser choice while there is an old one to go back to. */
+#resume:not([hidden]) + #start { background: none; border-color: #7a5232; font-size: inherit; }
 input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
 #name { width: 13rem; letter-spacing: normal; text-transform: none; }
+.note { margin-top: -0.6rem; font-size: 1rem; opacity: 0.85; }
 .keys { opacity: 0.85; font-size: 1rem; margin-top: 1rem; }
 /* Only for whoever opened the server's own link. */
 #tuning {

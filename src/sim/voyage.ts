@@ -6,6 +6,7 @@ import { TUNING } from '../tuning.ts';
 import type { MissionKind } from './dock.ts';
 import { DEEP, type Place, type Pose, toWorld, WAIST, type Waters } from './diving.ts';
 import { type Body, STEP } from './movement.ts';
+import { fitted, type Ledger, priceOf, type Ware, WARES } from './yard.ts';
 import { JOBS, type Kind, LOOT, placeOf, RESTS, worthOf } from './salvage.ts';
 
 const S = TUNING.salvage;
@@ -66,6 +67,8 @@ export interface Trip {
   /** All the brass this crew has ever banked, and how many dives have come home. */
   bank: number;
   trips: number;
+  /** What it has bought for the sub. See yard.ts. */
+  owned: Ware[];
   pieces: Piece[];
   /** Pieces in the hold, in the order they came aboard. */
   stowed: number[];
@@ -84,13 +87,28 @@ const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z
 type Diver = Body & { id: number };
 
 export class Voyage {
-  readonly is: Trip = { phase: 'dive', mission: 'dive', job: -1, going: null, bank: 0, trips: 0, pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
+  readonly is: Trip = { phase: 'dive', mission: 'dive', job: -1, going: null, bank: 0, trips: 0, owned: [], pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
   /** Pieces lying where they came to rest. */
   private readonly resting = new Set<number>();
   dumped = 0;
 
-  constructor() {
+  constructor(ledger?: Ledger) {
+    if (ledger) Object.assign(this.is, structuredClone(ledger));
     this.reset();
+  }
+
+  /** Metres of rope on the winch. */
+  private get cable(): number {
+    return fitted(this.is, 'rope') ? TUNING.yard.cable : S.cable;
+  }
+
+  /** Buy something for the sub. False if there is not the brass, or she has it already. */
+  buy(index: number): boolean {
+    const { key } = WARES[index]!;
+    if (this.is.owned.includes(key) || this.is.bank < priceOf(index)) return false;
+    this.is.bank -= priceOf(index);
+    this.is.owned = [...this.is.owned, key];
+    return true;
   }
 
   /** What there is to bring up on this mission. */
@@ -220,7 +238,7 @@ export class Voyage {
       const end = holder && heldAt(holder);
       const far = end ? apart(block, end) : 0;
       // It runs out as it is swum away, and at its end it goes no further.
-      if (end && holder.out && holder.down === 0 && far <= S.cable) {
+      if (end && holder.out && holder.down === 0 && far <= this.cable) {
         holder.load = 1;
         Object.assign(rope, end, { long: Math.max(far + 0.6, sea.hangs) });
         return;
@@ -248,8 +266,8 @@ export class Voyage {
     const block = blockOf(c, sea);
     const far = apart(block, p);
     Object.assign(rope, { x: p.x, y: p.y, z: p.z });
-    if (far > S.cable + S.snap) {
-      Object.assign(rope, { piece: -1, long: S.cable });
+    if (far > this.cable + S.snap) {
+      Object.assign(rope, { piece: -1, long: this.cable });
       return false;
     }
     rope.long = Math.min(rope.long, Math.max(far, 1) + 1.5);

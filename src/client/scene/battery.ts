@@ -6,7 +6,7 @@ import type { Ship } from '../../sim/race.ts';
 import { PORT, SHEER, SHIP } from '../../sim/ship.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { Glow } from './seamarks.ts';
 import type { Spray } from './spray.ts';
 import { Timber, WOOD } from './timber.ts';

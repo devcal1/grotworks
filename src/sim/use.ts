@@ -1,7 +1,7 @@
 import { TUNING } from '../tuning.ts';
 import type { Leak } from './damage.ts';
 import { type Place, type Pose, toLocal, WAIST, type Waters } from './diving.ts';
-import { BERTHS, MIRROR, type MissionKind } from './dock.ts';
+import { BERTHS, MIRROR, type MissionKind, STALL } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
 import type { Fire } from './fire.ts';
@@ -14,6 +14,7 @@ import { LOOT } from './salvage.ts';
 import type { Craft } from './craft.ts';
 import { type Octopus, octopusAt } from './octopus.ts';
 import type { Trip } from './voyage.ts';
+import { fitted } from './yard.ts';
 
 /** Something a goblin can do with its hands from where it stands. */
 export type Target =
@@ -41,6 +42,8 @@ export type Target =
   | { kind: 'winch' }
   | { kind: 'harpoon' }
   | { kind: 'dump' }
+  /** The lever that shuts every hatch, if the crew has one. */
+  | { kind: 'slam' }
   /** Out in the sea: take hold of a piece, put it aboard, tie the rope to it, or let go. */
   | { kind: 'piece' | 'stow' | 'tie' | 'drop'; index: number }
   /** Take the end of the rope, or let go of it. */
@@ -50,6 +53,8 @@ export type Target =
   | { kind: 'note'; index: number; mission: MissionKind }
   | { kind: 'plank'; mission: MissionKind }
   | { kind: 'mirror' }
+  /** Something for sale on Mungo's wall. */
+  | { kind: 'ware'; index: number }
   /** The ship's: hand what one carries to a friend, haul on a rope, or simply hang on. */
   | { kind: 'pass'; id: number }
   | { kind: 'line'; index: number }
@@ -95,6 +100,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
   };
   if (on?.trip.phase === 'dock') {
     consider({ kind: 'mirror' }, MIRROR.x, MIRROR.y, MIRROR.z, 1, 0.8, 2.3);
+    for (const [index, w] of STALL.entries()) consider({ kind: 'ware', index }, w.x, w.y, w.z, 1, 0.85, 2.2);
     for (const mission of ['dive', 'race'] as const) {
       const { notes, plank } = BERTHS[mission];
       for (const [index, n] of notes.entries()) consider({ kind: 'note', index, mission }, n.x, n.y, n.z, 1, 0.85);
@@ -169,6 +175,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     if (on?.trip.stowed.length) consider({ kind: 'wreck' }, level.pen.x0 + 0.15, level.pen.y1, (level.pen.z0 + level.pen.z1) / 2, 0.98, 0.75);
     consider({ kind: 'harpoon' }, level.harpoons.x, level.harpoons.y, level.harpoons.z, 1, 0.75);
     consider({ kind: 'dump' }, level.dump.x, level.dump.y, level.dump.z, 1, 0.9);
+    if (on && fitted(on.trip, 'slam')) consider({ kind: 'slam' }, level.slam.x, level.slam.y, level.slam.z, 1, 0.8);
     consider({ kind: 'pot' }, POT.x, LOW + 1, POT.z, 0.98, 0.7);
   }
   consider({ kind: 'winch' }, level.winch.x, level.winch.y, level.winch.z, 1, 0.75);

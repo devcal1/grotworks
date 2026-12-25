@@ -91,7 +91,7 @@ export class Fate {
     const { title, why } = verdict(loss, vesselOf(sub!));
     this.write('loss-title', title);
     this.write('loss-why', why);
-    this.write('loss-facts', `You lasted ${lasted(loss.seconds)} and mended ${count(loss.mended, 'leak')}.${loss.sunk ? ` ${loss.sunk} brass went down with you.` : ''}`);
+    this.write('loss-facts', `You lasted ${lasted(loss.seconds)} and mended ${count(loss.mended, 'leak')}.${loss.sunk ? ` ${loss.sunk} brass went down with you.` : ''}${loss.bill ? ` Raising her and putting her right cost ${loss.bill} brass, which leaves ${sub!.trip.bank} in the tin.` : ''}`);
     const list = JSON.stringify([loss.deaths, me.look]);
     if (list !== this.written) {
       this.written = list;

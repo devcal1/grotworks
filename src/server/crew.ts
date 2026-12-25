@@ -4,6 +4,7 @@ import type { WebSocket } from 'ws';
 import type { Hello, Refusal, ServerMessage } from '../net/protocol.ts';
 import { World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
+import type { Ledgers } from './ledgers.ts';
 import { Recorder } from './recorder.ts';
 
 interface Seat {
@@ -31,9 +32,15 @@ export class Crew {
   /** Who opened it, if known. See `visitor` in server.ts. */
   readonly opener: string | undefined;
 
-  /** `record` is a folder to write its dives down in. */
-  constructor(code: string, now: number, docked = true, record?: string, opener?: string) {
-    this.world = new World({ docked });
+  private readonly ledgers: Ledgers | undefined;
+  /** What was last written down of its brass and fittings. */
+  private saved: string;
+
+  /** `record` is a folder to write its dives down in, and `ledgers` where what it earns is kept. */
+  constructor(code: string, now: number, { docked = true, record, opener, ledgers }: { docked?: boolean; record?: string; opener?: string; ledgers?: Ledgers } = {}) {
+    this.world = new World({ docked, ledger: ledgers?.load(code) });
+    this.ledgers = ledgers;
+    this.saved = this.worth;
     this.code = code;
     this.opener = opener;
     this.emptySince = now;
@@ -80,9 +87,24 @@ export class Crew {
 
     this.world.step();
     this.recorder?.step(this.world);
+    this.keep();
     const ratio = N.snapshotsPerSecond / N.stepsPerSecond;
     const { tick } = this.world;
     if (Math.floor(tick * ratio) !== Math.floor((tick - 1) * ratio)) this.broadcast();
+  }
+
+  /** Everything about it that is worth keeping, in a few letters. */
+  private get worth(): string {
+    const { bank, trips, owned } = this.world.trip;
+    return `${bank} ${trips} ${owned.length}`;
+  }
+
+  /** Write it down whenever it has changed. */
+  private keep(): void {
+    const { worth } = this;
+    if (worth === this.saved) return;
+    this.saved = worth;
+    this.ledgers?.save(this.code, this.world.trip);
   }
 
   close(): void {

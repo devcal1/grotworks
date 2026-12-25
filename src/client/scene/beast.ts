@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, color, exp, float, Fn, fract, length, mix, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Hunter } from '../../sim/hunter.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { noiseTexture } from './noise.ts';
 import { daylight, openSea, seaTime, through } from './sea.ts';
 

@@ -7,6 +7,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { isCode, makeCode, PROTOCOL, readClientMessage, type Refusal, SOCKET_PATH } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { Crew, send } from './crew.ts';
+import { Ledgers } from './ledgers.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -34,6 +35,8 @@ export interface ServerOptions {
   docked?: boolean;
   /** A folder to record every crew's dives in. */
   record?: string;
+  /** A folder to keep every crew's brass and fittings in. Without one they are forgotten with the crew. */
+  saves?: string;
   /** A lasting key for the host's own link. Without one, each start makes its own. */
   hostKey?: string;
   /** Crews at once, so that strangers cannot wear out a public server. */
@@ -43,6 +46,8 @@ export interface ServerOptions {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const hostKey = options.hostKey || randomBytes(9).toString('base64url');
   const crews = new Map<string, Crew>();
+  const ledgers = options.saves ? new Ledgers(options.saves) : undefined;
+  const wrong = new Guesses();
   let handle: (req: IncomingMessage, res: ServerResponse) => void = serveBuilt;
   const http = createServer((req, res) => handle(req, res));
 
@@ -60,7 +65,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   http.on('upgrade', (req, socket, head) => {
     if (req.url?.split('?')[0] === SOCKET_PATH) {
       if (sockets.clients.size >= TUNING.net.mostConnections) return void socket.destroy();
-      sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, crews, options, hostKey, visitor(req)));
+      sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, { crews, ledgers, wrong }, options, hostKey, visitor(req)));
     } else if (!options.dev) {
       socket.destroy();
     }
@@ -131,7 +136,30 @@ export function visitor(req: Pick<IncomingMessage, 'headers'>): string | undefin
   return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':');
 }
 
-function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, mostCrews = Infinity }: ServerOptions, hostKey: string, from?: string): void {
+/** How many wrong codes each visitor has tried of late, so that nobody finds other people's crews by trying them all. */
+class Guesses {
+  private readonly by = new Map<string, { many: number; at: number }>();
+
+  private count(from: string): number {
+    const g = this.by.get(from);
+    return g ? Math.max(0, g.many - (performance.now() - g.at) / 1000 / TUNING.net.codeSeconds) : 0;
+  }
+
+  tooMany(from: string | undefined): boolean {
+    return from !== undefined && this.count(from) > TUNING.net.wrongCodes - 1;
+  }
+
+  add(from: string | undefined): void {
+    if (from === undefined) return;
+    this.by.set(from, { many: this.count(from) + 1, at: performance.now() });
+    // Forget whoever has been forgiven.
+    if (this.by.size > 1000) for (const who of this.by.keys()) if (!this.count(who)) this.by.delete(who);
+  }
+}
+
+interface House { crews: Map<string, Crew>; ledgers: Ledgers | undefined; wrong: Guesses }
+
+function welcome(ws: WebSocket, { crews, ledgers, wrong }: House, { docked, record, mostCrews = Infinity }: ServerOptions, hostKey: string, from?: string): void {
   const { messagesPerSecond, messageBurst, helloSeconds } = TUNING.net;
   let crew: Crew | undefined;
   let seat: Exclude<ReturnType<Crew['join']>, string> | undefined;
@@ -181,18 +209,22 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, most
     if (message.crew === undefined) {
       if (noRoom()) return refuse('busy');
       let code = makeCode();
-      while (crews.has(code)) code = makeCode();
-      crew = new Crew(code, performance.now(), docked, record, from);
+      while (crews.has(code) || ledgers?.has(code)) code = makeCode();
+      crew = new Crew(code, performance.now(), { docked, record, opener: from, ledgers });
       crews.set(code, crew);
     } else {
+      if (wrong.tooMany(from)) return refuse('guesses');
       crew = crews.get(message.crew);
-      // A returning crew outlives a server restart: the first one back reopens the room.
-      if (!crew && message.token && isCode(message.crew)) {
+      // A returning crew outlives a server restart, and one that has earned anything outlives everything: the first one back reopens the room.
+      if (!crew && isCode(message.crew) && (message.token || ledgers?.has(message.crew))) {
         if (noRoom()) return refuse('busy');
-        crew = new Crew(message.crew, performance.now(), docked, record, from);
+        crew = new Crew(message.crew, performance.now(), { docked, record, opener: from, ledgers });
         crews.set(message.crew, crew);
       }
-      if (!crew) return refuse('no-crew');
+      if (!crew) {
+        wrong.add(from);
+        return refuse('no-crew');
+      }
     }
     const result = crew.join(ws, message);
     if (typeof result === 'string') return refuse(result);

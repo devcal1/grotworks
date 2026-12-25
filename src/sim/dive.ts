@@ -19,6 +19,7 @@ import { SALVAGE } from './salvage.ts';
 import { Sharks } from './sharks.ts';
 import type { Target } from './use.ts';
 import { Wildlife } from './wildlife.ts';
+import { fitted, type Ware } from './yard.ts';
 import { type Harm, type Player, round, type World } from './world.ts';
 
 const ENGINE = SUB.rooms.findIndex((r) => r.name === 'engine');
@@ -79,6 +80,20 @@ export class Diving implements Mission {
     this.deepest = this.knockRest = 0;
     this.nextFray = TUNING.power.frays[1]!;
     this.hands = null;
+  }
+
+  private has(ware: Ware): boolean {
+    return fitted(this.world.trip, ware);
+  }
+
+  /** The last thing before she goes: whatever is kept aboard is tipped out into the hold. */
+  castOff(): void {
+    if (this.has('crate')) this.tip();
+  }
+
+  /** A crate of fittings comes open in the hold. */
+  private tip(): void {
+    for (const [i, many] of TUNING.parts.crate.entries()) for (let n = 0; n < many; n++) this.make(PARTS[i]!);
   }
 
   readonly sea = DEEP;
@@ -159,7 +174,7 @@ export class Diving implements Mission {
     const { heavy, shape } = SALVAGE[index]!;
     this.world.racket += TUNING.noise.thump * (heavy ? 2 : 1);
     if (shape === 'flask') this.tank = Math.min(1, this.tank + TUNING.salvage.flask);
-    if (shape === 'fittings') for (const [i, many] of TUNING.parts.crate.entries()) for (let n = 0; n < many; n++) this.make(PARTS[i]!);
+    if (shape === 'fittings') this.tip();
   }
 
   /** The sub's own movement, what it runs into, and what the sea hears of it. */
@@ -170,14 +185,14 @@ export class Diving implements Mission {
     burn(c, this.world.flooding().levels[ENGINE]! > this.world.level.rooms[ENGINE]!.floor + TUNING.craft.douse);
     const flooded = this.world.volumes.reduce((sum, v) => sum + v, 0);
     const held = this.octopuses.clinging;
-    const strike = stepCraft(c, flooded + held * TUNING.octopus.weighs, this.world.voyage.cargo, this.world.slope.x, Math.min(0.6, held * TUNING.octopus.drags));
+    const strike = stepCraft(c, flooded + held * TUNING.octopus.weighs, this.world.voyage.cargo, this.world.slope.x, Math.min(0.6, held * TUNING.octopus.drags), this.has('ribs') ? TUNING.yard.braced : 0);
     this.knockRest = Math.max(0, this.knockRest - STEP);
     if (strike && this.knockRest === 0 && strike.hard > 0.25) this.knock(strike);
     if (c.ping) c.ping = { ...c.ping, age: c.ping.age + STEP };
 
     this.world.racket *= Math.exp(-STEP / N.fade);
     const power = powerOf(c);
-    const engine = power * (N.idle + N.engine * Math.abs(c.throttle)) + (c.running ? N.roar * Math.max(0, (c.fire - TUNING.craft.roarAt) / (1 - TUNING.craft.roarAt)) : 0);
+    const engine = power * (N.idle + N.engine * (this.has('screw') ? TUNING.yard.hushed : 1) * Math.abs(c.throttle)) + (c.running ? N.roar * Math.max(0, (c.fire - TUNING.craft.roarAt) / (1 - TUNING.craft.roarAt)) : 0);
     const now = engine + this.world.bustle + this.world.racket;
     c.noise += (now - c.noise) * (1 - Math.exp(-4 * STEP));
     if (this.world.tick % 10 === 0) c.heard = live(this.grid, SONAR) ? listen(c, this.hunter, this.wildlife.all) : [];
@@ -534,6 +549,14 @@ export class Diving implements Mission {
       craft.fire = Math.max(0, Math.min(1, craft.fire + (raking ? -C.shovelful : C.shovelful)));
       if (!raking) this.world.did(player).stoked++;
       return;
+    }
+    if (target.kind === 'slam') {
+      player.work += STEP / TUNING.yard.slamSeconds;
+      if (player.work < 1) return;
+      this.world.slam();
+      this.world.racket += TUNING.yard.slam;
+      this.world.spent.add(player.id);
+      return this.world.rest(player);
     }
     if (target.kind === 'engine') {
       player.work += STEP / TUNING.hatch.seconds;

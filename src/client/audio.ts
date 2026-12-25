@@ -9,6 +9,8 @@ import { headUnder } from '../sim/lungs.ts';
 import { brimming, covered, passages, running, roomAt, waterAt } from '../sim/water.ts';
 import { POT, LOW } from '../sim/level.ts';
 import { LOOT } from '../sim/salvage.ts';
+import { DOCK, STALL } from '../sim/dock.ts';
+import { WARES } from '../sim/yard.ts';
 import { BLOCK, HAWSE, SHIP } from '../sim/ship.ts';
 import { MOUTH, toLocal } from '../sim/diving.ts';
 import { octopusAt } from '../sim/octopus.ts';
@@ -1065,6 +1067,13 @@ export class Sound {
       for (let i = 0; i < 4; i++) this.cast(heap, 'clang', 0.5, { rate: 0.6 + Math.random() * 0.7, after: 0.15 + i * 0.3 });
       this.puff(self, { pitch: 300, to: 2400, loud: 1.1, long: 3.6, q: 0.6 });
       this.creak(self, 0.5);
+    }
+    if (trip.owned.length > was.owned.length) {
+      // The brass counted out, and then somebody round the corner starts hammering at the sub.
+      const till = STALL[WARES.findIndex((w) => w.key === trip.owned.at(-1))]!;
+      for (let i = 0; i < 4; i++) this.cast(till, 'coins', 0.5, { rate: 0.9 + i * 0.08, after: i * 0.13 });
+      toll(till, 0.62, 0.35);
+      for (let i = 0; i < 5; i++) this.cast({ x: DOCK.x, y: 0.4, z: 6.5 }, 'clang', 0.4, { rate: 0.8 + (i % 2) * 0.12, after: 1.1 + i * 0.3 });
     }
     if (trip.phase === 'dock') {
       if (trip.job !== was.job || trip.mission !== was.mission) {

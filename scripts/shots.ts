@@ -38,6 +38,7 @@ import type { Expression } from '../src/client/scene/face.ts';
 import { freshGrid, type Grid, type Junction } from '../src/sim/power.ts';
 import type { Part } from '../src/sim/parts.ts';
 import { LOOT } from '../src/sim/salvage.ts';
+import { WARES } from '../src/sim/yard.ts';
 import { WRECK } from '../src/sim/shallows.ts';
 
 /** Where to stand and look to judge the room. Yaw 0 faces -Z, positive turns left. */
@@ -218,6 +219,8 @@ const both = (name: string, at: Place, look: Place, crew: ReturnType<typeof doin
   return { [`do-${name}`]: { at, ...toward(at, look), crew, ...more }, [`own-do-${name}`]: { at: [0, 0, 0], own: [x, y, z], yaw, pitch, ...(hold ? { me: hold } : {}), use: !!buttons, ...more } };
 };
 const AFLOAT = { trip: { mission: 'race' as const, job: 0 }, sea: { storm: 0.1, clock: 30 } };
+/** Everything Mungo sells. */
+const ALL = WARES.map((w) => w.key);
 const TOURS: Record<string, Tour> = {
   // Everybody's hands on what they are working.
   ...both('helm', [7.6, 1.25, -1.5], [8.1, 0.75, 0], [doing(7.9, 0, 0, [8.5, 1, 0], { post: 0 })], { craft: { ...course(0.05, 20), wheel: 0.5, throttle: 0.6 } }),
@@ -481,6 +484,24 @@ const TOURS: Record<string, Tour> = {
   mirror: { at: [0, 0, 0], yaw: 0.1, pitch: -0.05, own: [196.2, 0, -1.5], mirror: true, trip: { phase: 'dock', job: 0 }, crew: [{ x: 198.4, y: 0, z: 0.4, yaw: 0.9 }] },
   'dock-mirror': { at: [0, 0, 0], yaw: 0.05, pitch: -0.05, own: [196.6, 0, -1.3], trip: { phase: 'dock', job: 0 } },
   dock: { at: [0, 0, 0], yaw: 0, pitch: 0.02, own: [200, 0, 2.2], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 198.7, y: 0, z: -1.2, yaw: 0.2 }, { x: 201.9, y: 0, z: 0.2, yaw: 2.2 }] },
+  // What Mungo sells, and what it looks like once it is fitted.
+  'dock-stall': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [195.7, 0, -1.13], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 } },
+  'dock-stall-room': { at: [0, 0, 0], yaw: WEST - 0.35, pitch: 0, own: [200.4, 0, 0.9], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 197.0, y: 0, z: -1.9, yaw: WEST }] },
+  'dock-stall-owned': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [195.7, 0, -1.13], trip: { phase: 'dock', job: 1, bank: 45, trips: 6, owned: ['rope', 'slam', 'tanks'] } },
+  'dock-sub-owned': { at: [0, 0, 0], yaw: Math.PI + 0.15, pitch: 0.05, own: [199.2, 0, -2.2], trip: { phase: 'dock', job: 0, owned: ALL } },
+  'ware-slam': { at: [0, 0, 0], yaw: WEST, pitch: -0.1, own: [5.3, 0, -0.9], trip: { owned: ALL } },
+  'ware-slam-used': { at: [6.4, 1.6, 0.3], yaw: WEST - 0.35, pitch: -0.1, trip: { owned: ALL }, crew: [{ x: 5.0, y: 0, z: -1.15, yaw: WEST, buttons: BUTTON.use }] },
+  'ware-slam-pull': { at: [5.6, 1.4, 0.4], yaw: WEST - 0.75, pitch: -0.1, trip: { owned: ALL }, crew: [{ x: 5.0, y: 0, z: -1.15, yaw: WEST, buttons: BUTTON.use, hold: { work: 0.5, at: { kind: 'slam', index: 0 } } }] },
+  'ware-helm': { at: [4.6, 1.5, 0.3], yaw: -WEST, pitch: -0.05, trip: { owned: ALL } },
+  'ware-hold': { at: [0.6, 1.5, -0.2], yaw: -WEST, pitch: -0.05, trip: { owned: ALL } },
+  'ware-lock': { at: [-0.2, -1.2, 0.2], yaw: -WEST, pitch: -0.05, trip: { owned: ALL } },
+  'ware-stores': { at: [4.0, -1.2, 0.0], yaw: -WEST, pitch: -0.05, trip: { owned: ALL } },
+  'ware-loft': { at: [3.3, 3.8, 0.0], yaw: -WEST, pitch: -0.05, trip: { owned: ALL } },
+  'ware-engine': { at: [-3.4, -1.0, 0.0], yaw: WEST, pitch: 0, trip: { owned: ALL } },
+  'ware-sonar': { at: [-4.4, 3.9, 0.3], yaw: WEST, pitch: 0, trip: { owned: ALL } },
+  'ware-suits': { at: [0.2, -1.25, 1.1], yaw: WEST, pitch: 0, trip: { owned: ALL } },
+  'ware-hull': { at: [-3, 3, 17], yaw: 0.05, pitch: -0.1, out: true, craft: course(0.22, 62), trip: { owned: ALL }, wait: 1500 },
+  'ware-stern': { at: [-15.5, 2.6, 6.5], yaw: -1.0, pitch: -0.12, out: true, craft: course(0.22, 62), trip: { owned: ALL }, wait: 1500, crew: [{ x: -10.5, y: 0.6, z: 5.4, yaw: 2.2, pitch: 0, out: true, hold: { suit: 1, lamp: true } }] },
   'dock-board': { at: [200, 1.3, -1.7], yaw: 0, pitch: -0.02, trip: { phase: 'dock', job: 1 } },
   'dock-sub': { at: [0, 0, 0], yaw: Math.PI + 0.15, pitch: 0.05, own: [199.2, 0, -2.2], trip: { phase: 'dock', job: 0 }, crew: [{ x: 201.2, y: 0, z: 1.6, yaw: -2.6 }, { x: 202, y: 0.8, z: 5.6, yaw: Math.PI, hold: { x: 202, y: 0.8, z: 5.6 } }] },
   'dock-wide': { at: [0, 0, 0], yaw: -2.2, pitch: 0.02, own: [194.6, 0, -2.0], trip: { phase: 'dock', job: 0 }, crew: [{ x: 198.6, y: 0, z: 0.6, yaw: 0.6 }, { x: 201, y: 0, z: 1.6, yaw: 1.4 }] },
@@ -723,7 +744,7 @@ try {
       world.choose(tour.trip?.mission ?? 'dive');
       const { level } = world;
       world.voyage.reset();
-      Object.assign(world.voyage.is, { phase: 'dive', job: -1, bank: 0, trips: 0 }, tour.trip);
+      Object.assign(world.voyage.is, { phase: 'dive', job: -1, bank: 0, trips: 0, owned: [] }, tour.trip);
       if (tour.trip) held.push([world.voyage.is, tour.trip]);
       for (const i of tour.trip?.stowed ?? []) world.voyage.is.pieces[i]!.at = 'hold';
       Object.assign(world.craft, launch(), tour.craft);

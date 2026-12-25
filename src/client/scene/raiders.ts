@@ -6,7 +6,7 @@ import { type Octopus, octopusAt, SEATS } from '../../sim/octopus.ts';
 import type { Shark } from '../../sim/sharks.ts';
 import { TUNING } from '../../tuning.ts';
 import { ball, both, Flesh, lit } from './creatures.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { noiseTexture } from './noise.ts';
 import { daylight, openSea, seaTime, through } from './sea.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';

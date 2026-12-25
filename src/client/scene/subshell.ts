@@ -4,6 +4,7 @@ import { BLOCK, MOUTH } from '../../sim/diving.ts';
 import { HULL, inwardAt, type Mount, radiusAt } from '../../sim/hull.ts';
 import type { SubLevel } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
+import { hullFittings } from './fitted.ts';
 import { noiseTexture } from './noise.ts';
 import { seaTime, through } from './sea.ts';
 import { BRASS, IRON, type Skin, Timber } from './timber.ts';
@@ -161,6 +162,8 @@ export class SubShell {
     s.shape(new THREE.SphereGeometry(0.26, 14, 10).scale(1.5, 1, 1), new THREE.Matrix4(), '#94692f', BRASS, 0.5);
     this.screw = mesh(s);
     this.screw.position.set(-ENDS - 1.05, HULL.axis, 0);
+
+    this.group.add(...hullFittings(painted, SKIN, -ENDS - 1.05));
 
     const r = new Timber(331);
     for (let k = 0; k < 4; k++) r.beam(v3(-0.2 - k * 0.34, 0.05 * (k % 2), 0), v3(0.04, 1, 0), v3(0, 0, 1), [2.7 - k * 0.16, 0.1, 0.33], '#6a5340');

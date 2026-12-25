@@ -1,4 +1,5 @@
 /** The kinds of crew that come to a playtest, for playing many dives at once. */
+import { WARES } from '../src/sim/yard.ts';
 import { BOTTOM, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
 
 export const TEMPERS = ['careful', 'careless', 'noisy', 'greedy'] as const;
@@ -35,9 +36,11 @@ export interface Outcome {
   log: Record<string, number>;
 }
 
-export function play(temper: Temper, size: number, seed: number, minutes = 60): Outcome {
+export function play(temper: Temper, size: number, seed: number, { minutes = 60, owned = false } = {}): Outcome {
   const crew = crewOf(temper, size, seed);
   const { world } = crew;
+  // Everything Mungo sells, for seeing what it does to a dive.
+  if (owned) world.trip.owned = WARES.map((w) => w.key);
   let wettest = 0;
   for (let i = 0; i < minutes * 6; i++) {
     crew.play(10);

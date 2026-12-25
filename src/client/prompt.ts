@@ -8,6 +8,7 @@ import { SHIP } from '../sim/ship.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
 import { cheapest, makes, PARTS, scarcest } from '../sim/parts.ts';
+import { priceOf, WARES } from '../sim/yard.ts';
 import { takesRags } from '../sim/repair.ts';
 import { canLeave } from '../sim/diving.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
@@ -238,6 +239,18 @@ export class Prompt {
       words = rope.piece >= 0 ? `Hold to wind in the ${kinds[rope.piece]!.name}, ${out} metres out`
         : rope.by ? `A diver has the end of the rope, ${out} metres out`
           : use ? `Hold to wind the empty rope back in, ${out} metres out` : `Winch. Its rope hangs ${ship ? 'over the side' : 'under the sub'}. A diver has to tie it to something`;
+    } else if (target?.kind === 'slam') {
+      const { hatches } = vesselOf(sub!);
+      use = hatches.some((_, i) => sub!.open[i]);
+      words = use ? 'Hold to slam every hatch shut' : 'Every hatch is shut';
+      done = work;
+    } else if (target?.kind === 'ware') {
+      const { owned, bank } = sub!.trip;
+      const { key, title } = WARES[target.index]!;
+      const price = priceOf(target.index);
+      use = !owned.includes(key) && bank >= price;
+      words = owned.includes(key) ? `${title}. It is fitted already` : use ? `Hold to buy: ${title}, ${price} brass of the crew's ${bank}` : `${title}, ${price} brass. There is only ${bank} in the tin`;
+      done = use ? work : 0;
     } else if (target?.kind === 'dump') {
       const { stowed } = sub!.trip;
       const kept = Math.ceil(stowed.length * TUNING.salvage.keep);

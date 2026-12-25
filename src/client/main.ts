@@ -4,7 +4,7 @@ import { vesselOf } from '../sim/levels.ts';
 import { aboard } from '../sim/diving.ts';
 import { findTarget } from '../sim/use.ts';
 import { cleanGuise, type Guise } from '../sim/guise.ts';
-import { cleanCode, cleanName } from '../net/protocol.ts';
+import { cleanCode, cleanName, isCode } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { rehearse, Sound } from './audio.ts';
 import { Calls } from './calls.ts';
@@ -49,6 +49,23 @@ const tokens: TokenStore = {
   },
 };
 
+/** The crew this browser was last in, which can be come back to long after. */
+const LAST = 'grotworks:last';
+function lastCrew(): string {
+  try {
+    const code = cleanCode(localStorage.getItem(LAST) ?? '');
+    return isCode(code) ? code : '';
+  } catch {
+    return '';
+  }
+}
+function setLast(crew: string): void {
+  try {
+    if (crew) localStorage.setItem(LAST, crew);
+    else localStorage.removeItem(LAST);
+  } catch { /* Storage is blocked; the code has to be typed. */ }
+}
+
 function setLink(crew: string): void {
   const url = new URL(location.href);
   if (crew) url.searchParams.set('crew', crew);
@@ -63,7 +80,13 @@ const session = new Session({
   lag: Number(query.get('lag')) || 0,
   jitter: Number(query.get('jitter')) || 0,
   onStatus(status, why) {
-    if (status === 'playing') setLink(session.crew);
+    if (status === 'playing') {
+      setLink(session.crew);
+      setLast(session.crew);
+    }
+    // A crew that never earned anything is not kept.
+    if (why === 'no-crew' && session.crew === lastCrew()) setLast('');
+    if (status !== 'playing') menu.setLast(lastCrew());
     if (status === 'idle' || status === 'refused') {
       oriented = false;
       if (document.pointerLockElement) document.exitPointerLock();
@@ -113,6 +136,7 @@ const breath = new BreathMeter();
 const panel = host ? new TuningPanel((dials) => session.tune(host, dials)) : null;
 const menu: Menu = new Menu({
   start: () => session.join(),
+  resume: () => session.join(lastCrew()),
   join: (code) => session.join(cleanCode(code)),
   play: () => {
     sound.start();
@@ -131,6 +155,8 @@ const menu: Menu = new Menu({
     setLink('');
   },
 });
+
+menu.setLast(lastCrew());
 
 async function run(): Promise<void> {
   const view = await View.create(canvas, SUB, query.has('webgl'), (part) => menu.setLoading(part));
@@ -211,6 +237,7 @@ async function run(): Promise<void> {
     const me = swimmer && scene ? aboard(scene.sub.craft, swimmer) : swimmer;
     const look = { yaw: controls.yaw + (me?.out ? scene?.sub.craft.heading ?? 0 : 0), pitch: controls.pitch };
     view.primping = mirror.open;
+    view.code = session.crew;
     mirror.draw(me?.guise ?? null, scene?.others.map((p) => p.guise) ?? []);
     view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;

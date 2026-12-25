@@ -9,7 +9,7 @@ import type { Hunter } from '../../sim/hunter.ts';
 import type { Creature, Species } from '../../sim/wildlife.ts';
 import { bearing, type Bearing } from './beast.ts';
 import { apparent, FRAME, gloaming, opened, tick } from './giant.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;

@@ -14,6 +14,7 @@ import { outerNotices } from './notices.ts';
 import { Raiders } from './raiders.ts';
 import type { Seabed } from './seabed.ts';
 import { SubShell } from './subshell.ts';
+import { fitOut } from './fitted.ts';
 import { Treasures } from './treasure.ts';
 
 /** Everything beyond the sub's hull. */
@@ -61,5 +62,6 @@ export class Outside extends Depths {
     this.creatures.update(sub.wild, dt);
     this.raiders.update(sub.octopuses, sub.sharks, dt);
     this.shell.update(craft.turns, craft.wheel, flames);
+    fitOut(this.shell.group, sub.trip.owned);
   }
 }

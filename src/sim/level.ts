@@ -120,6 +120,8 @@ export interface SubLevel extends Vessel {
   /** The pen that salvage ends up in, and the red lever that lets it go. */
   pen: Omit<Box, 'kind'>;
   dump: { x: number; y: number; z: number };
+  /** The lever that shuts every hatch, once it has been bought. On the helm's aft wall, which faces the bow. */
+  slam: { x: number; y: number; z: number };
   /** The power board on the engine room's forward wall: its main lever, and a switch for each circuit. */
   board: { main: { x: number; y: number; z: number }; switches: { x: number; y: number; z: number }[] };
   /** The box each circuit runs through, in the order of its switches. Each hangs on a wall and faces `yaw`. */
@@ -366,6 +368,7 @@ export const SUB: SubLevel = {
   winch: { x: WINCH.x, y: 0.75, z: WINCH.z },
   pen: PEN,
   dump: { x: 3.82, y: 1.25, z: 0.98 },
+  slam: { x: 4.2, y: 1.3, z: -1.15 },
   board: { main: { x: -2.5, y: 1.0, z: -2.42 }, switches: [-2.02, -1.7, -1.38, -1.06].map((z) => ({ x: -2.5, y: 0.98, z })) },
   junctions: [
     { x: 4.2, y: 1.2, z: -1.9, yaw: WEST, room: 0 },

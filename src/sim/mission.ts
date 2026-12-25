@@ -16,6 +16,8 @@ export interface Mission {
   readonly sea: Waters;
   /** Begin again from the start. */
   reset(): void;
+  /** Setting out, just after leaving the dock or starting over. */
+  castOff?(): void;
   /** Its own part of a step under way, after everyone has moved and before water does. */
   step(): void;
   /** How hard the hull is strained, how trouble is paced, and what to blame for a new leak. Null if she does not leak. */

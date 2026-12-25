@@ -1,6 +1,7 @@
 /**
  * Many whole dives at once by careful, careless, noisy and greedy crews, to see how hard the game is.
  * `npm run dives` or `npm run dives -- --each=10 --temper=greedy --size=2 --set=air.minutes=50,leaks.every=40/70 --list`
+ * `--owned` gives them everything that Mungo sells.
  */
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
@@ -19,7 +20,7 @@ for (const [path, value] of (process.argv.find((a) => a.startsWith('--set='))?.s
 interface Task { temper: Temper; size: number; seed: number }
 
 if (!isMainThread) {
-  parentPort!.on('message', (t: Task) => parentPort!.postMessage(play(t.temper, t.size, t.seed)));
+  parentPort!.on('message', (t: Task) => parentPort!.postMessage(play(t.temper, t.size, t.seed, { owned: process.argv.includes('--owned') })));
 } else {
   const option = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
   const each = Number(option('each') ?? 6);

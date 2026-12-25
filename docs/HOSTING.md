@@ -6,6 +6,7 @@ The game runs on Todd's Umbrel as an app, and players reach it through a Cloudfl
 - `Dockerfile` makes the server's container. Pushing a tag such as `v0.1.0` has GitHub build it (`.github/workflows/image.yml`).
 - The tunnel goes straight to the container, so players need no Umbrel login. Todd has also switched off Umbrel's login for the app's page on the home network.
 - `HOST_KEY` is the password Umbrel shows for the app. `MOST_CREWS` caps crews at once, and nobody coming through the tunnel may hold more than a third of them. Other limits on abuse (messages a second, connections, time to join) are under `net` in `src/tuning.ts`. Recordings are in the app's data folder.
+- Crews' brass and fittings are kept as one small file for each crew code, in `crews/` inside the recordings folder (`SAVES`). Deleting that folder wipes every crew's progress, so keep it when clearing out recordings.
 
 ## Setting it up
 

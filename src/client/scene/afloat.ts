@@ -3,7 +3,7 @@ import type { Level, LooseKind } from '../../sim/level.ts';
 import { BURNT, carriedAt, type Loose, SHAPE } from '../../sim/loose.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { heldBefore } from './hands.ts';
 import { coil, plate } from './parts.ts';
 import { Glow } from './seamarks.ts';

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { RAIL, SHIP } from '../../sim/ship.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { piece } from './vessel.ts';
 
 const ROPE = '#b89a64';

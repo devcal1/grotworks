@@ -9,6 +9,7 @@ import type { LooseKind } from '../../sim/level.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Grip, Grips } from './reach.ts';
+import { slamGrip } from './fitted.ts';
 import { BEATS, beating, mainGrip } from './levers.ts';
 
 /**
@@ -326,6 +327,11 @@ export class Doings {
       if (kind === 'fire') {
         const { x, y, z } = level.firebox;
         return { move: 'shovel', part: p.work, at: v3(x, y, z), stand: 0.78, hands: none };
+      }
+      if (kind === 'slam') {
+        const at = slamGrip(level, p.work);
+        const { right } = this.toward(p, v3(level.slam.x, at.y, at.z));
+        return { move: 'brace', part: p.work * 2, at: v3(level.slam.x, at.y, at.z), stand: 0.62, hands: this.both(at, right, 0.05) };
       }
       if (kind === 'dump') {
         const { x, y, z } = level.dump;

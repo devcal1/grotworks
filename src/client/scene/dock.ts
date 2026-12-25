@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { atan, cameraPosition, color, float, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
-import { ARCH, DOCK, MIRROR, WING } from '../../sim/dock.ts';
+import { ARCH, DOCK, MIRROR, WING, STALL } from '../../sim/dock.ts';
 import type { SubLevel } from '../../sim/level.ts';
 import { type Job, JOBS } from '../../sim/salvage.ts';
 import type { Trip } from '../../sim/voyage.ts';
@@ -9,6 +9,8 @@ import { Lantern } from './lantern.ts';
 import { noiseTexture } from './noise.ts';
 import { paintedMaterial } from './painted.ts';
 import { Sign, slate, wrapped } from './signs.ts';
+import { fitOut } from './fitted.ts';
+import { Stall } from './stall.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 import { Wing } from './wing.ts';
 
@@ -29,6 +31,9 @@ const LAMPS = [
   { x: WING.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false, power: 9 },
 ];
 
+/** Over Mungo's wall, on an arm. */
+const OVER = { x: DOCK.x0 + 1.05, y: 3.02, z: STALL[1]!.z, rope: 0.22, live: false, power: 8 };
+
 const CANDLE = new THREE.Vector3(MIRROR.x + 0.55, 1.75, MIRROR.z + 0.3);
 
 /** The boathouse the crew sets out from, at night, with the sub lying alongside, and the sailing wing beyond it. In the main scene, well away from the sub's rooms. */
@@ -45,12 +50,15 @@ export class Dock {
   private readonly time = uniform(0);
   private readonly sub: THREE.Object3D;
   private readonly wing: Wing;
+  private readonly stall: Stall;
+  private readonly over: Lantern;
 
   constructor(level: SubLevel, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, borrowed: THREE.PointLight[]) {
     this.borrowed = borrowed.map((light) => ({ light, home: light.position.clone() }));
     this.lanterns = LAMPS.map((l, i) => new Lantern(l, i + 4, assets, painted));
     // Out here the bars of the cage would throw shadows as big as houses.
-    for (const l of this.lanterns) {
+    this.over = new Lantern(OVER, 9, assets, painted);
+    for (const l of [...this.lanterns, this.over]) {
       l.light.removeFromParent();
       l.group.traverse((o) => { o.castShadow = false; });
       this.group.add(l.group);
@@ -170,6 +178,9 @@ export class Dock {
     this.wing = new Wing(assets, boards, lit, TIDE);
     this.group.add(this.wing.group);
 
+    this.stall = new Stall(boards, lit);
+    this.group.add(this.stall.group);
+
     this.sub = sub;
     sub.position.set(DOCK.x, -4.1, 8.4);
     sub.traverse((o) => { o.userData.wet = { y: TIDE + 0.25 }; });
@@ -219,8 +230,8 @@ export class Dock {
     return [sky, plane];
   }
 
-  /** `primping` while the player is at the mirror. */
-  update(trip: Trip, eye: THREE.Vector3, time: number, primping = false): void {
+  /** `primping` while the player is at the mirror. `code` is the crew's, for the slate. */
+  update(trip: Trip, eye: THREE.Vector3, time: number, primping = false, code = ''): void {
     const here = trip.phase === 'dock';
     this.group.visible = here;
     if (!here) {
@@ -236,6 +247,14 @@ export class Dock {
       light.intensity = l.light.intensity;
       light.position.copy(light.parent!.worldToLocal(l.flame.clone()));
     }
+    // Nor can Mungo's lamp be seen from the far gangplank, so one light does for both.
+    const near = 1 - THREE.MathUtils.smoothstep(eye.x, 203, 206);
+    this.over.update(time, 1);
+    const far = this.borrowed[3]!.light;
+    if (near > 0) {
+      far.intensity = this.over.light.intensity * near;
+      far.position.copy(far.parent!.worldToLocal(this.over.flame.clone()));
+    } else far.intensity *= THREE.MathUtils.smoothstep(eye.x, 206, 210);
     if (primping) {
       // Someone has left a candle on the ledge by the mirror. Its light is the far gangplank's, which cannot be seen from here.
       const { light } = this.borrowed[3]!;
@@ -243,20 +262,23 @@ export class Dock {
       light.position.copy(light.parent!.worldToLocal(CANDLE.clone()));
     }
     this.wing.update(trip, eye, time);
+    this.stall.update(trip);
+    fitOut(this.sub, trip.owned);
     this.sub.position.y = -4.1 + Math.sin(time * 0.6) * 0.035;
     this.sub.rotation.x = Math.sin(time * 0.47) * 0.008;
     for (const [i, note] of this.notes.entries()) {
       const taken = trip.mission === 'dive' && trip.job === i;
       note.write(`${taken}`, (g, w, h) => paintNote(g, w, h, JOBS[i]!, i, taken));
     }
-    this.tin.write(`${trip.bank},${trip.trips}`, (g, w, h) => {
+    this.tin.write(`${trip.bank},${trip.trips},${code}`, (g, w, h) => {
       slate(g, w, h);
       g.font = `italic ${h * 0.12}px Georgia`;
-      g.fillText('Brass in the tin', w / 2, h * 0.25);
-      g.font = `bold ${h * 0.36}px Georgia`;
-      g.fillText(String(trip.bank), w / 2, h * 0.63);
-      g.font = `italic ${h * 0.105}px Georgia`;
-      g.fillText(trip.trips ? `from ${trip.trips} ${trip.trips === 1 ? 'dive' : 'dives'}` : 'nobody has been yet', w / 2, h * 0.83);
+      g.fillText('Brass in the tin', w / 2, h * 0.22);
+      g.font = `bold ${h * 0.32}px Georgia`;
+      g.fillText(String(trip.bank), w / 2, h * 0.54);
+      g.font = `italic ${h * 0.1}px Georgia`;
+      g.fillText(trip.trips ? `from ${trip.trips} ${trip.trips === 1 ? 'trip' : 'trips'}` : 'nobody has been yet', w / 2, h * 0.69);
+      if (code) g.fillText(`Kept under the code ${code}`, w / 2, h * 0.85);
     });
   }
 }

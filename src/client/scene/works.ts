@@ -11,7 +11,7 @@ import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
 import { Chart } from './chart.ts';
 import { DRY_AT } from '../prompt.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { fireGlow } from './quarters.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 

@@ -3,7 +3,7 @@ import type { Level, SubLevel } from '../../sim/level.ts';
 import { canWake } from '../../sim/levels.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { BRASS, IRON, Timber } from './timber.ts';
 
 /** The spare-crew barrel, its lid and its sign, and in the sub the oxygen gauge across from it. */

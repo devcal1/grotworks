@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, atan, color, exp, float, fract, length, mix, normalView, positionLocal, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { potWater } from '../../sim/diving.ts';
 import { LOW, MID, POT, THICK } from '../../sim/level.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { noiseTexture } from './noise.ts';
 import { seaTime } from './sea.ts';
 import { BRASS, IRON, Timber } from './timber.ts';

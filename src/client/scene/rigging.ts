@@ -3,7 +3,7 @@ import { float, mix, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/
 import { drawing, loadOn, type Rig, windAt, windFrom } from '../../sim/sails.ts';
 import { DECKS, NEST, PINS, SHEER, SHIP, YARD } from '../../sim/ship.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { noiseTexture } from './noise.ts';
 import { BRASS, Timber } from './timber.ts';
 import { type Livery, piece } from './vessel.ts';

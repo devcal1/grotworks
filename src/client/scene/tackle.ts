@@ -4,7 +4,7 @@ import { BLOCK, DECKS, HAWSE, SHEER, SHIP } from '../../sim/ship.ts';
 import type { Ship } from '../../sim/race.ts';
 import type { Sub } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { Pile } from './pile.ts';
 import { Timber, WOOD } from './timber.ts';
 import { DRY, Reel } from './treasure.ts';

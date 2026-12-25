@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { ease } from './ease.ts';
 import { letGo } from './letgo.ts';
 import { type Player, SIGNS } from '../../sim/world.ts';
 import { WAIST } from '../../sim/diving.ts';
@@ -102,8 +103,6 @@ const STRIDE = { walk: 0.6, run: 1.278, creep: 0.567 };
 /** What its face does with each of SIGNS. */
 const SIGN_FACES: Expression[] = ['grinning', 'shouting', 'grinning', 'afraid', 'shouting'];
 
-/** Smoothly approach a value regardless of frame rate. */
-export const ease = (from: number, to: number, rate: number, dt: number) => to + (from - to) * Math.exp(-rate * dt);
 const between = (low: number, high: number, v: number) => THREE.MathUtils.smoothstep(v, low, high);
 const clamp = THREE.MathUtils.clamp;
 
@@ -133,6 +132,8 @@ export class Goblin {
   private readonly rig: Animator;
   private readonly held: { hammer: THREE.Object3D; bundle: THREE.Object3D };
   private readonly suit: THREE.Object3D[];
+  /** Has its suit second tanks? */
+  tanks = false;
   private readonly lantern: HandLantern;
   /** Turns about the waist, as a swimmer does. */
   private readonly waist = new THREE.Group();
@@ -274,7 +275,7 @@ export class Goblin {
     this.group.rotation.y = p.yaw + round;
 
     const suited = p.suit >= 0;
-    for (const piece of this.suit) piece.visible = suited;
+    for (const [i, piece] of this.suit.entries()) piece.visible = suited && (i < 2 || this.tanks);
     this.wear(suited);
     // A goblin has to squeeze to fit.
     rig.bone('head').scale.setScalar(suited ? SQUEEZE : 1);

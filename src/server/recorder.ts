@@ -94,6 +94,7 @@ export class Recorder {
       for (const [i, broken] of [...now.broken].entries()) if (broken !== was.broken[i]) say(broken === '1' ? 'short' : 'rewired', { circuit: CIRCUITS[i] });
       for (const [i, on] of [...now.on].entries()) if (on !== was.on[i]) say('switched', { circuit: CIRCUITS[i], on: on === '1' });
     }
+    for (const ware of now.owned) if (!was.owned.includes(ware)) say('bought', { ware, left: now.bank });
     if (now.running !== was.running) say(now.running ? 'engine on' : 'engine off');
     if (now.octopuses !== was.octopuses) say('octopuses', { clinging: now.octopuses });
     if (now.sharks !== was.sharks) say('sharks', { near: now.sharks });
@@ -117,6 +118,7 @@ function glance(world: World) {
     phase: is.phase as string, job: is.job, mission: is.mission as string, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
     fires: new Set(world.undersea.fires.all.map((f) => f.id)), main: world.undersea.grid.main,
     broken: world.undersea.grid.boxes.map((b) => (b.broken ? '1' : '0')).join(''), on: world.undersea.grid.on.map((o) => (o ? '1' : '0')).join(''),
+    owned: is.owned, bank: is.bank,
     rack: [...world.undersea.rack], fitted: sum('fitted'), wrecked: sum('wrecked'),
     octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
     running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, shots: world.racing.armoury.shots, tow: !!world.racing.is.tow, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),

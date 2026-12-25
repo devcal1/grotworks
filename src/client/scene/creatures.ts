@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, color, float, Fn, length, mix, normalWorld, positionGeometry, positionWorld, sin, smoothstep, texture, varying, vec2, vec3 } from 'three/tsl';
 import type { Creature, Species } from '../../sim/wildlife.ts';
 import { TUNING } from '../../tuning.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { noiseTexture } from './noise.ts';
 import { daylight, openSea, seaTime, through } from './sea.ts';
 

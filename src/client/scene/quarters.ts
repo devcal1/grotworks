@@ -3,7 +3,7 @@ import { attribute, float, length, positionLocal, positionWorld, sin, smoothstep
 import { DOOR, type Hatch, type Level } from '../../sim/level.ts';
 import type { Assets } from './assets.ts';
 import { CRANK, crankAt, setBack } from './acts.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { paintedMaterial } from './painted.ts';
 import { roomLayer } from './sight.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { type SubLevel, MID, THICK } from '../../sim/level.ts';
 import { JOBS, worthOf } from '../../sim/salvage.ts';
 import type { Sub } from '../../sim/world.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { Sign, slate } from './signs.ts';
 import { Pile } from './pile.ts';
 import { BRASS, IRON, Timber } from './timber.ts';

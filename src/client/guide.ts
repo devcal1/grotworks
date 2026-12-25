@@ -1,5 +1,6 @@
 import { canLeave } from '../sim/diving.ts';
 import { PARTS } from '../sim/parts.ts';
+import { priceOf, WARES } from '../sim/yard.ts';
 import { live } from '../sim/power.ts';
 import { JOBS } from '../sim/salvage.ts';
 import { WRECK } from '../sim/shallows.ts';
@@ -82,7 +83,26 @@ export class Guide {
     this.told = new Set(read());
   }
 
+  /** Once, to a crew that has brass and has never spent any. */
+  private shop({ trip }: Sub, now: number): string {
+    const affords = !trip.owned.length && WARES.some((_, i) => trip.bank >= priceOf(i));
+    if (this.now?.key !== 'shop') {
+      if (!affords || this.told.has('shop')) return '';
+      this.now = { key: 'shop', since: now };
+      this.remember('shop');
+    }
+    return affords && now - this.now!.since < STAYS * 2 ? 'There is brass in the tin. Mungo sells things for the sub, on the wall by the window. Hold E at one to buy it, for the whole crew and for good.' : '';
+  }
+
+  private remember(key: string): void {
+    this.told.add(key);
+    try {
+      localStorage.setItem('grotworks:told', JSON.stringify([...this.told]));
+    } catch { /* Storage is blocked; it will all be said again another day. */ }
+  }
+
   say(sub: Sub, me: Player, others: Player[], now: number): string {
+    if (sub.trip.trips > 0 && !sub.trip.result && !me.dead && sub.trip.phase === 'dock') return this.shop(sub, now);
     if (sub.trip.trips > 0 || sub.loss || sub.trip.result || me.dead) return '';
     const lines = sub.trip.mission === 'race' && sub.trip.phase !== 'dock' ? AT_SEA : LINES;
     const line = lines.find((l) => l.key === this.now?.key);
@@ -97,10 +117,7 @@ export class Guide {
     const next = lines.find((l) => (sub.trip.phase === 'dock' || !this.told.has(l.key)) && l.when(sub, me, others));
     if (!next) return '';
     this.now = { key: next.key, since: now };
-    this.told.add(next.key);
-    try {
-      localStorage.setItem('grotworks:told', JSON.stringify([...this.told]));
-    } catch { /* Storage is blocked; it will all be said again another day. */ }
+    this.remember(next.key);
     return next.words;
   }
 }

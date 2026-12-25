@@ -41,6 +41,7 @@ function words(e: Event, mission: MissionKind): string {
   if (e.what === 'dumped') return `dropped ${e.pieces} pieces`;
   if (e.what === 'broke up') return `broke up ${e.pieces} of the haul for parts`;
   if (e.what === 'fitted') return `fitted a part, ${(e.left as number[]).join(', ')} left`;
+  if (e.what === 'bought') return `bought ${e.ware}, ${e.left} brass left`;
   if (e.what === 'rack empty') return `no ${(e.of as string[]).join(' or ')} left`;
   if (e.what === 'hunter') return `hunter: ${e.mood}`;
   if (e.what === 'took job') return `took "${(missionOf(e) === 'race' ? RACES : JOBS)[e.job as number]?.title}"`;
@@ -67,7 +68,10 @@ export function review(entries: Entry[], all = false): string {
   for (const [n, start] of starts.entries()) {
     const part = entries.slice(start, starts[n + 1]);
     const first = part[0] as Event;
-    if (first.what === 'dock') continue;
+    if (first.what === 'dock') {
+      for (const e of part) if (e.t === 'event' && e.what === 'bought') lines.push(`\n${words(e, missionOf(first))}`);
+      continue;
+    }
     const over = part.findIndex((e) => e.t === 'event' && ['lost', 'home'].includes(e.what));
     const under = over < 0 ? part : part.slice(0, over);
     const moments = under.filter((e): e is Moment => e.t === 'moment');

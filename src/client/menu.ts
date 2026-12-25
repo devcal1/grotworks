@@ -8,11 +8,14 @@ const REFUSED: Record<Refusal, string> = {
   full: 'That crew is full.',
   replaced: 'This goblin is being played in another tab.',
   version: 'The game has been updated. Refresh this page.',
+  guesses: 'That is a lot of wrong codes. Wait a minute, and check it with whoever gave it to you.',
   busy: 'Too many crews are out at the moment. Try again in ten minutes.',
 };
 
 export interface MenuActions {
   start(): void;
+  /** Carry on with the crew this browser was last in. */
+  resume(): void;
   join(code: string): void;
   play(): void;
   leave(): void;
@@ -27,6 +30,7 @@ export class Menu {
 
   constructor(actions: MenuActions) {
     $('start').onclick = actions.start;
+    $('resume').onclick = actions.resume;
     $('play').onclick = actions.play;
     $('leave').onclick = actions.leave;
     $('options').onclick = () => this.settings('settings', 'settings-back');
@@ -54,6 +58,12 @@ export class Menu {
       }
       setTimeout(() => ($('copy').textContent = 'Copy invite link'), 2500);
     };
+  }
+
+  /** Offer to carry on with a crew, or with none if it is empty. */
+  setLast(crew: string): void {
+    $('resume').hidden = !crew;
+    $('resume').textContent = `Carry on with ${crew}`;
   }
 
   setStatus(status: Status, crew: string, why?: Refusal): void {
@@ -97,7 +107,7 @@ export class Menu {
     $('who').hidden = $('options').hidden = !!this.setting;
     $('settings').hidden = this.setting !== 'settings';
     $('keys').hidden = this.setting !== 'keys';
-    $<HTMLButtonElement>('start').disabled = this.status === 'connecting';
+    $<HTMLButtonElement>('start').disabled = $<HTMLButtonElement>('resume').disabled = this.status === 'connecting';
     $('notice').hidden = this.status !== 'reconnecting';
     $('notice').textContent = 'Connection lost. Getting you back…';
   }

@@ -12,7 +12,8 @@ import { CLIMB_STEPS, isSwimming } from '../../sim/movement.ts';
 import { SHAPE } from '../../sim/loose.ts';
 import type { Doings } from './acts.ts';
 import { Arms, type Grips } from './reach.ts';
-import { carryShovel, ease, makeShovel, type Mood, Signing, type Task, THROW } from './goblin.ts';
+import { ease } from './ease.ts';
+import { carryShovel, makeShovel, type Mood, Signing, type Task, THROW } from './goblin.ts';
 
 /** Where the `hands-` clips in art/moves.py put the player's eyes, in the model. */
 const EYES = new THREE.Vector3(0, 0.98, 0);

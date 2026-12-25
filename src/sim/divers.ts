@@ -5,6 +5,7 @@ import { breathe } from './lungs.ts';
 import { STEP } from './movement.ts';
 import type { Target } from './use.ts';
 import type { Player, World } from './world.ts';
+import { fitted } from './yard.ts';
 
 const D = TUNING.diver;
 const SUITS = 2;
@@ -25,13 +26,18 @@ export class Divers {
     this.winding = false;
   }
 
+  /** How much more than one tank each suit has. */
+  private get holds(): number {
+    return fitted(this.world.trip, 'tanks') ? TUNING.yard.tanks : 1;
+  }
+
   /** Breathe from the helmet, if there is air in it. */
   helmet(p: Player): boolean {
     const air = this.suits[p.suit] ?? 0;
     if (air <= 0) return false;
     const { pose, sea } = this.world;
     const work = p.out ? splash(p, pose, sea) / D.noise : 0;
-    this.suits[p.suit] = Math.max(0, air - (STEP / D.airSeconds) * (1 + work * D.effort));
+    this.suits[p.suit] = Math.max(0, air - (STEP / (D.airSeconds * this.holds)) * (1 + work * D.effort));
     p.breath = breathe(p.breath, false, 1, STEP);
     return true;
   }
@@ -43,7 +49,7 @@ export class Divers {
       if (air >= 1 || everyone.some((p) => p.suit === i)) continue;
       const more = Math.min(1 - air, STEP / D.fillSeconds);
       this.suits[i] = air + more;
-      all += more;
+      all += more * this.holds;
     }
     return all;
   }

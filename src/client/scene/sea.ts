@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, exp, float, Fn, length, max, mix, output, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Pose } from '../../sim/diving.ts';
 import { HULL } from '../../sim/hull.ts';
-import { ease } from './goblin.ts';
+import { ease } from './ease.ts';
 import { noiseTexture } from './noise.ts';
 
 /** The open sea as a diver sees it: what colour the water is, and how it swallows everything in it. */
