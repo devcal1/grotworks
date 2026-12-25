@@ -4,7 +4,8 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: the race, a second mission under sail, planned in `SHIP.md`.** Its next stage is named there; stage 13 follows it. On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
+**Next: the second half of stage 13, from its clear point.** The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
 ## How we work
@@ -477,10 +478,17 @@ art is made. A second playtest would be offered only then, and only if Todd want
 
 #### [ ] Stage 13: The crew, finished
 
-- Final goblins, finished from the scripted ones, diving suit, faces and expressions.
-- Choosing a goblin at the dock: skin, hair, ears and clothing.
-- Better animation for stations, carrying, panic, death and the spare-crew barrel, plus a few
-  gestures.
+First half, built:
+
+- [x] Final goblins, finished from the scripted ones, diving suit, faces and expressions.
+- [x] Choosing a goblin at the dock: face, skin, hair or hat, ears and clothing, at a mirror. No two of a crew have the same skin.
+
+`/clear`
+
+Second half:
+
+- [ ] Better animation for stations, carrying, panic, death and the spare-crew barrel, plus a few
+  gestures. Hands that reach the real wheel, crank, levers and carried things, and a pose for swimming inside.
 
 **Done when** four goblins are told apart at a glance in lantern light, and every action reads
 clearly from across the sub.

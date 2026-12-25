@@ -6,6 +6,7 @@ import { Diving } from './dive.ts';
 import { Divers } from './divers.ts';
 import { type MissionKind, onQuay } from './dock.ts';
 import { ASHORE, outOf } from './hull.ts';
+import { apart, CLASSIC, type Guise } from './guise.ts';
 import type { Hunter } from './hunter.ts';
 import type { Creature, Wildlife } from './wildlife.ts';
 import type { Octopus, Octopuses } from './octopus.ts';
@@ -28,8 +29,10 @@ import { covered, crammed, flow, lidBox, roomAt, type Flooding, levelOf, shutBox
 
 export interface Player extends Body {
   id: number;
-  /** Which of the crew's looks this goblin wears; unique within the crew. */
+  /** Its seat in the crew, from 0. Nobody else aboard has the same one. */
   look: number;
+  /** What it looks like. No two of a crew have the same skin. */
+  guise: Guise;
   /** What its player goes by, or empty. */
   name: string;
   /** False while the player's connection is down and the goblin is asleep. */
@@ -353,7 +356,7 @@ export class World {
     const spawns = this.trip.phase === 'dock' ? this.level.dock.spawns : this.level.spawns;
     const spawn = spawns[look % spawns.length]!;
     const player: Player = {
-      id: this.nextId++, look, name: '', awake: true, seq: 0,
+      id: this.nextId++, look, guise: apart(CLASSIC[look % CLASSIC.length]!, this.guises()), name: '', awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
       yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
       task: null, work: 0, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0,
@@ -366,6 +369,17 @@ export class World {
   rename(id: number, name: string): void {
     const player = this.players.get(id);
     if (player) player.name = name;
+  }
+
+  /** Look like this from now on, but for the skin if somebody else has it. */
+  dress(id: number, guise: Guise): void {
+    const player = this.players.get(id);
+    if (player) player.guise = apart(guise, this.guises(id));
+  }
+
+  /** What everyone but one looks like. */
+  private guises(but = -1): Guise[] {
+    return [...this.players.values()].filter((p) => p.id !== but).map((p) => p.guise);
   }
 
   removePlayer(id: number): void {
@@ -881,6 +895,8 @@ export class World {
       if (player.load) player.task = 'carry';
       return;
     }
+    // The mirror is its player's own affair. See mirror.ts.
+    if (target.kind === 'mirror') return this.rest(player);
     if (target.kind === 'note' || target.kind === 'plank') {
       this.rest(player);
       this.spent.add(player.id);

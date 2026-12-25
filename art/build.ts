@@ -33,8 +33,8 @@ const SCRIPTS: Record<string, string[]> = {
   wreckage: ['wreckage.py'],
   marks: ['marks.py'],
   wing: ['wing.py'],
-  // One script, once for each of the crew.
-  ...Object.fromEntries([0, 1, 2, 3].map((n) => [`goblin-${n}`, ['goblin.py', '--', String(n)]])),
+  // One script, once for each kind of goblin, then for all their hair and hats, and the diving suit.
+  ...Object.fromEntries(['0', '1', '2', '3', 'heads', 'suit'].map((n) => [`goblin-${n}`, ['goblin.py', '--', n]])),
   'goblin-moves': ['moves.py'],
 };
 const names = Object.keys(SCRIPTS);

@@ -35,6 +35,8 @@ DIGITS = {
 }
 EAR, EAR_MID = np.array([.105, 1.025, -.075]), np.array([.21, 1.085, -.05])
 EYE = np.array([.047, 1.022, -.2])
+# What a face is pulled about by: brows, the corners of the mouth, and a jaw hinged below the ears.
+BROW, LIP = np.array([.048, 1.062, -.205]), np.array([.064, .934, -.200])
 
 _SIDES = {
     'clavicle': ('chest', [.05, .775, .02]), 'arm': ('clavicle', SHOULDER), 'forearm': ('arm', ELBOW),
@@ -42,11 +44,12 @@ _SIDES = {
     **{f'{d}{i + 1}': ('hand' if i == 0 else f'{d}1', DIGITS[d][i]) for d in DIGITS for i in range(2)},
     'thigh': ('hips', HIP), 'shin': ('thigh', KNEE), 'foot': ('shin', ANKLE),
     'ear': ('head', EAR), 'eartip': ('ear', EAR_MID), 'eye': ('head', EYE), 'lid': ('head', EYE),
+    'brow': ('head', BROW), 'lip': ('head', LIP),
 }
 BONES = {
     'root': (None, [0, 0, 0]), 'hips': ('root', [0, .43, .02]), 'spine': ('hips', [0, .53, .03]),
     'chest': ('spine', [0, .65, .035]), 'neck': ('chest', [0, .83, .0]), 'head': ('neck', [0, .90, -.055]),
-    'carry': ('chest', [0, .56, -.30]),
+    'carry': ('chest', [0, .56, -.30]), 'jaw': ('head', [0, .965, -.085]),
 }
 for _s, _sign in (('_r', 1), ('_l', -1)):
     for _name, (_parent, _at) in _SIDES.items():
@@ -183,7 +186,7 @@ class Pose:
 
 def write_rig(path, meshes=None, clips=None):
     """
-    meshes: {name: dict(co, normal, tint, wear, mat, joints, weights, tris)}
+    meshes: {name: dict(co, normal, tint, wear, mat, joints, weights, tris)}, and `shade` if the tint is shares of inks.
     clips: {name: (seconds, [Pose...], bones it moves or None for all)}, poses evenly spaced.
     """
     blob, views, accessors = bytearray(), [], []
@@ -228,6 +231,8 @@ def write_rig(path, meshes=None, clips=None):
                 'JOINTS_0': add(m['joints'].astype('u1'), 5121, 'VEC4', target=34962),
                 'WEIGHTS_0': add(m['weights'].astype('u1'), 5121, 'VEC4', True, 34962),
             }
+            if 'shade' in m:
+                attributes['_SHADE'] = add(byte(np.pad(m['shade'], ((0, 0), (0, 2)))), 5121, 'VEC4', True, 34962)
             views[accessors[attributes['NORMAL']]['bufferView']]['byteStride'] = 4
             place = accessors[attributes['POSITION']]
             views[place['bufferView']]['byteStride'] = 8
@@ -250,7 +255,7 @@ def write_rig(path, meshes=None, clips=None):
             for bone in NAMES:
                 if moves is not None and bone not in moves:
                     continue
-                if bone[:3] in ('ear', 'eye', 'lid', 'gri', 'roo', 'car'):
+                if bone[:3] in ('ear', 'eye', 'lid', 'gri', 'roo', 'car', 'bro', 'lip', 'jaw'):
                     continue  # The game moves these itself, or they never move.
                 q = np.array([quaternion(p.local[bone]) for p in solved])
                 for i in range(1, len(q)):

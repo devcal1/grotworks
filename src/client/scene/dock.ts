@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { atan, cameraPosition, color, float, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
-import { ARCH, DOCK, WING } from '../../sim/dock.ts';
+import { ARCH, DOCK, MIRROR, WING } from '../../sim/dock.ts';
 import type { SubLevel } from '../../sim/level.ts';
 import { type Job, JOBS } from '../../sim/salvage.ts';
 import type { Trip } from '../../sim/voyage.ts';
@@ -9,7 +9,7 @@ import { Lantern } from './lantern.ts';
 import { noiseTexture } from './noise.ts';
 import { paintedMaterial } from './painted.ts';
 import { Sign, slate, wrapped } from './signs.ts';
-import { IRON, Timber, WOOD } from './timber.ts';
+import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 import { Wing } from './wing.ts';
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -28,6 +28,8 @@ const LAMPS = [
   { x: WING.x - 0.6, y: 3.9, z: -1.5, rope: 0.7, live: false, power: 16 },
   { x: WING.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false, power: 9 },
 ];
+
+const CANDLE = new THREE.Vector3(MIRROR.x + 0.55, 1.75, MIRROR.z + 0.3);
 
 /** The boathouse the crew sets out from, at night, with the sub lying alongside, and the sailing wing beyond it. In the main scene, well away from the sub's rooms. */
 export class Dock {
@@ -110,6 +112,14 @@ export class Dock {
     t.shape(new THREE.TorusGeometry(0.48, 0.055, 8, 22, Math.PI * 0.8), anchor.clone().multiply(place(0, -0.26, 0, 0, 0, Math.PI * 1.1)), '#34333b', IRON, 0.7);
     t.shape(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 8), anchor.clone().multiply(place(0, 0.56, 0, 0, 0, Math.PI / 2)), '#6b5642', WOOD, 0.6);
     t.shape(new THREE.TorusGeometry(0.1, 0.022, 8, 16), anchor.clone().multiply(place(0, 0.84, 0)), '#34333b', IRON, 0.7);
+    // A tall mirror from some better ship's cabin, in what is left of its frame.
+    const { x: mx, y: my, wide: mw, high: mh } = MIRROR;
+    t.block([mx - mw / 2 - 0.03, my - mh / 2 - 0.03, z0], [mx + mw / 2 + 0.03, my + mh / 2 + 0.03, z0 + 0.035], '#4d3626');
+    for (const s of [-1, 1]) {
+      t.shape(new THREE.CylinderGeometry(0.034, 0.034, mh + 0.06, 10), place(mx + s * (mw / 2 + 0.01), my, z0 + 0.06), '#a87434', BRASS, 0.7);
+      t.shape(new THREE.CylinderGeometry(0.034, 0.034, mw + 0.06, 10), place(mx, my + s * (mh / 2 + 0.01), z0 + 0.06, 0, 0, Math.PI / 2), '#a87434', BRASS, 0.7);
+      for (const u of [-1, 1]) t.shape(new THREE.SphereGeometry(0.058, 12, 9), place(mx + s * (mw / 2 + 0.01), my + u * (mh / 2 + 0.01), z0 + 0.06), '#b9802f', BRASS, 0.8);
+    }
     const wood = new THREE.Mesh(t.geometry(), boards);
     wood.castShadow = wood.receiveShadow = true;
     wood.userData.wet = { y: TIDE + 0.12 };
@@ -144,7 +154,18 @@ export class Dock {
       g.font = `bold ${h * 0.42}px Georgia`;
       g.fillText('0', w / 2, h * 0.8);
     });
-    this.group.add(this.tin.mesh, warning.mesh);
+    const glass = new Sign(mw, mh, lit);
+    glass.mesh.position.set(mx, my, z0 + 0.045);
+    glass.write('glass', tarnished);
+    const above = new Sign(1.0, 0.26, lit);
+    above.mesh.position.set(mx, my + mh / 2 + 0.25, z0 + 0.03);
+    above.mesh.rotation.z = 0.03;
+    above.write('above', (g, w, h) => {
+      slate(g, w, h);
+      g.font = `italic ${h * 0.42}px Georgia`;
+      g.fillText('Is that really you?', w / 2, h * 0.63);
+    });
+    this.group.add(this.tin.mesh, warning.mesh, glass.mesh, above.mesh);
 
     this.wing = new Wing(assets, boards, lit, TIDE);
     this.group.add(this.wing.group);
@@ -198,7 +219,8 @@ export class Dock {
     return [sky, plane];
   }
 
-  update(trip: Trip, eye: THREE.Vector3, time: number): void {
+  /** `primping` while the player is at the mirror. */
+  update(trip: Trip, eye: THREE.Vector3, time: number, primping = false): void {
     const here = trip.phase === 'dock';
     this.group.visible = here;
     if (!here) {
@@ -213,6 +235,12 @@ export class Dock {
       const { light } = this.borrowed[i]!;
       light.intensity = l.light.intensity;
       light.position.copy(light.parent!.worldToLocal(l.flame.clone()));
+    }
+    if (primping) {
+      // Someone has left a candle on the ledge by the mirror. Its light is the far gangplank's, which cannot be seen from here.
+      const { light } = this.borrowed[3]!;
+      light.intensity = 5.5 + Math.sin(time * 9) * 0.15 + Math.sin(time * 23) * 0.1;
+      light.position.copy(light.parent!.worldToLocal(CANDLE.clone()));
     }
     this.wing.update(trip, eye, time);
     this.sub.position.y = -4.1 + Math.sin(time * 0.6) * 0.035;
@@ -343,4 +371,46 @@ function paintNight(g: CanvasRenderingContext2D, w: number, h: number): void {
   }
   g.fillStyle = '#0c0a16';
   g.fillRect(0, horizon + 12, w, h);
+}
+
+/** Old silvered glass: night in it, a lamp somewhere, spots, and the crack that made it cheap. */
+function tarnished(g: CanvasRenderingContext2D, w: number, h: number): void {
+  const deep = g.createLinearGradient(0, 0, w, h);
+  for (const [at, ink] of [[0, '#5d7480'], [0.35, '#2d3f4e'], [0.7, '#1f2838'], [1, '#41505a']] as const) deep.addColorStop(at, ink);
+  g.fillStyle = deep;
+  g.fillRect(0, 0, w, h);
+  const lamp = g.createRadialGradient(w * 0.66, h * 0.2, 0, w * 0.66, h * 0.2, w * 0.5);
+  lamp.addColorStop(0, 'rgba(255,190,110,0.75)');
+  lamp.addColorStop(0.15, 'rgba(255,160,80,0.3)');
+  lamp.addColorStop(1, 'rgba(255,150,70,0)');
+  g.fillStyle = lamp;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(225,240,240,0.13)';
+  for (const [at, wide] of [[0.1, 0.2], [0.42, 0.07]] as const) {
+    g.beginPath();
+    g.moveTo(w * at, h);
+    g.lineTo(w * (at + wide), h);
+    g.lineTo(w * (at + wide + 0.75), 0);
+    g.lineTo(w * (at + 0.75), 0);
+    g.fill();
+  }
+  // Silvering gone from the edges.
+  for (let i = 0; i < 90; i++) {
+    const [along, side] = [((i * 0.618) % 1), i % 4];
+    const [x, y] = side < 2 ? [side * w, along * h] : [along * w, (side - 2) * h];
+    g.fillStyle = `rgba(40,30,28,${0.1 + (i % 5) * 0.05})`;
+    g.beginPath();
+    g.arc(x, y, w * (0.03 + ((i * 0.37) % 1) * 0.09), 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = 'rgba(235,245,245,0.75)';
+  g.lineWidth = w * 0.006;
+  const [cx, cy] = [w * 0.27, h * 0.72];
+  for (const [x, y] of [[0, 0.6], [0.05, 1], [0.62, 0.55], [0.5, 0.9], [0.12, 0.5]] as const) {
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.lineTo((cx + x * w) / 2 + w * 0.02, (cy + y * h) / 2 - h * 0.01);
+    g.lineTo(x * w, y * h);
+    g.stroke();
+  }
 }

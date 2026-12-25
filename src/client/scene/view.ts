@@ -47,6 +47,8 @@ import { BRASS, Timber } from './timber.ts';
 import { Works } from './works.ts';
 import { headUnder } from '../../sim/lungs.ts';
 import { Voyage } from '../../sim/voyage.ts';
+import { CLASSIC, type Guise } from '../../sim/guise.ts';
+import { MIRROR } from '../../sim/dock.ts';
 import { TUNING } from '../../tuning.ts';
 
 const GLOOM = new THREE.Color('#120b12');
@@ -61,10 +63,12 @@ const calm = (level: SubLevel): Sub => ({
   levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS }, ship: null,
 });
 
+const alike = (a: Guise, b: Guise) => a.every((v, i) => v === b[i]);
+
 const RACING = { trip: { mission: 'race' as const } };
 
 const nobody: Omit<Player, 'id'> = {
-  look: 0, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
+  look: 0, guise: CLASSIC[0]!, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
   name: '', task: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0,
 };
 
@@ -264,8 +268,8 @@ export class View {
   private warm(): void {
     const sub = calm(this.level);
     const diver: Player = { ...nobody, id: -1, out: true, suit: 0, lamp: true };
-    const goblin = new Goblin(0, this.assets, this.flesh, this.painted, 1);
-    const hands = new Hands(0, this.assets, this.flesh, this.painted);
+    const goblin = new Goblin(CLASSIC[0]!, this.assets, this.flesh, this.painted, 1);
+    const hands = new Hands(CLASSIC[0]!, this.assets, this.flesh, this.painted);
     goblin.update(diver, 0, 0.01);
     this.outside.scene.add(goblin.group, hands.group);
     const wild = (['whale', 'ray', 'eel', 'squid', 'angler'] as const).map((species, i) => ({ id: i + 1, species, x: 0, y: -20, z: 0, heading: 0, pitch: 0, size: 1, cries: 0, afraid: false }));
@@ -340,7 +344,7 @@ export class View {
     this.graspers.update(sub.octopuses, dt);
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
     for (const [i, m] of this.rack.entries()) m.visible = i >= gone;
-    this.dock.update(sub.trip, this.camera.position, time);
+    this.dock.update(sub.trip, this.camera.position, time, this.primping);
     this.works.update(sub, this.camera.position, time, dt);
     // Three quarters of a turn each way, and it never quite rests.
     this.wheel.rotation.x = sub.craft.wheel * 4.7 + Math.sin(time * 0.83) * 0.02;
@@ -348,8 +352,8 @@ export class View {
     // From three seconds after death until the next goblin, wait inside the barrel.
     this.watching = !!self?.dead && TUNING.spares.seconds - self.back > BLACKOUT;
     if (this.cast) others = this.cast;
-    else if (self && this.watching) others = [...others, self];
-    const everyone = self && !this.watching ? [...others, self] : others;
+    else if (self && (this.watching || this.primping)) others = [...others, self];
+    const everyone = self && !this.watching && !this.primping ? [...others, self] : others;
     this.spares.update(sub, racing ? [] : everyone, time, dt);
     this.abroad = this.still ? !!this.still.out : !!self?.out && !this.watching;
     this.sailing = racing && !this.abroad && (this.still ? this.still.at[0] : self?.x ?? ASHORE) < ASHORE;
@@ -368,8 +372,14 @@ export class View {
     }
     for (const player of others) {
       let goblin = this.goblins.get(player.id);
+      const guise = player.guise ?? CLASSIC[player.look % CLASSIC.length]!;
+      if (goblin && !alike(goblin.guise, guise)) {
+        goblin.group.removeFromParent();
+        goblin.dispose();
+        goblin = undefined;
+      }
       if (!goblin) {
-        goblin = new Goblin(player.look, this.assets, this.flesh, this.painted, player.id);
+        goblin = new Goblin(guise, this.assets, this.flesh, this.painted, player.id);
         this.goblins.set(player.id, goblin);
       }
       const home = player.out ? this.sea(given).scene : racing && player.x < ASHORE ? this.aloft.scene : this.scene;
@@ -386,6 +396,7 @@ export class View {
       this.camera.position.set(...this.still.at);
       this.camera.rotation.set(this.still.pitch, this.still.yaw, 0);
     } else if (self && this.watching && !sub.loss) this.peep(look);
+    else if (self && this.primping) this.reflect(self);
     else if (self && !this.watching) this.placeEyes(self, look, dt);
     else {
       this.camera.position.set(4.75, 1.5, 1.7);
@@ -550,6 +561,17 @@ export class View {
     this.bubbles.blow(mouth, top, 2 + Math.round((1 - p.breath) * 5));
   }
 
+  /** What the mirror on the dock sees: whoever stands before it, a little to the right of its list. */
+  private reflect(self: Player): void {
+    const { x, z } = MIRROR;
+    this.camera.position.set(x, 0.92, z + 0.02);
+    this.camera.rotation.set(-0.14, Math.atan2(x - self.x, z - self.z) + 0.3, 0);
+    this.floor = null;
+    this.roll = 0;
+  }
+  /** Is the player at that mirror? */
+  primping = false;
+
   /** The view through the bunghole, with a little room to look about. */
   private peep(look: { yaw: number; pitch: number }): void {
     const { x, y, z, foot, yaw } = this.vessel.spares;
@@ -600,18 +622,18 @@ export class View {
   under = false;
 
   private showHands(self: Player | null, sub: Sub, time: number, dt: number): void {
-    if (this.hands && this.hands.look !== self?.look) {
+    if (this.hands && (!self || !alike(this.hands.guise, self.guise))) {
       this.hands.group.removeFromParent();
       this.hands.dispose();
       this.hands = null;
     }
     if (!self) return;
     if (!this.hands) {
-      this.hands = new Hands(self.look, this.assets, this.flesh, this.painted);
+      this.hands = new Hands(self.guise, this.assets, this.flesh, this.painted);
     }
     const home = this.abroad ? this.sea(sub).scene : this.sailing ? this.aloft.scene : this.scene;
     if (this.hands.group.parent !== home) home.add(this.hands.group);
-    this.hands.group.visible = !this.still && !self.dead;
+    this.hands.group.visible = !this.still && !self.dead && !this.primping;
     this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), time, dt);
   }
 

@@ -36,6 +36,9 @@ export const BERTHS: Record<MissionKind, Berth> = {
   },
 };
 
+/** On the boathouse wall, for choosing what to look like. `y` is its middle. */
+export const MIRROR = { x: DOCK.x - 3.8, y: 1.02, z: DOCK.z0 + 0.06, wide: 0.62, high: 1.5 };
+
 export const GATHER = [0, 1, 2, 3].map((i) => ({ x: DOCK.x - 1.8 + i * 1.2, y: 0, z: 1.6 - (i % 2) * 0.7, yaw: 0 }));
 
 /** Is this goblin, who is ashore, on the quay itself rather than out along a gangplank? */

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SUB } from '../../sim/level.ts';
 import { SHIP } from '../../sim/ship.ts';
-import { TUNING } from '../../tuning.ts';
+import { FACES } from '../../sim/guise.ts';
 
 /** Everything the scripts in art/ make, loaded before the first frame. */
 export interface Assets {
@@ -22,8 +22,11 @@ export interface Assets {
   gnomes: Map<string, THREE.BufferGeometry>;
   /** What stands about in the sailing wing, and its bulbs. See art/wing.py. */
   wing: Map<string, THREE.BufferGeometry>;
-  /** One rigged goblin for each of the crew's looks. Clone, never add directly. */
-  goblins: THREE.Object3D[];
+  /** One goblin for each face: its skeleton, to be cloned, and its parts by name. See body.ts and art/goblin.py. */
+  goblins: { root: THREE.Object3D; parts: Map<string, THREE.BufferGeometry> }[];
+  /** Hair and hats, and the diving suit, for any of them. */
+  heads: Map<string, THREE.BufferGeometry>;
+  suit: Map<string, THREE.BufferGeometry>;
   /** Every goblin movement by name. See art/moves.py. */
   moves: Map<string, THREE.AnimationClip>;
   /** Brush strokes along the grain, and short dabs. See art/brushes.py for the channels. */
@@ -79,7 +82,10 @@ function unpack(g: THREE.BufferGeometry): void {
 }
 
 async function geometries(name: string): Promise<Map<string, THREE.BufferGeometry>> {
-  const { scene } = await model(name);
+  return partsOf((await model(name)).scene);
+}
+
+function partsOf(scene: THREE.Object3D): Map<string, THREE.BufferGeometry> {
   const found = new Map<string, THREE.BufferGeometry>();
   scene.traverse((o) => {
     if (o instanceof THREE.Mesh) found.set(o.name, o.geometry);
@@ -104,16 +110,20 @@ export async function loadAssets(): Promise<Assets> {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   };
-  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, moves, grain, dabs] = await Promise.all([
+  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, heads, suit, moves, grain, dabs] = await Promise.all([
     Promise.all([...SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const), ...SHIP.rooms.filter((r) => r.name !== 'deck').map(async ({ name }) => [name, await cabin(name, true)] as const)]),
     geometries('ship-ours'), geometries('ship-theirs'), geometries('tackle'), geometries('props'), geometries('rigging'),
     geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'),
-    Promise.all(Array.from({ length: TUNING.crew.max }, async (_, i) => (await model(`goblin-${i}`)).scene)),
+    Promise.all(FACES.map(async (_, i) => {
+      const { scene: root } = await model(`goblin-${i}`);
+      return { root, parts: partsOf(root) };
+    })),
+    geometries('goblin-heads'), geometries('goblin-suit'),
     model('goblin-moves'),
     picture('brush-grain', brush), picture('brush-dabs', brush),
   ]);
   return {
-    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, grain, dabs,
+    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, heads, suit, grain, dabs,
     moves: new Map(moves.animations.map((clip) => [clip.name, clip])),
   };
 }

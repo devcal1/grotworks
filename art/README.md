@@ -13,7 +13,7 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 |---|---|
 | `brushes.py` | The two brush-stroke textures laid over every painted surface |
 | `props.py` | Pieces that move in the game: lanterns, the ship's wheel, things that float, repair planks, breaches |
-| `goblin.py` | One goblin of the crew, 0 to 3: sculpted, painted and rigged. The looks are listed at the top |
+| `goblin.py` | A goblin's body with one of four faces, 0 to 3, or `heads`, all the hair and hats, or `suit`, the diving suit. Skin, cloth and hair hold shares of three inks, coloured in the game by `body.ts` |
 | `moves.py` | Every goblin movement, and the player's own hands |
 | `room.py` | The helm as one mesh, and its baked light |
 | `cabin.py` | Any other room, by name: `hold`, `engine`, `lock`, `stores`, `sonar`, `loft` |

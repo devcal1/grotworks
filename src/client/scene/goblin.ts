@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Player } from '../../sim/world.ts';
 import { WAIST } from '../../sim/diving.ts';
 import { CLIMB_STEPS } from '../../sim/movement.ts';
-import { Animator } from './animator.ts';
+import { type Guise, worn } from '../../sim/guise.ts';
+import { Animator, skeletonOf } from './animator.ts';
 import type { Assets } from './assets.ts';
+import { dressed } from './body.ts';
+import { type Expression, Face } from './face.ts';
 import { harpoon, JABBING } from './raiders.ts';
 import { dress, SQUEEZE, type HandLantern, makeLantern } from './gear.ts';
 
@@ -21,6 +23,8 @@ export interface Mood {
   /** Limp, and afloat or not. */
   dead?: boolean;
   afloat?: boolean;
+  /** Pulls this face, whatever is going on. */
+  face?: Expression;
 }
 
 /** Metres covered by one cycle of each walking clip: reach / stance in art/moves.py. */
@@ -87,22 +91,33 @@ export class Goblin {
   private down: 'no' | 'falling' | 'rising' = 'no';
   private downFor = 0;
 
-  constructor(look: number, assets: Assets, flesh: THREE.Material, painted: THREE.Material, seed: number) {
+  private readonly assets: Assets;
+  private readonly flesh: THREE.Material;
+  private readonly model: THREE.Object3D;
+  private readonly skeleton: THREE.Skeleton;
+  private readonly face: Face;
+  /** What it has on: out of a suit, and in one. Each is made when first wanted. */
+  private readonly outfits: (THREE.SkinnedMesh | null)[] = [null, null];
+  /** How its ears differ from the ones its face was modelled with. */
+  private readonly ear: { size: number; lift: number };
+  readonly guise: Guise;
+
+  constructor(guise: Guise, assets: Assets, flesh: THREE.Material, painted: THREE.Material, seed: number) {
     this.seed = seed * 7.31;
-    const model = clone(assets.goblins[look % assets.goblins.length]!);
-    model.traverse((o) => {
-      if (!(o instanceof THREE.SkinnedMesh)) return;
-      o.material = flesh;
-      o.castShadow = o.receiveShadow = true;
-      // Its bounds are those of the rest pose, which a flying goblin leaves.
-      o.frustumCulled = false;
-      o.userData = { wet: this.wet };
-    });
+    [this.guise, this.assets, this.flesh] = [guise, assets, flesh];
+    const { face, build, ears, top } = worn(guise);
+    const { model, skeleton } = skeletonOf(assets.goblins[face]!.root);
+    [this.model, this.skeleton] = [model, skeleton];
+    model.scale.set(build.wide, build.tall, build.wide);
+    // Ears go so far and no further, and not through a hat.
+    this.ear = { size: ears.size, lift: clamp(build.ears + ears.lift, -0.85, top.hat ? 0.45 : 1.4) - build.ears };
     this.waist.position.y = WAIST;
     model.position.y = -WAIST;
     this.waist.add(model);
     this.group.add(this.waist);
     this.rig = new Animator(model, assets.moves);
+    this.face = new Face((name) => this.rig.bone(name), this.seed);
+    this.wear(false);
     const hold = (prop: string, bone: string) => {
       const mesh = new THREE.Mesh(assets.props.get(prop)!, painted);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -120,6 +135,22 @@ export class Goblin {
 
   private readonly spear: THREE.Mesh;
   private thrust = 0;
+
+  /** Show it in its suit or out of it. */
+  private wear(suited: boolean): void {
+    const now = suited ? 1 : 0;
+    if (!this.outfits[now]) {
+      const mesh = new THREE.SkinnedMesh(dressed(this.assets, this.guise, this.skeleton.bones.map((b) => b.name), suited, 'body'), this.flesh);
+      mesh.castShadow = mesh.receiveShadow = true;
+      // Its bounds are those of the rest pose, which a flying goblin leaves.
+      mesh.frustumCulled = false;
+      mesh.userData = { wet: this.wet };
+      this.model.add(mesh);
+      mesh.bind(this.skeleton, new THREE.Matrix4());
+      this.outfits[now] = mesh;
+    }
+    for (const [i, mesh] of this.outfits.entries()) if (mesh) mesh.visible = i === now;
+  }
 
   /** Where the lantern it carries is burning. */
   get flame(): THREE.Vector3 {
@@ -146,9 +177,10 @@ export class Goblin {
 
     const suited = p.suit >= 0;
     for (const piece of this.suit) piece.visible = suited;
+    this.wear(suited);
     // A goblin has to squeeze to fit.
     rig.bone('head').scale.setScalar(suited ? SQUEEZE : 1);
-    for (const { side } of this.ears) rig.bone(`ear${side}`).scale.setScalar(suited ? 0.001 : 1);
+    for (const { side } of this.ears) rig.bone(`ear${side}`).scale.setScalar(suited ? 0.001 : this.ear.size);
     this.lantern.group.visible = suited && (p.out || p.lamp);
     this.swim = ease(this.swim, (p.out || p.adrift) && !p.dead ? 1 : 0, 3, dt);
 
@@ -235,6 +267,10 @@ export class Goblin {
     this.fear = ease(this.fear, mood.dead ? 0 : mood.fear ?? 0, 5, dt);
     this.listen(p, own, dt, up);
     this.look(own, dt, flat);
+    this.face.update({
+      ...mood, fear: this.fear, asleep: !p.awake, falling: this.air > 0.5 && p.vy < -4, knocked: this.down === 'falling' && this.downFor < 1.1,
+      waking: climbing ? 1 - p.climbing / CLIMB_STEPS : 0, startled: this.heard.strength, working: mood.task === 'hammer' || p.load > 0 || p.work > 0,
+    }, own, dt);
   }
 
   /** Hung in the water: slow scissoring legs, arms out, leaning the way it is going. */
@@ -296,7 +332,7 @@ export class Goblin {
       ear.twitch -= dt;
       const flick = ear.twitch > 0 ? 0.35 : 0;
       const shiver = this.fear * Math.sin(own * 47 + sign) * 0.035;
-      const lift = alert * 0.34 - this.fear * 0.62 - Math.max(this.sleep, this.dead) * 0.75 - this.running * this.moving * 0.12
+      const lift = this.ear.lift + alert * 0.34 - this.fear * 0.62 - Math.max(this.sleep, this.dead) * 0.75 - this.running * this.moving * 0.12
         + clamp(-p.vy * 0.11, -0.5, 0.6) * this.air + jog + flick + shiver + Math.sin(own * 0.9 + sign) * 0.03;
       // An ear can turn further to its own side than across the face.
       const swivel = clamp(aim, sign > 0 ? -1.4 : -0.55, sign > 0 ? 0.55 : 1.4) * alert * up;
@@ -327,9 +363,8 @@ export class Goblin {
   }
 
   dispose(): void {
-    // Models and materials are shared by the whole crew; only the skeleton is this goblin's own.
-    this.group.traverse((o) => {
-      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
-    });
+    // Materials and props are shared by the whole crew.
+    for (const mesh of this.outfits) mesh?.geometry.dispose();
+    this.skeleton.dispose();
   }
 }

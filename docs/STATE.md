@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, and the sailing wing are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built, the first half of 13, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing and the goblins themselves are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -120,6 +120,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   every lantern gutters as it empties.
 - Players type a name in the menu, which the browser remembers, and it floats over their goblin in its colour. It shows only where the
   goblin itself can be seen. Results and losses use it too. Without one, a goblin goes by its colour. Recordings hold no names.
+- A mirror on the boathouse wall changes how a goblin looks: four faces, eight skins, five kinds of ears, nine things on top, and hair, overalls and shirts.
+  W and S choose what, A and D change it, E leaves. The browser remembers. The server keeps skins apart, so two who want the same one get different ones.
+- Goblins pull faces: fear, strain, shouting, grins and sulks, snoring and chattering teeth. Divers wear a canvas suit with bands in the colour of their overalls.
 - Bubbles on the screen count down held breath.
 - Music, made in the browser. 80s funk while all is well, turning to techno as things go wrong, from 106 to 160 beats a minute.
   After a minute or more of calm at sea the band rests for half a minute or so and only soft ambience is left. While the hunter is about, two low notes
@@ -217,6 +220,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
 - `works.ts` draws levers, dials, compasses, flywheel and the sonar's glass, and `chart.ts` the chart. `motion.ts` is how the lean looks.
 - `Surroundings.slope` is the real lean, worked out in `world.ts`; `heightAt` in `water.ts` is the water's height at a spot on it.
+- `src/sim/guise.ts` lists every choice of looks. A `Guise` is one number for each. `look` is only a goblin's seat in the crew. `mirror.ts` is the choosing, all in the browser but for the result.
+- `body.ts` joins a goblin's pieces into one mesh and mixes its colours. The models hold shares of three inks and, in `_SHADE`, how dark the creases are, so any piece takes any colour.
+  All goblin files must have the same bones in the same order: after a change to `rig.py`, rebuild them all, with `goblin-moves`. `face.ts` moves brows, jaw and lips after the clips.
 - `names.ts` puts names over heads, as page text over the picture. `cleanName` in `protocol.ts` is what the server lets through.
 - `music.ts` is the band. `moodOf()` says how things stand, and `Leader` picks the tune on each beat. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
@@ -248,7 +254,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-The race is finished. Todd decides whether to release it: a new version number, following `HOSTING.md`. Players on an older version have to reload, as the protocol changed. After that comes stage 13 in `PLAN.md`.
+The second half of stage 13 in `PLAN.md`: animations and gestures.
+
+The race and the new goblins are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

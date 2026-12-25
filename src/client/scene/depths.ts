@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, exp, float, Fn, length, Loop, pass, positionLocal, positionWorld, screenCoordinate, screenUV, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraFar, cameraNear, cameraPosition, exp, float, Fn, length, Loop, pass, perspectiveDepthToViewZ, positionLocal, positionView, positionWorld, screenCoordinate, screenUV, smoothstep, uniform, vec3, vec4, viewportDepthTexture } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { type Pose, toWorld } from '../../sim/diving.ts';
 import { HULL } from '../../sim/hull.ts';
@@ -13,13 +13,18 @@ import type { Seabed } from './seabed.ts';
 
 const LAMP = '#ffbe7c';
 
+/** How far away what has been drawn already is. One node for all: each would copy the whole depth buffer again. */
+const drawn = viewportDepthTexture();
+
 /** A lantern's glow in the water round it, and how strong it is. */
 export function glowing(): { glow: THREE.Sprite; strength: THREE.UniformNode<'float', number> } {
   const strength = uniform(0);
-  const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false });
+  // The haze is a ball, not the flat card that draws it, so things show through as much of it as they stand in.
+  const behind = smoothstep(-0.6, 0.6, positionView.z.sub(perspectiveDepthToViewZ(drawn.sample(screenUV).r, cameraNear, cameraFar)));
   const r = length(positionLocal.xy).mul(2);
   const far = length(positionWorld.sub(cameraPosition));
-  m.colorNode = vec3(1, 0.62, 0.28).mul(exp(r.mul(-5.5)).sub(exp(-5.5)).max(0)).mul(strength).mul(exp(far.mul(-0.03))).mul(smoothstep(0.8, 2.5, far));
+  m.colorNode = vec3(1, 0.62, 0.28).mul(exp(r.mul(-5.5)).sub(exp(-5.5)).max(0)).mul(strength).mul(exp(far.mul(-0.03))).mul(smoothstep(0.8, 2.5, far)).mul(behind);
   const glow = new THREE.Sprite(m as unknown as THREE.SpriteMaterial);
   glow.scale.setScalar(4);
   glow.renderOrder = 7;

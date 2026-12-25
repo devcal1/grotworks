@@ -3,6 +3,7 @@ import { SUB } from '../sim/level.ts';
 import { vesselOf } from '../sim/levels.ts';
 import { aboard } from '../sim/diving.ts';
 import { findTarget } from '../sim/use.ts';
+import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { cleanCode, cleanName } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { Sound } from './audio.ts';
@@ -11,6 +12,7 @@ import { Fate } from './fate.ts';
 import { Guide } from './guide.ts';
 import { BreathMeter } from './breath.ts';
 import { Controls } from './input.ts';
+import { Mirror } from './mirror.ts';
 import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
 import { NameTags } from './names.ts';
@@ -84,6 +86,17 @@ try {
   nameBox.value = cleanName(localStorage.getItem('grotworks:name') ?? '');
 } catch { /* Storage is blocked; it has to be typed again. */ }
 session.name = nameBox.value;
+try {
+  session.guise = cleanGuise(JSON.parse(localStorage.getItem('grotworks:guise') ?? 'null')) ?? null;
+} catch { /* As above, or not written by this game. */ }
+const mirror = new Mirror((guise: Guise) => {
+  session.dress(guise);
+  try {
+    localStorage.setItem('grotworks:guise', JSON.stringify(guise));
+  } catch { /* As above. */ }
+});
+/** Is our goblin close enough to the mirror to use it? */
+let atMirror = false;
 const names = new NameTags();
 const prompt = new Prompt();
 const fate = new Fate();
@@ -172,7 +185,8 @@ async function run(): Promise<void> {
       dive = latest?.dive ?? dive;
     }
     for (; owed >= STEP_MS; owed -= STEP_MS) {
-      session.step(controls.take(), controls.yaw, controls.pitch);
+      const crew = session.others(now).map((p) => p.guise);
+      session.step(mirror.step(controls.take(), atMirror, self && self.x > ASHORE && controls.captured ? self.guise : null, crew), controls.yaw, controls.pitch);
       turnWithSub();
     }
     turnWithSub();
@@ -186,17 +200,21 @@ async function run(): Promise<void> {
     const swimmer = session.self(part);
     const me = swimmer && scene ? aboard(scene.sub.craft, swimmer) : swimmer;
     const look = { yaw: controls.yaw + (me?.out ? scene?.sub.craft.heading ?? 0 : 0), pitch: controls.pitch };
+    view.primping = mirror.open;
+    mirror.draw(me?.guise ?? null, scene?.others.map((p) => p.guise) ?? []);
     view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
     names.update(scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad);
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    prompt.show(able && me.post < 0 ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0 }) : null, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
+    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0 }) : null;
+    atMirror = target?.kind === 'mirror';
+    prompt.show(target, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     const going = latest?.trip.going;
     const called = latest ? calls.say(latest, now, !!me?.out || !!scene?.others.some((p) => p.out && !p.dead)) : '';
     const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || guide.say(latest, me, scene?.others ?? [], now);
-    prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, news, now);
+    prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, mirror.open && !going ? '' : news, now);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
     if (!controls.captured) panel?.update(session.status === 'playing' ? latest?.dials : undefined);
@@ -205,7 +223,7 @@ async function run(): Promise<void> {
   });
 
   // Lets the screenshot script look around and measure. Not used by the game.
-  if (query.has('debug')) Object.assign(window, { grotworks: { session, controls, view, sound, frames: () => frames } });
+  if (query.has('debug')) Object.assign(window, { grotworks: { session, controls, view, sound, mirror, frames: () => frames } });
 }
 
 run().catch((error) => {

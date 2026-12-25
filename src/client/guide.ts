@@ -5,7 +5,7 @@ import type { Player, Sub } from '../sim/world.ts';
 
 /** What a crew that has never been down is told, one line at a time, each when it first matters. The first that applies wins. */
 const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: Player[]) => boolean }[] = [
-  { key: 'job', words: 'Take a note from a board. That is the job. This one is for the sub. Through the archway is one for the sailing ship.', when: ({ trip }) => trip.phase === 'dock' && trip.job < 0 },
+  { key: 'job', words: 'Take a note from a board. That is the job. This one is for the sub. Through the archway is one for the sailing ship. The mirror changes how you look.', when: ({ trip }) => trip.phase === 'dock' && trip.job < 0 },
   { key: 'plank', words: 'Now over the gangplank. The sub leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' && trip.mission === 'dive' },
   { key: 'ship plank', words: 'Now over the gangplank in the sailing wing. The ship leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' },
   { key: 'dump', words: 'The hold is empty and the sub is going up by itself. Hang on.', when: ({ craft }) => craft.blown },

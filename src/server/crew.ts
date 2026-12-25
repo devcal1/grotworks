@@ -53,6 +53,7 @@ export class Crew {
       this.seats.push(seat);
     }
     if (hello.name !== undefined) this.world.rename(seat.playerId, hello.name);
+    if (hello.guise) this.world.dress(seat.playerId, hello.guise);
     send(socket, { t: 'welcome', id: seat.playerId, token: seat.token, crew: this.code });
     return seat;
   }

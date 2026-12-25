@@ -1,6 +1,11 @@
 """
 One goblin of the crew, sculpted and rigged: public/models/goblin-N.glb. Pass its number (0 to 3).
-All four share a skeleton (grot/rig.py) and differ in build, face, ears, hair and clothes.
+All share a skeleton (grot/rig.py) and differ in build, face and ears. Pass `heads` instead for what
+any of them can wear on top, goblin-heads.glb, or `suit` for the diving suit, goblin-suit.glb.
+
+What a player can choose the colour of is not painted here. Its tint is how much of each of three
+inks it takes, with its shadows apart in `shade`; src/client/scene/body.ts mixes them:
+  skin: base, light, flush.  cloth: overalls, shirt, stripe.  heads: hair, cloth.  suit: canvas, cloth, leather.
 """
 import os
 import sys
@@ -29,8 +34,13 @@ LOOKS = [
         'ear': dict(length=.35, wide=1.08, up=1.35, back=.25), 'nose': dict(long=.62, fat=.95, hook=-.5), 'belly': .008, 'chin': .85, 'hairdo': 'shock',
     },
 ]
-WHO = int(sys.argv[sys.argv.index('--') + 1])
-LOOK = LOOKS[WHO]
+PART = sys.argv[sys.argv.index('--') + 1]
+WHO = int(PART) if PART.isdigit() else 0
+# The suit has to go round the stoutest of them.
+LOOK = {**LOOKS[WHO], 'belly': .045} if PART == 'suit' else LOOKS[WHO]
+INKS = np.eye(3)
+# Shares are stored at this scale, to leave room for lit places above 1.
+INK_ROOM = .6
 LEATHER, DARK_LEATHER = '#5a3626', '#33211d'
 BRASS, IRON = '#b07a2c', '#4a4850'
 flat = lambda *a: np.array(a, F)
@@ -58,6 +68,17 @@ def ear_shape():
 EAR_SHELL, EAR, EAR_BOWL = ear_shape()
 
 
+def mouth_line(p):
+    """The height at which the lips meet, all the way across."""
+    return .9338 - .06 * np.maximum(np.abs(p[:, 0]) - .034, 0)
+
+
+def slit(p):
+    """The gap between the lips, deep enough to open."""
+    d = meet(np.abs(p[:, 1] - mouth_line(p)) - .0031, p[:, 2] + .186, .002)
+    return meet(d, np.abs(p[:, 0]) - .061, .003)
+
+
 def head_field():
     n, chin = LOOK['nose'], LOOK['chin']
     long, fat, hook = n['long'], n['fat'], n['hook']
@@ -78,6 +99,7 @@ def head_field():
         (chain([(0, .944, -.243), (.030, .945, -.234), (.062, .938, -.202)], [.010, .0095, .006]), .012),
         (chain([(0, .921, -.241), (.030, .924, -.231), (.056, .930, -.203)], [.0135, .012, .006]), .012),
         ('-', chain([(0, .933, -.256), (.032, .935, -.245), (.070, .930, -.203)], [.0035, .0035, .003]), .007),
+        ('-', slit, .003),
         # Nose.
         (chain([bridge, mid, tip, end], np.array([.0145, .0195, .0265, .020]) * [1, fat ** .7, fat, fat], .02), .018),
         (ball(tip * [1, 1, 1] + V(.023 * fat, .002, .030), np.array([.0165, .0145, .021]) * fat), .014),
@@ -312,14 +334,13 @@ def gloves(p):
 
 # --- hair --------------------------------------------------------------------------------------
 
-def hair_field():
-    rng = np.random.default_rng(7 + WHO)
+def hair_field(style):
+    rng = np.random.default_rng(7 + ['topknot', 'crest', 'moustache', 'shock', 'braids'].index(style))
     locks = []
 
     def lock(points, radii, k=.004):
         locks.append((chain(points, radii, .01), k))
 
-    style = LOOK['hairdo']
     if style == 'topknot':
         top = V(0, 1.150, -.045)
         for a in np.linspace(0, np.pi * 2, 15, endpoint=False):
@@ -362,6 +383,22 @@ def hair_field():
                 lock([(s * (.104 - .012 * a), 1.040 - .040 * a, -.010 + .052 * a), (s * (.122 - .02 * a), 1.000 - .030 * a, .012 + .055 * a), (s * (.108 - .02 * a), .955 - .020 * a, .008 + .058 * a)], [.014, .016, .003])
             for i in range(4):
                 lock([(s * (.018 + i * .018), 1.074 + i * .005, -.240 + i * .008), (s * (.036 + i * .019), 1.083 + i * .008, -.252 + i * .013)], [.0085, .002])
+    elif style == 'braids':
+        # Parted down the middle, plaited over each shoulder.
+        for s in (1, -1):
+            for i in range(13):
+                a = -.62 + i * .19
+                root = V(s * .004, 1.052 + np.cos(a) * .096, -.085 + np.sin(a) * .122)
+                lock([root, V(s * .062, 1.052 + np.cos(a) * .084, -.085 + np.sin(a) * .112), V(s * .110, 1.045 + np.cos(a) * .024, -.070 + np.sin(a) * .075), V(s * .118, .985, -.030)], [.012, .016, .015, .013], .006)
+            for i in range(6):
+                y, x = .985 - i * .027, s * (.120 + .018 * np.sin(i * .35))
+                z = -.030 - .010 * i
+                for k in (1, -1):
+                    lock([(x + k * .012, y + .010, z), (x, y - .006, z - .010), (x - k * .010, y - .022, z)], [.010, .0125, .009], .003)
+            lock([(s * .134, .834, -.090), (s * .137, .806, -.097), (s * .134, .775, -.096)], [.010, .015, .003])
+        for i in range(5):
+            x = -.03 + i * .015
+            lock([(x, 1.146, -.140), (x * 1.5, 1.140, -.196), (x * 2.2, 1.108, -.222)], [.013, .011, .002])
     else:
         for i in range(70):
             a, b = rng.uniform(0, 2 * np.pi), rng.uniform(.0, 1.35)
@@ -454,7 +491,7 @@ def bytes_of(w):
 
 
 ALL_BODY = ('hips', 'spine', 'chest', 'neck', 'clavicle', 'arm', 'forearm', 'hand', *[f'{d}{i}' for d in rig.DIGITS for i in (1, 2)])
-made = []
+made = {}
 
 
 def whole(p):
@@ -465,7 +502,8 @@ def whole(p):
     return d
 
 
-def add(field, box, step, triangles, colour, bones, soft=.016, rough=.85, metal=0.0, thin=0.0, glow=0.0, hidden=None, shadow=1.0, edge=1.0, lines=0.0):
+def add(group, field, box, step, triangles, colour, bones, soft=.016, rough=.85, metal=0.0, thin=0.0, glow=0.0, hidden=None, shadow=1.0, edge=1.0, lines=0.0, dim=None):
+    """`group` is the mesh it goes in. Those ending `kit`, `hands` and `face` are painted for good; the rest hold inks. `dim` darkens some places."""
     p, n, tris = surface(field, *box, step, triangles)
     if hidden is not None:
         # Nobody sees skin under clothes: drop it well inside, so edges stay tucked in.
@@ -476,17 +514,23 @@ def add(field, box, step, triangles, colour, bones, soft=.016, rough=.85, metal=
         place[used] = np.arange(len(used))
         p, n, tris = p[used], n[used], place[tris]
     open_ = openness(whole, p, n)
-    tint = (np.tile(rgb(colour), (len(p), 1)) if isinstance(colour, str) else colour(p, n, open_)).astype(float)
+    fixed = group.endswith(('kit', 'hands', 'face'))
+    tint = (np.tile(rgb(colour) if isinstance(colour, str) else colour, (len(p), 1)) if not callable(colour) else colour(p, n, open_)).astype(float)
     # Creases sink into purple; a painter never uses black.
     dark = (1 - np.clip(open_, 0, 1))[:, None] * shadow
-    line = np.clip(1 - field(p + n * F(.0055)) / .0055, 0, 1)[:, None]
-    tint = tint * (1 - np.clip(line * 1.7 - .12, 0, 1) * [.55, .62, .50] * lines)
-    tint = tint * (1 - dark * [.62, .74, .58])
+    line = np.clip(np.clip(1 - field(p + n * F(.0055)) / .0055, 0, 1)[:, None] * 1.7 - .12, 0, 1) * lines
+    if dim is not None:
+        dark = np.maximum(dark, dim(p, n))
+    # body.ts does the same with these numbers to whatever is inked.
+    if fixed:
+        tint = tint * (1 - line * [.55, .62, .50]) * (1 - dark * [.62, .74, .58])
+    else:
+        tint = tint * INK_ROOM
     wear = np.clip((sharpness(field, p, n) - .42) * 1.9, 0, 1) * edge * np.clip(open_ * 1.4, 0, 1)
     joints, weights = bones(p) if callable(bones) else weigh(p, bones, soft)
     value = lambda v: v(p, n) if callable(v) else np.full(len(p), v)
-    made.append(dict(co=p, normal=n, tint=tint, wear=wear, mat=np.column_stack([value(metal), value(rough), value(thin), value(glow)]),
-                     joints=joints, weights=bytes_of(weights), tris=tris))
+    made.setdefault(group, []).append(dict(co=p, normal=n, tint=tint, wear=wear, mat=np.column_stack([value(metal), value(rough), value(thin), value(glow)]),
+                                           joints=joints, weights=bytes_of(weights), tris=tris, **({} if fixed else {'shade': np.column_stack([dark, line])})))
 
 
 def near(p, at, reach):
@@ -499,7 +543,7 @@ def mottle(p, size, seed=0):
 
 
 def skin_colour(p, n, open_):
-    base, light, flush = rgb(LOOK['skin']), rgb(LOOK['light']), rgb(LOOK['flush'])
+    base, light, flush = INKS
     q = p.copy()
     q[:, 0] = np.abs(q[:, 0])
     c = np.tile(base, (len(p), 1))
@@ -512,14 +556,15 @@ def skin_colour(p, n, open_):
     tip = V(0, .984, -.262 - .042 * LOOK['nose']['long'])
     c = to(c, flush, .85 * near(p, tip, .040) + .55 * near(p, (.076, .985, -.200), .028))
     bowl = np.clip(-EAR_BOWL(q) / .004 + .9, 0, 1)[:, None] * (EAR_SHELL(q) < .004)[:, None]
-    c = to(c, flush * [.92, .8, .85], .62 * bowl)
+    c = to(c, flush * .86, .62 * bowl)
     along = V(np.cos(LOOK['ear']['up']), np.sin(LOOK['ear']['up']), LOOK['ear']['back'])
     along /= np.linalg.norm(along)
     far = np.clip(((q - rig.EAR) @ along / LOOK['ear']['length'] - .62) / .38, 0, 1)[:, None] * (q[:, 0:1] > .1) * (p[:, 1:2] > .80)
     c = to(c, flush * .62, .70 * far)
     lips = np.maximum(near(p, (.020, .920, -.247), .017), near(p, (.044, .925, -.226), .014))
     c = to(c, flush * .72 + base * .10, .58 * lips)
-    c = to(c, base * [.45, .38, .55], .72 * near(p, (.049, 1.018, -.222), .026))
+    c = to(c, base * .46, .72 * near(p, (.049, 1.018, -.222), .026))
+    c = to(c, flush * .30, in_mouth(p))
     for a, b, tipward in rig.DIGITS.values():
         c = to(c, flush, .34 * near(p, b - rig.HAND_PALM * .012, .016) + .42 * near(p, tipward, .020))
     c = to(c, flush * .8 + base * .2, .36 * near(p, rig.ELBOW + V(0, 0, .04), .035))
@@ -533,13 +578,43 @@ def skin_colour(p, n, open_):
     return c
 
 
+def in_mouth(p):
+    """1 on what shows only when the mouth is open."""
+    return (np.clip(1.6 - np.abs(slit(p)) / .003, 0, 1) * np.clip((p[:, 2] + .236 + .35 * np.abs(p[:, 0])) / .008, 0, 1))[:, None]
+
+
+BROW_RIDGE = limb((.014, 1.056, -.226), (.082, 1.080, -.192), .006)
+
+
+def face_bones(p, j, w):
+    """Hand some of the head's share to the jaw, brows and mouth corners."""
+    q = p.copy()
+    q[:, 0] = np.abs(q[:, 0])
+    ramp = lambda v: np.clip(v, 0, 1) ** 2 * (3 - 2 * np.clip(v, 0, 1))
+    # Sharp between the lips, and stretching like a cheek everywhere else.
+    soft = .0012 + .034 * ramp((q[:, 0] - .052) / .03) + .034 * ramp((q[:, 2] + .188) / .03)
+    jaw = ramp((mouth_line(p) - p[:, 1]) / soft * .5 + .5) * ramp((-.095 - p[:, 2]) / .07)
+    brow = .92 * np.exp(-(np.maximum(BROW_RIDGE(q), 0) / .015) ** 2) * (q[:, 1] > 1.036)
+    lip = .85 * np.exp(-(np.linalg.norm(q - rig.LIP, axis=1) / .021) ** 2)
+    head = (w * (j == rig.NAMES.index('head'))).sum(1) / w.sum(1)
+    neck = 1 - head
+    side = np.where(p[:, 0] >= 0, 0, 1)
+    pick = lambda b: np.array([rig.NAMES.index(b + '_r'), rig.NAMES.index(b + '_l')])[side]
+    low = p[:, 1] < 1.0
+    joints = np.column_stack([np.full(len(p), rig.NAMES.index('head')), np.full(len(p), rig.NAMES.index('neck')), np.where(low, rig.NAMES.index('jaw'), pick('brow')), pick('lip')])
+    third = np.where(low, jaw * (1 - lip), brow)
+    lip = lip * low
+    return joints, np.column_stack([head * np.clip(1 - third - lip, 0, 1), neck, head * third, head * lip])
+
+
 def skin_bones(p):
     q = p.copy()
     q[:, 0] = np.abs(q[:, 0])
     j, w = weigh(p, ALL_BODY, np.where((q - rig.WRIST) @ rig.HAND_ALONG > .02, .0045, .018))
     up = (p[:, 1] > .845) & (q[:, 0] < .135) | (EAR_SHELL(q) < .006)
     hj, hw = weigh(p, ('neck', 'head'), .016)
-    j[up], w[up] = hj[up], hw[up]
+    fj, fw = face_bones(p, hj, hw)
+    j[up], w[up] = fj[up], fw[up]
     ear = EAR_SHELL(q) < .006
     ej, ew = weigh(p, ('head', 'ear', 'eartip'), .016)
     # Only the ear on its own side.
@@ -554,15 +629,15 @@ def solid(bone):
     return lambda p: (np.tile([i, 0, 0, 0], (len(p), 1)), np.tile([1., 0, 0, 0], (len(p), 1)))
 
 
-def cloth_paint(colour, stripes=None, stitch=None):
+def cloth_paint(colour, stripes=None):
     def f(p, n, open_):
-        c = np.tile(rgb(colour), (len(p), 1)) * (1 + .20 * n[:, 1:2])
-        if stripes:
+        c = np.tile(rgb(colour) if isinstance(colour, str) else colour, (len(p), 1)) * (1 + .20 * n[:, 1:2])
+        if stripes is not None:
             q = p.copy()
             q[:, 0] = np.abs(q[:, 0])
             along = (q - rig.SHOULDER) @ ((rig.ELBOW - rig.SHOULDER) / np.linalg.norm(rig.ELBOW - rig.SHOULDER))
             run = np.where((along > .0) & (q[:, 0] > .165), along + .77, -p[:, 1] + 1.545)
-            c = np.where((np.sin(run * 2 * np.pi / .046) > .15)[:, None], rgb(stripes), c)
+            c = np.where((np.sin(run * 2 * np.pi / .046) > .15)[:, None], stripes * (1 + .20 * n[:, 1:2]), c)
         # Grease and salt.
         c = c * (1 + .30 * mottle(p, .055, 21) + .14 * mottle(p, .017, 5))
         low = np.clip((.30 - p[:, 1]) / .16, 0, 1)[:, None]
@@ -574,8 +649,6 @@ BODY_BOX = ((-.50, .10, -.20), (.50, .87, .20))
 wide_ear = .11 + LOOK['ear']['length'] * max(.3, np.cos(LOOK['ear']['up'])) + .05
 tall_ear = 1.17 + LOOK['ear']['length'] * max(0, np.sin(LOOK['ear']['up'])) + .02
 low_ear = .82 + min(0, LOOK['ear']['length'] * np.sin(LOOK['ear']['up'])) * .55
-WORN = [trousers, bib, straps, shirt, belt, boots, gloves]
-HAIR = hair_field()
 
 
 def under_clothes(p):
@@ -583,93 +656,280 @@ def under_clothes(p):
     return np.minimum.reduce([shirt(p), trousers(p), boots(p), gloves(p)]) + .0062
 
 
-add(SKIN, ((-.52, .15, -.36), (.52, tall_ear, .20)), .0034, 26000, skin_colour, skin_bones, hidden=under_clothes, rough=lambda p, n: .56 - .16 * near(p, (0, .985, -.30), .05)[:, 0],
-    thin=lambda p, n: np.clip(EAR_SHELL(np.abs(p) * [1, 0, 0] + p * [0, 1, 1]) / -.004 + 1.2, 0, 1) * (EAR_SHELL(np.abs(p) * [1, 0, 0] + p * [0, 1, 1]) < .004), edge=.35, lines=1.0)
-add(shirt, ((-.36, .42, -.20), (.36, .88, .20)), .0042, 24000 if 'stripes' in LOOK else 5200, cloth_paint(LOOK['shirt'], LOOK.get('stripes')), ('hips', 'spine', 'chest', 'neck', 'clavicle', 'arm'), .018, rough=.92, edge=.6,
-    hidden=lambda p: np.minimum(trousers(p), bib(p)) + .012)
-add(trousers, ((-.24, .14, -.19), (.24, .50, .20)), .0045, 6000, cloth_paint(LOOK['cloth']), ('hips', 'spine', 'thigh', 'shin'), .020, rough=.9, edge=.7, hidden=lambda p: boots(p) + .010)
-add(bib, ((-.18, .43, -.21), (.18, .73, .02)), .0032, 3400, cloth_paint(LOOK['cloth']), ('hips', 'spine', 'chest'), .018, rough=.9, hidden=lambda p: belt(p) + .006)
-add(straps, ((-.16, .44, -.17), (.16, .90, .18)), .0034, 3000, cloth_paint(LEATHER), ('hips', 'spine', 'chest', 'neck', 'clavicle'), .018, rough=.62)
-add(belt, ((-.22, .43, -.22), (.22, .51, .20)), .0036, 2000, cloth_paint(DARK_LEATHER), ('hips', 'spine'), .018, rough=.55)
-add(buckle, ((-.05, .42, -.21), (.05, .52, -.09)), .0024, 900, BRASS, solid('hips'), rough=.34, metal=.9)
-add(buttons, ((-.10, .65, -.18), (.10, .72, -.04)), .0022, 700, BRASS, ('spine', 'chest'), rough=.34, metal=.9)
-add(pouch, ((.07, .36, -.03), (.21, .49, .10)), .0032, 900, cloth_paint(LEATHER), solid('hips'), rough=.65)
-add(boots, ((-.24, .0, -.24), (.24, .26, .12)), .0042, 6000, cloth_paint(DARK_LEATHER if WHO % 2 else LEATHER), ('shin', 'foot'), .016, rough=.5)
-add(soles, ((-.24, -.01, -.24), (.24, .04, .13)), .0036, 1600, '#1c1412', ('foot',), rough=.9)
-add(gloves, ((-.52, .22, -.20), (.52, .50, .12)), .0026, 12000, cloth_paint(DARK_LEATHER if WHO % 2 == 0 else LEATHER), skin_bones, rough=.72, lines=1.0)
-add(claws(), ((-.55, .20, -.25), (.55, .40, .08)), .0022, 1400, '#3a2e28', skin_bones, rough=.35, shadow=.3)
+def crew_member():
+    global WORN
+    WORN = [trousers, bib, straps, shirt, belt, boots, gloves]
+    ear_at = lambda p: EAR_SHELL(np.abs(p) * [1, 0, 0] + p * [0, 1, 1])
+    add('skin', SKIN, ((-.52, .15, -.36), (.52, tall_ear, .20)), .0031, 29000, skin_colour, skin_bones, hidden=under_clothes, rough=lambda p, n: .56 - .16 * near(p, (0, .985, -.30), .05)[:, 0],
+        thin=lambda p, n: np.clip(ear_at(p) / -.004 + 1.2, 0, 1) * (ear_at(p) < .004), edge=.35, lines=1.0, dim=lambda p, n: .85 * in_mouth(p))
+    # Any shirt may be striped, so all have corners enough for it.
+    add('cloth', shirt, ((-.36, .42, -.20), (.36, .88, .20)), .0042, 15000, cloth_paint(INKS[1], INKS[2]), ('hips', 'spine', 'chest', 'neck', 'clavicle', 'arm'), .018, rough=.92, edge=.6,
+        hidden=lambda p: np.minimum(trousers(p), bib(p)) + .012)
+    add('cloth', trousers, ((-.24, .14, -.19), (.24, .50, .20)), .0045, 6000, cloth_paint(INKS[0]), ('hips', 'spine', 'thigh', 'shin'), .020, rough=.9, edge=.7, hidden=lambda p: boots(p) + .010)
+    add('cloth', bib, ((-.18, .43, -.21), (.18, .73, .02)), .0032, 3400, cloth_paint(INKS[0]), ('hips', 'spine', 'chest'), .018, rough=.9, hidden=lambda p: belt(p) + .006)
+    add('kit', straps, ((-.16, .44, -.17), (.16, .90, .18)), .0034, 3000, cloth_paint(LEATHER), ('hips', 'spine', 'chest', 'neck', 'clavicle'), .018, rough=.62)
+    add('kit', belt, ((-.22, .43, -.22), (.22, .51, .20)), .0036, 2000, cloth_paint(DARK_LEATHER), ('hips', 'spine'), .018, rough=.55)
+    add('kit', buckle, ((-.05, .42, -.21), (.05, .52, -.09)), .0024, 900, BRASS, solid('hips'), rough=.34, metal=.9)
+    add('kit', buttons, ((-.10, .65, -.18), (.10, .72, -.04)), .0022, 700, BRASS, ('spine', 'chest'), rough=.34, metal=.9)
+    add('kit', pouch, ((.07, .36, -.03), (.21, .49, .10)), .0032, 900, cloth_paint(LEATHER), solid('hips'), rough=.65)
+    add('kit', boots, ((-.24, .0, -.24), (.24, .26, .12)), .0042, 6000, cloth_paint(DARK_LEATHER if WHO % 2 else LEATHER), ('shin', 'foot'), .016, rough=.5)
+    add('kit', soles, ((-.24, -.01, -.24), (.24, .04, .13)), .0036, 1600, '#1c1412', ('foot',), rough=.9)
+    add('hands', gloves, ((-.52, .22, -.20), (.52, .50, .12)), .0026, 12000, cloth_paint(DARK_LEATHER if WHO % 2 == 0 else LEATHER), skin_bones, rough=.72, lines=1.0)
+    add('hands', claws(), ((-.55, .20, -.25), (.55, .40, .08)), .0022, 1400, '#3a2e28', skin_bones, rough=.35, shadow=.3)
+    if LOOK['hairdo'] in ('topknot', 'crest'):
+        # A brass ring through one ear.
+        e = LOOK['ear']
+        along = V(np.cos(e['up']), np.sin(e['up']), e['back'])
+        along /= np.linalg.norm(along)
+        at = (rig.EAR + along * e['length'] * .30 + V(0, -.058 * e['wide'], 0)).astype(F)
+        hoop = lambda p: np.hypot(np.hypot(p[:, 1] - at[1] + .012, p[:, 2] - at[2]) - .017, p[:, 0] - at[0]) - .0038
+        add('face', hoop, (at - .035, at + .035), .0018, 500, BRASS, solid('ear_r'), rough=.3, metal=.9)
 
+    # Two tusks and a few pegs below, a crooked row above that hides until the mouth opens, and a tongue.
+    tusk = mirrored(clay((chain([(.034, .926, -.226), (.037, .944, -.240), (.036, .960, -.240)], [.0068, .0058, .0016]), 0),
+                         (limb((.012, .926, -.232), (.013, .940, -.247), .0044, .0034), 0)))
+    add('face', tusk, ((-.06, .90, -.27), (.06, .98, -.20)), .0018, 700, '#d8c48c', solid('jaw'), rough=.4, shadow=.6)
+    above = clay(*[(limb((x, .944, z), (x * 1.04, low, z - .004), r, r * .55), 0) for x, z, low, r in
+                   ((.007, -.234, .923, .0066), (-.008, -.234, .927, .0060), (.021, -.230, .925, .0058), (-.022, -.230, .921, .0062), (.046, -.214, .922, .0055), (-.047, -.214, .925, .0050))])
+    add('face', above, ((-.06, .90, -.26), (.06, .96, -.19)), .0018, 700, '#cdb87e', solid('head'), rough=.4, shadow=.3)
+    add('face', ball((0, .9175, -.206), (.030, .0115, .034)), ((-.04, .90, -.25), (.04, .94, -.16)), .0022, 400, '#8e3140', solid('jaw'), rough=.3, shadow=.2, edge=0)
+    eyes()
+
+
+def eyes():
+    """Eyes, and lids that slide down over them. Built from rings so the iris has a crisp edge."""
+    for s, sign in (('_r', 1), ('_l', -1)):
+        r = .0268
+        gaze = V(sign * .10, -.02, -1)
+        gaze /= np.linalg.norm(gaze)
+        right = np.cross(gaze, V(0, 1, 0))
+        right /= np.linalg.norm(right)
+        up = np.cross(right, gaze)
+        centre = rig.EYE * [sign, 1, 1]
+        iris = rgb(LOOK['eye'])
+        bands = [(0, '#080405'), (13, '#080405'), (13.5, iris * .55), (20, iris), (27, iris * .9), (30, iris * .25), (32.5, '#2a1610'), (34, '#e2d3a4'), (60, '#d8bd8c'), (100, '#a8705a')]
+        a = np.linspace(0, 2 * np.pi, 25)[:-1]
+        n = np.concatenate([[gaze * np.cos(t) + (right * np.cos(b) + up * np.sin(b)) * np.sin(t) for b in a] for t in np.radians([b[0] for b in bands])])
+        tint = np.repeat([rgb(c) if isinstance(c, str) else c for _, c in bands], 24, 0)
+        k = np.arange(24)
+        tris = []
+        for i in range(len(bands) - 1):
+            lo, hi, k2 = i * 24, (i + 1) * 24, (k + 1) % 24
+            tris += [np.column_stack([lo + k, hi + k, hi + k2]), np.column_stack([lo + k, hi + k2, lo + k2])]
+        tris = np.concatenate(tris)
+        p = centre + n * r
+        out = (np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]]) * n[tris[:, 1]]).sum(1)
+        if out.sum() < 0:
+            tris = tris[:, ::-1]
+        count = len(p)
+        made['face'].append(dict(co=p, normal=n, tint=tint, wear=np.zeros(count), mat=np.tile([0, .12, 0, .5], (count, 1)), joints=np.tile([rig.NAMES.index('eye' + s), 0, 0, 0], (count, 1)),
+                         weights=np.tile([255, 0, 0, 0], (count, 1)), tris=tris))
+        for upper in (True, False):
+            # As sculpted, the upper lid covers the top third of the eye and the lower lid a sliver.
+            def lid(q, c=centre.astype(F), upper=upper, sign=sign):
+                v = q - c
+                shell = meet(np.linalg.norm(v, axis=1) - .0305, .0274 - np.linalg.norm(v, axis=1), .001)
+                slope = .30 * sign * v[:, 0]
+                edge = v[:, 1] - .0085 - slope if upper else -v[:, 1] - .0125
+                return meet(meet(shell, -edge - v[:, 2] * (0.05), .0015), v[:, 2] - .012, .001)
+            lid_colour = lambda q, n, o: np.tile(INKS[0] * .80 + INKS[2] * .06, (len(q), 1))
+            add('skin', lid, (centre - .036, centre + .036), .0017, 700, lid_colour, solid('lid' + s) if upper else solid('head'), rough=.5, shadow=.45, edge=.5)
+
+
+# --- what goes on top --------------------------------------------------------------------------
 
 def hair_paint(p, n, open_):
-    c = np.tile(rgb(LOOK['hair']), (len(p), 1))
     strands = np.sin(p[:, 0] * 420 + p[:, 1] * 130 + 2 * np.sin(p[:, 2] * 90))[:, None]
-    return c * (1.05 + .45 * n[:, 1:2] + .16 * strands)
+    return np.tile(INKS[0], (len(p), 1)) * (1.05 + .45 * n[:, 1:2] + .16 * strands)
 
 
-add(HAIR, ((-.17, .80, -.30), (.17, 1.33, .19)), .0032, 9000, hair_paint, solid('head'), rough=.6, edge=.8)
-if LOOK['hairdo'] == 'topknot':
-    tie = lambda p: meet(np.hypot(p[:, 0], p[:, 2] + .045) - .027, np.abs(p[:, 1] - 1.158) - .010, .007)
-    add(tie, ((-.05, 1.13, -.09), (.05, 1.19, .0)), .0026, 500, LOOK['cloth'], solid('head'), rough=.8)
-if LOOK['hairdo'] in ('topknot', 'crest'):
-    # A brass ring through one ear.
-    e = LOOK['ear']
-    along = V(np.cos(e['up']), np.sin(e['up']), e['back'])
-    along /= np.linalg.norm(along)
-    at = (rig.EAR + along * e['length'] * .30 + V(0, -.058 * e['wide'], 0)).astype(F)
-    hoop = lambda p: np.hypot(np.hypot(p[:, 1] - at[1] + .012, p[:, 2] - at[2]) - .017, p[:, 0] - at[0]) - .0038
-    add(hoop, (at - .035, at + .035), .0018, 500, BRASS, solid('ear_r'), rough=.3, metal=.9)
-if LOOK['hairdo'] == 'shock':
-    g = goggles()
-    add(g['band'], ((-.16, 1.05, -.24), (.16, 1.18, .08)), .0036, 1200, cloth_paint(DARK_LEATHER), solid('head'), rough=.6)
-    add(g['cup'], ((-.10, 1.05, -.26), (.10, 1.18, -.14)), .0024, 2600, BRASS, solid('head'), rough=.35, metal=.9)
-    add(g['glass'], ((-.10, 1.05, -.26), (.10, 1.18, -.14)), .003, 500, '#1d5a5c', solid('head'), rough=.12, shadow=.2, edge=0)
+def hair_bones(p):
+    """All on the head, but for beards."""
+    j, w = solid('head')(p)
+    j[(p[:, 1] < .905) & (p[:, 2] < -.15), 0] = rig.NAMES.index('jaw')
+    return j, w
 
-tusk = mirrored(clay((chain([(.034, .926, -.226), (.037, .944, -.240), (.036, .960, -.240)], [.0068, .0058, .0016]), 0),
-                     (limb((.012, .930, -.238), (.013, .940, -.247), .0044, .0034), 0)))
-add(tusk, ((-.06, .90, -.27), (.06, .98, -.20)), .0018, 700, '#d8c48c', solid('head'), rough=.4, shadow=.6)
 
-# Eyes, and lids that slide down over them. Built from rings so the iris has a crisp edge.
-for s, sign in (('_r', 1), ('_l', -1)):
-    r = .0268
-    gaze = V(sign * .10, -.02, -1)
-    gaze /= np.linalg.norm(gaze)
-    right = np.cross(gaze, V(0, 1, 0))
-    right /= np.linalg.norm(right)
-    up = np.cross(right, gaze)
-    centre = rig.EYE * [sign, 1, 1]
-    iris = rgb(LOOK['eye'])
-    bands = [(0, '#080405'), (13, '#080405'), (13.5, iris * .55), (20, iris), (27, iris * .9), (30, iris * .25), (32.5, '#2a1610'), (34, '#e2d3a4'), (60, '#d8bd8c'), (100, '#a8705a')]
-    a = np.linspace(0, 2 * np.pi, 25)[:-1]
-    n = np.concatenate([[gaze * np.cos(t) + (right * np.cos(b) + up * np.sin(b)) * np.sin(t) for b in a] for t in np.radians([b[0] for b in bands])])
-    tint = np.repeat([rgb(c) if isinstance(c, str) else c for _, c in bands], 24, 0)
-    k = np.arange(24)
-    tris = []
-    for i in range(len(bands) - 1):
-        lo, hi, k2 = i * 24, (i + 1) * 24, (k + 1) % 24
-        tris += [np.column_stack([lo + k, hi + k, hi + k2]), np.column_stack([lo + k, hi + k2, lo + k2])]
-    tris = np.concatenate(tris)
-    p = centre + n * r
-    out = (np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]]) * n[tris[:, 1]]).sum(1)
-    if out.sum() < 0:
-        tris = tris[:, ::-1]
-    count = len(p)
-    made.append(dict(co=p, normal=n, tint=tint, wear=np.zeros(count), mat=np.tile([0, .12, 0, .5], (count, 1)), joints=np.tile([rig.NAMES.index('eye' + s), 0, 0, 0], (count, 1)),
-                     weights=np.tile([255, 0, 0, 0], (count, 1)), tris=tris))
-    for upper in (True, False):
-        # As sculpted, the upper lid covers the top third of the eye and the lower lid a sliver.
-        def lid(q, c=centre.astype(F), upper=upper, sign=sign):
-            v = q - c
-            shell = meet(np.linalg.norm(v, axis=1) - .0305, .0274 - np.linalg.norm(v, axis=1), .001)
-            slope = .30 * sign * v[:, 0]
-            edge = v[:, 1] - .0085 - slope if upper else -v[:, 1] - .0125
-            return meet(meet(shell, -edge - v[:, 2] * (0.05), .0015), v[:, 2] - .012, .001)
-        lid_colour = lambda q, n, o: np.tile(rgb(LOOK['skin']) * .80 + rgb(LOOK['flush']) * .06, (len(q), 1))
-        add(lid, (centre - .036, centre + .036), .0017, 700, lid_colour, solid('lid' + s) if upper else solid('head'), rough=.5, shadow=.45, edge=.5)
+def bandana(p):
+    line = 1.100 - .28 * (p[:, 2] + .2)
+    d = HEAD_ROUND(p) - .0125 - .0018 * ripple(p, .8) - .005 * np.exp(-((p[:, 1] - line - .008) / .008) ** 2)
+    d = meet(d, line - p[:, 1], .005)
+    knot = clay((ball((.008, 1.030, .050), (.024, .017, .016)), 0), (chain([(.012, 1.026, .055), (.034, .985, .082), (.030, .935, .078)], [.009, .015, .010]), .008),
+                (chain([(-.002, 1.026, .055), (-.026, .990, .074), (-.040, .955, .088)], [.009, .014, .008]), .008))
+    return np.minimum(d, knot(p) - .001 * ripple(p, .5))
 
-start, merged = 0, []
-for m in made:
-    m['tris'] = m['tris'] + start
-    start += len(m['co'])
-print('parts', [len(m['tris']) for m in made])
-mesh = {k: np.concatenate([m[k] for m in made]) for k in made[0]}
-rig.write_rig(f'public/models/goblin-{WHO}.glb', {f'goblin_{WHO}': mesh})
+
+def tipped(p, at, x, z):
+    """Points as a hat sees them, that sits crooked."""
+    return (p - np.array(at, F)) @ rig.euler(x, 0, z).astype(F)
+
+
+def pot(p):
+    q = tipped(p, (0, 1.105, -.080), 7, -6)
+    r = np.hypot(q[:, 0], q[:, 2] / 1.07)
+    dents = .004 * np.sin(q[:, 0] * 31 + 1) * np.sin(q[:, 1] * 37 + q[:, 2] * 23)
+    d = meet(r - .137 + .10 * np.maximum(q[:, 1] - .03, 0) + dents, np.abs(q[:, 1] - .060) - .062, .035)
+    d = np.minimum(d, np.hypot(r - .139, q[:, 1]) - .0095)
+    handle = limb((.12, .012, .06), (.265, .030, .135), .013, .016)(q)
+    return np.minimum(blend(d, handle, .012), np.minimum(ball((.128, .030, .038), .011)(q), ball((.108, .030, .088), .011)(q)))
+
+
+def topper(p):
+    q = tipped(p, (0, 1.122, -.075), 6, 8)
+    r = np.hypot(q[:, 0], q[:, 2] / 1.06)
+    up = .9 * q[:, 0] ** 2 - .35 * q[:, 2] ** 2
+    brim = meet(np.abs(q[:, 1] - up) - .0065, r - .196 - .006 * np.sin(np.arctan2(q[:, 2], q[:, 0]) * 3), .008)
+    # Sat on at least once.
+    lean = q.copy()
+    lean[:, 0] -= .20 * np.maximum(q[:, 1] - .07, 0)
+    r = np.hypot(lean[:, 0], lean[:, 2] / 1.06)
+    crown = meet(r - .108 - .10 * np.maximum(q[:, 1] - .03, 0) + .007 * np.sin(q[:, 1] * 70) * np.clip(q[:, 1] / .05, 0, 1), np.abs(q[:, 1] - .075) - .082 - .010 * np.sin(q[:, 0] * 30), .010)
+    return blend(brim, crown, .012)
+
+
+def hat_band(p):
+    q = tipped(p, (0, 1.122, -.075), 6, 8)
+    return meet(topper(p) - .0045, meet(np.abs(q[:, 1] - .036) - .0165, np.hypot(q[:, 0], q[:, 2] / 1.06) - .126, .002), .004)
+
+
+def tops():
+    """Two meshes for each: what is inked, and what is not."""
+    global WORN
+    full = ((-.17, .76, -.30), (.17, 1.33, .19))
+    for style in ('topknot', 'crest', 'moustache', 'shock', 'braids'):
+        hair = hair_field(style)
+        WORN = [hair]
+        add(style, hair, full, .0032, 8000, hair_paint, hair_bones, rough=.6, edge=.8)
+        if style == 'topknot':
+            tie = lambda p: meet(np.hypot(p[:, 0], p[:, 2] + .045) - .027, np.abs(p[:, 1] - 1.158) - .010, .007)
+            add(style, tie, ((-.05, 1.13, -.09), (.05, 1.19, .0)), .0026, 500, INKS[1], solid('head'), rough=.8)
+        if style == 'braids':
+            for s in (1, -1):
+                tie = ball((s * .134, .842, -.088), (.0165, .009, .0165))
+                add(style, tie, ((s * .134 - .03, .82, -.12), (s * .134 + .03, .87, -.06)), .0024, 300, INKS[1], solid('head'), rough=.8)
+        if style == 'shock':
+            g = goggles()
+            add('shock_kit', g['band'], ((-.16, 1.05, -.24), (.16, 1.18, .08)), .0036, 1200, cloth_paint(DARK_LEATHER), solid('head'), rough=.6)
+            add('shock_kit', g['cup'], ((-.10, 1.05, -.26), (.10, 1.18, -.14)), .0024, 2600, BRASS, solid('head'), rough=.35, metal=.9)
+            add('shock_kit', g['glass'], ((-.10, 1.05, -.26), (.10, 1.18, -.14)), .003, 500, '#1d5a5c', solid('head'), rough=.12, shadow=.2, edge=0)
+    WORN = [bandana]
+    add('bandana', bandana, full, .0032, 5000, cloth_paint(INKS[1]), solid('head'), rough=.92, lines=.7)
+    WORN = [pot]
+    add('pot_kit', pot, ((-.20, 1.03, -.28), (.32, 1.27, .16)), .0036, 5000, cloth_paint('#4a4850'), solid('head'), rough=.45, metal=.75)
+    WORN = [topper, hat_band]
+    add('hat_kit', topper, ((-.24, 1.05, -.32), (.24, 1.33, .17)), .0036, 6000, cloth_paint('#3a2f3c'), solid('head'), rough=.85, lines=.6)
+    add('hat', hat_band, ((-.18, 1.10, -.24), (.18, 1.22, .10)), .0032, 1600, cloth_paint(INKS[1]), solid('head'), rough=.9)
+
+
+# --- the diving suit ---------------------------------------------------------------------------
+
+def past_wrist(p):
+    q = p.copy()
+    q[:, 0] = np.abs(q[:, 0])
+    # Legs hang at this height too.
+    return np.where((q[:, 0] > .235) & (q[:, 1] > .2), (q - rig.WRIST.astype(F)) @ rig.HAND_ALONG.astype(F), F(-1))
+
+
+def canvas(p):
+    q = p.copy()
+    q[:, 0] = np.abs(q[:, 0])
+    bent = np.linalg.norm(q - rig.ELBOW.astype(F), axis=1)
+    folds = .0050 * np.exp(-(bent / .085) ** 2) * np.sin((q @ rig.HAND_ALONG.astype(F)) * 150)
+    d = TORSO(p) - .0235 - .0035 * ripple(p, 1.9, 3) - .0070 * bunch(p, .245, .055) - .0060 * bunch(p, .455, .05) - .0045 * bunch(p, .615, .05, 2) - .008 * np.clip((.24 - p[:, 1]) / .08, 0, 1) - folds
+    d = meet(d, past_wrist(p) + .018, .006)
+    return meet(meet(d, p[:, 1] - .872, .006), .125 - p[:, 1], .006)
+
+
+def cuffs(p):
+    """Rubber at the wrists, bound tight."""
+    along = past_wrist(p)
+    d = meet(BODY(p) - .0175 - .004 * np.cos((along + .012) * 300), np.abs(along + .012) - .024, .006)
+    return np.where(along < -.5, F(1), d)
+
+
+def lead_belt(p):
+    d = meet(canvas(p) - .010, np.abs(p[:, 1] - .462) - .022, .006)
+    return meet(d, np.abs(p[:, 0]) - .235, 0)
+
+
+def lead(p):
+    """Blocks of it, strung round the belt."""
+    round_ = np.arctan2(p[:, 0], -p[:, 2]) / (2 * np.pi) * 9 + .5
+    gap = np.abs(round_ - np.round(round_)) * .11
+    d = meet(canvas(p) - .030, np.abs(p[:, 1] - .462) - .036, .010)
+    return meet(meet(d, gap - .038, .008), np.abs(p[:, 0]) - .245, 0)
+
+
+def big_boots(p):
+    return boots(p) - .013 - .02 * np.clip(.03 - p[:, 1], 0, .03)
+
+
+def toe_caps(p):
+    return meet(meet(big_boots(p) - .005, p[:, 2] + .132, .006), .030 - p[:, 1], .004)
+
+
+def boot_straps(p):
+    d = big_boots(p) - .006
+    return meet(d, np.minimum(np.abs(p[:, 2] + .060 - .4 * (p[:, 1] - .05)) - .012, np.abs(p[:, 1] - .150) - .011), .004)
+
+
+def iron_soles(p):
+    return meet(big_boots(p) - .006, np.abs(p[:, 1] - .016) - .017, .005)
+
+
+def rivets(p):
+    d = np.full(len(p), F(1))
+    q = np.abs(p * [1, 0, 0]).astype(F) + p * np.array([0, 1, 1], F)
+    for x, z in ((.075, -.155), (.205, -.155), (.066, -.05), (.196, -.05), (.075, .05), (.180, .05)):
+        d = np.minimum(d, np.hypot(q[:, 1] - .018, np.hypot(q[:, 0] - x, q[:, 2] - z)) - .012)
+    return meet(iron_soles(p) - .006, d, .003)
+
+
+def suit_paint(p, n, open_):
+    q = p.copy()
+    q[:, 0] = np.abs(q[:, 0])
+    c = cloth_paint(INKS[0])(p, n, open_)
+    to = lambda c, other, where: np.where(where[:, None], other * (1 + .20 * n[:, 1:2]) * (1 + .22 * mottle(p, .055, 21)), c)
+    down = (q - rig.SHOULDER) @ ((rig.ELBOW - rig.SHOULDER) / np.linalg.norm(rig.ELBOW - rig.SHOULDER))
+    arm = (q[:, 0] > .19) & (p[:, 1] > .5)
+    # Whose suit it is today: a band on each arm and leg, and a stripe down the front.
+    c = to(c, INKS[1], arm & (np.abs(down - .100) < .024))
+    c = to(c, INKS[1], (np.abs(p[:, 1] - .345) < .020) & (q[:, 0] < .235))
+    c = to(c, INKS[1], (q[:, 0] < .021) & (p[:, 2] < -.03) & (p[:, 1] > .49))
+    # Leather where knees and elbows go through.
+    c = to(c, INKS[2], (np.linalg.norm((q - V(.118, .262, -.085)) * [1, .8, .55], axis=1) < .050) & (p[:, 2] < -.02))
+    c = to(c, INKS[2], np.linalg.norm(q - rig.ELBOW - V(.01, 0, .055), axis=1) < .046)
+    # Double stitching up the sides.
+    seam = np.abs(p[:, 2] - .012 - .006 * np.sign(np.sin(p[:, 1] * 420)))
+    return c * (1 - .45 * ((seam < .0022) & ~arm)[:, None])
+
+
+def diving_suit():
+    global WORN
+    WORN = [canvas, big_boots, lead_belt, lead, cuffs]
+    trunk = ('hips', 'spine', 'chest', 'clavicle', 'arm', 'forearm', 'thigh', 'shin')
+    add('suit', canvas, ((-.46, .10, -.24), (.46, .89, .24)), .0040, 26000, suit_paint, trunk, .020, rough=.88, edge=.7, lines=.6, hidden=lambda p: big_boots(p) + .012)
+    add('suit_kit', cuffs, ((-.46, .34, -.12), (.46, .50, .12)), .0030, 1800, '#2b2427', ('forearm', 'hand'), .010, rough=.6)
+    add('suit_kit', lead_belt, ((-.24, .42, -.26), (.24, .50, .24)), .0036, 2000, cloth_paint(DARK_LEATHER), ('hips', 'spine'), .018, rough=.55)
+    add('suit_kit', lead, ((-.27, .40, -.29), (.27, .53, .27)), .0040, 3000, cloth_paint('#565560'), ('hips',), rough=.5, metal=.6)
+    add('suit_kit', big_boots, ((-.26, .0, -.27), (.26, .28, .14)), .0042, 6000, cloth_paint(LEATHER), ('shin', 'foot'), .016, rough=.5)
+    add('suit_kit', boot_straps, ((-.26, .02, -.12), (.26, .18, .14)), .0036, 2400, cloth_paint(DARK_LEATHER), ('shin', 'foot'), .016, rough=.5)
+    add('suit_kit', iron_soles, ((-.27, -.01, -.28), (.27, .05, .15)), .0040, 2200, '#3f3e46', ('foot',), rough=.5, metal=.8)
+    add('suit_kit', rivets, ((-.27, -.01, -.28), (.27, .05, .15)), .0030, 800, BRASS, ('foot',), rough=.35, metal=.9)
+    add('suit_kit', toe_caps, ((-.26, .0, -.28), (.26, .15, -.10)), .0032, 2400, BRASS, ('foot',), rough=.35, metal=.9)
+
+
+def finish(name):
+    meshes = {}
+    for group, parts in made.items():
+        start = 0
+        for m in parts:
+            m['tris'] = m['tris'] + start
+            start += len(m['co'])
+        print(group, [len(m['tris']) for m in parts])
+        meshes[group] = {k: np.concatenate([m[k] for m in parts]) for k in parts[0]}
+    rig.write_rig(f'public/models/goblin-{name}.glb', meshes)
+
+
+{'heads': tops, 'suit': diving_suit}.get(PART, crew_member)()
+finish(PART)

@@ -214,7 +214,8 @@ export class Prompt {
       const { job, mission } = sub!.trip;
       use = job !== target.index || mission !== target.mission;
       words = use ? `Take the job: ${(target.mission === 'race' ? RACES : JOBS)[target.index]!.title}` : 'This is the job you took';
-    } else if (target?.kind === 'plank') {
+    } else if (target?.kind === 'mirror') words = 'Look in the mirror, and change your looks';
+    else if (target?.kind === 'plank') {
       use = sub!.trip.job >= 0 && sub!.trip.mission === target.mission;
       words = use ? 'Go aboard' : 'Take a job from the board first';
     } else if (target?.kind === 'anchor') {

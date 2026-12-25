@@ -1,9 +1,10 @@
 import { type Input } from '../sim/movement.ts';
 import type { Patch } from '../sim/damage.ts';
+import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 24;
+export const PROTOCOL = 25;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -20,12 +21,20 @@ export interface Hello {
   claim?: 'tab' | 'browser';
   /** What the player calls itself. May be empty. */
   name?: string;
+  /** What it chose to look like, if it ever has. */
+  guise?: Guise;
 }
 
 /** A change of name while aboard. */
 export interface NameMessage {
   t: 'name';
   name: string;
+}
+
+/** A change of looks. */
+export interface GuiseMessage {
+  t: 'guise';
+  guise: Guise;
 }
 
 export interface InputMessage {
@@ -40,7 +49,7 @@ export interface TuneMessage {
   dials: Dials;
 }
 
-export type ClientMessage = Hello | InputMessage | TuneMessage | NameMessage;
+export type ClientMessage = Hello | InputMessage | TuneMessage | NameMessage | GuiseMessage;
 
 export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version' | 'busy';
 
@@ -93,9 +102,14 @@ export function readClientMessage(text: string): ClientMessage | null {
       token: typeof m.token === 'string' ? m.token.slice(0, 64) : undefined,
       claim: m.claim === 'tab' ? 'tab' : 'browser',
       name: typeof m.name === 'string' ? cleanName(m.name) : undefined,
+      guise: cleanGuise(m.guise),
     };
   }
   if (m.t === 'name') return typeof m.name === 'string' ? { t: 'name', name: cleanName(m.name) } : null;
+  if (m.t === 'guise') {
+    const guise = cleanGuise(m.guise);
+    return guise ? { t: 'guise', guise } : null;
+  }
   if (m.t === 'input' && Array.isArray(m.inputs) && m.inputs.length <= 10) {
     const inputs: Input[] = [];
     for (const i of m.inputs) {

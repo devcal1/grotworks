@@ -138,6 +138,10 @@ function welcome(ws: WebSocket, crews: Map<string, Crew>, { docked, record, most
       if (crew && seat) crew.world.rename(seat.playerId, message.name);
       return;
     }
+    if (message.t === 'guise') {
+      if (crew && seat) crew.world.dress(seat.playerId, message.guise);
+      return;
+    }
     if (seat) return;
     if (message.v !== PROTOCOL) return refuse('version');
 

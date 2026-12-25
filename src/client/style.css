@@ -57,9 +57,18 @@ input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
   padding: 0.25rem 0.7rem; font-size: 1rem; white-space: nowrap; text-shadow: 0 1px 3px #000;
   background: #0c08098c; border-radius: 4px;
 }
+#mirror { position: fixed; left: clamp(1.5rem, 7vw, 7rem); top: 50%; transform: translateY(-50%); width: min(24rem, 42vw); padding: 1.2rem 1.4rem; background: #1a1010d9; border: 2px solid #7a5232; border-radius: 4px; align-items: stretch; }
+#mirror h2 { margin: 0; font-size: 1.6rem; color: #ffb45e; }
+#mirror ul { margin: 0; padding: 0; list-style: none; }
+#mirror li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.4rem 0.6rem; font-size: 1.15rem; border-left: 4px solid transparent; }
+#mirror li b { font-weight: 400; opacity: 0.85; }
+#mirror li b[style]::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.5em; border-radius: 50%; vertical-align: -0.05em; background: var(--ink); border: 1px solid #f1dcb880; }
+#mirror li[aria-current] { background: #452a1d; border-color: #ffb45e; }
+#mirror li[aria-current] b { opacity: 1; font-weight: 700; }
+#mirror p { font-size: 1rem; opacity: 0.85; }
 #help { position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%); margin: 0; font-size: 1.1rem; width: max-content; max-width: 90vw; text-align: center; padding: 0.3rem 0.9rem; background: #0c08098c; border-radius: 4px; text-shadow: 0 1px 4px #000; }
 #help kbd { margin-right: 0.2rem; }
-#prompt kbd, #loss kbd, #home kbd, #help kbd { font: inherit; padding: 0 0.4rem; border: 1px solid #d9a96a; border-radius: 3px; background: #2b1b16b3; }
+#prompt kbd, #mirror kbd, #loss kbd, #home kbd, #help kbd { font: inherit; padding: 0 0.4rem; border: 1px solid #d9a96a; border-radius: 3px; background: #2b1b16b3; }
 #prompt i { position: absolute; left: 0; bottom: -0.2rem; height: 3px; background: #ffb45e; border-radius: 2px; }
 #breath { position: fixed; left: 50%; bottom: 13vh; transform: translateX(-50%); display: flex; align-items: center; gap: 0.8rem; pointer-events: none; text-shadow: 0 1px 4px #000; }
 #breath[hidden] { display: none; }

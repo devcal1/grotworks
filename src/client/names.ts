@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { toWorld } from '../sim/diving.ts';
 import { HULL, radiusAt } from '../sim/hull.ts';
+import { CLASSIC, type Guise, worn } from '../sim/guise.ts';
 import { openWater } from '../sim/hunter.ts';
 import type { Box, Level } from '../sim/level.ts';
 import { vesselOf } from '../sim/levels.ts';
@@ -9,13 +10,10 @@ import { shutBox } from '../sim/water.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 
-const COLOURS = [
-  { called: 'The green one', ink: '#b9e08a' }, { called: 'The teal one', ink: '#8fe3cf' },
-  { called: 'The yellow one', ink: '#f6d873' }, { called: 'The purple one', ink: '#d6b0f2' },
-];
-const colourOf = (look: number) => COLOURS[look % COLOURS.length]!;
+type Known = Pick<Player, 'look' | 'name'> & { guise?: Guise };
+const skinOf = (p: Known) => worn(p.guise ?? CLASSIC[p.look % CLASSIC.length]!).skin;
 /** What to call a goblin: its player's name, or failing that its colour. */
-export const called = (p: Pick<Player, 'look' | 'name'>) => p.name || colourOf(p.look).called;
+export const called = (p: Known) => p.name || skinOf(p).called;
 
 /** Metres at which a name starts to fade and is gone, aboard and in the sea. */
 const FADES = { in: [9, 14], out: [14, 22] } as const;
@@ -79,7 +77,7 @@ export class NameTags {
       }
       const words = called(p);
       if (tag.textContent !== words) tag.textContent = words;
-      tag.style.color = colourOf(p.look).ink;
+      tag.style.color = skinOf(p).ink;
       const shown = sub && !sub.loss && !sub.trip.result ? this.place(tag, p, sub, camera, abroad) : 0;
       tag.hidden = shown <= 0;
       if (shown > 0) tag.style.opacity = shown.toFixed(2);

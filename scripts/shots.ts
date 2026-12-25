@@ -33,6 +33,8 @@ import { TUNING } from '../src/tuning.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
 import { heldAt, type Trip } from '../src/sim/voyage.ts';
+import { CLASSIC, type Guise } from '../src/sim/guise.ts';
+import type { Expression } from '../src/client/scene/face.ts';
 import { LOOT } from '../src/sim/salvage.ts';
 import { WRECK } from '../src/sim/shallows.ts';
 
@@ -47,13 +49,25 @@ const SPOTS: Record<string, { at: [number, number, number]; yaw: number; pitch: 
   ceiling: { at: [8.8, 1.0, -1.2], yaw: 1.2, pitch: 0.4 },
 };
 
-interface Pose { look: number; x: number; z: number; yaw: number; speed?: number; pitch?: number; crouched?: boolean; air?: boolean; asleep?: boolean; mood?: object }
+interface Pose { look: number; guise?: Guise; suit?: number; x: number; z: number; yaw: number; speed?: number; pitch?: number; crouched?: boolean; air?: boolean; asleep?: boolean; mood?: object }
 interface Scene { at: [number, number, number]; yaw: number; pitch: number; cast: Pose[]; wait?: number; getUp?: boolean; sound?: [number, number, number] }
 const row = (each: Partial<Pose>[], looks = [0, 1, 2, 3]): Pose[] =>
   each.map((pose, i) => ({ look: looks[i % looks.length]!, x: 7.1, z: -1.15 + i * 0.72, yaw: Math.PI / 2 + 0.25, ...pose }));
 const facing = { at: [4.7, 1.1, 0.0] as [number, number, number], yaw: -Math.PI / 2, pitch: -0.2 };
 const face = (look: number): Scene => ({ at: [6.18, 1.08, 0.42], yaw: -Math.PI / 2 - 0.12, pitch: -0.08, cast: [{ look, x: 7.12, z: 0.5, yaw: Math.PI / 2 - 0.45 }] });
+const near = { at: [5.75, 1.02, 0.0] as [number, number, number], yaw: -Math.PI / 2, pitch: -0.1 };
+/** Four of them close to, pulling faces. */
+const faces = (...four: Expression[]): Scene => ({ ...near, wait: 1200, cast: four.map((face, i) => ({ look: i, x: 7.0, z: -0.95 + i * 0.63, yaw: Math.PI / 2, mood: { face } })) });
+/** Four close to, dressed like this. */
+const dressed = (...four: Guise[]): Scene => ({ ...near, cast: four.map((guise, i) => ({ look: i, guise, x: 7.0, z: -0.95 + i * 0.63, yaw: Math.PI / 2 - 0.2 })) });
 const GOBLINS: Record<string, Scene> = {
+  'faces-1': faces('calm', 'afraid', 'straining', 'shouting'),
+  'faces-2': faces('grinning', 'sour', 'dead', 'grinning'),
+  'faces-3': faces('shouting', 'grinning', 'afraid', 'straining'),
+  'tops-1': dressed([0, 4, 1, 4, 5, 4, 4], [1, 5, 3, 5, 0, 2, 5], [2, 6, 2, 6, 0, 5, 6], [3, 7, 0, 7, 0, 0, 0]),
+  'tops-2': dressed([0, 6, 4, 8, 0, 6, 6], [1, 0, 1, 3, 6, 7, 1], [2, 3, 3, 0, 1, 1, 4], [3, 2, 2, 4, 7, 2, 2]),
+  suits: { ...facing, cast: row([{ suit: 0 }, { suit: 1 }, { suit: 0, yaw: -1.2 }, { suit: 1, speed: 1.2, yaw: 0.2 }]) },
+  'suits-near': { ...near, cast: [{ look: 0, suit: 0, x: 7.0, z: -0.45, yaw: Math.PI / 2 - 0.3 }, { look: 3, suit: 1, x: 7.0, z: 0.5, yaw: Math.PI / 2 + 0.3 }] },
   crew: { ...facing, cast: row([{}, {}, {}, {}]) },
   backs: { ...facing, cast: row([{ yaw: -1.2 }, { yaw: -1.9 }, { yaw: -1.4 }, { yaw: 0.2 }]) },
   'face-0': face(0), 'face-1': face(1), 'face-2': face(2), 'face-3': face(3),
@@ -125,6 +139,8 @@ interface Tour extends Spot {
   wait?: number;
   /** The job, the hold, the rope and the result; and who has hold of what: -1 is the player. */
   trip?: Partial<Trip>;
+  /** At the mirror, choosing. */
+  mirror?: boolean;
   carry?: [piece: number, by: number[]][];
 }
 const WEST = Math.PI / 2;
@@ -351,6 +367,8 @@ const TOURS: Record<string, Tour> = {
   'notice-spares': { at: [3.3, 3.7, 0.4], yaw: 0, pitch: -0.05 },
   'notice-hatch': { at: [-0.4, 1.5, 0.2], yaw: -WEST, pitch: 0.0 },
   // Ashore.
+  mirror: { at: [0, 0, 0], yaw: 0.1, pitch: -0.05, own: [196.2, 0, -1.5], mirror: true, trip: { phase: 'dock', job: 0 }, crew: [{ x: 198.4, y: 0, z: 0.4, yaw: 0.9 }] },
+  'dock-mirror': { at: [0, 0, 0], yaw: 0.05, pitch: -0.05, own: [196.6, 0, -1.3], trip: { phase: 'dock', job: 0 } },
   dock: { at: [0, 0, 0], yaw: 0, pitch: 0.02, own: [200, 0, 2.2], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 198.7, y: 0, z: -1.2, yaw: 0.2 }, { x: 201.9, y: 0, z: 0.2, yaw: 2.2 }] },
   'dock-board': { at: [200, 1.3, -1.7], yaw: 0, pitch: -0.02, trip: { phase: 'dock', job: 1 } },
   'dock-sub': { at: [0, 0, 0], yaw: Math.PI + 0.15, pitch: 0.05, own: [199.2, 0, -2.2], trip: { phase: 'dock', job: 0 }, crew: [{ x: 201.2, y: 0, z: 1.6, yaw: -2.6 }, { x: 202, y: 0.8, z: 5.6, yaw: Math.PI, hold: { x: 202, y: 0.8, z: 5.6 } }] },
@@ -669,7 +687,8 @@ try {
       await sleep(250);
       const swing = tour.own && tour.out ? world.pose.heading : 0;
       await page.evaluate(`{
-        const { view, controls } = window.grotworks;
+        const { view, controls, mirror } = window.grotworks;
+        mirror.open = ${!!tour.mirror};
         view.still = ${JSON.stringify(still)};
         Object.defineProperty(controls, 'captured', { value: ${!!tour.own}, configurable: true });
         Object.assign(controls, { yaw: ${tour.yaw - swing}, pitch: ${tour.pitch}, take: () => ${name === 'own-hammer' ? BUTTON.use : 0} });
@@ -703,7 +722,7 @@ try {
     let id = 100;
     for (const [name, scene] of Object.entries(GOBLINS).filter(([name]) => wanted(name))) {
       const cast = scene.cast.map((c) => ({
-        id: id++, look: c.look, x: c.x, y: c.air ? 0.4 : 0, z: c.z, yaw: c.yaw, pitch: c.pitch ?? 0, seq: 0, awake: !c.asleep, crouched: !!c.crouched,
+        id: id++, look: c.look, guise: c.guise ?? CLASSIC[c.look], armed: false, lamp: false, suit: c.suit ?? -1, ladder: -1, climbing: 0, load: 0, work: 0, x: c.x, y: c.air ? 0.4 : 0, z: c.z, yaw: c.yaw, pitch: c.pitch ?? 0, seq: 0, awake: !c.asleep, crouched: !!c.crouched,
         grounded: !c.air, vx: -Math.sin(c.yaw) * (c.speed ?? 0), vy: c.air ? -2 : 0, vz: -Math.cos(c.yaw) * (c.speed ?? 0),
       }));
       const moods = cast.map((c, i) => [c.id, scene.cast[i]!.mood ?? {}]);

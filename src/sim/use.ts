@@ -1,7 +1,7 @@
 import { TUNING } from '../tuning.ts';
 import type { Leak } from './damage.ts';
 import { type Place, type Pose, toLocal, WAIST, type Waters } from './diving.ts';
-import { BERTHS, type MissionKind } from './dock.ts';
+import { BERTHS, MIRROR, type MissionKind } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
 import { type Arms, takes } from './gunnery.ts';
@@ -37,6 +37,7 @@ export type Target =
   /** Ashore. */
   | { kind: 'note'; index: number; mission: MissionKind }
   | { kind: 'plank'; mission: MissionKind }
+  | { kind: 'mirror' }
   /** The ship's: hand what one carries to a friend, haul on a rope, or simply hang on. */
   | { kind: 'pass'; id: number }
   | { kind: 'line'; index: number }
@@ -81,6 +82,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     if (score > bestScore) [best, bestScore] = [target, score];
   };
   if (on?.trip.phase === 'dock') {
+    consider({ kind: 'mirror' }, MIRROR.x, MIRROR.y, MIRROR.z, 1, 0.8, 2.3);
     for (const mission of ['dive', 'race'] as const) {
       const { notes, plank } = BERTHS[mission];
       for (const [index, n] of notes.entries()) consider({ kind: 'note', index, mission }, n.x, n.y, n.z, 1, 0.85);

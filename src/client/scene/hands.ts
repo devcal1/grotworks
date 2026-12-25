@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import type { Guise } from '../../sim/guise.ts';
 import type { Player } from '../../sim/world.ts';
-import { Animator } from './animator.ts';
+import { Animator, skeletonOf } from './animator.ts';
 import type { Assets } from './assets.ts';
+import { dressed } from './body.ts';
 import { type HandLantern, makeLantern } from './gear.ts';
 import { harpoon, JABBING } from './raiders.ts';
 import { ease, type Mood, type Task } from './goblin.ts';
@@ -14,7 +15,6 @@ const EYES = new THREE.Vector3(0, 0.98, 0);
  * poking through a wall the player is standing against.
  */
 const CLOSER = 0.5;
-const ARM_BONES = /^(arm|forearm|hand|thumb\d|index\d|middle\d|ring\d)_[rl]$/;
 
 /** The player's own arms: the same goblin with everything but its arms left out. */
 export class Hands {
@@ -37,17 +37,21 @@ export class Hands {
   private sway = { yaw: 0, pitch: 0 };
   private last: { yaw: number; pitch: number } | null = null;
 
-  readonly look: number;
+  /** Sleeves, and the sleeves of a suit. */
+  private readonly sleeves: THREE.SkinnedMesh[];
 
-  constructor(look: number, assets: Assets, flesh: THREE.Material, painted: THREE.Material) {
-    this.look = look;
-    const model = clone(assets.goblins[look % assets.goblins.length]!);
-    model.traverse((o) => {
-      if (!(o instanceof THREE.SkinnedMesh)) return;
-      o.geometry = armsOnly(o);
-      o.material = flesh;
-      o.receiveShadow = true;
-      o.frustumCulled = false;
+  readonly guise: Guise;
+
+  constructor(guise: Guise, assets: Assets, flesh: THREE.Material, painted: THREE.Material) {
+    this.guise = guise;
+    const { model, skeleton } = skeletonOf(assets.goblins[guise[0]!]!.root);
+    this.sleeves = [false, true].map((suited) => {
+      const mesh = new THREE.SkinnedMesh(dressed(assets, guise, skeleton.bones.map((b) => b.name), suited, 'arms'), flesh);
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      model.add(mesh);
+      mesh.bind(skeleton, new THREE.Matrix4());
+      return mesh;
     });
     model.position.copy(EYES).negate();
     this.inner.add(model);
@@ -73,6 +77,7 @@ export class Hands {
 
   update(self: Player, camera: THREE.Camera, mood: Mood, time: number, dt: number): void {
     const { rig } = this;
+    for (const [i, mesh] of this.sleeves.entries()) mesh.visible = (self.suit >= 0) === (i === 1);
     const speed = self.grounded ? Math.hypot(self.vx, self.vz) : 0;
     this.moving = ease(this.moving, Math.min(speed / 3, 1), 10, dt);
     this.squat = ease(this.squat, self.crouched ? 1 : 0, 12, dt);
@@ -128,34 +133,9 @@ export class Hands {
   }
 
   dispose(): void {
-    this.group.traverse((o) => {
-      if (!(o instanceof THREE.SkinnedMesh)) return;
-      o.geometry.dispose();
-      o.skeleton.dispose();
-    });
+    for (const mesh of this.sleeves) {
+      mesh.geometry.dispose();
+      mesh.skeleton.dispose();
+    }
   }
-}
-
-/** The same corners, but only the triangles that hang on arm bones. */
-function armsOnly(mesh: THREE.SkinnedMesh): THREE.BufferGeometry {
-  const whole = mesh.geometry;
-  const arm = mesh.skeleton.bones.map((b) => ARM_BONES.test(b.name));
-  const joints = whole.getAttribute('skinIndex');
-  const weights = whole.getAttribute('skinWeight');
-  const part: boolean[] = [];
-  for (let v = 0; v < joints.count; v++) {
-    let share = 0;
-    for (let k = 0; k < 4; k++) if (arm[joints.getComponent(v, k)]) share += weights.getComponent(v, k);
-    part.push(share > 0.5);
-  }
-  const index = whole.index!;
-  const kept: number[] = [];
-  for (let i = 0; i < index.count; i += 3) {
-    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (part[a] && part[b] && part[c]) kept.push(a, b, c);
-  }
-  const arms = new THREE.BufferGeometry();
-  for (const [name, attribute] of Object.entries(whole.attributes)) arms.setAttribute(name, attribute);
-  arms.setIndex(kept);
-  return arms;
 }

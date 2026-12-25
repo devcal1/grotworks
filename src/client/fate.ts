@@ -62,14 +62,14 @@ const $ = (id: string) => document.getElementById(id)!;
 /** What the page itself shows of breath, death and defeat, over the picture. */
 export class Fate {
   private written = '';
-  private crew: Player[] = [];
-  /** Those who have left are remembered only by their colour. */
+  /** Those who have left are remembered as they were. */
+  private readonly known = new Map<number, Player>();
   private who(look: number, me: Player): string {
-    return `${called(this.crew.find((p) => p.look === look) ?? { look, name: '' })}${look === me.look ? ' (you)' : ''}`;
+    return `${called(this.known.get(look) ?? { look, name: '' })}${look === me.look ? ' (you)' : ''}`;
   }
 
   update(me: Player | null, sub: Sub | null, watching: boolean, crew: Player[]): void {
-    this.crew = crew;
+    for (const p of crew) this.known.set(p.look, p);
     const dead = !!me?.dead && !!sub;
     const loss = sub?.loss ?? null;
     const gone = dead ? TUNING.spares.seconds - me.back : 0;

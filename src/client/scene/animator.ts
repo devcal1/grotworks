@@ -1,7 +1,17 @@
 import * as THREE from 'three/webgpu';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 interface Track { bone: THREE.Bone; turns: boolean; at: THREE.Interpolant }
 interface Move { seconds: number; tracks: Track[] }
+
+/** A fresh skeleton from a goblin's model, with nothing on it. */
+export function skeletonOf(root: THREE.Object3D): { model: THREE.Object3D; skeleton: THREE.Skeleton } {
+  const model = clone(root);
+  const meshes: THREE.SkinnedMesh[] = [];
+  model.traverse((o) => { if (o instanceof THREE.SkinnedMesh) meshes.push(o); });
+  for (const mesh of meshes) mesh.removeFromParent();
+  return { model, skeleton: meshes[0]!.skeleton };
+}
 
 const turned = new THREE.Quaternion();
 const placed = new THREE.Vector3();

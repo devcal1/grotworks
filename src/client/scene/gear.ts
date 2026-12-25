@@ -3,10 +3,12 @@ import { color, normalView, positionLocal, smoothstep, uniform, vec3 } from 'thr
 import type { Level } from '../../sim/level.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
+import { emptySuit } from './body.ts';
 import { cageMaterial } from './lantern.ts';
+import { fleshMaterial } from './painted.ts';
 import { BRASS, IRON, Timber } from './timber.ts';
 
-/** What a diver wears: a brass helmet, a tank and lead on its back and belly, iron boots, and a lantern. */
+/** What a diver wears: a brass helmet, a tank and lead on its back and belly, and a lantern. The canvas suit itself is part of the goblin's mesh: see body.ts. */
 
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
@@ -33,12 +35,12 @@ function shell(r: number): THREE.BufferGeometry {
   return g;
 }
 
-let made: { helmet: THREE.BufferGeometry; glass: THREE.BufferGeometry; tank: THREE.BufferGeometry; boot: THREE.BufferGeometry; pane: THREE.Material; flame: THREE.Material } | null = null;
+let made: { helmet: THREE.BufferGeometry; glass: THREE.BufferGeometry; tank: THREE.BufferGeometry; pane: THREE.Material; flame: THREE.Material } | null = null;
 function parts() {
   if (made) return made;
   const h = new Timber(401);
   h.shape(shell(R), place(0, 0, 0), BRASSY, BRASS, 0.45);
-  h.shape(shell(R - 0.012).scale(-1, 1, 1), place(0, 0, 0), '#3a2a1c', IRON, 0.1);
+  h.shape(shell(R - 0.012).scale(-1, 1, 1), place(0, 0, 0), '#7a5836', IRON, 0.1);
   for (const { way, wide } of WINDOWS) {
     const stand = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), way)).setPosition(way.clone().multiplyScalar(R * Math.cos(wide) + 0.008));
     h.shape(new THREE.TorusGeometry(R * Math.sin(wide), 0.02, 8, 32), stand, '#b9802f', BRASS, 0.75);
@@ -65,12 +67,6 @@ function parts() {
   t.shape(new THREE.SphereGeometry(0.075, 14, 10).scale(1, 1.15, 0.45), place(0, -0.05, -0.155, 0.12), '#4a4850', IRON, 0.65);
   for (const s of [-1, 1]) t.shape(new THREE.TorusGeometry(0.155, 0.013, 5, 26).scale(1, 1.05, 1.6), place(s * 0.085, 0.0, 0.02, 0, Math.PI / 2), '#4d3626', [0, 0.85, 1], 0.4);
 
-  const b = new Timber(403);
-  b.shape(new THREE.SphereGeometry(0.085, 16, 10).scale(0.85, 0.62, 1.5), place(0, -0.03, -0.05), '#5a5047', [0, 0.8, 1], 0.4);
-  b.shape(new THREE.CylinderGeometry(0.066, 0.075, 0.1, 16, 1, true), place(0, 0.035, 0.005), '#5a5047', [0, 0.8, 1], 0.4);
-  b.shape(new THREE.BoxGeometry(0.14, 0.03, 0.24), place(0, -0.075, -0.05), '#3f3e46', IRON, 0.7);
-  b.shape(new THREE.SphereGeometry(0.06, 12, 8).scale(1.1, 0.8, 0.9), place(0, -0.03, -0.14), BRASSY, BRASS, 0.7);
-
   const panes = WINDOWS.map(({ way, wide }) => new THREE.SphereGeometry(R + 0.004, 20, 8, 0, Math.PI * 2, 0, wide)
     .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way)));
   const glass = new THREE.BufferGeometry();
@@ -90,7 +86,7 @@ function parts() {
   pane.colorNode = vec3(0.3, 0.5, 0.5).mul(edge.mul(0.35).add(0.03)).add(vec3(1, 0.85, 0.6).mul(glint).mul(0.35));
   const flame = new THREE.MeshBasicNodeMaterial({ fog: false });
   flame.colorNode = (color('#ffb45c') as unknown as THREE.Node<'vec3'>).mul(normalView.z.clamp(0, 1).mul(7).add(4)).mul(smoothstep(0.09, 0, positionLocal.y).mul(0.5).add(0.6));
-  return made = { helmet: h.geometry(), glass, tank: t.geometry(), boot: b.geometry(), pane, flame };
+  return made = { helmet: h.geometry(), glass, tank: t.geometry(), pane, flame };
 }
 
 /** The helmet, its middle at the origin. */
@@ -139,19 +135,14 @@ const mesh = (g: THREE.BufferGeometry, painted: THREE.Material) => {
 
 /** Everything but the lantern, hung on a goblin's bones. Returns the pieces, to show and hide. */
 export function dress(bone: (name: string) => THREE.Bone, painted: THREE.Material): THREE.Object3D[] {
-  const { tank, boot } = parts();
+  const { tank } = parts();
   const helmet = makeHelmet(painted);
   helmet.position.set(0, 0.125, -0.035).divideScalar(SQUEEZE);
   helmet.scale.setScalar(1 / SQUEEZE);
   bone('head').add(helmet);
   const back = mesh(tank, painted);
   bone('chest').add(back);
-  const boots = ['_r', '_l'].map((side) => {
-    const b = mesh(boot, painted);
-    bone(`foot${side}`).add(b);
-    return b;
-  });
-  return [helmet, back, ...boots];
+  return [helmet, back];
 }
 
 /** The suits waiting on their pegs in the lock, with a dial on each to show its air. */
@@ -160,7 +151,8 @@ export class Pegs {
   private readonly suits: { hung: THREE.Group; hand: THREE.Mesh }[];
 
   constructor(level: Pick<Level, 'pegs'>, assets: Assets, painted: THREE.Material) {
-    const { tank, boot } = parts();
+    const { tank } = parts();
+    const [canvas, cloth] = [emptySuit(assets), fleshMaterial(assets)];
     this.suits = level.pegs.map((peg) => {
       // The rack is behind it, and it faces the room.
       const stand = new THREE.Group();
@@ -171,16 +163,13 @@ export class Pegs {
       helmet.position.y = 0.2;
       const back = mesh(tank, painted);
       back.position.set(0, -0.24, 0);
-      const boots = [-0.1, 0.1].map((x) => {
-        const b = mesh(boot, painted);
-        b.position.set(x, -0.62 - Math.abs(x - 0.1) * 0.15, -0.02);
-        b.rotation.set(-0.9, x * 2, 0);
-        return b;
-      });
+      // As a goblin wears it, with its boots just off the boards.
+      const suit = mesh(canvas, cloth);
+      suit.position.set(0, -0.92, 0.03);
       const lamp = makeLantern(assets);
       lamp.flame.visible = false;
-      lamp.group.position.set(0.3, -0.12, 0.02);
-      hung.add(helmet, back, ...boots, lamp.group);
+      lamp.group.position.set(0.44, -0.44, -0.02);
+      hung.add(helmet, back, suit, lamp.group);
       const dial = mesh(assets.props.get('gauge')!, painted);
       dial.rotation.y = Math.PI;
       dial.scale.setScalar(0.8);
