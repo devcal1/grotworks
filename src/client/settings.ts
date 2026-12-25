@@ -3,12 +3,20 @@ export interface Likes {
   /** Loudness, 0 to 100. */
   music: number;
   sounds: number;
+  /** The goblins' own voices, for crews who talk to each other and would sooner hear that. */
+  voices: number;
   /** Speed of looking round, as a share of the usual, in hundredths. */
   mouse: number;
+  /** How much is seen at once, in degrees from top to bottom. */
+  view: number;
+  /** How much the picture bobs, leans and shakes, as a share of the usual. */
+  sway: number;
 }
 
-const USUAL: Likes = { music: 70, sounds: 100, mouse: 100 };
-const LIMITS: Record<keyof Likes, [number, number]> = { music: [0, 100], sounds: [0, 100], mouse: [20, 300] };
+/** Some people have told their computer that moving pictures make them ill. */
+const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const USUAL: Likes = { music: 70, sounds: 100, voices: 100, mouse: 100, view: 75, sway: STEADY ? 20 : 100 };
+const LIMITS: Record<keyof Likes, [number, number]> = { music: [0, 100], sounds: [0, 100], voices: [0, 100], mouse: [20, 300], view: [60, 95], sway: [0, 100] };
 const KEYS = Object.keys(USUAL) as (keyof Likes)[];
 
 const box = (key: keyof Likes) => document.querySelector<HTMLInputElement>(`#settings input[name="${key}"]`)!;
@@ -40,7 +48,7 @@ export class Settings {
     this.likes[key] = value;
     const input = box(key);
     input.value = String(value);
-    input.parentElement!.querySelector('output')!.textContent = value ? `${value}%` : 'off';
+    input.parentElement!.querySelector('output')!.textContent = key === 'view' ? `${value}°` : value ? `${value}%` : 'off';
     this.apply(this.likes);
     try {
       if (keep) localStorage.setItem(`grotworks:${key}`, String(value));

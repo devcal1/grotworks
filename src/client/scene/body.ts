@@ -28,14 +28,19 @@ function join(pieces: Piece[], bones: string[]): THREE.BufferGeometry {
   const corners = pieces.reduce((n, { from }) => n + from.getAttribute('position').count, 0);
   const [position, normal] = [new Float32Array(corners * 3), new Float32Array(corners * 3)];
   const [tint, mat, joints, weights] = [0, 1, 2, 3].map(() => new Uint8Array(corners * 4)) as [Uint8Array, Uint8Array, Uint8Array, Uint8Array];
-  const index: number[] = [];
+  const index = new Uint32Array(pieces.reduce((sum, { from }) => sum + from.index!.count, 0));
+  let used = 0;
   let start = 0;
   for (const { from, inks, only } of pieces) {
     const get = (name: string) => from.getAttribute(name) as THREE.BufferAttribute;
     const many = get('position').count;
     position.set(get('position').array, start * 3);
     const n = get('normal');
-    for (let i = 0; i < many; i++) normal.set([n.getX(i), n.getY(i), n.getZ(i)], (start + i) * 3);
+    for (let i = 0, to = start * 3; i < many; i++) {
+      normal[to++] = n.getX(i);
+      normal[to++] = n.getY(i);
+      normal[to++] = n.getZ(i);
+    }
     for (const [to, name] of [[tint, '_tint'], [mat, '_mat'], [joints, 'skinIndex'], [weights, 'skinWeight']] as const) to.set(get(name).array, start * 4);
     if (inks) {
       const mixed = inks.map(linear);
@@ -51,15 +56,17 @@ function join(pieces: Piece[], bones: string[]): THREE.BufferGeometry {
     }
     const wanted = only && bones.map((b) => only.test(b));
     const kept = (i: number) => {
-      if (!wanted) return true;
       let part = 0;
-      for (let k = 0; k < 4; k++) if (wanted[joints[(start + i) * 4 + k]!]) part += weights[(start + i) * 4 + k]!;
+      for (let k = 0; k < 4; k++) if (wanted![joints[(start + i) * 4 + k]!]) part += weights[(start + i) * 4 + k]!;
       return part > 127;
     };
     const { array } = from.index!;
     for (let i = 0; i < array.length; i += 3) {
-      const [a, b, c] = [array[i]!, array[i + 1]!, array[i + 2]!];
-      if (kept(a) && kept(b) && kept(c)) index.push(start + a, start + b, start + c);
+      const a = array[i]!, b = array[i + 1]!, c = array[i + 2]!;
+      if (wanted && !(kept(a) && kept(b) && kept(c))) continue;
+      index[used++] = start + a;
+      index[used++] = start + b;
+      index[used++] = start + c;
     }
     start += many;
   }
@@ -70,7 +77,7 @@ function join(pieces: Piece[], bones: string[]): THREE.BufferGeometry {
   g.setAttribute('_mat', new THREE.BufferAttribute(mat, 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
-  g.setIndex(index);
+  g.setIndex(new THREE.BufferAttribute(index.slice(0, used), 1));
   return g;
 }
 

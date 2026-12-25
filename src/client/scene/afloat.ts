@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
-import type { LooseKind } from '../../sim/level.ts';
+import type { Level, LooseKind } from '../../sim/level.ts';
 import { BURNT, carriedAt, type Loose, SHAPE } from '../../sim/loose.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
 import { heldBefore } from './hands.ts';
 import { Glow } from './seamarks.ts';
+import { carry } from './sight.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 /** How each kind sits in the arms, turned from how it stands. */
@@ -31,7 +32,7 @@ export class Afloat {
   }
 
   /** `self` is the player's own goblin, whose arms are in front of `camera`. */
-  update(loose: Loose[], crew: Player[], self: Player | null, camera: THREE.Camera, wet: (x: number, y: number, z: number) => { y: number }, time: number, dt: number): void {
+  update(loose: Loose[], crew: Player[], self: Player | null, camera: THREE.Camera, wet: (x: number, y: number, z: number) => { y: number }, time: number, dt: number, level?: Level): void {
     for (const f of this.flames) f.set(0.9 + Math.sin(time * 31) * 0.15, 0, 0);
     for (const [i, item] of loose.entries()) {
       let own = this.items[i];
@@ -95,6 +96,7 @@ export class Afloat {
         );
       }
       mesh.userData.wet = wet(item.x, item.y, item.z);
+      if (level) carry(level, mesh, mesh.position, 0.5, 0.7);
     }
   }
 }

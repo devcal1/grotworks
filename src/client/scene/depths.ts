@@ -48,6 +48,7 @@ export abstract class Depths {
   /** One for each suit: the light a diver carries, and the glow round it in the water. */
   private readonly lamps: { light: THREE.PointLight; glow: THREE.Sprite; strength: THREE.UniformNode<'float', number> }[];
   private readonly pipeline: THREE.RenderPipeline;
+  readonly look: THREE.PassNode;
   private readonly inverse = uniform(new THREE.Matrix4());
   private readonly stand = uniform(new THREE.Matrix4());
   protected readonly eye = new THREE.Vector3();
@@ -72,7 +73,7 @@ export abstract class Depths {
     this.scene.add(this.sky, this.sun, this.air, this.world, this.specks.mesh);
 
     // Light from the waves, gathered up along each line of sight until it meets something.
-    const view = pass(this.scene, camera);
+    const view = this.look = pass(this.scene, camera);
     const picture = view.getTextureNode();
     const seen = picture.sample(throughGlass());
     const depth = view.getViewZNode();

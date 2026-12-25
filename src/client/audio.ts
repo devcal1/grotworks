@@ -1,4 +1,5 @@
 import { ASHORE, outOf } from '../sim/hull.ts';
+import type { Beat } from './scene/beats.ts';
 import { type Call, fromSub, menace } from '../sim/hunter.ts';
 import { type Level, type LooseKind, SUB } from '../sim/level.ts';
 import { canWake, vesselOf } from '../sim/levels.ts';
@@ -28,10 +29,8 @@ type Spot = { x: number; y: number; z: number };
 
 /** Metres walked per footstep. */
 const STRIDE = 0.95;
-/** Seconds per swing in the hammering movement, and when in it the hammer lands. */
-const SWING = 0.75;
 
-interface Walker { travelled: number; grounded: boolean; wet: boolean; swing: number; down: boolean; dead: boolean; climbing: boolean; gasp: number; sign: number; signing: number; heave: number; chat: boolean; fret: number; until: number }
+interface Walker { travelled: number; grounded: boolean; wet: boolean; down: boolean; dead: boolean; climbing: boolean; gasp: number; sign: number; signing: number; heave: number; chat: boolean; fret: number; until: number }
 /** An endless rush of something from one place. `veil` is whatever stands between it and the ears. */
 interface Stream { gain: GainNode; tone: BiquadFilterNode; veil: BiquadFilterNode; panner: PannerNode; source: AudioBufferSourceNode }
 interface Roar extends Stream { drip: number }
@@ -92,7 +91,6 @@ export class Sound {
   private mix!: GainNode;
   /** The music has a muffling of its own, so that its loudness and the other sounds' are separate. */
   private band!: BiquadFilterNode;
-  private readonly things: { x: number; y: number; z: number; vx: number; vy: number; vz: number; by: number; rest: number }[] = [];
   private coal: number | null = null;
   private spit = 0;
   private pinged = 0;
@@ -133,7 +131,7 @@ export class Sound {
     this.level = level;
     this.ways = passages(level, level.hatches.map(() => true));
     this.open = null;
-    this.things.length = this.cranks.length = 0;
+    this.cranks.length = 0;
     const now = this.context!.currentTime;
     // Not every opening has ever had water through it, so there are gaps in this list, which `forEach` skips.
     this.falls.forEach(({ gain }) => gain.gain.setTargetAtTime(0, now, 0.1));
@@ -346,11 +344,15 @@ export class Sound {
     this.count(source);
   }
 
+  /** How loud goblins talk, 0 to 1. */
+  voices = 1;
+
   /** A goblin says something, unless it is already talking. What `cuts` in does so regardless. */
   private say(p: Player, what: Saying, loud: number, o: { cuts?: boolean; under?: boolean; after?: number } = {}): void {
     const c = this.context!;
     const w = this.walkers.get(p.id);
-    if (w && c.currentTime < w.until && !o.cuts) return;
+    if (!this.voices || (w && c.currentTime < w.until && !o.cuts)) return;
+    loud *= this.voices;
     const head = { x: p.x, y: p.y + 0.9, z: p.z };
     if (this.faint(head, loud, 3)) return;
     const said = phrase(what);
@@ -414,7 +416,7 @@ export class Sound {
   }
 
   /** `ears` is where the player hears from, which after death is not where its goblin lies. */
-  update(self: Player, ears: Spot, others: Player[], sub: Sub, patches: number, seen: { under: boolean; abroad: boolean; breaths: Breath[] }, dt: number): void {
+  update(self: Player, ears: Spot, others: Player[], sub: Sub, patches: number, seen: { under: boolean; abroad: boolean; breaths: Breath[]; beats: Beat[] }, dt: number): void {
     const c = this.context;
     if (!c || c.state !== 'running') return;
     const level = vesselOf(sub);
@@ -455,7 +457,7 @@ export class Sound {
     this.voyage(self, sub);
     this.anchor(sub);
     this.gunnery(sub);
-    this.clatter(sub, dt);
+    this.clatter(sub, seen.beats, self);
     // It stops dead when the sub is lost, and hangs back while its goblin is dead.
     this.duck *= Math.exp(-dt / 2.2);
     this.music.level(sub.loss ? 0 : this.tunes * (self.dead ? 0.5 : 1) * (1 - 0.6 * this.duck), sub.loss ? 1.5 : 0.25);
@@ -583,35 +585,18 @@ export class Sound {
     this.lost = !!sub.loss;
   }
 
-  /** Loose things being picked up, thrown, and landing on something. Each sounds like what it is made of. */
-  private clatter(sub: Sub, dt: number): void {
-    if (dt <= 0) return;
-    for (const [i, l] of sub.loose.entries()) {
-      const was = this.things[i];
-      const [x, y, z] = [l.x, l.y, l.z];
-      if (!was) {
-        this.things[i] = { x, y, z, vx: 0, vy: 0, vz: 0, by: l.by, rest: 0 };
-        continue;
-      }
-      const [vx, vy, vz] = [(x - was.x) / dt, (y - was.y) / dt, (z - was.z) / dt];
-      const before = Math.hypot(was.vx, was.vy, was.vz);
-      const struck = Math.hypot(vx - was.vx, vy - was.vy, vz - was.vz);
-      was.rest -= dt;
-      if (l.by !== was.by) {
-        if (l.by > 0) this.puff(l, { pitch: 520, to: 900, loud: 0.22, long: 0.09 });
-        else if (l.by === 0) {
-          this.puff(l, { pitch: 500, to: 1500, loud: 0.35, long: 0.16, q: 0.8 });
-          const thrower = this.crew.find((p) => p.id === was.by);
-          if (thrower && Math.hypot(vx, vy, vz) > 3) this.say(thrower, 'throw', 0.3);
-        }
-        was.rest = 0.12;
-      } else if (!l.by && was.rest <= 0 && before > 2 && before < 20 && struck > 2.2) {
-        was.rest = 0.13;
-        this.thud(l, Math.min(1, before / 8), l.afloat);
-      }
-      // Snapshots are uneven, so speeds are smoothed a little.
-      const blend = Math.min(1, dt * 40);
-      Object.assign(was, { x, y, z, by: l.by, vx: was.vx + (vx - was.vx) * blend, vy: was.vy + (vy - was.vy) * blend, vz: was.vz + (vz - was.vz) * blend });
+  /** What the view saw happen this frame: hammers coming down, and loose things picked up, thrown and landing, each with the sound of what it is made of. */
+  private clatter(sub: Sub, beats: Beat[], self: Player): void {
+    for (const { what, at, who, hard, index } of beats) {
+      const doer = this.crew.find((p) => p.id === who);
+      if (what === 'blow') {
+        this.cast(at, 'nail', 0.95);
+        if (doer && Math.random() < 0.18) this.say(doer, 'heave', doer === self ? 0.16 : 0.26);
+      } else if (what === 'take') this.puff(at, { pitch: 520, to: 900, loud: 0.22, long: 0.09 });
+      else if (what === 'let') {
+        this.puff(at, { pitch: 500, to: 1500, loud: 0.35, long: 0.16, q: 0.8 });
+        if (doer && hard > 3) this.say(doer, 'throw', 0.3);
+      } else if (what === 'thud') this.thud(sub.loose[index!]!, hard, sub.loose[index!]!.afloat);
     }
   }
 
@@ -1169,7 +1154,7 @@ export class Sound {
   private goblin(p: Player, sub: Sub, dt: number, own: boolean): void {
     const depth = p.out ? 3 : waterAt(this.level, sub, p.x, p.y, p.z) - p.y;
     let w = this.walkers.get(p.id);
-    if (!w) this.walkers.set(p.id, w = { travelled: 0, grounded: true, wet: false, swing: 0, down: false, dead: !!p.dead, climbing: false, gasp: 0.5, sign: p.sign, signing: p.signing, heave: 0.6, chat: true, fret: 1, until: 0 });
+    if (!w) this.walkers.set(p.id, w = { travelled: 0, grounded: true, wet: false, down: false, dead: !!p.dead, climbing: false, gasp: 0.5, sign: p.sign, signing: p.signing, heave: 0.6, chat: true, fret: 1, until: 0 });
     const feet = { x: p.x, y: p.y, z: p.z };
     const speed = Math.hypot(p.vx, p.vz);
     // Iron boots.
@@ -1248,14 +1233,6 @@ export class Sound {
       this.say(p, 'yelp', own ? 0.45 : 0.75, { cuts: true, under });
     }
     w.down = p.down > 0;
-
-    if (p.task !== 'hammer') return void (w.swing = SWING * 0.5);
-    w.swing += dt;
-    if (w.swing < SWING) return;
-    w.swing -= SWING;
-    const face = { x: p.x - Math.sin(p.yaw) * 0.7, y: p.y + 1, z: p.z - Math.cos(p.yaw) * 0.7 };
-    this.cast(face, 'nail', 0.95);
-    if (Math.random() < 0.18) this.say(p, 'heave', own ? 0.16 : 0.26);
   }
 
   /** Everything a goblin says of its own accord. */

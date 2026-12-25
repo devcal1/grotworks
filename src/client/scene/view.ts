@@ -19,6 +19,9 @@ import { Doings } from './acts.ts';
 import { Afloat } from './afloat.ts';
 import { Aloft, CALM } from './aloft.ts';
 import { type Assets, loadAssets } from './assets.ts';
+import { type Beat, Beats } from './beats.ts';
+import { Grit } from './grit.ts';
+import { Kick } from './kick.ts';
 import { Bubbles } from './bubbles.ts';
 import { Dock } from './dock.ts';
 import { Dust } from './dust.ts';
@@ -40,7 +43,8 @@ import { Pot } from './pot.ts';
 import { innerNotices } from './notices.ts';
 import { Graspers, harpoon } from './raiders.ts';
 import { Porthole, setSea, setTilt } from './porthole.ts';
-import { buildCrank, buildLadders, buildQuarters, HatchDoor, roomLayer, setGlowTime } from './quarters.ts';
+import { buildCrank, buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
+import { carry, roomLayer, settle, Sight } from './sight.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
 import { daylight, seaTime } from './sea.ts';
@@ -82,7 +86,13 @@ export class View {
   private readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(75, 1, 0.04, 60);
   private readonly pipeline: THREE.RenderPipeline;
+  private readonly look: THREE.PassNode;
   private readonly lanterns: Lantern[];
+  /** The room each hangs in. */
+  private readonly hung: number[];
+  private readonly sight: Sight;
+  /** The room the sonar is in. */
+  private readonly nest: number;
   private readonly flood: Flood;
   private readonly dust: Dust;
   /** The chief lantern of each room, and the light of the fire. */
@@ -115,9 +125,17 @@ export class View {
   /** The harpoons on the wall of the lock. */
   private readonly rack: THREE.Mesh[];
   private readonly doings = new Doings();
+  private readonly happened = new Beats();
+  /** What has happened since the last frame, for the sound to follow. */
+  beats: Beat[] = [];
+  private readonly kick = new Kick();
+  /** What flies off things, in the sub and aboard the ship. */
+  private readonly grit = { in: new Grit(), aloft: new Grit() };
   readonly breathing = new Breathing();
   /** Breaths that began this frame, for the sound to follow. */
   breaths: Breath[] = [];
+  /** Degrees seen from top to bottom, and how much the picture bobs, leans and shakes, as a share of the usual. */
+  likes = { wide: 75, sway: 1 };
   /** Is the camera out in the sea? */
   abroad = false;
   private readonly tilt = new THREE.Quaternion();
@@ -171,12 +189,15 @@ export class View {
 
     // Shadows are cast by what moves, and by the timbers of the lantern's own room.
     this.camera.layers.enableAll();
+    this.sight = new Sight(level);
+    this.hung = level.fittings.lanterns.map(inside);
     for (const [i, l] of this.lanterns.entries()) l.light.shadow?.camera.layers.enable(roomLayer(inside(level.fittings.lanterns[i]!)));
     this.haunts = level.rooms.map((_, i) => inRoom(i)[0]!);
     // What the fire and the sonar's glass throw on goblins. The rooms have it baked in.
     this.furnace = new THREE.PointLight('#ff8440', 0, 5.5, 2);
     this.furnace.position.set(level.firebox.x + 0.25, level.firebox.y + 0.1, level.firebox.z);
     const sonar = level.posts.find((p) => p.kind === 'sonar')!;
+    this.nest = inside(sonar.at);
     const screen = new THREE.PointLight('#3df5c0', 1.6, 3.5, 2);
     screen.position.set(sonar.at.x + 0.45, sonar.at.y + 0.1, sonar.at.z);
     this.scene.add(this.furnace, screen);
@@ -202,7 +223,7 @@ export class View {
       soak(crank, inside(p));
       return crank;
     });
-    this.leaks = new Leaks(assets, painted);
+    this.leaks = new Leaks(assets, painted, level);
     this.spares = new Spares(level, assets, painted);
     soak(this.spares.group, inside(level.spares));
     const ladders = buildLadders(level, painted);
@@ -236,16 +257,19 @@ export class View {
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust();
     this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
-    const picture = pass(this.scene, this.camera).getTextureNode();
+    this.look = pass(this.scene, this.camera);
+    const picture = this.look.getTextureNode();
     this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.4, 0.7, 1)).rgb));
     this.outside = new Outside(this.renderer, this.camera, level, assets, painted, seabed);
     this.aloft = new Aloft(this.renderer, this.camera, assets, painted);
     this.below = new Below(this.renderer, this.camera, assets, painted, shelf);
     this.dock = new Dock(level, assets, painted, air, this.outside.twin(), this.lanterns.slice(0, 4).map((l) => l.light));
-    this.scene.add(this.dock.group);
+    this.scene.add(this.dock.group, this.grit.in.mesh);
+    this.aloft.scene.add(this.grit.aloft.mesh);
 
     const fit = () => {
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -257,50 +281,109 @@ export class View {
     addEventListener('resize', fit);
   }
 
-  static async create(canvas: HTMLCanvasElement, level: SubLevel, forceWebGL = false): Promise<View> {
-    const loading = loadAssets();
+  static async create(canvas: HTMLCanvasElement, level: SubLevel, forceWebGL = false, onProgress: (part: number) => void = () => {}): Promise<View> {
+    const took = (what: string, since: number) => performance.measure(what, { start: since });
+    let at = performance.now();
+    const loading = loadAssets(onProgress);
     // The sea floor needs nothing that has to be fetched, so it is built meanwhile.
     const [seabed, shelf] = [new Seabed(), new Seabed('shelf')];
+    took('sea floor', at);
     const assets = await loading;
+    took('fetching', at);
+    at = performance.now();
     for (const bed of [seabed, shelf]) bed.dress(assets.growth);
     const view = new View(canvas, level, assets, seabed, shelf, forceWebGL);
+    took('building', at);
+    at = performance.now();
     await view.renderer.init();
-    view.warm();
+    took('graphics card', at);
+    at = performance.now();
+    await view.warm();
+    took('first drawing', at);
     return view;
   }
 
-  /** Draw everything once, seen or not, so that going somewhere for the first time does not stall the game. */
-  private warm(): void {
+  /**
+   * Draw everything once, seen or not, so that going somewhere for the first time does not stall the game. The sub and
+   * the dock come first, as that is where everyone begins. The rest is got ready a little at a time while the game runs.
+   */
+  private async warm(): Promise<void> {
+    // The dock and all three decks, whichever way the camera happens to face.
+    await this.compile(this.scene, this.look);
+    this.whole(this.scene, () => this.pipeline.render());
+  }
+
+  /** Get the sea and the ship ready while the game runs. */
+  async warmRest(): Promise<void> {
     const sub = calm(this.level);
     const diver: Player = { ...nobody, id: -1, out: true, suit: 0, lamp: true };
     const goblin = new Goblin(CLASSIC[0]!, this.assets, this.flesh, this.painted, 1);
     const hands = new Hands(CLASSIC[0]!, this.assets, this.flesh, this.painted);
     goblin.update(diver, 0, 0.01);
-    this.outside.scene.add(goblin.group, hands.group);
     const wild = (['whale', 'ray', 'eel', 'squid', 'angler'] as const).map((species, i) => ({ id: i + 1, species, x: 0, y: -20, z: 0, heading: 0, pitch: 0, size: 1, cries: 0, afraid: false }));
     const raid = { octopuses: [{ id: 1, seat: 0, far: 0, mood: 'clinging', hurt: 0 }], sharks: [{ id: 1, x: 0, y: -20, z: 0, heading: 0, pitch: 0, mood: 'circling', prey: 0 }] } satisfies Partial<Sub>;
-    this.graspers.update(raid.octopuses, 1);
-    this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01);
-    this.outside.render();
     const race = { ...sub, trip: { ...sub.trip, ...RACING.trip, pieces: [] }, ship: { ...CALM, anchor: { is: 'down' as const, x: 6, z: 0, cable: 9 } } };
-    this.below.scene.add(goblin.group, hands.group);
-    this.below.update(race, [diver], null, this.camera, () => goblin.flame, 0, 0.01);
-    this.everything(this.below.scene, () => this.below.render());
-    this.aloft.scene.add(goblin.group, hands.group);
-    this.aloft.update({ ...race, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01);
-    this.everything(this.aloft.scene, () => this.aloft.render());
-    this.aloft.scene.remove(goblin.group, hands.group);
+    const places: [{ scene: THREE.Scene; look: THREE.PassNode; render(): void }, () => void][] = [
+      // Only the first of the crew to be seen is new here, and an octopus at the windows.
+      [{ scene: this.scene, look: this.look, render: () => this.pipeline.render() }, () => this.graspers.update(raid.octopuses, 1)],
+      [this.outside, () => this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01)],
+      [this.aloft, () => void this.aloft.update({ ...race, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01)],
+      [this.below, () => this.below.update(race, [diver], null, this.camera, () => goblin.flame, 0, 0.01)],
+    ];
+    for (const [place, fill] of places) {
+      const extras = new THREE.Group().add(goblin.group, hands.group);
+      const lay = (): void => {
+        fill();
+        place.scene.add(extras);
+      };
+      // Both of these happen just before a real frame, which then covers whatever they have drawn or moved.
+      const compiled = await this.before(() => {
+        lay();
+        const promise = this.compile(place.scene, place.look);
+        extras.removeFromParent();
+        return { promise };
+      });
+      await compiled.promise;
+      await this.before(() => {
+        lay();
+        this.whole(place.scene, () => place.render());
+        extras.removeFromParent();
+      });
+    }
     goblin.dispose();
     hands.dispose();
-    // The dock and all three decks, whichever way the camera happens to face.
-    this.everything(this.scene, () => this.pipeline.render());
   }
 
-  private everything(scene: THREE.Scene, render: () => void): void {
+  /** Run something at the start of the next frame. */
+  private before<T>(what: () => T): Promise<T> {
+    return new Promise((resolve, reject) => {
+      this.due.push(() => {
+        try {
+          resolve(what());
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+  }
+  private readonly due: (() => void)[] = [];
+
+  /** All of a scene's shaders at once, which is faster than each as it is come to, and leaves the game time to run in between. */
+  private compile(scene: THREE.Scene, look: THREE.PassNode): Promise<void> {
+    let promise!: Promise<void>;
+    this.whole(scene, () => { promise = look.compileAsync(this.renderer); });
+    return promise;
+  }
+
+  /** Do something with nothing in a scene left out for being off to one side. */
+  private whole(scene: THREE.Scene, what: () => void): void {
     const culled: THREE.Object3D[] = [];
     scene.traverse((o) => { if (o.frustumCulled) culled.push(o); });
     for (const o of culled) o.frustumCulled = false;
-    render();
+    const { mask } = this.camera.layers;
+    this.camera.layers.enableAll();
+    what();
+    this.camera.layers.mask = mask;
     for (const o of culled) o.frustumCulled = true;
   }
 
@@ -315,6 +398,7 @@ export class View {
   }
 
   draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number, given: Sub = this.rest, patches: Patch[] = []): void {
+    this.due.shift()?.();
     const racing = given.trip.mission === 'race';
     this.vessel = vesselOf(given);
     // The rooms below are the sub's, whichever vessel the crew has.
@@ -350,7 +434,7 @@ export class View {
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
     for (const [i, m] of this.rack.entries()) m.visible = i >= gone;
     this.dock.update(sub.trip, this.camera.position, time, this.primping);
-    this.works.update(sub, this.camera.position, time, dt);
+    this.works.update(sub, this.camera.position, this.sight.sees(this.nest), time, dt);
     // Three quarters of a turn each way, and it never quite rests.
     this.wheel.rotation.x = sub.craft.wheel * 4.7 + Math.sin(time * 0.83) * 0.02;
 
@@ -371,16 +455,18 @@ export class View {
     const present = new Set(others.map((p) => p.id));
     for (const [id, goblin] of this.goblins) {
       if (present.has(id)) continue;
-      goblin.group.removeFromParent();
       goblin.dispose();
       this.goblins.delete(id);
     }
     this.doings.update(given, this.vessel, (i, from) => (racing ? this.aloft.doors : this.hatches)[i]!.handle(from), time);
+    this.beats = this.happened.step(given, this.vessel, everyone, (p) => this.doings.of(p), dt);
+    if (self && !this.watching && !this.primping) this.kick.feel(this.beats, self);
+    this.kick.step(dt);
+    this.fly(given, dt);
     for (const player of others) {
       let goblin = this.goblins.get(player.id);
       const guise = player.guise ?? CLASSIC[player.look % CLASSIC.length]!;
       if (goblin && !alike(goblin.guise, guise)) {
-        goblin.group.removeFromParent();
         goblin.dispose();
         goblin = undefined;
       }
@@ -391,6 +477,7 @@ export class View {
       const home = player.out ? this.sea(given).scene : racing && player.x < ASHORE ? this.aloft.scene : this.scene;
       if (goblin.group.parent !== home) home.add(goblin.group);
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, given);
+      carry(this.level, goblin.group, home === this.scene ? player : null);
       goblin.wet.y = player.out ? -100 : Math.max(-100, waterAt(this.vessel, given, player.x, player.y, player.z));
       goblin.update(player, time, dt);
       if (!goblin.landed) continue;
@@ -412,14 +499,16 @@ export class View {
     if (this.sailing && given.ship) this.heave(given.ship, time, dt);
     else if (!this.abroad) this.sway(time);
     this.camera.updateMatrixWorld();
-    if (!racing) this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt);
+    if (!racing) this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt, this.level);
     this.showHands(self, given, time, dt);
     this.wear(self, given, time, dt);
     const far = this.sailing ? FAR.aloft : this.abroad ? FAR.out : FAR.in;
-    if (this.camera.far !== far) {
-      this.camera.far = far;
+    const wide = this.still ? 75 : this.likes.wide;
+    if (this.camera.far !== far || this.camera.fov !== wide) {
+      Object.assign(this.camera, { far, fov: wide });
       this.camera.updateProjectionMatrix();
     }
+    this.camera.layers.mask = this.sailing || this.abroad ? -1 : this.sight.look(this.camera, this.hatches.map((h) => h.ajar));
     if (this.sailing) {
       this.under = this.aloft.update(given, everyone, this.still || this.watching ? null : self, this.camera, patches, time, dt);
       this.aloft.render();
@@ -442,6 +531,22 @@ export class View {
     if (racing && given.ship) this.below.update(given, everyone, own, this.camera, lampAt, time, dt);
     else this.outside.update(sub, everyone, own, this.camera, lampAt, flames, time, dt);
     this.sea(given).render();
+  }
+
+  /** Dust and splinters from whatever has just been struck. */
+  private fly(sub: Sub, dt: number): void {
+    const { vessel } = this;
+    const ship = sub.trip.mission === 'race';
+    const lamps = ship ? null : this.haunts;
+    const lit = ({ x, y, z }: { x: number; y: number; z: number }) => {
+      // Above deck the sky lights them, and below, whichever lantern is near.
+      if (!lamps) return y > 0 ? 0.9 - 0.55 * (sub.ship?.storm ?? 0) : 0.4;
+      const near = Math.min(...lamps.map((l) => Math.hypot(l.flame.x - x, l.flame.y - y, l.flame.z - z)));
+      return 0.12 + Math.min(0.9, 2.2 / (0.6 + near * near)) * lamps[0]!.flicker;
+    };
+    const grit = ship ? this.grit.aloft : this.grit.in;
+    grit.strew(this.beats, vessel, sub.loose, this.camera.position, lit, (x, y, z) => Math.max(waterAt(vessel, sub, x, y, z), groundBelow(vessel.boxes, x, z, y)));
+    grit.update(dt);
   }
 
   /** The sea that whoever leaves this vessel swims in. */
@@ -487,9 +592,11 @@ export class View {
 
   /** Lean the camera a little with the sub, and rattle it after a knock. */
   private sway(time: number): void {
-    const { shake, tilt: { roll, pitch } } = this.motion;
-    this.tilt.setFromEuler(new THREE.Euler(-roll, 0, -pitch));
+    const { tilt: { roll, pitch } } = this.motion;
+    const much = this.still ? 1 : this.likes.sway;
+    this.tilt.setFromEuler(new THREE.Euler(-roll * much, 0, -pitch * much));
     this.camera.quaternion.premultiply(this.tilt);
+    const shake = this.motion.shake * much;
     if (shake < 0.001) return;
     this.camera.position.x += Math.sin(time * 71) * shake * 0.5;
     this.camera.position.y += Math.sin(time * 83 + 1) * shake;
@@ -498,7 +605,8 @@ export class View {
 
   /** Aboard a ship the horizon stays nearly level, and it is she who tips. */
   private heave(ship: Ship, time: number, dt: number): void {
-    this.tilt.setFromEuler(new THREE.Euler(-ship.roll * SEALEGS, 0, -ship.pitch * SEALEGS));
+    const much = this.still ? 1 : this.likes.sway;
+    this.tilt.setFromEuler(new THREE.Euler(-ship.roll * SEALEGS * much, 0, -ship.pitch * SEALEGS * much));
     this.camera.quaternion.premultiply(this.tilt);
     if (ship.jolt.id > (this.struck ?? ship.jolt.id)) this.shudder = Math.min(0.12, ship.jolt.hard * 0.04);
     const bangs = ship.guns.reduce((n, g) => n + g.bangs, 0);
@@ -507,8 +615,8 @@ export class View {
     this.struck = ship.jolt.id;
     this.shudder *= Math.exp(-2.6 * dt);
     if (this.shudder < 0.001) return;
-    this.camera.position.x += Math.sin(time * 71) * this.shudder;
-    this.camera.position.y += Math.sin(time * 83 + 1) * this.shudder;
+    this.camera.position.x += Math.sin(time * 71) * this.shudder * much;
+    this.camera.position.y += Math.sin(time * 83 + 1) * this.shudder * much;
   }
 
   private banged: number | null = null;
@@ -621,8 +729,8 @@ export class View {
     let next: Lantern | undefined;
     // Not `flame`: the dock borrows the light.
     const at = new THREE.Vector3();
-    for (const lantern of this.lanterns) {
-      if (!lantern.light.castShadow || lantern.light.getWorldPosition(at).distanceTo(this.camera.position) > 7.5) continue;
+    for (const [i, lantern] of this.lanterns.entries()) {
+      if (!lantern.light.castShadow || !this.sight.sees(this.hung[i]!) || lantern.light.getWorldPosition(at).distanceTo(this.camera.position) > 7.5) continue;
       if (!next || lantern.shaded < next.shaded) next = lantern;
     }
     if (!next || time - next.shaded < 0.03) return;
@@ -634,7 +742,6 @@ export class View {
 
   private showHands(self: Player | null, sub: Sub, time: number, dt: number): void {
     if (this.hands && (!self || !alike(this.hands.guise, self.guise))) {
-      this.hands.group.removeFromParent();
       this.hands.dispose();
       this.hands = null;
     }
@@ -645,7 +752,7 @@ export class View {
     const home = this.abroad ? this.sea(sub).scene : this.sailing ? this.aloft.scene : this.scene;
     if (this.hands.group.parent !== home) home.add(this.hands.group);
     this.hands.group.visible = !this.still && !self.dead && !this.primping;
-    this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), this.doings, self.out ? -100 : waterAt(this.vessel, sub, self.x, self.y, self.z), time, dt);
+    this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), this.doings, self.out ? -100 : waterAt(this.vessel, sub, self.x, self.y, self.z), this.kick.droop, time, dt);
   }
 
   private adrift = 0;
@@ -659,13 +766,21 @@ export class View {
     else this.floor += (self.y - this.floor) * follow;
     const speed = self.grounded && !self.lock ? Math.hypot(self.vx, self.vz) : 0;
     this.bob += speed * dt * 4.2;
-    const sway = Math.min(speed / 3.3, 1);
+    const much = this.likes.sway;
+    const sway = Math.min(speed / 3.3, 1) * much;
     this.camera.position.set(self.x, this.floor + this.eye - Math.abs(Math.sin(this.bob)) * 0.022 * sway, self.z);
-    this.camera.rotation.set(look.pitch, look.yaw, Math.cos(this.bob) * 0.003 * sway + this.roll);
+    this.camera.rotation.set(look.pitch, look.yaw, Math.cos(this.bob) * 0.003 * sway + this.roll * much);
+    // What the body feels, which comes on top of where it looks.
+    const { nod, lean, dip, shove } = this.kick.eyes;
+    this.camera.rotation.x += nod * much;
+    this.camera.rotation.z += lean * much;
+    this.camera.position.x -= Math.sin(look.yaw) * shove * much;
+    this.camera.position.z -= Math.cos(look.yaw) * shove * much;
+    this.camera.position.y += dip * much;
     if (!self.out && !self.adrift) return;
     // Hung in the swell, never quite level.
     this.adrift += dt;
-    this.camera.position.y += Math.sin(this.adrift * 0.9) * 0.03;
-    this.camera.rotation.z += Math.sin(this.adrift * 0.63) * 0.022;
+    this.camera.position.y += Math.sin(this.adrift * 0.9) * 0.03 * much;
+    this.camera.rotation.z += Math.sin(this.adrift * 0.63) * 0.022 * much;
   }
 }

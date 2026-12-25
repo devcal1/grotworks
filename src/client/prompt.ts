@@ -1,3 +1,4 @@
+import { keys } from './keys.ts';
 import { drawing, loadOn, windAt, windFrom } from '../sim/sails.ts';
 import type { LooseKind } from '../sim/level.ts';
 import { ROOM_NAMES, vesselOf } from '../sim/levels.ts';
@@ -101,6 +102,11 @@ export class Prompt {
   private post = -1;
   private keysUntil = 0;
 
+  constructor() {
+    // Write everything again with the new names.
+    keys.onChange(() => { this.said = this.helpFor = '\0'; });
+  }
+
   /** Which keys do what at a post, on a ladder or in a suit, for a few seconds after taking it. What `news` there is comes before any of that. */
   advise(me: Player | null, sub: Sub | null, news: string, now: number): void {
     // Whoever has just taken hold of something needs its keys more than advice.
@@ -110,7 +116,7 @@ export class Prompt {
     const at = sub?.ship && post >= 0 ? vesselOf(sub).posts[post] : undefined;
     if (sub?.ship && at && (at.kind === 'sails' || at.gun !== undefined)) {
       const words = at.gun === undefined ? sailing(sub.ship) : aiming(sub.ship, at.gun);
-      if (words !== this.helpFor) this.help.innerHTML = this.helpFor = words;
+      if (words !== this.helpFor) this.help.innerHTML = keys.mark(this.helpFor = words);
       this.help.hidden = false;
       return;
     }
@@ -120,7 +126,7 @@ export class Prompt {
       this.helpFor = what;
       this.helpUntil = news ? Infinity : now + 12_000;
       if (news) this.help.textContent = news;
-      else this.help.innerHTML = HELP[what] ?? '';
+      else this.help.innerHTML = keys.mark(HELP[what] ?? '');
     }
     this.help.hidden = !what || now > this.helpUntil;
   }
@@ -247,7 +253,7 @@ export class Prompt {
       this.said = words;
       this.key.hidden = !use;
       this.box.hidden = !words;
-      this.words.textContent = words;
+      this.words.textContent = keys.say(words);
     }
     if (words) this.bar.style.width = `${Math.round(done * 100)}%`;
   }

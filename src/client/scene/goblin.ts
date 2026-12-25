@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { letGo } from './letgo.ts';
 import { type Player, SIGNS } from '../../sim/world.ts';
 import { WAIST } from '../../sim/diving.ts';
 import { bodyHeight, CLIMB_STEPS, eyeHeight, isSwimming, STEP } from '../../sim/movement.ts';
@@ -564,6 +565,7 @@ export class Goblin {
   }
 
   dispose(): void {
+    letGo(this.group);
     // Materials and props are shared by the whole crew.
     for (const mesh of this.outfits) mesh?.geometry.dispose();
     this.skeleton.dispose();

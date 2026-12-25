@@ -1,18 +1,6 @@
 import { BUTTON, SIGN_SHIFT } from '../sim/movement.ts';
+import { keys } from './keys.ts';
 
-const KEYS: Record<string, number> = {
-  KeyW: BUTTON.forward, ArrowUp: BUTTON.forward,
-  KeyS: BUTTON.back, ArrowDown: BUTTON.back,
-  KeyA: BUTTON.left, ArrowLeft: BUTTON.left,
-  KeyD: BUTTON.right, ArrowRight: BUTTON.right,
-  Space: BUTTON.jump,
-  // Not Ctrl: Ctrl+W would close the tab mid-dive.
-  KeyE: BUTTON.use,
-  KeyF: BUTTON.lamp,
-  KeyC: BUTTON.crouch, ShiftLeft: BUTTON.crouch, ShiftRight: BUTTON.crouch,
-};
-/** Gestures, in the order of SIGNS. */
-const SIGN_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
 /** At the usual speed. */
 const RADIANS_PER_PIXEL = 0.0022;
 
@@ -42,11 +30,11 @@ export class Controls {
       this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * turn));
     });
     addEventListener('keydown', (e) => {
-      if (this.captured && !e.repeat && SIGN_KEYS.includes(e.code)) this.sign = SIGN_KEYS.indexOf(e.code) + 1;
-      if (!this.captured || !(e.code in KEYS)) return;
+      if (!this.captured || !keys.action(e.code)) return;
       e.preventDefault();
+      if (!e.repeat) this.sign = keys.sign(e.code) || this.sign;
       this.held.add(e.code);
-      this.tapped |= KEYS[e.code]!;
+      this.tapped |= keys.button(e.code);
     });
     addEventListener('keyup', (e) => this.held.delete(e.code));
     // The click that captures the mouse is not a throw.
@@ -72,7 +60,7 @@ export class Controls {
   take(): number {
     let buttons = this.tapped | (this.sign << SIGN_SHIFT);
     this.tapped = this.sign = 0;
-    for (const code of this.held) buttons |= KEYS[code]!;
+    for (const code of this.held) buttons |= keys.button(code);
     return buttons;
   }
 }

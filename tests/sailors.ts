@@ -53,16 +53,22 @@ export class Sailors {
 
   private readonly storm: number | null;
 
+  /** What each of them presses next. */
+  think(): Map<number, { buttons: number; yaw: number; pitch: number }> {
+    const { world } = this;
+    // At anchor the storm is on them in a few minutes. On the course it keeps its own time.
+    const built = Math.max(0, Math.min(1, (world.tick * STEP - 60) / 240));
+    world.racing.weather = this.storm ?? (this.course ? null : built * built * (3 - 2 * built));
+    if (this.habit !== 'idle' && world.tick % 20 === 0) this.share();
+    return new Map([...world.players.values()].map((p) => [p.id, this.act(p)]));
+  }
+
   play(seconds: number): void {
     const { world } = this;
     for (let i = 0; i < seconds / STEP && !world.loss && !world.voyage.is.result; i++) {
-      // At anchor the storm is on them in a few minutes. On the course it keeps its own time.
-      const built = Math.max(0, Math.min(1, (world.tick * STEP - 60) / 240));
-      world.racing.weather = this.storm ?? (this.course ? null : built * built * (3 - 2 * built));
-      if (this.habit !== 'idle' && world.tick % 20 === 0) this.share();
       this.seq++;
       const adrift = [...world.players.values()].filter((p) => p.adrift);
-      for (const p of world.players.values()) world.queueInput(p.id, { seq: this.seq, ...this.act(p) });
+      for (const [id, act] of this.think()) world.queueInput(id, { seq: this.seq, ...act });
       world.step();
       this.saved += adrift.filter((p) => !p.adrift && !p.dead).length;
       this.overboard += [...world.players.values()].filter((p) => p.adrift && !adrift.includes(p)).length;

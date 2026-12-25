@@ -1,4 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { letGo } from './letgo.ts';
+import type { Level } from '../../sim/level.ts';
+import { carry } from './sight.ts';
 import {
   attribute, cameraProjectionMatrix, color, cos, float, fract, max, mix, modelScale, modelViewMatrix, positionGeometry, positionLocal, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -30,11 +33,14 @@ export class Leaks {
   private readonly open = new Map<number, Breach>();
   private readonly mended = new Map<number, THREE.Object3D>();
   private readonly assets: Assets;
+  private readonly level?: Pick<Level, 'rooms'>;
   private readonly painted: THREE.Material;
   private readonly spray = new THREE.Mesh(dropGeometry(), sprayMaterial());
   private readonly dribble = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 10).translate(0, -0.5, 0), dribbleMaterial());
 
-  constructor(assets: Assets, painted: THREE.Material) {
+  /** With a `level`, each is only drawn while its room is in sight. */
+  constructor(assets: Assets, painted: THREE.Material, level?: Pick<Level, 'rooms'>) {
+    this.level = level;
     this.assets = assets;
     this.painted = painted;
     // Drawn once out of sight at the start, so the first leak does not stutter while it is prepared.
@@ -51,18 +57,19 @@ export class Leaks {
       const planks = this.boardUp(patch);
       this.mended.set(patch.id, planks);
       this.group.add(planks);
+      if (this.level) carry(this.level, planks, patch, 0.6, 0.6);
     }
     const here = new Set(leaks.map((l) => l.id));
     for (const [id, breach] of this.open) {
       if (here.has(id)) continue;
-      this.group.remove(breach.group);
+      letGo(breach.group);
       this.open.delete(id);
     }
     if (this.mended.size > patches.length) {
       const known = new Set(patches.map((p) => p.id));
       for (const [id, planks] of this.mended) {
         if (known.has(id)) continue;
-        this.group.remove(planks);
+        letGo(planks);
         this.mended.delete(id);
       }
     }
@@ -72,6 +79,7 @@ export class Leaks {
         breach = new Breach(leak, this.boardUp(leak), this.assets, this.painted, this.spray, this.dribble);
         this.open.set(leak.id, breach);
         this.group.add(breach.group);
+        if (this.level) carry(this.level, breach.group, leak, 0.6, 0.6);
       }
       breach.update(leak, surface, dt);
     }

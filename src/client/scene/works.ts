@@ -190,8 +190,8 @@ export class Works {
     this.group.add(mesh(stands), desk, this.depth.group, this.scope.mesh, this.keel.group, this.noise.group, this.below.group, this.bottom.group, this.steam.group, ...this.compasses.map((c) => c.group));
   }
 
-  /** `eye` is where the camera is; the sonar is only drawn for someone near it. */
-  update(sub: Sub, eye: THREE.Vector3, time: number, dt: number): void {
+  /** `eye` is where the camera is; the sonar is only drawn for someone near it, and with its nest in sight. */
+  update(sub: Sub, eye: THREE.Vector3, sonar: boolean, time: number, dt: number): void {
     const c = sub.craft;
     this.arms.throttle.rotation.z = -c.throttle * 0.75;
     // Pulled back to rise, by somebody facing aft.
@@ -216,9 +216,9 @@ export class Works {
       const [tint, bright] = p.on ? (wet ? ['#35ff6a', 2.2] : ['#ff2a18', 1.6 + Math.sin(time * 14)]) : p.left > 1 ? ['#ffa320', 0.9 + Math.sin(time * 3) * 0.5] : ['#241c18', 1];
       lamp.value.set(tint as string).multiplyScalar(bright as number);
     }
-    const near = this.scope.mesh.position.distanceTo(eye) < 11;
+    const near = sonar && this.scope.mesh.position.distanceTo(eye) < 11;
     if (near) this.scope.update(c, time);
-    this.chart.update(sub, time, near);
+    this.chart.update(sub);
   }
 }
 

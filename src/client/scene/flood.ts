@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { roomLayer } from './sight.ts';
 import {
   cameraFar, cameraNear, cameraPosition, color, exp, float, floor, Fn, fract, length, max, mix, perspectiveDepthToViewZ,
   positionView, positionWorld, screenUV, sin, smoothstep, texture, uniform, uv, vec2, vec3, viewportDepthTexture, viewportSharedTexture,
@@ -70,6 +71,7 @@ export class Flood {
       mesh.userData.lamps = lamps[i];
       mesh.userData.runs = STILL.map((v) => v.clone());
       mesh.userData.between = new THREE.Vector2(room.floor + 0.006, room.ceiling);
+      mesh.layers.set(roomLayer(i));
       return mesh;
     });
     this.plugs = level.openings.map((o) => {

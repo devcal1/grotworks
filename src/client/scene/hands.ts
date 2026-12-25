@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { letGo } from './letgo.ts';
 import type { Guise } from '../../sim/guise.ts';
 import type { Player } from '../../sim/world.ts';
 import { Animator, skeletonOf } from './animator.ts';
@@ -60,6 +61,9 @@ export class Hands {
   private air = 0;
   private ladder = 0;
   private sway = { yaw: 0, pitch: 0 };
+  /** 1 with nothing in hand, and how far they trail a sideways step. */
+  private loose = 1;
+  private drift = 0;
   private last: { yaw: number; pitch: number } | null = null;
 
   /** Sleeves, and the sleeves of a suit. */
@@ -103,7 +107,7 @@ export class Hands {
     this.inner.add(this.spear);
   }
 
-  update(self: Player, camera: THREE.Camera, mood: Mood, doings: Doings, surface: number, time: number, dt: number): void {
+  update(self: Player, camera: THREE.Camera, mood: Mood, doings: Doings, surface: number, droop: number, time: number, dt: number): void {
     const { rig } = this;
     for (const [i, mesh] of this.sleeves.entries()) mesh.visible = (self.suit >= 0) === (i === 1);
     const speed = self.grounded ? Math.hypot(self.vx, self.vz) : 0;
@@ -163,7 +167,12 @@ export class Hands {
       this.sway.pitch = ease(this.sway.pitch, THREE.MathUtils.clamp(-(pitch - this.last.pitch) / dt * 0.02, -0.1, 0.1), 9, dt);
     }
     this.last = { yaw, pitch };
-    this.inner.rotation.set(this.sway.pitch, this.sway.yaw, 0);
+    // They drop with a landing or a load, unless they have hold of something, and swing out a little on the run.
+    this.loose = ease(this.loose, act ? 0 : 1, 10, dt);
+    const across = Math.cos(yaw) * self.vx - Math.sin(yaw) * self.vz;
+    this.drift = ease(this.drift, THREE.MathUtils.clamp(-across * 0.006, -0.03, 0.03), 7, dt);
+    this.inner.position.set(this.drift * this.loose, droop * this.loose, 0);
+    this.inner.rotation.set(this.sway.pitch, this.sway.yaw, this.drift * -1.5 * this.loose);
     this.group.position.copy(camera.position);
     this.group.quaternion.copy(camera.quaternion);
     this.group.updateWorldMatrix(true, false);
@@ -213,6 +222,7 @@ export class Hands {
   }
 
   dispose(): void {
+    letGo(this.group);
     for (const mesh of this.sleeves) {
       mesh.geometry.dispose();
       mesh.skeleton.dispose();

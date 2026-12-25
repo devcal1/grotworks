@@ -12,6 +12,7 @@ import { Fate } from './fate.ts';
 import { Guide } from './guide.ts';
 import { BreathMeter } from './breath.ts';
 import { Controls } from './input.ts';
+import { keys, KeysPage, startKeys } from './keys.ts';
 import { Mirror } from './mirror.ts';
 import { Prompt } from './prompt.ts';
 import { Menu } from './menu.ts';
@@ -72,13 +73,19 @@ const session = new Session({
 });
 const controls = new Controls(canvas, (captured) => menu.setPlaying(captured));
 const sound = new Sound();
-const settings = new Settings(({ music, sounds, mouse }) => {
+/** How the player likes to see things, for the view to follow. */
+const sight = { wide: 75, sway: 1 };
+const settings = new Settings(({ music, sounds, voices, mouse, view, sway }) => {
   sound.tunes = music / 100;
   sound.effects = sounds / 100;
+  sound.voices = voices / 100;
   controls.speed = mouse / 100;
+  Object.assign(sight, { wide: view, sway: sway / 100 });
 });
+startKeys();
+new KeysPage();
 addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM' && !e.repeat && controls.captured) settings.toggleMusic();
+  if (keys.action(e.code) === 'music' && !e.repeat && controls.captured) settings.toggleMusic();
 });
 /** The player's name, kept for next time. */
 const nameBox = document.getElementById('name') as HTMLInputElement;
@@ -126,7 +133,9 @@ const menu: Menu = new Menu({
 });
 
 async function run(): Promise<void> {
-  const view = await View.create(canvas, SUB, query.has('webgl'));
+  const view = await View.create(canvas, SUB, query.has('webgl'), (part) => menu.setLoading(part));
+  view.likes = sight;
+  menu.setLoading(null);
   console.info(`Drawing with ${view.backend}`);
   rehearse();
 
@@ -214,7 +223,7 @@ async function run(): Promise<void> {
     prompt.show(target, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     const going = latest?.trip.going;
     const called = latest ? calls.say(latest, now, !!me?.out || !!scene?.others.some((p) => p.out && !p.dead)) : '';
-    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || guide.say(latest, me, scene?.others ?? [], now);
+    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || keys.say(guide.say(latest, me, scene?.others ?? [], now));
     prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, mirror.open && !going ? '' : news, now);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
@@ -222,6 +231,9 @@ async function run(): Promise<void> {
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view, elapsed / 1000);
     frames++;
   });
+
+  // Begun once there is a picture to look at. Going somewhere before it is done only means a stall.
+  view.warmRest().then(() => performance.mark('all ready'), (error) => console.error(error));
 
   // Lets the screenshot script look around and measure. Not used by the game.
   if (query.has('debug')) Object.assign(window, { grotworks: { session, controls, view, sound, mirror, frames: () => frames } });

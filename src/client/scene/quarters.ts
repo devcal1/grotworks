@@ -5,6 +5,7 @@ import type { Assets } from './assets.ts';
 import { CRANK, crankAt, setBack } from './acts.ts';
 import { ease } from './goblin.ts';
 import { paintedMaterial } from './painted.ts';
+import { roomLayer } from './sight.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 /** Every room but the helm, as built by art/cabin.py, with the parts of them that glow, and the ladders and hatches between. */
@@ -20,9 +21,6 @@ const fed = uniform(1);
 
 export const setGlowTime = (now: number, flames: number) => { time.value = now; fed.value = flames; };
 
-/** Each room's timbers are in a layer of their own, so that a lantern redraws shadows only of the room it hangs in. */
-export const roomLayer = (room: number) => room + 1;
-
 /** `lit` is every light in the room, for what is not baked, and `live` the ones left out of the bake. */
 export function buildQuarters(level: Level, index: number, assets: Assets, live: THREE.Light[], lit: THREE.Light[], day?: THREE.Node<'vec3'>): THREE.Group {
   const room = level.rooms[index]!;
@@ -30,7 +28,6 @@ export function buildQuarters(level: Level, index: number, assets: Assets, live:
   const group = new THREE.Group();
   const shell = new THREE.Mesh(made.shell, paintedMaterial(assets, { baked: { live, light: made.light, fire: made.fire, day: day && made.day && { map: made.day, level: day } } }));
   shell.castShadow = shell.receiveShadow = true;
-  shell.layers.set(roomLayer(index));
   group.add(shell);
   if (made.glow) group.add(new THREE.Mesh(made.glow, glowMaterial()));
   if (made.pane && day) {
@@ -52,6 +49,7 @@ export function buildQuarters(level: Level, index: number, assets: Assets, live:
     group.add(new THREE.Mesh(t.geometry(), paintedMaterial(assets, { only: lit })));
   }
   if (room.name === 'engine') group.add(...fires(level));
+  group.traverse((o) => { if (o instanceof THREE.Mesh) o.layers.set(roomLayer(index)); });
   return group;
 }
 
@@ -217,6 +215,11 @@ export class HatchDoor {
     const middle = at(this.wide / 2, (this.hatch.y1 - this.hatch.y0) / 2, 0).applyMatrix4(this.leaf.matrixWorld);
     if (out.dot(from.clone().sub(middle)) < 0) out.negate();
     return { at: middle.addScaledVector(out, 0.2), out };
+  }
+
+  /** Is there any seeing past it? */
+  get ajar(): boolean {
+    return this.swing === null || this.swing > 0.01;
   }
 
   /** `heave` is how far through opening or shutting it somebody is. */

@@ -118,10 +118,18 @@ input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
 #home-awards b { display: block; color: #ffb45e; font-size: 1.3rem; }
 @keyframes arrive { from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #home li { animation-duration: 0.01s; } }
+#loading { display: flex; align-items: center; gap: 0.9rem; margin: 0; font-size: 1.1rem; }
+#loaded { width: 14rem; height: 0.7rem; accent-color: #e08a45; }
 #options { align-self: flex-start; }
-#settings { gap: 1.1rem; }
-#settings h2 { margin: 0; font-size: 2rem; color: #ffb45e; }
+#settings, #keys { gap: 1.1rem; }
+#settings h2, #keys h2 { margin: 0; font-size: 2rem; color: #ffb45e; }
 #settings label { display: grid; grid-template-columns: 8rem minmax(8rem, 16rem) 3.5rem; align-items: center; gap: 1rem; font-size: 1.2rem; }
 #settings input { width: auto; margin: 0; padding: 0; accent-color: #e08a45; }
+#keys-list { display: grid; grid-template-columns: repeat(2, max-content); gap: 0.5rem 2.5rem; }
+#keys-list label { display: grid; grid-template-columns: 11.5rem 6rem; align-items: center; font-size: 1.1rem; }
+#keys-list button { padding: 0.25rem 0.6rem; }
+#keys-list .waiting { border-color: #ffcf7d; background: #a44e1f; }
+#keys-hint { margin: 0; min-height: 1.5rem; color: #ffcf7d; }
+@media (max-width: 48rem) { #keys-list { grid-template-columns: max-content; } }
 #settings output { color: #ffcf7d; font-variant-numeric: tabular-nums; }
-#settings div { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.4rem; }
+#settings div, #keys-hint + div { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.4rem; }

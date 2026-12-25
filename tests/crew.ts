@@ -61,14 +61,19 @@ export class Crew {
     return !!this.world.loss || this.world.craft.through;
   }
 
+  /** What each of them presses next. */
+  think(): Map<number, { buttons: number; yaw: number; pitch: number }> {
+    const { players, tick } = this.world;
+    // People take a moment to notice things.
+    if (this.habit !== 'idle' && tick % 20 === 0) this.share();
+    return new Map([...players.values()].map((p) => [p.id, this.act(p)]));
+  }
+
   /** Play until the crew is lost, or through, or the time is up. */
   play(seconds: number): void {
     for (let i = 0; i < seconds / STEP && !this.finished; i++) {
-      const { players, tick } = this.world;
-      // People take a moment to notice things.
-      if (this.habit !== 'idle' && tick % 20 === 0) this.share();
       this.seq++;
-      for (const p of players.values()) this.world.queueInput(p.id, { seq: this.seq, ...this.act(p) });
+      for (const [id, act] of this.think()) this.world.queueInput(id, { seq: this.seq, ...act });
       const { act: was, mood } = this.world.hunter;
       this.world.step();
       if (mood === 'away' && this.world.hunter.mood !== 'away') this.visits++;

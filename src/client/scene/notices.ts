@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { BLOCK, MOUTH } from '../../sim/diving.ts';
 import { type SubLevel, LOW, POT, TOP } from '../../sim/level.ts';
 import { TUNING } from '../../tuning.ts';
+import { keys } from '../keys.ts';
 import { Sign } from './signs.ts';
 import { IRON, Timber } from './timber.ts';
 
@@ -126,7 +127,13 @@ function board(n: Notice, painted: THREE.Material, lit?: THREE.Light[]): THREE.G
   const { wide = 0.48, high = 0.34, post = 0 } = n;
   const group = new THREE.Group();
   const sign = new Sign(wide, high, lit, 900);
-  sign.write('once', (g, w, h) => paint(g, w, h, n));
+  const write = () => {
+    const lines = n.lines.map((l): Line => (typeof l === 'string' ? l : [keys.cap(l[0]), l[1]]));
+    sign.write(JSON.stringify(lines), (g, w, h) => paint(g, w, h, { ...n, lines }));
+  };
+  write();
+  // They say whichever keys the player has chosen.
+  keys.onChange(write);
   const t = new Timber(700 + n.title.length * 13 + Math.round(Math.abs(n.x * 7 + n.z * 11)));
   t.block([-wide / 2 - 0.02, -high / 2 - 0.02, -0.035], [wide / 2 + 0.02, high / 2 + 0.02, -0.004], '#6b5642');
   if (post) t.block([-0.02, post > 0 ? -high / 2 - post : high / 2, -0.05], [0.02, post > 0 ? -high / 2 : high / 2 - post, -0.02], '#33323a', IRON);

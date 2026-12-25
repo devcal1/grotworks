@@ -84,6 +84,8 @@ export class Aloft {
   private readonly battery: Battery;
   private readonly sun = new THREE.DirectionalLight('#ffd9b0', 2.6);
   private readonly pipeline: THREE.RenderPipeline;
+  /** The drawing of the scene, before anything is done to the picture. */
+  readonly look: THREE.PassNode;
 
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, assets: Assets, painted: THREE.Material) {
     // Rain blackens whatever of her faces the sky.
@@ -142,7 +144,8 @@ export class Aloft {
     this.scene.add(this.world);
 
     this.pipeline = new THREE.RenderPipeline(renderer);
-    const picture = pass(this.scene, camera).getTextureNode();
+    this.look = pass(this.scene, camera);
+    const picture = this.look.getTextureNode();
     this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.3, 0.7, 1)).rgb));
   }
 
@@ -176,7 +179,7 @@ export class Aloft {
     this.pegs.update(sub.suits, crew);
     this.rigging.update(at, time, dt);
     this.battery.update(at, this.out, time, dt);
-    this.chart.update(at, time, eye.x < -5.3 && eye.y < DECKS.wheel);
+    this.chart.update(at);
     this.spares.update(sub, crew, time, dt);
     this.crank.rotation.z = sub.cranks[0]! * Math.PI * 2;
     this.afloat.update(sub.loose, crew, self, camera, (x, y, z) => {

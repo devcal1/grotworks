@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { letGo } from './letgo.ts';
 import type { Box } from '../../sim/boxes.ts';
 import { LOOT } from '../../sim/salvage.ts';
 import type { Sub } from '../../sim/world.ts';
@@ -39,7 +40,7 @@ export class Pile {
     const { pen } = this;
     const kinds = LOOT[trip.mission];
     for (const [i, p] of this.pieces) if (!trip.stowed.includes(i)) {
-      this.group.remove(p.mesh);
+      letGo(p.mesh);
       this.pieces.delete(i);
     }
     const lying: { x: number; z: number; r: number; top: number }[] = [];

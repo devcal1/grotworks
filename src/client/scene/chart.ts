@@ -3,6 +3,7 @@ import { texture, vec3 } from 'three/tsl';
 import { BELL, landAt, MARKS, RIFTS, START } from '../../sim/seafloor.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
+import { Pointer } from './pointer.ts';
 
 const [WIDE, HIGH] = [1024, 512];
 /** What of the world is on the sheet, in metres. */
@@ -12,6 +13,8 @@ const NORTH = -130;
 const across = (x: number) => (x - EAST.from) * SCALE;
 const down = (z: number) => (z - NORTH) * SCALE;
 const INK = '#2b1a10';
+/** The little lamp over it. */
+const LAMP = [0.34, 0.27, 0.17] as const;
 
 /**
  * The sonar operator's chart: an old survey of the sea floor, roughly right, which every ping inks in
@@ -20,12 +23,11 @@ const INK = '#2b1a10';
 export class Chart {
   readonly mesh: THREE.Mesh;
   static readonly size = [1.3, 0.65] as const;
-  private readonly canvas = sheet();
   private readonly survey = sheet();
-  /** What this dive's pings and its own track have added. */
-  private readonly inked = sheet();
+  /** The survey, with what this dive's pings and its own track have added. */
+  private readonly canvas = sheet();
   private readonly map: THREE.CanvasTexture;
-  private next = 0;
+  private readonly arrow = new Pointer(...Chart.size, WIDE, '#c2391c', LAMP);
   private dive = 0;
   private ping = 0;
   private was: { x: number; z: number } | null = null;
@@ -38,20 +40,25 @@ export class Chart {
     this.map.anisotropy = 8;
     const paper = new THREE.MeshStandardNodeMaterial({ map: this.map, roughness: 0.9 });
     // Lit by a little lamp of its own, or it could not be read down here.
-    paper.emissiveNode = texture(this.map).rgb.mul(vec3(0.34, 0.27, 0.17));
+    paper.emissiveNode = texture(this.map).rgb.mul(vec3(...LAMP));
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(...Chart.size), paper);
     this.mesh.receiveShadow = true;
+    this.mesh.add(this.arrow.group);
   }
 
-  /** Remembers wherever the sub goes; only redraws the sheet if it is `seen`. */
-  update({ craft: c, dive }: Sub, time: number, seen: boolean): void {
-    const ink = pen(this.inked);
+  /** Only what is new is drawn, as doing the whole sheet again takes long enough to be felt. */
+  update({ craft: c, dive }: Sub): void {
+    this.arrow.put(across(c.x) / WIDE, down(c.z) / HIGH, c.heading);
+    const ink = pen(this.canvas);
+    let fresh = false;
     if (dive !== this.dive) {
-      ink.clearRect(0, 0, WIDE, HIGH);
+      ink.drawImage(this.survey, 0, 0);
+      fresh = true;
       Object.assign(this, { dive, ping: 0, was: null });
     }
     if (!this.was || Math.hypot(c.x - this.was.x, c.z - this.was.z) > 7) {
       this.was = { x: c.x, z: c.z };
+      fresh = true;
       ink.fillStyle = '#8f2f1c';
       dot(ink, across(c.x), down(c.z), 2.2);
     }
@@ -59,6 +66,7 @@ export class Chart {
     // Once the last echo is home.
     if (ping && ping.id !== this.ping && ping.age > TUNING.sonar.range / TUNING.sonar.speed) {
       this.ping = ping.id;
+      fresh = true;
       for (const [i, echo] of ping.echoes.entries()) {
         if (!echo) continue;
         const way = ping.heading + (i / ping.echoes.length) * Math.PI * 2;
@@ -75,24 +83,7 @@ export class Chart {
         }
       }
     }
-    if (!seen || (time < this.next && this.next - time < 1)) return;
-    this.next = time + 1 / 8;
-    const p = pen(this.canvas);
-    p.drawImage(this.survey, 0, 0);
-    p.drawImage(this.inked, 0, 0);
-    p.save();
-    p.translate(across(c.x), down(c.z));
-    p.rotate(c.heading);
-    p.fillStyle = '#c2391c';
-    p.strokeStyle = '#fff1cf';
-    p.lineWidth = 3;
-    p.beginPath();
-    p.moveTo(22, 0); p.lineTo(-14, -12); p.lineTo(-7, 0); p.lineTo(-14, 12);
-    p.closePath();
-    p.stroke();
-    p.fill();
-    p.restore();
-    this.map.needsUpdate = true;
+    if (fresh) this.map.needsUpdate = true;
   }
 }
 

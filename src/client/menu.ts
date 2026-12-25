@@ -22,15 +22,17 @@ export interface MenuActions {
 export class Menu {
   private status: Status = 'idle';
   private playing = false;
-  /** Showing the settings in place of everything else. */
-  private setting = false;
+  /** Showing the settings, or the keys, in place of everything else. */
+  private setting: 'settings' | 'keys' | null = null;
 
   constructor(actions: MenuActions) {
     $('start').onclick = actions.start;
     $('play').onclick = actions.play;
     $('leave').onclick = actions.leave;
-    $('options').onclick = () => this.settings(true);
-    $('settings-back').onclick = () => this.settings(false);
+    $('options').onclick = () => this.settings('settings', 'settings-back');
+    $('settings-back').onclick = () => this.settings(null, 'options');
+    $('keys-open').onclick = () => this.settings('keys', 'keys-back');
+    $('keys-back').onclick = () => this.settings('settings', 'keys-open');
     $('join').onsubmit = (e) => {
       e.preventDefault();
       const code = $<HTMLInputElement>('code').value.trim();
@@ -61,32 +63,40 @@ export class Menu {
     this.draw();
   }
 
-  private settings(on: boolean): void {
+  private settings(on: Menu['setting'], focus: string): void {
     this.setting = on;
     this.draw();
     // Whoever uses the keyboard carries on from where they were.
-    $(on ? 'settings-back' : 'options').focus();
+    $(focus).focus();
+  }
+
+  /** How much of the game has come, 0 to 1, or null once it is ready to play. */
+  setLoading(part: number | null): void {
+    $('loading').hidden = part === null;
+    if (part !== null) $<HTMLProgressElement>('loaded').value = part;
+    $<HTMLButtonElement>('play').disabled = part !== null;
   }
 
   setPlaying(playing: boolean): void {
     this.playing = playing;
-    if (playing) this.setting = false;
+    if (playing) this.setting = null;
     this.draw();
   }
 
   fail(text: string): void {
     $('message').textContent = text;
-    $('lobby').hidden = $('aboard').hidden = $('who').hidden = $('options').hidden = $('settings').hidden = true;
+    $('lobby').hidden = $('aboard').hidden = $('who').hidden = $('options').hidden = $('settings').hidden = $('keys').hidden = $('loading').hidden = true;
   }
 
   private draw(): void {
     const aboard = this.status === 'playing' || this.status === 'reconnecting';
     $('menu').hidden = this.playing && aboard;
     $('dot').hidden = !(this.playing && aboard);
-    $('lobby').hidden = aboard || this.setting;
-    $('aboard').hidden = !aboard || this.setting;
-    $('who').hidden = $('options').hidden = this.setting;
-    $('settings').hidden = !this.setting;
+    $('lobby').hidden = aboard || !!this.setting;
+    $('aboard').hidden = !aboard || !!this.setting;
+    $('who').hidden = $('options').hidden = !!this.setting;
+    $('settings').hidden = this.setting !== 'settings';
+    $('keys').hidden = this.setting !== 'keys';
     $<HTMLButtonElement>('start').disabled = this.status === 'connecting';
     $('notice').hidden = this.status !== 'reconnecting';
     $('notice').textContent = 'Connection lost. Getting you back…';

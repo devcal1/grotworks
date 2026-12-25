@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 14 of `PLAN.md` are built, with the first half of 15, the sounds, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 15 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -17,6 +17,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run listen` | Records 34 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
+| `npm run soak` | A simulated dive by a crew of four, seen through one goblin's eyes in a real Chrome window, sampled in about a minute: frame rate, slow pictures, memory and browser errors. `-- --whole` plays all of it in real time. `--race`, `--webgl`, `--load`, `--profile` for where the time goes, `--memory` for what is never let go. With `--whole --profile --looks=1` it says what each stutter was spent on; the top of the script lists the rest |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
 Add to the address: `lag=80&jitter=40` for a pretend slow connection (milliseconds each way),
@@ -66,7 +67,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   A diver with one of the two harpoons from the lock stabs it three times (click or E). Sharks circle meanwhile, stop, stare with red eyes, and charge.
 - She sounds like a ship: wind, a howl in the rigging, rain, the hull slapping down, timbers, a flapping sail, gusts, thunder that comes after its lightning, great waves heard coming, gulls, buoy bells, and gnomes laughing or complaining. Below deck all of it is dulled.
 - On the ship the band plays a shanty of its own. In a calm it is a squeezebox, a whistle and stamping feet; with the storm it speeds up and the fiddle, voices, kick drum and squelch pile in. Trouble aboard does the same.
-- Painted boards beside everything that is used say which keys do what.
+- Painted boards beside everything that is used say which keys do what, by the names of the player's own keys.
 - Each pump has a flow dial and a lamp: green lifts water, red sucks air, and slow amber means there is water to pump. It sounds different
   too, and the prompt says how many tonnes are left.
 - The red lever in the hold drops most of the haul and shoots the sub to the surface.
@@ -134,7 +135,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Bubbles on the screen count down held breath.
 - Music, made in the browser. 80s funk while all is well, turning to techno as things go wrong, from 106 to 160 beats a minute.
   After a minute or more of calm at sea the band rests for half a minute or so and only soft ambience is left. While the hunter is about, two low notes
-  creep closer together as it nears; once it hunts, a boss theme. M switches it off. Settings, in the menu, has sliders for music, sounds and mouse speed, kept by the browser.
+  creep closer together as it nears; once it hunts, a boss theme. M switches it off. 
+- Settings, in the menu, has sliders for music, sounds, goblin voices, mouse speed, field of view (60 to 95 degrees) and camera sway, and a page of keys. Click a key's button and press another; taking one in use swaps the two.
+  Every hint, board and page then shows the new keys, by what is printed on that country's keyboard. The browser keeps it all. Camera sway starts at 20% for anyone whose computer asks for less movement.
+- Actions have weight. The view dips on landing, jars at each hammer blow, and is shoved by throws, hatches, stabs, cranks, rungs and nearby leaks bursting; the hands drop under a load.
+  Hammers strike sparks, splinters fly from a new leak, coal throws embers, landings and thrown things raise dust or splashes, and a hard knock shakes dust from the ceilings. The sound of a hammer comes as it is seen to land.
 - 14 seconds under water drowns a goblin; an empty tank chokes everyone in 22. The dead float or lie
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
@@ -150,9 +155,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   hold, wet lock, larder and crew loft. Outside, the sub has painted planks, a toothed bow, a shed for a tower, a mast with bunting, and lamps.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   cross to the wreck using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer, uncapped, about 75 to 165 fps aboard (the hold is slowest) and 150 to 260 outside, 180 to 200 at the wreck and in the trench; aboard the ship, about 100 to 170. A first visit downloads about 58 MB, some 19 of them the two sailing ships, and later ones almost
-  nothing; loading takes 3 to 4 seconds here besides the download.
-  Everything is drawn once while loading, so no place stalls the first time it is seen.
+- On this computer, uncapped, a full simulated dive with a crew of four took 15.7 minutes in real time without a browser error: 144 fps on average, 103 in the slowest minute, 99.5% of pictures within 17 ms and the worst 59. Memory stayed nearly level, from 387 to 398 MB.
+  Aboard the racing ship it is about 100 to 170. A first visit downloads about 58 MB, some 19 of them the two sailing ships, and later ones almost nothing.
+- A bar shows how loading is going. Besides the download, the dock and sub are drawn after about 8 seconds here, and the sea, ship and shallows get ready over the next 3 while the game runs, so that no place stalls the first time it is seen.
 
 ## How it fits together
 
@@ -231,6 +236,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `npm run build` also leaves `.br` and `.gz` copies of files, which the server sends. Browsers keep files and ask if they are current.
 - Models store positions as 16-bit steps: `art/grot/pack.py` packs them and `assets.ts` unpacks them.
 - A canvas that is redrawn during play needs `willReadFrequently`, or sending it to the graphics card stalls the game.
+  Even then, painting a big one again takes over 10 ms. So the charts only have new ink added, and their arrows are little pieces lying on them (`pointer.ts`).
 - With instanced meshes, a `positionNode` must start from `positionLocal`, or every copy lands on one spot.
 - `gear.ts` is suits and hand lanterns, `pot.ts` the pot. `breathing.ts` times breaths for both bubbles and sound.
 - `works.ts` draws levers, dials, compasses, flywheel and the sonar's glass, and `chart.ts` the chart. `motion.ts` is how the lean looks.
@@ -240,6 +246,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   All goblin files must have the same bones in the same order: after a change to `rig.py`, rebuild them all, with `goblin-moves`. `face.ts` moves brows, jaw and lips after the clips.
 - `acts.ts` says what each goblin's hands are on, from `Player.at`, `post` and `ladder` and the same numbers that turn the machines; if a wheel or crank is moved or resized, change it there too. `reach.ts` then bends the arms to it, over whatever movement `goblin.ts` or `hands.ts` has laid.
   First-person hands are drawn nearer or further along the line of sight until an arm can reach, which looks the same. `Player.sign` and `signing` are the gesture and the steps left of it.
+- `beats.ts` compares each frame with the last and lists what has just happened: blows, landings, throws, hatches, leaks, knocks. `kick.ts` moves the camera by that list, `grit.ts` throws dust and sparks, and `audio.ts` makes the hammer and loose-thing sounds.
+  Something new that should be felt goes in `beats.ts` first.
+- `keys.ts` is the only place that knows a key. The game's own words still say E, F, W and so on: pass them through `keys.say` (prose, where only E and F count) or `keys.mark` (`<kbd>`), and give static page elements a `<kbd>` or `data-keys`.
+- `sight.ts` works out which rooms can be seen through open hatches, ladder holes and gratings, and the sub draws only those. Whatever is put in the sub should be given its rooms' layers, with `settle` if it stays put and `carry` if it moves; without either it is drawn from everywhere.
+- Take things out of a scene with `letGo` (`letgo.ts`). three.js keeps every mesh it has drawn, geometry and all, until told otherwise.
 - `names.ts` puts names over heads, as page text over the picture. `cleanName` in `protocol.ts` is what the server lets through.
 - `music.ts` is the band. `moodOf()` says how things stand, and `Leader` picks the tune on each beat. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
@@ -254,7 +265,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest, and the simulated ones often leave the wreck with nothing.
 - Whoever boards the ship early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
-- Nobody has listened to the sounds or the music. Only their level, pitch, tempo and freedom from errors were checked. `npm run listen` leaves files to play.
+- Only the sub leaves out rooms that cannot be seen. The ship is drawn whole.
+- Nobody has played with the new camera movement, nor listened to the sounds or the music. Only their level, pitch, tempo and freedom from errors were checked. `npm run listen` leaves files to play.
 - Divers do not see the sub lean from outside.
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
 - The hunter in the portholes is a flat outline worked out in the shader, not the model, so it only looks right from the side. If its pose or shape changes, change both.
@@ -276,9 +288,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-The second half of stage 15 in `PLAN.md`: weight on every action, settings for keys, field of view and camera sway, then loading time, frame rate and long sessions. The stage ends with a full four-player simulated dive at 60 fps without errors.
+Stage 16 in `PLAN.md`, Online, most of which is done. What is left is the final name, which is Todd's to choose. After it comes Part D.
 
-The race, the new goblins, the finished deep and the new sounds are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings and the feel are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

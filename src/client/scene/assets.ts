@@ -75,16 +75,26 @@ async function model(name: string): Promise<GLTF> {
 function unpack(g: THREE.BufferGeometry): void {
   const { low, size } = g.userData as { low: [number, number, number]; size: number };
   const packed = g.getAttribute('position');
+  // Straight out of the file's own numbers. Asking for them one at a time took a third of a second in all.
+  const [from, stride, first] = packed instanceof THREE.InterleavedBufferAttribute ? [packed.data.array, packed.data.stride, packed.offset] : [packed.array, packed.itemSize, 0];
   const position = new Float32Array(packed.count * 3);
   const step = size / 65535;
-  for (let i = 0; i < packed.count; i++) {
-    position[i * 3] = low[0] + packed.getX(i) * step;
-    position[i * 3 + 1] = low[1] + packed.getY(i) * step;
-    position[i * 3 + 2] = low[2] + packed.getZ(i) * step;
+  const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (let k = 0; k < 3; k++) {
+    let [least, most] = [Infinity, -Infinity];
+    for (let i = 0, a = first + k, b = k; i < packed.count; i++, a += stride, b += 3) {
+      const v = position[b] = low[k]! + from[a]! * step;
+      if (v < least) least = v;
+      if (v > most) most = v;
+    }
+    [min[k], max[k]] = [least, most];
   }
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
+  const box = g.boundingBox = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+  const middle = box.getCenter(new THREE.Vector3());
+  let far = 0;
+  for (let b = 0; b < position.length; b += 3) far = Math.max(far, (position[b]! - middle.x) ** 2 + (position[b + 1]! - middle.y) ** 2 + (position[b + 2]! - middle.z) ** 2);
+  g.boundingSphere = new THREE.Sphere(middle, Math.sqrt(far));
 }
 
 async function geometries(name: string): Promise<Map<string, THREE.BufferGeometry>> {
@@ -111,7 +121,10 @@ async function picture(name: string, set: (t: THREE.Texture) => void): Promise<T
   return texture;
 }
 
-export async function loadAssets(): Promise<Assets> {
+/** Tells `onProgress` how much has come, 0 to 1. */
+export async function loadAssets(onProgress: (part: number) => void): Promise<Assets> {
+  // Every file is asked for at once, so the count of them is right from the first to arrive.
+  THREE.DefaultLoadingManager.onProgress = (_, done, all) => onProgress(done / all);
   const brush = (t: THREE.Texture) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;

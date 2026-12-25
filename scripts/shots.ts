@@ -11,7 +11,6 @@ import { laid } from '../src/sim/loose.ts';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import puppeteer from 'puppeteer-core';
 import { jellies } from '../src/client/scene/drifters.ts';
 import { Session } from '../src/client/session.ts';
 import { startServer } from '../src/server/server.ts';
@@ -31,6 +30,7 @@ import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
 import { DECKS, LADDER, NEST, SHIP } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
+import { openChrome } from './chrome.ts';
 import { volumeAt } from '../src/sim/water.ts';
 import { heldAt, type Trip } from '../src/sim/voyage.ts';
 import { CLASSIC, type Guise } from '../src/sim/guise.ts';
@@ -583,23 +583,7 @@ const out = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 's
 mkdirSync(out, { recursive: true });
 
 const server = await startServer({ port: 0, dev: true, docked: false });
-const chrome = await puppeteer.launch({
-  executablePath: process.env.CHROME ?? '/usr/bin/google-chrome-stable',
-  headless: false,
-  defaultViewport: null,
-  timeout: 15_000,
-  args: [
-    // Under Wayland, Chrome started this way hangs before it can be controlled.
-    '--ozone-platform=x11', '--password-store=basic',
-    // Without this, Linux Chrome under X11 offers no WebGPU.
-    '--enable-features=Vulkan',
-    // The desktop holds covered windows to one frame a second; this also shows the true speed.
-    '--disable-gpu-vsync', '--disable-frame-rate-limit',
-    '--mute-audio', '--autoplay-policy=no-user-gesture-required',
-    '--window-size=1600,1000', '--no-first-run', '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion',
-  ],
-});
+const chrome = await openChrome();
 const timers: NodeJS.Timeout[] = [];
 const bots: Session[] = [];
 try {

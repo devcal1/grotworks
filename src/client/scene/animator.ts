@@ -22,6 +22,7 @@ const placed = new THREE.Vector3();
  */
 export class Animator {
   readonly bones = new Map<string, THREE.Bone>();
+  private readonly clips: Map<string, THREE.AnimationClip>;
   private readonly moves = new Map<string, Move>();
   private readonly rest: { bone: THREE.Bone; turn: THREE.Quaternion; at: THREE.Vector3 }[] = [];
 
@@ -31,18 +32,25 @@ export class Animator {
       this.bones.set(o.name, o);
       this.rest.push({ bone: o, turn: o.quaternion.clone(), at: o.position.clone() });
     });
-    for (const [name, clip] of clips) {
-      const tracks: Track[] = [];
-      for (const track of clip.tracks) {
-        const [bone, property] = track.name.split('.') as [string, string];
-        const target = this.bones.get(bone);
-        if (!target) continue;
-        // `createInterpolant` is set per track by three.js but missing from its types.
-        const at = (track as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant();
-        tracks.push({ bone: target, turns: property === 'quaternion', at });
-      }
-      this.moves.set(name, { seconds: clip.duration, tracks });
+    this.clips = clips;
+  }
+
+  /** A movement, got ready the first time it is wanted. Few goblins ever make all of them. */
+  private move(name: string): Move {
+    let move = this.moves.get(name);
+    if (move) return move;
+    const clip = this.clips.get(name)!;
+    move = { seconds: clip.duration, tracks: [] };
+    for (const track of clip.tracks) {
+      const [bone, property] = track.name.split('.') as [string, string];
+      const target = this.bones.get(bone);
+      if (!target) continue;
+      // `createInterpolant` is set per track by three.js but missing from its types.
+      const at = (track as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant();
+      move.tracks.push({ bone: target, turns: property === 'quaternion', at });
     }
+    this.moves.set(name, move);
+    return move;
   }
 
   bone(name: string): THREE.Bone {
@@ -52,7 +60,7 @@ export class Animator {
   }
 
   seconds(name: string): number {
-    return this.moves.get(name)!.seconds;
+    return this.clips.get(name)!.duration;
   }
 
   /** Back to the pose the model was built in, before laying clips. */
@@ -66,7 +74,7 @@ export class Animator {
   /** Lay a clip over what is there, `part` (0 to 1, wrapping) of the way through it. With `side`, only on bones that end in that. */
   lay(name: string, part: number, weight = 1, side = ''): void {
     if (weight < 0.001) return;
-    const move = this.moves.get(name)!;
+    const move = this.move(name);
     const time = (part === 1 ? 1 : part - Math.floor(part)) * move.seconds;
     for (const { bone, turns, at } of move.tracks) {
       if (side && !bone.name.endsWith(side)) continue;

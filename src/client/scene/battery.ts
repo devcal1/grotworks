@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { letGo } from './letgo.ts';
 import { alongBow, alongGun, type Cannon, flying, type Shot, toSea } from '../../sim/gunnery.ts';
 import type { LooseKind } from '../../sim/level.ts';
 import type { Ship } from '../../sim/race.ts';
@@ -157,7 +158,7 @@ export class Battery {
       }
     }
     for (const [id, own] of this.flyers) if (!seen.has(id)) {
-      this.sky.remove(own.mesh);
+      letGo(own.mesh);
       this.flyers.delete(id);
     }
   }

@@ -3,6 +3,7 @@ import { texture, vec3 } from 'three/tsl';
 import { BERTH, buoysOf, GATES, MARKS, ROCKS, TURN } from '../../sim/course.ts';
 import type { Ship } from '../../sim/race.ts';
 import { WRECK } from '../../sim/shallows.ts';
+import { Pointer } from './pointer.ts';
 import { Timber } from './timber.ts';
 
 const SIZE = 768;
@@ -12,6 +13,9 @@ const [south, north, west, east] = [Math.min(...spots.map((s) => s.x)), Math.max
 const SCALE = (SIZE - 170) / Math.max(north - south, east - west);
 /** Where a place in the world is on the sheet. North is +X, as on every compass here, and up. */
 const spot = (p: { x: number; z: number }): [number, number] => [SIZE / 2 + (p.z - (west + east) / 2) * SCALE, SIZE / 2 - (p.x - (south + north) / 2) * SCALE];
+const share = (p: { x: number; z: number }): [number, number] => [spot(p)[0] / SIZE, spot(p)[1] / SIZE];
+/** The lamp over it. */
+const LAMP = [0.22, 0.17, 0.1] as const;
 
 /** The chart propped up on the cabin table: the whole course, and where the ship is on it. North is up the sheet. */
 export class SeaChart {
@@ -20,7 +24,10 @@ export class SeaChart {
   private readonly canvas = document.createElement('canvas');
   private readonly under = document.createElement('canvas');
   private readonly map: THREE.CanvasTexture;
-  private next = 0;
+  private readonly us = new Pointer(SeaChart.wide, SeaChart.wide, SIZE, '#c2391c', LAMP);
+  private readonly them = new Pointer(SeaChart.wide, SeaChart.wide, SIZE, '#2f6a4c', LAMP, 0.8);
+  /** The marks passed when it was last drawn. */
+  private passed = -1;
 
   constructor(painted: THREE.Material) {
     for (const c of [this.canvas, this.under]) c.width = c.height = SIZE;
@@ -30,9 +37,11 @@ export class SeaChart {
     this.map.colorSpace = THREE.SRGBColorSpace;
     this.map.anisotropy = 8;
     const paper = new THREE.MeshStandardNodeMaterial({ map: this.map, roughness: 0.9 });
-    paper.emissiveNode = texture(this.map).rgb.mul(vec3(0.22, 0.17, 0.1));
+    paper.emissiveNode = texture(this.map).rgb.mul(vec3(...LAMP));
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(SeaChart.wide, SeaChart.wide), paper);
     this.mesh.receiveShadow = true;
+    this.them.group.visible = false;
+    this.mesh.add(this.us.group, this.them.group);
     const board = new Timber(941);
     const half = SeaChart.wide / 2 + 0.05;
     board.block([-half, -half, -0.05], [half, half, -0.012], '#6b5642');
@@ -40,10 +49,13 @@ export class SeaChart {
     this.mesh.add(new THREE.Mesh(board.geometry(), painted));
   }
 
-  /** Only drawn again now and then, and if somebody is there to see it. */
-  update(ship: Ship, time: number, seen: boolean): void {
-    if (!seen || (time < this.next && time > this.next - 1)) return;
-    this.next = time + 0.4;
+  /** The sheet is only drawn again when there is another mark to make for. */
+  update(ship: Ship): void {
+    this.us.put(...share(ship), ship.heading - Math.PI / 2);
+    if (ship.gnomes) this.them.put(...share(ship.gnomes), ship.gnomes.heading - Math.PI / 2);
+    this.them.group.visible &&= !!ship.gnomes;
+    if (ship.passed === this.passed) return;
+    this.passed = ship.passed;
     const p = pen(this.canvas);
     p.drawImage(this.under, 0, 0);
     const mark = MARKS[ship.passed];
@@ -55,26 +67,7 @@ export class SeaChart {
       p.arc(...spot(at), 27, 0, Math.PI * 2);
       p.stroke();
     }
-    if (ship.gnomes) this.arrow(p, ship.gnomes, '#2f6a4c', 0.8);
-    this.arrow(p, ship, '#c2391c');
     this.map.needsUpdate = true;
-  }
-
-  /** A ship: where she is, and which way she points. */
-  private arrow(p: CanvasRenderingContext2D, at: { x: number; z: number; heading: number }, colour: string, size = 1): void {
-    p.save();
-    p.translate(...spot(at));
-    p.rotate(at.heading - Math.PI / 2);
-    p.scale(size, size);
-    p.fillStyle = colour;
-    p.strokeStyle = '#fff1cf';
-    p.lineWidth = 3;
-    p.beginPath();
-    p.moveTo(20, 0); p.lineTo(-13, -11); p.lineTo(-6, 0); p.lineTo(-13, 11);
-    p.closePath();
-    p.stroke();
-    p.fill();
-    p.restore();
   }
 }
 
