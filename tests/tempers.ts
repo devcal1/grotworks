@@ -1,4 +1,5 @@
 /** The kinds of crew that come to a playtest, for playing many dives at once. */
+import { unpractised } from '../src/sim/trades.ts';
 import { WARES } from '../src/sim/yard.ts';
 import { BOTTOM, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
 
@@ -33,14 +34,18 @@ export interface Outcome {
   fires: number; dark: number; shorts: number;
   /** Parts fitted, salvage broken up, and the fewest left in the rack of any kind. */
   fitted: number; wrecked: number; left: number;
+  /** How far one dive took whoever did most at each trade. */
+  practice: number[];
   log: Record<string, number>;
 }
 
-export function play(temper: Temper, size: number, seed: number, { minutes = 60, owned = false } = {}): Outcome {
+export function play(temper: Temper, size: number, seed: number, { minutes = 60, owned = false, trained = false } = {}): Outcome {
   const crew = crewOf(temper, size, seed);
   const { world } = crew;
   // Everything Mungo sells, for seeing what it does to a dive.
   if (owned) world.trip.owned = WARES.map((w) => w.key);
+  // And what goblins do with it when they know everything.
+  if (trained) for (const p of world.players.values()) p.practice = p.practice.map(() => 1);
   let wettest = 0;
   for (let i = 0; i < minutes * 6; i++) {
     crew.play(10);
@@ -55,6 +60,6 @@ export function play(temper: Temper, size: number, seed: number, { minutes = 60,
     brass: is.result ? is.result.worth + is.result.pay : 0, pieces: is.stowed.length,
     deaths: tally.reduce((sum, t) => sum + t.deaths, 0), causes: loss?.deaths.map((d) => d.cause) ?? [],
     rams: crew.rams.length, visits: crew.visits, mended: world.patches.length, dumped: is.result?.dumped ?? 0,
-    wettest, fires: crew.fires.size, dark: Math.round(crew.dark), shorts: crew.shorts, fitted: tally.reduce((sum, t) => sum + t.fitted, 0), wrecked: tally.reduce((sum, t) => sum + t.wrecked, 0), left: Math.min(...world.undersea.rack), log: crew.log,
+    wettest, fires: crew.fires.size, dark: Math.round(crew.dark), shorts: crew.shorts, fitted: tally.reduce((sum, t) => sum + t.fitted, 0), wrecked: tally.reduce((sum, t) => sum + t.wrecked, 0), left: Math.min(...world.undersea.rack), practice: [...world.players.values()].reduce((most, p) => most.map((n, i) => Math.max(n, p.practice[i]!)), unpractised()), log: crew.log,
   };
 }

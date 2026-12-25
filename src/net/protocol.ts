@@ -1,10 +1,11 @@
 import { type Input } from '../sim/movement.ts';
 import type { Patch } from '../sim/damage.ts';
+import { cleanPractice, type Practice } from '../sim/trades.ts';
 import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 29;
+export const PROTOCOL = 30;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -23,6 +24,8 @@ export interface Hello {
   name?: string;
   /** What it chose to look like, if it ever has. */
   guise?: Guise;
+  /** What its browser remembers it has learned. Taken on trust: it is a game among friends. */
+  practice?: Practice;
 }
 
 /** A change of name while aboard. */
@@ -103,6 +106,7 @@ export function readClientMessage(text: string): ClientMessage | null {
       claim: m.claim === 'tab' ? 'tab' : 'browser',
       name: typeof m.name === 'string' ? cleanName(m.name) : undefined,
       guise: cleanGuise(m.guise),
+      practice: cleanPractice(m.practice),
     };
   }
   if (m.t === 'name') return typeof m.name === 'string' ? { t: 'name', name: cleanName(m.name) } : null;

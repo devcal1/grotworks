@@ -173,6 +173,19 @@ export const TUNING = {
     /** Brass for raising a lost vessel, for each hole left in her and each thing fitted to her, and the most of the tin it can take. */
     bill: { raise: 20, hole: 4, ware: 5, most: 0.5 },
   },
+  /** What goblins learn by doing. See trades.ts. */
+  trades: {
+    /** Practice that each takes: seconds at the sonar under way, seconds steering with way on her, loads of coal, leaks fitted, boxes mended or saved, and seconds in the sea. */
+    needs: { ears: 600, pilot: 660, stoker: 45, carpenter: 12, sparks: 4, frogman: 480 },
+    /** A leap: metres a second upwards, seconds until the next, the share of the tank it blows, how loud it is, and how long a charging beast is fooled by it. */
+    leap: { speed: 4.6, rest: 25, air: 0.03, noise: 0.35, fools: 1.6 },
+    /** A head of steam: times her usual speed, for how many seconds, the least fire it needs and how much of that it burns, how loud it is, and seconds at the valve. */
+    steam: { speed: 1.8, seconds: 16, least: 0.45, burns: 0.33, noise: 0.35, valve: 0.8 },
+    /** Seconds to pull the wire out of a sound box. */
+    stripSeconds: 1.6,
+    /** A thrown harpoon: metres a second, metres it goes, how near counts as a hit, how nearly it must be aimed, and seconds of flight it sinks for. */
+    dart: { speed: 17, range: 15, hits: 1.1, aim: 0.95, sinks: 1.2 },
+  },
   hatch: {
     /** Seconds of heaving, plus more for each metre the water stands higher on one side. */
     seconds: 0.55,

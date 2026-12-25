@@ -1,5 +1,6 @@
 import { CLASSIC, type Guise } from '../sim/guise.ts';
 import { unpackLoose } from '../sim/loose.ts';
+import { type Practice, unpractised } from '../sim/trades.ts';
 import { type ClientMessage, type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
 import type { Patch } from '../sim/damage.ts';
 import { ahead, DEEP, type Waters } from '../sim/diving.ts';
@@ -45,6 +46,9 @@ export class Session {
   crew = '';
   id = 0;
 
+  /** What our goblin has learned, to tell a crew that has not met it. */
+  practice: Practice | undefined;
+
   private readonly options: SessionOptions;
   private socket: WebSocket | null = null;
   private token = '';
@@ -68,7 +72,7 @@ export class Session {
   /** Every mended leak so far. Replaced, never changed, when there are more. */
   patches: Patch[] = [];
   /** What our own goblin is up to beyond moving, by the server's latest word. */
-  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { name: '', guise: CLASSIC[0]!, task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0 };
+  private own: Omit<Player, keyof Body | 'id' | 'look' | 'seq'> = { name: '', guise: CLASSIC[0]!, task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0, practice: unpractised() };
   /** The latest state of the sub, for predicting our own movement in it. */
   private around: Surroundings | null = null;
 
@@ -121,7 +125,7 @@ export class Session {
       const proof = this.token
         ? { token: this.token, claim: 'tab' as const }
         : this.crew ? this.options.tokens?.load(this.crew) : undefined;
-      this.send({ t: 'hello', v: PROTOCOL, crew: this.crew || undefined, name: this.name, guise: this.guise ?? undefined, ...proof });
+      this.send({ t: 'hello', v: PROTOCOL, crew: this.crew || undefined, name: this.name, guise: this.guise ?? undefined, practice: this.practice, ...proof });
     };
     const receive = this.delayed((text: string) => {
       if (socket === this.socket) this.receive(JSON.parse(text));
@@ -229,7 +233,7 @@ export class Session {
   private settle(me: Player): void {
     this.pending = this.pending.filter((i) => i.seq > me.seq);
     this.look = me.look;
-    this.own = { name: me.name, guise: me.guise, task: me.task, at: me.at, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp, armed: me.armed, jab: me.jab, sign: me.sign, signing: me.signing };
+    this.own = { name: me.name, guise: me.guise, task: me.task, at: me.at, work: me.work, awake: true, breath: me.breath, dead: me.dead, back: me.back, lamp: me.lamp, armed: me.armed, jab: me.jab, sign: me.sign, signing: me.signing, practice: me.practice };
     const body = bodyOf(me);
     for (const [i, input] of this.pending.entries()) this.advance(body, input, i);
     if (this.body && this.before && this.body.out === body.out && this.before.out === body.out) {
@@ -374,6 +378,10 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
   const mix = (from: number, to: number) => from + (to - from) * t;
   return {
     ...b,
+    darts: b.darts.map((d) => {
+      const was = a.darts.find((o) => o.id === d.id);
+      return was ? { ...d, x: mix(was.x, d.x), y: mix(was.y, d.y), z: mix(was.z, d.z) } : d;
+    }),
     levels: b.levels.map((level, i) => mix(a.levels[i]!, level)),
     slope: { x: mix(a.slope.x, b.slope.x), z: mix(a.slope.z, b.slope.z) },
     cranks: b.cranks.map((c, i) => mix(a.cranks[i]!, c)),

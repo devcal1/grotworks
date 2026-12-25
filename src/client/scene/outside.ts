@@ -24,12 +24,14 @@ export class Outside extends Depths {
   private readonly shoals = new Shoals();
   private readonly creatures = new Creatures();
   private readonly raiders = new Raiders();
+  private readonly painted: THREE.Material;
   private readonly shell: SubShell;
   private readonly hulk: Hulk;
   private readonly treasures: Treasures;
 
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: SubLevel, assets: Assets, painted: THREE.Material, seabed: Seabed) {
     super(renderer, camera, seabed, level.pegs.length);
+    this.painted = painted;
     this.shell = new SubShell(level, assets, painted);
     this.hulk = new Hulk(assets, painted);
     this.beast = new Beast(assets);
@@ -61,6 +63,7 @@ export class Outside extends Depths {
     this.shoals.update(this.eye, craft, sub.hunter.mood !== 'away', dt);
     this.creatures.update(sub.wild, dt);
     this.raiders.update(sub.octopuses, sub.sharks, dt);
+    this.raiders.fly(sub.darts, this.painted);
     this.shell.update(craft.turns, craft.wheel, flames);
     fitOut(this.shell.group, sub.trip.owned);
   }

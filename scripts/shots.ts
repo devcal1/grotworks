@@ -38,6 +38,7 @@ import type { Expression } from '../src/client/scene/face.ts';
 import { freshGrid, type Grid, type Junction } from '../src/sim/power.ts';
 import type { Part } from '../src/sim/parts.ts';
 import { LOOT } from '../src/sim/salvage.ts';
+import { TRADES, unpractised } from '../src/sim/trades.ts';
 import { WARES } from '../src/sim/yard.ts';
 import { WRECK } from '../src/sim/shallows.ts';
 
@@ -52,7 +53,7 @@ const SPOTS: Record<string, { at: [number, number, number]; yaw: number; pitch: 
   ceiling: { at: [8.8, 1.0, -1.2], yaw: 1.2, pitch: 0.4 },
 };
 
-interface Pose { look: number; sign?: number;  guise?: Guise; suit?: number; x: number; z: number; yaw: number; speed?: number; pitch?: number; crouched?: boolean; air?: boolean; asleep?: boolean; mood?: object }
+interface Pose { practice?: number[]; look: number; sign?: number;  guise?: Guise; suit?: number; x: number; z: number; yaw: number; speed?: number; pitch?: number; crouched?: boolean; air?: boolean; asleep?: boolean; mood?: object }
 interface Scene { at: [number, number, number]; yaw: number; pitch: number; cast: Pose[]; wait?: number; getUp?: boolean; sound?: [number, number, number] }
 const row = (each: Partial<Pose>[], looks = [0, 1, 2, 3]): Pose[] =>
   each.map((pose, i) => ({ look: looks[i % looks.length]!, x: 7.1, z: -1.15 + i * 0.72, yaw: Math.PI / 2 + 0.25, ...pose }));
@@ -72,6 +73,8 @@ const GOBLINS: Record<string, Scene> = {
   suits: { ...facing, cast: row([{ suit: 0 }, { suit: 1 }, { suit: 0, yaw: -1.2 }, { suit: 1, speed: 1.2, yaw: 0.2 }]) },
   'suits-near': { ...near, cast: [{ look: 0, suit: 0, x: 7.0, z: -0.45, yaw: Math.PI / 2 - 0.3 }, { look: 3, suit: 1, x: 7.0, z: 0.5, yaw: Math.PI / 2 + 0.3 }] },
   crew: { ...facing, cast: row([{}, {}, {}, {}]) },
+  medals: { ...near, cast: [0, 1, 2, 3].map((look) => ({ look, practice: TRADES.map((_, i) => (look === 3 || (i + look) % 3 === 0 ? 1 : 0)), x: 7.0, z: -0.95 + look * 0.63, yaw: Math.PI / 2 })) },
+  'medals-dressed': { ...near, cast: ([[0, 4, 1, 4, 5, 4, 4], [1, 5, 3, 5, 0, 2, 5], [2, 6, 2, 6, 0, 5, 6], [3, 7, 0, 7, 0, 0, 0]] as Guise[]).map((guise, i) => ({ look: i, guise, practice: TRADES.map(() => 1), x: 7.0, z: -0.95 + i * 0.63, yaw: Math.PI / 2 - 0.2 })) },
   backs: { ...facing, cast: row([{ yaw: -1.2 }, { yaw: -1.9 }, { yaw: -1.4 }, { yaw: 0.2 }]) },
   'face-0': face(0), 'face-1': face(1), 'face-2': face(2), 'face-3': face(3),
   'full-0': { at: [5.45, 0.85, 0.35], yaw: -Math.PI / 2, pitch: -0.14, cast: [{ look: 0, x: 7.1, z: 0.35, yaw: Math.PI / 2 - 0.35 }] },
@@ -154,6 +157,8 @@ interface Tour extends Spot {
   /** Creatures: which, where from the sub's middle (ahead, up, aside), and their heading. */
   wild?: [Species, number, number, number, number][];
   /** Octopuses: at which window, how far off, and how often stabbed. */
+  /** A harpoon in flight: ahead, up, aside, and which way. */
+  dart?: [number, number, number, number];
   clinging?: [seat: number, far: number, hurt?: number][];
   sharks?: [ahead: number, up: number, aside: number, heading: number, mood: Shark['mood']][];
   /** Seen from out in the sea. Crew marked `out` are in it. All places are still the sub's. */
@@ -485,6 +490,12 @@ const TOURS: Record<string, Tour> = {
   'dock-mirror': { at: [0, 0, 0], yaw: 0.05, pitch: -0.05, own: [196.6, 0, -1.3], trip: { phase: 'dock', job: 0 } },
   dock: { at: [0, 0, 0], yaw: 0, pitch: 0.02, own: [200, 0, 2.2], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 198.7, y: 0, z: -1.2, yaw: 0.2 }, { x: 201.9, y: 0, z: 0.2, yaw: 2.2 }] },
   // What Mungo sells, and what it looks like once it is fitted.
+  'dock-trades': { at: [0, 0, 0], yaw: 0, pitch: 0.1, own: [204.75, 0, -1.6], me: { practice: [0.42, 1, 0.07, 0.75, 0, 1] }, trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, wait: 1500 },
+  'dock-trades-room': { at: [0, 0, 0], yaw: -0.6, pitch: 0, own: [201.4, 0, 1.6], me: { practice: [0.42, 1, 0.07, 0.75, 0, 1] }, trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 203.6, y: 0, z: -1.9, yaw: 0 }] },
+  'own-ears': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station', practice: [1, 0, 0, 0, 0, 0] }, wait: 15500, craft: { x: 95, y: -38, z: -14, heading: -0.4, moored: false }, hunter: { x: 128, y: -40, z: 12, heading: 3.6, mood: 'hunting', act: 'circle' } },
+  'own-pilot': { at: [0, 0, 0], yaw: -WEST, pitch: 0.05, own: [7.9, 0, 0], me: { post: 0, task: 'station', practice: [0, 1, 0, 0, 0, 0] }, wait: 1500, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6 } },
+  'own-stoker': { at: [0, 0, 0], yaw: WEST, pitch: -0.1, own: [SUB.flywheel.x + 0.75, LOW, SUB.flywheel.z], me: { practice: [0, 0, 1, 0, 0, 0] }, wait: 1500, craft: { x: 64, y: -36, z: 0, fire: 0.7, running: true } },
+  'own-dart': { at: [0, 0, 0], yaw: 0.0, pitch: 0.05, out: true, own: [-4.6, 0.2, 10.5], me: { ...swimmer, armed: true, practice: [0, 0, 0, 0, 0, 1] }, craft: course(0.22, 62), clinging: [[3, 0]], dart: [-5.6, 1.6, 6.6, -WEST + 0.3], wait: 2500 },
   'dock-stall': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [195.7, 0, -1.13], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 } },
   'dock-stall-room': { at: [0, 0, 0], yaw: WEST - 0.35, pitch: 0, own: [200.4, 0, 0.9], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 197.0, y: 0, z: -1.9, yaw: WEST }] },
   'dock-stall-owned': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [195.7, 0, -1.13], trip: { phase: 'dock', job: 1, bank: 45, trips: 6, owned: ['rope', 'slam', 'tanks'] } },
@@ -781,7 +792,12 @@ try {
         held.push([world.racing.rival.is, tour.gnomes]);
       }
       if (tour.sea?.stopped) held.push([world.racing.is, { clock: tour.sea.clock }]);
-      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false, armed: false, jab: 0, adrift: false, post: -1, ladder: -1 });
+      for (const p of world.players.values()) Object.assign(p, { breath: 1, dead: null, back: 0, climbing: 0, out: false, lock: 0, suit: -1, load: 0, lamp: false, armed: false, jab: 0, adrift: false, post: -1, ladder: -1, practice: unpractised() });
+      if (tour.dart) {
+        const [ahead, up, aside, way] = tour.dart;
+        // Made afresh every step, or it would fly off before the picture.
+        held.push([world.undersea, { get darts() { return [{ id: 1, by: 0, age: 0.1, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), vx: Math.cos(way + world.craft.heading) * 17, vy: 0, vz: Math.sin(way + world.craft.heading) * 17 }]; } }]);
+      }
       world.octopuses.all.splice(0, Infinity, ...(tour.clinging ?? []).map(([seat, far, hurt], i) => ({ id: performance.now() * 10 + i, seat, far, hurt: hurt ?? 0, mood: far ? 'coming' as const : 'clinging' as const })));
       sharks = (tour.sharks ?? []).map(([ahead, up, aside, heading, mood], i) => ({ id: performance.now() * 10 + i, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), heading: heading + world.craft.heading, pitch: 0, mood, prey: 0 }));
       world.open.fill(true);
@@ -869,7 +885,7 @@ try {
     let id = 100;
     for (const [name, scene] of Object.entries(GOBLINS).filter(([name]) => wanted(name))) {
       const cast = scene.cast.map((c) => ({
-        id: id++, look: c.look, guise: c.guise ?? CLASSIC[c.look], armed: false, lamp: false, post: -1, at: null, task: null, sign: c.sign ?? 0, signing: c.sign ? Math.round(TUNING.goblin.signSeconds / STEP) : 0, out: false, adrift: false, lock: 0, down: 0, dead: null, suit: c.suit ?? -1, ladder: -1, climbing: 0, load: 0, work: 0, x: c.x, y: c.air ? 0.4 : 0, z: c.z, yaw: c.yaw, pitch: c.pitch ?? 0, seq: 0, awake: !c.asleep, crouched: !!c.crouched,
+        id: id++, practice: c.practice ?? unpractised(), look: c.look, guise: c.guise ?? CLASSIC[c.look], armed: false, lamp: false, post: -1, at: null, task: null, sign: c.sign ?? 0, signing: c.sign ? Math.round(TUNING.goblin.signSeconds / STEP) : 0, out: false, adrift: false, lock: 0, down: 0, dead: null, suit: c.suit ?? -1, ladder: -1, climbing: 0, load: 0, work: 0, x: c.x, y: c.air ? 0.4 : 0, z: c.z, yaw: c.yaw, pitch: c.pitch ?? 0, seq: 0, awake: !c.asleep, crouched: !!c.crouched,
         grounded: !c.air, vx: -Math.sin(c.yaw) * (c.speed ?? 0), vy: c.air ? -2 : 0, vz: -Math.cos(c.yaw) * (c.speed ?? 0),
       }));
       const moods = cast.map((c, i) => [c.id, scene.cast[i]!.mood ?? {}]);

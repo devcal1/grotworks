@@ -7,6 +7,7 @@ import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { cleanCode, cleanName, isCode } from '../net/protocol.ts';
 import { TUNING } from '../tuning.ts';
 import { rehearse, Sound } from './audio.ts';
+import { Learned } from './learned.ts';
 import { Calls } from './calls.ts';
 import { Fate } from './fate.ts';
 import { Guide } from './guide.ts';
@@ -132,6 +133,8 @@ const prompt = new Prompt();
 const fate = new Fate();
 const guide = new Guide();
 const calls = new Calls();
+const learned = new Learned();
+session.practice = learned.practice;
 const breath = new BreathMeter();
 const panel = host ? new TuningPanel((dials) => session.tune(host, dials)) : null;
 const menu: Menu = new Menu({
@@ -245,12 +248,16 @@ async function run(): Promise<void> {
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
+    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), practice: latest.trip.mission === 'dive' ? me.practice : undefined, sharks: latest.sharks, gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
     atMirror = target?.kind === 'mirror';
     prompt.show(target, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
+    // What it learned in another crew is told to the next, and to this one if the server starts afresh.
+    if (session.status === 'playing') learned.update(me, scene?.others ?? [], now);
+    else learned.forget();
+    session.practice = learned.practice;
     const going = latest?.trip.going;
     const called = latest ? calls.say(latest, now, !!me?.out || !!scene?.others.some((p) => p.out && !p.dead)) : '';
-    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || keys.say(guide.say(latest, me, scene?.others ?? [], now));
+    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || keys.say(learned.say() || guide.say(latest, me, scene?.others ?? [], now));
     prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, mirror.open && !going ? '' : news, now);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);

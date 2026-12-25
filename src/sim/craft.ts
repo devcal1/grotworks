@@ -8,6 +8,8 @@ import { type Creature, echoing } from './wildlife.ts';
 const C = TUNING.craft;
 const S = TUNING.sonar;
 const V = TUNING.salvage;
+const L = TUNING.trades.leap;
+const H = TUNING.trades.steam;
 
 /** The last active ping: where it was sent from, and what came back. */
 export interface Ping {
@@ -63,6 +65,10 @@ export interface Craft {
   through: boolean;
   /** Its ballast blown for good: it is going up, whatever anyone does. */
   blown: boolean;
+  /** Seconds since she last leapt, up to as many as it takes before she can again. */
+  leapt: number;
+  /** Seconds left of a head of steam. */
+  steam: number;
 }
 
 /** The middle of the hull in the coordinates goblins use, and its half sizes. */
@@ -83,7 +89,7 @@ PROBES.push([HULL.long + SKIN, 0, 0], [-HULL.long - SKIN, 0, 0]);
 /** With no `fire` it lies dead in the water until somebody shovels coal. */
 export const launch = (y = START.y, fire = 0.7): Craft => ({
   ...START, y, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, fire, running: true, turns: 0, moored: true,
-  strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 }, heard: [], through: false, blown: false,
+  strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 }, heard: [], through: false, blown: false, leapt: L.rest, steam: 0,
 });
 
 /** What share of its strength the engine has: all of it over a good fire, and none over a dead one. */
@@ -120,6 +126,23 @@ export function handle(craft: Craft, hands: Hands | null, trimmed = true): void 
   }
 }
 
+/** Blow the tanks all at once, and up she goes. False if it is too soon. */
+export function leap(c: Craft): boolean {
+  if (c.leapt < L.rest || c.blown) return false;
+  c.leapt = 0;
+  c.moored = false;
+  c.vy += L.speed;
+  return true;
+}
+
+/** Can the valve be opened? */
+export const hasSteam = (c: Pick<Craft, 'fire' | 'running' | 'steam'>) => c.running && c.steam <= 0 && c.fire >= H.least;
+/** Everything in the boiler, now. */
+export function openValve(c: Craft): void {
+  c.steam = H.seconds;
+  c.fire = Math.max(0, c.fire - H.burns);
+}
+
 /** Something the hull ran into this step, relative to the sub in goblin coordinates. */
 export interface Strike { x: number; y: number; z: number; hard: number }
 
@@ -127,7 +150,10 @@ export interface Strike { x: number; y: number; z: number; hard: number }
 export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0, held = 0, braced = 0): Strike | null {
   const c = craft;
   const power = powerOf(c);
-  const drive = c.throttle * power;
+  // A head of steam does the work of a good fire, whatever is left of the real one.
+  const drive = c.throttle * (c.steam > 0 && c.running ? H.speed : power);
+  c.leapt = Math.min(L.rest, c.leapt + STEP);
+  c.steam = Math.max(0, c.steam - STEP);
   c.turns += (C.idleTurns + Math.abs(c.throttle) * C.fullTurns) * power * STEP;
   // A throttle left open pulls away as soon as there is steam.
   if (Math.abs(drive) > 0.1) c.moored = false;

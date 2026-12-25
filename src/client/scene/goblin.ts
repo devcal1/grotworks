@@ -11,6 +11,7 @@ import { Animator, skeletonOf } from './animator.ts';
 import type { Assets } from './assets.ts';
 import { dressed } from './body.ts';
 import { type Expression, Face } from './face.ts';
+import { medals } from './medals.ts';
 import { harpoon, JABBING } from './raiders.ts';
 import { dress, SQUEEZE, type HandLantern, makeLantern } from './gear.ts';
 import { Arms, type Grips } from './reach.ts';
@@ -224,6 +225,14 @@ export class Goblin {
     };
     this.held = { hammer: hold('hammer', 'grip_r'), bundle: hold('bundle', 'carry') };
     this.suit = dress((name) => this.rig.bone(name), painted);
+    // Two rows of three, on the left of its chest.
+    this.medals = medals(painted);
+    for (const [i, m] of this.medals.entries()) {
+      m.position.set(-0.03 - (i % 3) * 0.05, 0.085 - Math.floor(i / 3) * 0.1, -0.163);
+      m.scale.setScalar(1.2);
+      m.visible = false;
+      this.rig.bone('chest').add(m);
+    }
     this.lantern = makeLantern(assets);
     this.spear = harpoon(painted);
     this.group.add(this.spear);
@@ -231,6 +240,7 @@ export class Goblin {
   }
 
   private readonly spear: THREE.Mesh;
+  private readonly medals: THREE.Mesh[];
   private thrust = 0;
 
   /** Show it in its suit or out of it. */
@@ -277,6 +287,7 @@ export class Goblin {
     const suited = p.suit >= 0;
     for (const [i, piece] of this.suit.entries()) piece.visible = suited && (i < 2 || this.tanks);
     this.wear(suited);
+    for (const [i, m] of this.medals.entries()) m.visible = !suited && (p.practice?.[i] ?? 0) >= 1;
     // A goblin has to squeeze to fit.
     rig.bone('head').scale.setScalar(suited ? SQUEEZE : 1);
     for (const { side } of this.ears) rig.bone(`ear${side}`).scale.setScalar(suited ? 0.001 : this.ear.size);

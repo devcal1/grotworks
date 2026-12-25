@@ -103,6 +103,8 @@ export class Prowler {
   /** For passing along the hull: which end it starts from, which side, and how far through. */
   private end = 1;
   private side = 1;
+  /** Where its prey was when it leapt out of the way of a charge. */
+  private fooled: Place | null = null;
   private crossing = false;
   private touched = false;
   /** Where it gathers itself before a charge: a direction in the world, and how far out. */
@@ -257,6 +259,7 @@ export class Prowler {
     h.act = act;
     this.spent = 0;
     this.crossing = this.touched = false;
+    this.fooled = null;
     if (act === 'stalk') {
       this.long = between(S.circleSeconds, this.random);
       this.angle = this.random() * Math.PI * 2;
@@ -351,7 +354,17 @@ export class Prowler {
         return null;
       }
       case 'charge': {
-        this.swim(c, H.speed.charge, 2.2, c, 'headlong');
+        // A leap leaves it charging at where she was.
+        if (c.leapt < TUNING.trades.leap.fools) this.fooled ??= { x: c.x, y: c.y, z: c.z };
+        if (this.fooled) {
+          this.swim(this.fooled, H.speed.charge, 2.2, undefined, 'lunge');
+          if (awayFrom(h, this.fooled) < 2.5) {
+            h.interest = Math.min(h.interest, H.afterwards);
+            this.plan = -1;
+            this.begin('recover', c);
+            return null;
+          }
+        } else this.swim(c, H.speed.charge, 2.2, c, 'headlong');
         if (this.spent > 12) this.next(c);
         return this.hit(c);
       }

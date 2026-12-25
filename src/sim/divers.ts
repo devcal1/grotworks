@@ -88,7 +88,11 @@ export class Divers {
     const landed = world.voyage.step(world.pose, everyone, this.winding, world.sea);
     this.winding = false;
     if (landed !== null) world.mission.landed(landed);
-    for (const p of everyone) if (p.out && !p.dead) world.did(p).outside += STEP;
+    for (const p of everyone) {
+      if (!p.out || p.dead) continue;
+      world.did(p).outside += STEP;
+      world.practise(p, 'frogman', STEP);
+    }
   }
 
   /** What a diver does with a piece or the rope. Each is a single press. */

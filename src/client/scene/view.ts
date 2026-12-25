@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { unpractised } from '../../sim/trades.ts';
 import { densityFogFactor, fog, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { HELM, type Level, POT, type SubLevel } from '../../sim/level.ts';
@@ -73,7 +74,7 @@ const FAR = { in: 60, out: 250, aloft: 900 };
 const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: SubLevel): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], dials: { ...DIALS }, ship: null,
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], darts: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], dials: { ...DIALS }, ship: null,
 });
 
 /** How far through heaving a hatch anybody is. */
@@ -84,7 +85,7 @@ const RACING = { trip: { mission: 'race' as const } };
 
 const nobody: Omit<Player, 'id'> = {
   look: 0, guise: CLASSIC[0]!, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
-  name: '', task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0,
+  name: '', task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0, practice: unpractised(),
 };
 
 /** Draws the game. Everyone is given in their vessel's coordinates, in it or not. Reads state, never changes it. */
@@ -471,7 +472,7 @@ export class View {
     this.graspers.update(sub.octopuses, dt);
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
     for (const [i, m] of this.rack.entries()) m.visible = i >= gone;
-    this.dock.update(sub.trip, this.camera.position, time, this.primping, this.code);
+    this.dock.update(sub.trip, this.camera.position, time, this.primping, this.code, self?.practice);
     this.works.update(sub, this.camera.position, this.sight.sees(this.nest), time, dt);
     this.board.update(sub, [...others, ...(self ? [self] : [])], time, dt);
     // Three quarters of a turn each way, and it never quite rests.

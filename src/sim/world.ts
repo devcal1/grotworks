@@ -26,6 +26,7 @@ import { Racing, type Ship } from './race.ts';
 import { type Repair, takesRags } from './repair.ts';
 import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
 import { findTarget, type Outlook, type Target } from './use.ts';
+import { knows, type Practice, practise, type Trade, unpractised } from './trades.ts';
 import { blankTally, type Result, type Tally, type Trip, Voyage } from './voyage.ts';
 import { billFor, type Ledger, priceOf, WARES } from './yard.ts';
 import { covered, crammed, flow, lidBox, roomAt, type Flooding, levelOf, shutBox, surroundings, type Slope } from './water.ts';
@@ -62,6 +63,8 @@ export interface Player extends Body {
   /** The gesture it is making, counted from 1 in SIGNS, or 0, and the steps left of it. */
   sign: number;
   signing: number;
+  /** How far it has got in each of the trades. It keeps them for good. See trades.ts. */
+  practice: Practice;
 }
 
 /** What a goblin can say with its hands. Each has a key, 1 to 5, and a movement called `sign-` and its name. */
@@ -69,6 +72,9 @@ export const SIGNS = ['wave', 'point', 'cheer', 'hush', 'taunt'] as const;
 
 /** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, or the gnomes. */
 export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes';
+
+/** A harpoon on its way through the water, in the world. */
+export interface Dart { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Seconds it has been going. */ age: number }
 
 /** How one of the pumps is doing. */
 export interface Pumping {
@@ -139,6 +145,8 @@ export interface Sub extends Flooding {
   wild: Creature[];
   octopuses: Octopus[];
   sharks: Shark[];
+  /** Harpoons thrown and still going. */
+  darts: Dart[];
   /** Air in each diving suit, 0 to 1. */
   suits: number[];
   trip: Trip;
@@ -347,6 +355,7 @@ export class World {
       wild: this.wildlife.all.map((w) => ({ ...w, x: round(w.x, 100), y: round(w.y, 100), z: round(w.z, 100), heading: round(w.heading), pitch: round(w.pitch, 100), size: round(w.size, 100) })),
       octopuses: this.octopuses.all.map((o) => ({ ...o, far: round(o.far, 100) })),
       sharks: this.sharks.all.map((s) => ({ ...s, x: round(s.x, 100), y: round(s.y, 100), z: round(s.z, 100), heading: round(s.heading), pitch: round(s.pitch) })),
+      darts: this.undersea.darts.map(({ by: _, ...d }) => ({ ...d, x: round(d.x, 100), y: round(d.y, 100), z: round(d.z, 100), vx: round(d.vx, 100), vy: round(d.vy, 100), vz: round(d.vz, 100), age: round(d.age, 100) })),
       suits: this.suits.map((s) => round(s)),
       trip: this.tripSent(),
       ...this.undersea.powerSent(),
@@ -388,11 +397,27 @@ export class World {
       id: this.nextId++, look, guise: apart(CLASSIC[look % CLASSIC.length]!, this.guises()), name: '', awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
       yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
-      task: null, at: null, work: 0, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0,
+      task: null, at: null, work: 0, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0, practice: unpractised(),
     };
     this.players.set(player.id, player);
     this.queues.set(player.id, freshQueue());
     return player;
+  }
+
+  /** What its player's browser remembers it could do. Nothing learned since is lost. */
+  recall(id: number, practice: Practice): void {
+    const player = this.players.get(id);
+    if (player) player.practice = player.practice.map((n, i) => Math.max(n, practice[i] ?? 0));
+  }
+
+  /** Practice at a trade, which only counts under way in the sub. */
+  practise(p: Player, trade: Trade, much: number): void {
+    if (this.trip.mission === 'dive' && this.trip.phase === 'dive' && !this.loss) practise(p.practice, trade, much);
+  }
+
+  /** Is this something this goblin has learned, and is it aboard the vessel where it learned it? */
+  can(p: Player, trade: Trade): boolean {
+    return this.trip.mission === 'dive' && knows(p.practice, trade);
   }
 
   rename(id: number, name: string): void {
@@ -521,7 +546,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.trip.mission === 'dive' ? this.undersea.fires.all : [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.trip.mission === 'dive' ? this.undersea.fires.all : [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -972,7 +997,7 @@ export class World {
     if (player.out) {
       this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
-    if (raking && target?.kind !== 'fire' && target?.kind !== 'anchor' && target?.kind !== 'gun' && target?.kind !== 'bowgun') return this.rest(player);
+    if (raking && target?.kind !== 'fire' && !(target?.kind === 'engine' && this.can(player, 'stoker')) && target?.kind !== 'anchor' && target?.kind !== 'gun' && target?.kind !== 'bowgun') return this.rest(player);
     if (!target || (player.out && target.kind !== 'pot')) {
       this.rest(player);
       if (player.load) player.task = 'carry';

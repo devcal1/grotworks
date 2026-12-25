@@ -10,6 +10,8 @@ import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
 import { isPart, PARTS } from './parts.ts';
+import type { Shark } from './sharks.ts';
+import { knows, type Practice, willDo } from './trades.ts';
 import { LOOT } from './salvage.ts';
 import type { Craft } from './craft.ts';
 import { type Octopus, octopusAt } from './octopus.ts';
@@ -27,6 +29,8 @@ export type Target =
   /** The power board's main lever, one of its switches, and the box a circuit runs through, if that needs mending. */
   | { kind: 'main' }
   | { kind: 'switch' | 'box'; index: number }
+  /** A sound box, for whoever knows how to take the wire out of it. */
+  | { kind: 'strip'; index: number }
   /** Something in one's arms that damage has been waiting for, and something that is no use to it. `index` is the leak's id, or which box. */
   | { kind: 'fit' | 'wrong'; to: 'leak' | 'box'; index: number }
   /** One of the bins in the parts rack, to take from or put back in; and the haul, to be broken up. */
@@ -49,6 +53,8 @@ export type Target =
   /** Take the end of the rope, or let go of it. */
   | { kind: 'rope' | 'slack' }
   | { kind: 'octopus'; id: number }
+  /** Something out of reach of a stab, for whoever can throw. */
+  | { kind: 'throw'; at: 'octopus' | 'shark'; id: number }
   /** Ashore. */
   | { kind: 'note'; index: number; mission: MissionKind }
   | { kind: 'plank'; mission: MissionKind }
@@ -72,13 +78,13 @@ export type Target =
   | { kind: 'feed'; index: number };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard the sub, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard the sub, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
  * does, and the browser to say so beforehand. Someone outside must be given in the sub's coordinates.
  */
-export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook): Target | null {
+export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: boolean; jab?: number }, on?: Outlook): Target | null {
   const eye = body.y + eyeHeight(body.crouched);
   if (body.lock) return null;
   // Nobody should have to aim well with something behind them.
@@ -115,8 +121,13 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     const f = level.kind === 'sub' && level.firebox;
     if (f && SHAPE[on!.loose[mine]!.kind].burns && on!.craft.fire < 1) consider({ kind: 'burn', index: mine }, f.x, f.y, f.z, 1, 0.75);
     if (level.kind === 'sub') {
-      const { kind } = on!.loose[mine]!;
-      for (const { id, needs, x, y, z } of leaks) if (needs) consider({ kind: needs === kind ? 'fit' : 'wrong', to: 'leak', index: id }, x, y, z, 1.15, needs === kind ? 0.72 : 0.85);
+      const item = on!.loose[mine]!;
+      const { kind } = item;
+      for (const { id, needs, x, y, z } of leaks) {
+        if (!needs) continue;
+        const fits = willDo(item, needs, knows(on!.practice, 'carpenter'));
+        consider({ kind: fits ? 'fit' : 'wrong', to: 'leak', index: id }, x, y, z, 1.15, fits ? 0.72 : 0.85);
+      }
       for (const [index, j] of level.junctions.entries()) {
         const b = on!.boxes[index];
         if (b?.broken && !b.wired) consider({ kind: kind === 'coil' ? 'fit' : 'wrong', to: 'box', index }, j.x, j.y, j.z, 1.08, kind === 'coil' ? 0.75 : 0.85);
@@ -167,7 +178,10 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     const { flywheel: f, board } = level;
     consider({ kind: 'main' }, board.main.x, board.main.y, board.main.z, 1, 0.85);
     for (const [index, s] of board.switches.entries()) consider({ kind: 'switch', index }, s.x, s.y, s.z, 1, 0.85);
-    for (const [index, j] of level.junctions.entries()) if (on?.boxes[index]?.broken) consider({ kind: 'box', index }, j.x, j.y, j.z, 1.08, 0.75);
+    for (const [index, j] of level.junctions.entries()) {
+      if (on?.boxes[index]?.broken) consider({ kind: 'box', index }, j.x, j.y, j.z, 1.08, 0.75);
+      else if (knows(on?.practice, 'sparks')) consider({ kind: 'strip', index }, j.x, j.y, j.z, 0.97, 0.88);
+    }
     consider({ kind: 'engine' }, f.x, f.y, f.z, 1.02, 0.7);
     consider({ kind: 'fire' }, level.firebox.x, level.firebox.y, level.firebox.z, 1.02, 0.75);
     // It hangs on a wall with the harpoons on the other side.
@@ -195,7 +209,27 @@ function clear(boxes: Box[], a: Place, b: Place): boolean {
   return true;
 }
 
-function outside(body: Body, eye: number, on?: Outlook): Target | null {
+/** What a harpoon thrown now would be thrown at, if this goblin has one and knows how. */
+function aimed(body: Body & { armed?: boolean; jab?: number }, eye: number, { practice, pose, octopuses, sharks }: Outlook): Target | null {
+  if (!body.armed || body.jab || !knows(practice, 'frogman')) return null;
+  const D = TUNING.trades.dart;
+  const flat = Math.cos(body.pitch);
+  const look = { x: -Math.sin(body.yaw) * flat, y: Math.sin(body.pitch), z: -Math.cos(body.yaw) * flat };
+  let best: Target | null = null;
+  let least = Infinity;
+  const consider = (target: Target, at: Place) => {
+    const [dx, dy, dz] = [at.x - body.x, at.y - eye, at.z - body.z];
+    const far = Math.hypot(dx, dy, dz);
+    // Close to, a good aim is a wide one.
+    if (far > D.range || far > least || dx * look.x + dy * look.y + dz * look.z < far * Math.min(D.aim, Math.cos(Math.atan2(D.hits, far)))) return;
+    [best, least] = [target, far];
+  };
+  for (const o of octopuses) if (o.mood === 'clinging') consider({ kind: 'throw', at: 'octopus', id: o.id }, octopusAt(o));
+  for (const s of sharks ?? []) if (s.mood !== 'leaving') consider({ kind: 'throw', at: 'shark', id: s.id }, toLocal(pose, s));
+  return best;
+}
+
+function outside(body: Body & { armed?: boolean; jab?: number }, eye: number, on?: Outlook): Target | null {
   if (!on) return null;
   const { trip: { pieces, rope, mission }, pose, sea: { mouth } } = on;
   const home = Math.hypot(mouth.x - body.x, mouth.y - eye, mouth.z - body.z);
@@ -224,5 +258,5 @@ function outside(body: Body, eye: number, on?: Outlook): Target | null {
   if (loose) consider({ kind: 'rope' }, away(toLocal(pose, rope)), reach);
   for (const o of on.octopuses) if (o.mood === 'clinging') consider({ kind: 'octopus', id: o.id }, away(octopusAt(o)), TUNING.harpoon.reach);
   if (near) consider({ kind: 'pot' }, home, Infinity);
-  return best;
+  return best ?? aimed(body, eye, on);
 }

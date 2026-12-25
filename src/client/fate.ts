@@ -6,6 +6,7 @@ import { TUNING } from '../tuning.ts';
 import { RACES } from '../sim/race.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
+import { prospects } from './learned.ts';
 import { called } from './names.ts';
 
 const place = (level: Level, room: number) => (room === OUTSIDE ? 'the open water' : level.rooms[room] ? `the ${ROOM_NAMES[level.rooms[room]!.name]}` : level.kind === 'ship' ? 'the rigging' : 'a doorway');
@@ -142,7 +143,7 @@ export class Fate {
     ];
     for (const [i, row] of rows.entries()) row.style.animationDelay = `${0.4 + i * 0.22}s`;
     $('home-haul').replaceChildren(...rows);
-    this.write('home-facts', `${race ? 'Out' : 'Down'} for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.${rivals(result)}`);
+    this.write('home-facts', `${race ? 'Out' : 'Down'} for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.${rivals(result)}${race ? '' : prospects(me.practice)}`);
     $('home-awards').replaceChildren(...awards(result, race).map((a, i) => {
       const item = document.createElement('li');
       const title = document.createElement('b');

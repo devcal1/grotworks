@@ -301,6 +301,13 @@ export class Doings {
       }
       // Whatever is on top of the heap.
       if (kind === 'wreck') return this.nail(p, v3(level.pen.x0 + 0.12, level.pen.y1 + 0.1, THREE.MathUtils.clamp(p.z, level.pen.z0 + 0.2, level.pen.z1 - 0.2)), -Math.PI / 2);
+      if (kind === 'strip') {
+        // Both hands in it up to the wrist, and pulling.
+        const { x, y, z, yaw } = level.junctions[index]!;
+        const out = v3(Math.sin(yaw), 0, Math.cos(yaw));
+        const at = v3(x, y - 0.05, z).addScaledVector(out, 0.08 + p.work * 0.16 + Math.sin(time * 14) * 0.012);
+        return { move: 'brace', part: p.work * 3, at, stand: 0.44, hands: this.both(at, UP.clone().cross(out), 0.08) };
+      }
       if (kind === 'box') {
         const { x, y, z, yaw } = level.junctions[index]!;
         return this.nail(p, v3(x + Math.sin(yaw) * 0.06, y, z + Math.cos(yaw) * 0.06), yaw);

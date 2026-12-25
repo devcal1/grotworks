@@ -82,6 +82,11 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     sleeping: () => { Object.assign(stand(a, 'helm', 0.6), { awake: false }); },
     'call-curious': call('curious', 'curious'), 'call-hunting': call('hunting', 'hunting'), 'call-losing': call('losing', 'losing'),
     'call-charge': call('charge', 'hunting'), 'call-stalking': call('stalking', 'stalking'), 'call-lunge': call('lunge', 'stalking'),
+    // Trades.
+    leap: (t) => { sub.craft.leapt = t > 0.6 ? t - 0.6 : 25; sub.craft.jolt = { id: t > 0.6 ? 1 : 0, x: 0, y: -2.6, z: 0, hard: 0.8 }; },
+    'flat-out': (t) => { stand(self, 'engine', 1); steam(t); sub.craft.steam = t > 0.6 ? Math.max(0, 5 - t) : 0; },
+    learned: (t) => { stand(a, 'helm', 0.8); self.practice = self.practice.map((_: number, i: number) => (i === 0 && t > 0.6 ? 1 : 0)); a.practice = a.practice.map((_: number, i: number) => (i === 1 && t > 3 ? 1 : 0)); },
+    thrown: (t) => { Object.assign(self, { out: true, suit: 0, grounded: false }); seen.abroad = true; sub.darts = t > 0.6 && t < 1.5 ? [{ id: 1, x: sub.craft.x + 3, y: sub.craft.y, z: sub.craft.z + 5, vx: 17, vy: 0, vz: 0, age: 0 }] : []; },
     ping: (t) => { if (t > 0.4) sub.craft.ping = { id: 1, age: 0, x: 0, y: 0, z: 0, echoes: [30, 45, 80], shape: null }; },
     rammed: (t) => { sub.craft.jolt = { id: t > 0.5 ? 1 : 0, x: 6, y: 0, z: 2, hard: 2 }; },
     strained: () => { sub.craft.strain = 0.9; },

@@ -1,6 +1,7 @@
 import { packLoose } from '../sim/loose.ts';
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
+import { practiceSent } from '../sim/trades.ts';
 import type { Hello, Refusal, ServerMessage } from '../net/protocol.ts';
 import { World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
@@ -65,6 +66,7 @@ export class Crew {
     }
     if (hello.name !== undefined) this.world.rename(seat.playerId, hello.name);
     if (hello.guise) this.world.dress(seat.playerId, hello.guise);
+    if (hello.practice) this.world.recall(seat.playerId, hello.practice);
     send(socket, { t: 'welcome', id: seat.playerId, token: seat.token, crew: this.code });
     return seat;
   }
@@ -117,7 +119,7 @@ export class Crew {
 
   private broadcast(): void {
     const { tick, players, patches, dive } = this.world;
-    const snapshot: ServerMessage = { t: 'snapshot', tick, players: [...players.values()], sub: { ...this.world.sub(), loose: packLoose(this.world.loose) } };
+    const snapshot: ServerMessage = { t: 'snapshot', tick, players: [...players.values()].map((p) => ({ ...p, practice: practiceSent(p.practice) })), sub: { ...this.world.sub(), loose: packLoose(this.world.loose) } };
     const text = JSON.stringify(snapshot);
     for (const seat of this.seats) {
       const { socket } = seat;

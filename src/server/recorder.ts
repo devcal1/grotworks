@@ -6,6 +6,7 @@
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
 import { join } from 'node:path';
 import { STEP } from '../sim/movement.ts';
+import { TRADES } from '../sim/trades.ts';
 import { PARTS } from '../sim/parts.ts';
 import { CIRCUITS } from '../sim/power.ts';
 import { roomAt } from '../sim/water.ts';
@@ -65,6 +66,7 @@ export class Recorder {
       if (before && before.adrift !== p.adrift) say(p.adrift ? 'overboard' : 'hauled in', { look });
       if (p.floored > (before?.floored ?? 0)) say('floored', { look });
       if (p.pings > (before?.pings ?? 0)) say('pinged', { look });
+      if (before) for (const trade of p.trades) if (!before.trades.includes(trade)) say('learned', { look, trade });
     }
     for (const [id, p] of was.players) if (!now.players.has(id)) say('left', { look: p.look });
     if (now.dials !== was.dials) say('dials', { ...world.dials });
@@ -124,7 +126,7 @@ function glance(world: World) {
     running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, shots: world.racing.armoury.shots, tow: !!world.racing.is.tow, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {
       const t = world.tally.get(p.id);
-      return [p.id, { look: p.look, awake: p.awake, dead: p.dead, out: p.out, adrift: p.adrift, room: p.out || p.adrift ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0 }] as const;
+      return [p.id, { look: p.look, awake: p.awake, dead: p.dead, out: p.out, adrift: p.adrift, room: p.out || p.adrift ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0, trades: TRADES.filter((_, i) => p.practice[i]! >= 1).map((t) => t.key as string) }] as const;
     })),
   };
 }

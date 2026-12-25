@@ -12,6 +12,10 @@ import { priceOf, WARES } from '../sim/yard.ts';
 import { takesRags } from '../sim/repair.ts';
 import { canLeave } from '../sim/diving.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
+import { knows, readings } from '../sim/trades.ts';
+import { live } from '../sim/power.ts';
+import { hasSteam } from '../sim/craft.ts';
+import { isPart } from '../sim/parts.ts';
 import type { Player, Pumping, Sub } from '../sim/world.ts';
 
 const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
@@ -19,6 +23,8 @@ const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
 const FEEDS = ['the lamps', 'the sonar', 'the fan that cleans the air', 'the motor on the pumps'];
 const HELP: Record<string, string> = {
   helm: [key('A', '') + key('D', 'steer'), key('W', '') + key('S', 'throttle'), key('E', 'let go')].join(' &ensp; '),
+  leaper: [key('A', '') + key('D', 'steer'), key('W', '') + key('S', 'throttle'), key('Space', 'leap, for a gulp of air'), key('E', 'let go')].join(' &ensp; '),
+  thrower: [key('Click', 'stab'), key('E', 'throw, at something you are looking at'), key('W', 'swim where you look')].join(' &ensp; '),
   ballast: [key('W', 'rise'), key('S', 'sink'), key('E', 'let go'), 'It drifts level when nobody holds it.'].join(' &ensp; '),
   wheel: [key('A', '') + key('D', 'steer'), key('E', 'let go'), 'She answers slowly, and hardly at all with no way on her.'].join(' &ensp; '),
   sonar: [key('Space', 'ping'), key('E', 'let go')].join(' &ensp; '),
@@ -36,6 +42,9 @@ const NAMES: Record<LooseKind, string> = {
   cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', match: 'match', harpoon: 'harpoon', plate: 'iron plate', coil: 'coil of wire',
 };
 const a = (kind: LooseKind) => `${/^[aeiou]/.test(NAMES[kind]) ? 'an' : 'a'} ${NAMES[kind]}`;
+
+/** What a carpenter could use instead. */
+const MAKESHIFT: Partial<Record<LooseKind, string>> = { plank: 'any barrel, crate, keg or box', plate: 'a pan or a bucket' };
 
 /** Less flow than this and a pump is only sucking air. */
 export const DRY_AT = 0.12;
@@ -126,8 +135,16 @@ export class Prompt {
       this.help.hidden = false;
       return;
     }
+    // Trained ears hear more than the glass shows, and it changes all the time.
+    if (me && sub && post >= 0 && !news && knows(me.practice, 'ears') && vesselOf(sub).posts[post]!.kind === 'sonar') {
+      const heard = readings(sub);
+      const words = heard.length ? `${heard.join('.<br>')}.` : HELP.sonar!;
+      if (words !== this.helpFor) this.help.innerHTML = keys.mark(this.helpFor = words);
+      this.help.hidden = false;
+      return;
+    }
     if (now < this.keysUntil) news = '';
-    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : sub?.loose.some((l) => l.by === me.id && l.kind === 'bucket') ? 'bucket' : me.suit >= 0 ? (sub?.ship ? 'rail' : 'suit') : '';
+    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? (sub && !sub.ship && knows(me.practice, 'frogman') ? 'thrower' : 'hunt') : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? this.keysAt(sub, me) : me.ladder >= 0 ? 'ladder' : sub?.loose.some((l) => l.by === me.id && l.kind === 'bucket') ? 'bucket' : me.suit >= 0 ? (sub?.ship ? 'rail' : 'suit') : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
       this.helpUntil = news ? Infinity : now + 12_000;
@@ -135,6 +152,11 @@ export class Prompt {
       else this.help.innerHTML = keys.mark(HELP[what] ?? '');
     }
     this.help.hidden = !what || now > this.helpUntil;
+  }
+
+  private keysAt(sub: Sub | null, me: Player): string {
+    const kind = (sub && vesselOf(sub).posts[me.post]?.kind) ?? '';
+    return kind === 'helm' && knows(me.practice, 'pilot') ? 'leaper' : kind;
   }
 
   /** `taken` is what other goblins are using: posts, suits, and the pot. */
@@ -148,12 +170,13 @@ export class Prompt {
     if (target?.kind === 'leak') {
       const leak = sub?.leaks.find((l) => l.id === target.id);
       const rags = !!leak?.needs && takesRags(leak);
-      words = !leak?.needs ? 'Hold to hammer' : `${rags ? 'Hold to stuff it with rags' : 'Too big for rags'}. It wants ${a(leak.needs)}, from the stores`;
+      words = !leak?.needs ? 'Hold to hammer' : `${rags ? 'Hold to stuff it with rags' : 'Too big for rags'}. It wants ${a(leak.needs)}, from the stores${me && knows(me.practice, 'carpenter') ? `, or ${MAKESHIFT[leak.needs]}` : ''}`;
       use = !leak?.needs || rags;
       done = (leak?.needs ? leak.rags : leak?.fixed) ?? 0;
     } else if (target?.kind === 'fit') {
       const held = sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'plank';
-      words = target.to === 'box' && sub!.grid.boxes[target.index]!.sparks > 0 ? 'It is still spitting. Give it a moment' : `Put the ${NAMES[held]} in, then hold to hammer`;
+      const rough = target.to === 'leak' && !isPart(held);
+      words = rough ? `Make do with the ${NAMES[held]}, then hold to hammer` : target.to === 'box' && sub!.grid.boxes[target.index]!.sparks > 0 ? 'It is still spitting. Give it a moment' : `Put the ${NAMES[held]} in, then hold to hammer`;
       use = target.to === 'leak' || !(sub!.grid.boxes[target.index]!.sparks > 0);
     } else if (target?.kind === 'wrong') {
       const wants = target.to === 'box' ? 'coil' : sub!.leaks.find((l) => l.id === target.index)?.needs;
@@ -193,11 +216,18 @@ export class Prompt {
       words = box.wired ? `Hold to mend the box for ${FEEDS[target.index]}` : `The box for ${FEEDS[target.index]} has burnt out. It wants ${a('coil')}, from the stores`;
       use = box.wired;
       done = box.fixed;
-    } else if (target?.kind === 'blaze') {
+    } else if (target?.kind === 'strip') {
+      const hot = live(sub!.grid, target.index);
+      words = hot ? `The box for ${FEEDS[target.index]}. Switch it off to take its wire out` : `Hold to take the wire out of the box for ${FEEDS[target.index]}. That will stop working`;
+      use = !hot;
+      done = work;
+    } else if (target?.kind === 'throw') words = `Throw the harpoon at the ${target.at}`;
+    else if (target?.kind === 'blaze') {
       words = 'Hold to beat out the fire';
       done = 1 - (sub!.fires.find((f) => f.id === target.id)?.size ?? 1);
     } else if (target?.kind === 'engine') {
       words = sub?.craft.running ? 'Stop engine' : 'Start engine';
+      if (sub?.craft.running && me && knows(me.practice, 'stoker')) words += sub.craft.steam > 0 ? '. She is running flat out' : hasSteam(sub.craft) ? '. Hold F to open the valve and run flat out' : '. The fire is too low to run flat out';
       done = work;
     } else if (target?.kind === 'fire') {
       const fire = sub?.craft.fire ?? 0;

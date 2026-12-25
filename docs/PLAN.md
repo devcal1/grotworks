@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 20: specialties**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 19 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 21: pack hunters and hull parasite**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 20 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,11 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **A goblin can learn every trade**, in any order, and never loses one. Nobody chooses a class. Added at stage 20, with the next four.
+- **A trade takes about two or three dives** of mostly doing that job. What it brings is one new thing to do, always with a price.
+- **The browser remembers** what its goblin has learned, and is believed. Another computer starts afresh. It is a game among friends.
+- **Trades belong to the sub only.** The race neither teaches nor uses them.
+- **A leap fools a charging beast** if it is timed in the last seconds of the charge. It costs 3% of the shared air and cannot be done again for 25 seconds.
 - **The code is the key.** Anyone with a crew's code can open it and spend its brass, and codes are never thrown away. Added at stage 19, with the next four.
 - **Anyone in the crew can buy**, by holding E for 1.2 seconds. What is bought cannot be sold.
 - **Prices** are 80 to 270 brass, 960 for all six. A careful dive brings home about 160, a greedy one up to 800.
@@ -576,7 +581,7 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [x] **17. Power and fire.** Detailed plan below.
 - [x] **18. Fetched parts.** Detailed plan below.
 - [x] **19. Crew codes, earnings and the sub's upgrades.** Detailed plan below.
-- [ ] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers.
+- [x] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers. Detailed plan below.
 - [ ] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
   by hand, outside.
 - [ ] **22. More dive sites and jobs.**
@@ -678,6 +683,33 @@ and nothing is ever taken back. The race pays into the same tin and gets the sam
 
 **Done when** a crew can earn, buy, leave, restart the server and come back to the same sub; every ware can be seen and does what it says;
 and simulated careful crews can afford something after a dive or two.
+
+`/clear`
+
+#### [x] Stage 20: Specialties
+
+A goblin that keeps doing a job gets good at it. Skill is built up over dives and never chosen from a list, and it brings
+a new thing to do rather than a better number, so that a friend who joins late is still as useful.
+
+| Trade | Learned by | What it brings | What that costs |
+|---|---|---|---|
+| Ears | Sitting at the sonar | Words for each sound: what it is, how far, which way it is going, and when the beast draws back to charge | Only that goblin sees them, and has to shout |
+| Pilot | Steering | Space makes her leap, over a rock or a charging beast | A gulp of everyone's air, noise, and a wait |
+| Stoker | Shovelling coal | F at the flywheel runs her flat out for 16 seconds | A third of the fire, and noise |
+| Carpenter | Fitting parts to leaks | A barrel, crate, keg or box does for a plank, and a pan or bucket for a plate | The thing is used up |
+| Sparks | Mending or saving wiring boxes | Takes the wire out of one box to mend another | The first circuit is dead |
+| Frogman | Being out in the sea | Throws a harpoon, and one is enough | It is gone, back to the rack |
+
+- Practice counts only under way in the sub. Drowning and losing the sub take nothing away.
+- A learned trade shows as a medal on the goblin's chest. A board in the boathouse shows each player their own progress.
+
+**How it is built**
+1. Simulation: `trades.ts` with the six, practice and what trained ears make of a sound; each ability; targets; tests.
+2. Server and browser: practice sent, kept by the browser, and told to the next crew.
+3. Medals, the board, prompts, the news when somebody learns something, sounds, pictures; and simulated crews who know everything.
+
+**Done when** each trade can be earned and outlives a restart and a change of crew; each ability does what it says; and simulated
+careful crews come home about as often as before.
 
 `/clear`
 

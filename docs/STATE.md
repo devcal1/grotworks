@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 19 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 20 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -13,8 +13,8 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run check` | Types, build and all tests at once, about two minutes. Run it alone: some tests measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
-| `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers, and `--owned` with everything Mungo sells |
-| `npm run listen` | Records 45 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
+| `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers, `--owned` with everything Mungo sells, and `--trained` with every trade learned. The last columns are how far one dive takes the best goblin in each trade |
+| `npm run listen` | Records 49 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run soak` | A simulated dive by a crew of four, seen through one goblin's eyes in a real Chrome window, sampled in about a minute: frame rate, slow pictures, memory and browser errors. `-- --whole` plays all of it in real time. `--race`, `--webgl`, `--load`, `--profile` for where the time goes, `--memory` for what is never let go. With `--whole --profile --looks=1` it says what each stutter was spent on; the top of the script lists the rest |
@@ -27,6 +27,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 - The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
 - Mungo's wall, in the boathouse by the window, sells six things for the sub: a crate of fittings aboard every dive, 62 metres of winch rope, a lever in the helm that slams every hatch, second tanks, a quieter screw, and ribs that let her go 30 metres deeper. Each hangs over its price, is bought by holding E, and can then be seen on her.
+- Goblins learn six trades by doing them aboard the sub, over two or three dives each, and keep them for good. Each brings one new ability, and a medal on the chest:
+  Ears reads what each sound at the sonar is, how far and where it is going; Pilot leaps with Space at the wheel, over a ram or a rock; Stoker runs her flat out with F at the flywheel;
+  Carpenter mends with barrels, boxes, pans and buckets; Sparks takes the wire from a box that is switched off; Frogman throws a harpoon with E. A board over the crates in the boathouse shows each player their own progress, and everyone hears when somebody learns one.
 - A crew's brass, trips and fittings are kept under its code, through restarts. Anyone with the code can open that crew again, and the menu offers to carry on with the last one. A dozen wrong codes from one visitor make them wait.
 - Losing the sub or the ship costs a small bill, never more than half the tin. Fittings are never lost.
 - Through an archway is the sailing wing, with a board of its own, a boat being tarred, a sail being mended, the gnomes' cup in a locked case, and a gnome behind a little fence who watches whoever is about. The board a job was taken from decides the vessel for the whole crew:
@@ -207,6 +210,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
   It also goes out to stab octopuses. `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
+- `trades.ts` in `src/sim` is the six trades, `practise`, and `readings`, which is what trained ears are told; numbers are `trades` in `tuning.ts`. `Player.practice` is six shares from 0 to 1, and learned at 1. `World.practise` adds to one and `World.can` asks for one, and both only in the sub.
+  The browser keeps its goblin's in `grotworks:trades` (`learned.ts`), sends it in `hello`, and the server takes the greater of each. `medals.ts` draws the medals and the board. `Craft.leapt` and `Craft.steam` time the leap and the steam, and `Sub.darts` are harpoons in flight.
 - `yard.ts` in `src/sim` is Mungo's six wares, the bill, and the `Ledger` that is kept; prices and effects are `yard` in `tuning.ts`. `fitted(trip, ware)` says whether the crew has one. What is owned is in `Trip.owned`, so every client sees it. `stall.ts` in `scene/` draws the wall, and `fitted.ts` what is on the sub; pieces on the hull are found by name, so the copy of her at the dock shows them too. `ledgers.ts` in `src/server` keeps the files: `saves/`, or `SAVES`.
 - `tests/tempers.ts` says how careful, careless, noisy and greedy crews behave, and how long they dither. Bots know where every leak
   is, so real crews will do worse.
@@ -292,6 +297,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - The gnomes have one gun a side, in the after port. When they pump or mend, they do it below, out of sight.
 - Crews' files are never cleared away, and nothing shows how many there are. Only the last crew is remembered by the menu.
 - Mungo sells nothing for the sailing ship.
+- What a goblin has learned is kept only by its browser, which is believed. Another computer or a cleared browser starts afresh, and a made-up message could claim every trade. Two goblins played from one browser share what they learn.
+- Simulated crews learn trades but never use the leap, the steam, the stripped wire or the thrown harpoon, so how much those help a real dive is not known. Tests cover what each does.
 - A goblin at work is drawn up to 0.75 m from where the simulation has it, to stand close enough. Hands do not feel for solid things in between, so an arm can pass through a door left open beside the winch.
 - In first person a hand lets go when what it holds goes behind, or right across the face.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
@@ -303,9 +310,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 20 in `PLAN.md`: specialties, where practice at a station unlocks new abilities. It needs a detailed plan when it starts.
+Stage 21 in `PLAN.md`: pack hunters, drawn by lights, and a parasite on the hull that must be pried off by hand from outside. It needs a detailed plan when it starts.
 
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts and Mungo's wall are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall and the trades are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

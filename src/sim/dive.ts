@@ -1,8 +1,8 @@
 /** The dive: the sub's engine, air and suits, what lives in the sea, and what is brought up from it. */
 import { TUNING } from '../tuning.ts';
-import { burn, type Craft, type Hands, handle, launch, listen, MIDDLE, powerOf, sendPing, stepCraft, type Strike } from './craft.ts';
+import { burn, type Craft, type Hands, handle, hasSteam, launch, leap, listen, openValve, MIDDLE, powerOf, sendPing, stepCraft, type Strike } from './craft.ts';
 import { Director } from './director.ts';
-import { aboard, canLeave, DEEP, LOCK_STEPS, splash, WAIST } from './diving.ts';
+import { aboard, canLeave, DEEP, LOCK_STEPS, hullGap, splash, toLocal, toWorld, WAIST } from './diving.ts';
 import { Fires, inSmoke } from './fire.ts';
 import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
 import { ASHORE } from './hull.ts';
@@ -20,7 +20,7 @@ import { Sharks } from './sharks.ts';
 import type { Target } from './use.ts';
 import { Wildlife } from './wildlife.ts';
 import { fitted, type Ware } from './yard.ts';
-import { type Harm, type Player, round, type World } from './world.ts';
+import { type Dart, type Harm, type Player, round, type World } from './world.ts';
 
 const ENGINE = SUB.rooms.findIndex((r) => r.name === 'engine');
 const LOCK = SUB.rooms.findIndex((r) => r.name === 'lock');
@@ -51,6 +51,9 @@ export class Diving implements Mission {
   readonly repair = fetchToRepair;
   /** Turn off to keep her circuits from shorting. For tests and pictures. */
   sparking = true;
+  /** Harpoons thrown, and who by. */
+  darts: (Dart & { by: number })[] = [];
+  private dartId = 1;
   private prowler!: Prowler;
   /** How deep this dive has been. */
   private deepest = 0;
@@ -80,6 +83,7 @@ export class Diving implements Mission {
     this.deepest = this.knockRest = 0;
     this.nextFray = TUNING.power.frays[1]!;
     this.hands = null;
+    this.darts = [];
   }
 
   private has(ware: Ware): boolean {
@@ -112,6 +116,7 @@ export class Diving implements Mission {
     this.stepSalvage();
     this.stepHunter();
     this.stepArms();
+    this.stepDarts();
     this.hands = null;
   }
 
@@ -156,6 +161,9 @@ export class Diving implements Mission {
     if (target?.kind === 'octopus') {
       this.world.spent.add(player.id);
       this.stab(player);
+    } else if (target?.kind === 'throw') {
+      this.world.spent.add(player.id);
+      this.hurl(player);
     } else this.world.divers.handle(player, target);
   }
 
@@ -192,7 +200,7 @@ export class Diving implements Mission {
 
     this.world.racket *= Math.exp(-STEP / N.fade);
     const power = powerOf(c);
-    const engine = power * (N.idle + N.engine * (this.has('screw') ? TUNING.yard.hushed : 1) * Math.abs(c.throttle)) + (c.running ? N.roar * Math.max(0, (c.fire - TUNING.craft.roarAt) / (1 - TUNING.craft.roarAt)) : 0);
+    const engine = power * (N.idle + N.engine * (this.has('screw') ? TUNING.yard.hushed : 1) * Math.abs(c.throttle)) + (c.steam > 0 && c.running ? TUNING.trades.steam.noise : 0) + (c.running ? N.roar * Math.max(0, (c.fire - TUNING.craft.roarAt) / (1 - TUNING.craft.roarAt)) : 0);
     const now = engine + this.world.bustle + this.world.racket;
     c.noise += (now - c.noise) * (1 - Math.exp(-4 * STEP));
     if (this.world.tick % 10 === 0) c.heard = live(this.grid, SONAR) ? listen(c, this.hunter, this.wildlife.all) : [];
@@ -303,6 +311,7 @@ export class Diving implements Mission {
         box.wired = true;
       }
       world.did(player).fitted++;
+      if (target.to === 'leak') world.practise(player, 'carpenter', 1);
     } else return;
     item.by = BURNT;
   }
@@ -371,6 +380,39 @@ export class Diving implements Mission {
     }
   }
 
+  /** Let go of a harpoon, as hard as it will go. Another is on the wall of the lock by the time anybody looks. */
+  private hurl(p: Player): void {
+    if (p.jab || !p.armed || !p.out || p.load || p.down || p.dead) return;
+    const { speed } = TUNING.trades.dart;
+    const way = { x: -Math.sin(p.yaw) * Math.cos(p.pitch), y: Math.sin(p.pitch), z: -Math.cos(p.yaw) * Math.cos(p.pitch) };
+    p.armed = false;
+    this.darts.push({ id: this.dartId++, by: p.id, x: p.x + way.x * 0.6, y: p.y + WAIST + 0.2 + way.y * 0.6, z: p.z + way.z * 0.6, vx: way.x * speed + p.vx, vy: way.y * speed + p.vy, vz: way.z * speed + p.vz, age: 0 });
+  }
+
+  /** Harpoons in the water: straight, until they hit something or run out of go, and then down. */
+  private stepDarts(): void {
+    const D = TUNING.trades.dart;
+    const flies = D.range / D.speed;
+    for (const d of this.darts) {
+      d.age += STEP;
+      if (d.age > flies) {
+        const slow = Math.exp(-4 * STEP);
+        [d.vx, d.vy, d.vz] = [d.vx * slow, d.vy * slow - 2.4 * STEP, d.vz * slow];
+      }
+      [d.x, d.y, d.z] = [d.x + d.vx * STEP, d.y + d.vy * STEP, d.z + d.vz * STEP];
+      if (d.age > flies) continue;
+      const by = this.world.players.get(d.by);
+      const hits = (at: { x: number; y: number; z: number }) => Math.hypot(at.x - d.x, at.y - d.y, at.z - d.z) < D.hits;
+      const octopus = this.octopuses.all.find((o) => o.mood === 'clinging' && hits(toWorld(this.craft, octopusAt(o))));
+      const shark = octopus ? undefined : this.sharks.all.find((s) => s.mood !== 'leaving' && hits(s));
+      if (octopus) this.octopuses.stab(octopus.id, TUNING.octopus.stabs);
+      if (shark) this.sharks.stab(shark.id);
+      if ((octopus || shark) && by) this.world.did(by).stabbed++;
+      if (octopus || shark || hullGap(toLocal(this.craft, d)).gap < 0 || DEEP.clearance(d.x, d.y, d.z).gap < 0) d.age = Infinity;
+    }
+    this.darts = this.darts.filter((d) => d.age < flies + D.sinks);
+  }
+
   /** A shark's mouthful: half the suit's air, or, if there is less than that, the goblin. */
   private bite(p: Player): void {
     const { suits } = this.world;
@@ -400,16 +442,20 @@ export class Diving implements Mission {
     if (best && this.octopuses.stab(best.id)) this.world.did(p).stabbed++;
   }
 
+  private toss(high: number): void {
+    for (const l of this.world.loose) {
+      if (l.by || l.afloat || l.x > ASHORE) continue;
+      const way = this.random() * Math.PI * 2;
+      Object.assign(l, { still: false, vx: Math.cos(way) * high * 0.7, vz: Math.sin(way) * high * 0.7, vy: high * (0.7 + this.random() * 0.8) });
+    }
+  }
+
   private knock(strike: Strike, by: Harm = 'rock'): void {
     const C = TUNING.craft;
     const { hard, x, y, z } = strike;
     this.world.racket += hard * TUNING.noise.knock;
     // Everything not in somebody's arms jumps.
-    if (hard > 0.6) for (const l of this.world.loose) {
-      if (l.by || l.afloat || l.x > ASHORE) continue;
-      const [way, high] = [this.random() * Math.PI * 2, Math.min(hard, 2.5)];
-      Object.assign(l, { still: false, vx: Math.cos(way) * high * 0.7, vz: Math.sin(way) * high * 0.7, vy: high * (0.7 + this.random() * 0.8) });
-    }
+    if (hard > 0.6) this.toss(Math.min(hard, 2.5));
     this.craft.jolt = { id: this.craft.jolt.id + 1, x: round(x), y: round(y), z: round(z), hard: round(hard) };
     this.knockRest = hard > C.leakAt ? C.knockRest : 0.8;
     if (hard > C.leakAt && this.world.leaking && !this.world.loss && this.world.leaks.length < TUNING.leaks.mostOpen) {
@@ -441,7 +487,7 @@ export class Diving implements Mission {
 
   craftSent(): Craft {
     const c = this.craft;
-    const fine = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, turns: 0, fire: 0, strain: 0, noise: 0 };
+    const fine = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, turns: 0, fire: 0, strain: 0, noise: 0, leapt: 0, steam: 0 };
     for (const k of Object.keys(fine) as (keyof typeof fine)[]) fine[k] = round(c[k], 1e4);
     return { ...c, ...fine, ping: c.ping && { ...c.ping, age: round(c.ping.age) }, heard: c.heard.map((h) => ({ ...h, bearing: round(h.bearing, 100), loud: round(h.loud, 100) })) };
   }
@@ -475,6 +521,10 @@ export class Diving implements Mission {
       return this.world.rest(player);
     }
     if (target.kind === 'switch') {
+      const box = this.grid.boxes[target.index]!;
+      // Caught before it burnt out.
+      if (box.frayed && live(this.grid, target.index)) this.world.practise(player, 'sparks', 1);
+      box.frayed = false;
       this.grid.on[target.index] = !this.grid.on[target.index];
       this.world.spent.add(player.id);
       return this.world.rest(player);
@@ -512,6 +562,20 @@ export class Diving implements Mission {
       }
       return;
     }
+    if (target.kind === 'strip') {
+      // Nobody puts a hand into a live one.
+      if (live(this.grid, target.index)) return this.world.rest(player);
+      player.work += STEP / TUNING.trades.stripSeconds;
+      if (player.work < 1) return;
+      this.world.spent.add(player.id);
+      this.world.rest(player);
+      const item = this.make('coil');
+      if (!item) return;
+      Object.assign(this.grid.boxes[target.index]!, { broken: true, fixed: 0, wired: false, damp: 0, frayed: false, sparks: 0 });
+      Object.assign(item, { by: player.id }, carriedAt(player, 'coil'));
+      player.task = 'carry';
+      return;
+    }
     if (target.kind === 'main') {
       // It drops at a touch, and has to be heaved back up.
       player.work += this.grid.main ? 1 : STEP / TUNING.power.resetSeconds;
@@ -528,6 +592,7 @@ export class Diving implements Mission {
       player.work = 0;
       if (mend(box, STEP)) {
         this.world.did(player).rewired++;
+        this.world.practise(player, 'sparks', 1);
         this.world.spent.add(player.id);
       }
       return;
@@ -547,7 +612,10 @@ export class Diving implements Mission {
       if (player.work < 1) return;
       player.work = 0;
       craft.fire = Math.max(0, Math.min(1, craft.fire + (raking ? -C.shovelful : C.shovelful)));
-      if (!raking) this.world.did(player).stoked++;
+      if (!raking) {
+        this.world.did(player).stoked++;
+        this.world.practise(player, 'stoker', 1);
+      }
       return;
     }
     if (target.kind === 'slam') {
@@ -556,6 +624,13 @@ export class Diving implements Mission {
       this.world.slam();
       this.world.racket += TUNING.yard.slam;
       this.world.spent.add(player.id);
+      return this.world.rest(player);
+    }
+    if (target.kind === 'engine' && raking) {
+      if (!hasSteam(this.craft)) return this.world.rest(player);
+      player.work += STEP / TUNING.trades.steam.valve;
+      if (player.work < 1) return;
+      openValve(this.craft);
       return this.world.rest(player);
     }
     if (target.kind === 'engine') {
@@ -587,11 +662,26 @@ export class Diving implements Mission {
     const { kind } = this.world.level.posts[player.post]!;
     if (kind === 'helm') {
       this.world.did(player).steered += STEP;
+      if (Math.hypot(this.craft.vx, this.craft.vz) > 0.6) this.world.practise(player, 'pilot', STEP);
+      if (on(BUTTON.jump) && this.world.can(player, 'pilot')) this.jump();
       this.hands = { ballast: 0, ...this.hands, wheel: on(BUTTON.right) - on(BUTTON.left), throttle: on(BUTTON.forward) - on(BUTTON.back) };
     } else if (kind === 'ballast') {
       const up = on(BUTTON.jump) || on(BUTTON.forward);
       const down = on(BUTTON.crouch) || on(BUTTON.back);
       this.hands = { wheel: 0, throttle: 0, ...this.hands, ballast: up - down };
-    } else if (on(BUTTON.jump) && this.ping()) this.world.did(player).pings++;
+    } else {
+      if (!this.craft.moored) this.world.practise(player, 'ears', STEP);
+      if (on(BUTTON.jump) && this.ping()) this.world.did(player).pings++;
+    }
+  }
+
+  /** Up she goes, with everybody's air. Whatever is not in somebody's arms goes up too. */
+  private jump(): void {
+    const { leap: L } = TUNING.trades;
+    if (this.tank <= L.air || !leap(this.craft)) return;
+    this.tank -= L.air;
+    this.world.racket += L.noise;
+    this.toss(1.4);
+    this.craft.jolt = { id: this.craft.jolt.id + 1, x: 0, y: LOW, z: 0, hard: 0.8 };
   }
 }

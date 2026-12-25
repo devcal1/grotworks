@@ -94,6 +94,16 @@ export class Guide {
     return affords && now - this.now!.since < STAYS * 2 ? 'There is brass in the tin. Mungo sells things for the sub, on the wall by the window. Hold E at one to buy it, for the whole crew and for good.' : '';
   }
 
+  /** And once to a goblin that has begun to be good at something. */
+  private slate(me: Player, now: number): string {
+    if (this.now?.key !== 'slate') {
+      if (this.told.has('slate') || !me.practice.some((n) => n > 0.1)) return '';
+      this.now = { key: 'slate', since: now };
+      this.remember('slate');
+    }
+    return now - this.now!.since < STAYS * 2 ? 'You are getting good at something. The board over the crates shows how far you are with each trade, and what it will let you do.' : '';
+  }
+
   private remember(key: string): void {
     this.told.add(key);
     try {
@@ -102,7 +112,9 @@ export class Guide {
   }
 
   say(sub: Sub, me: Player, others: Player[], now: number): string {
-    if (sub.trip.trips > 0 && !sub.trip.result && !me.dead && sub.trip.phase === 'dock') return this.shop(sub, now);
+    if (sub.trip.trips > 0 && !sub.trip.result && !me.dead && sub.trip.phase === 'dock') return this.shop(sub, now) || this.slate(me, now);
+    // Whoever has learned a trade has been down before, whatever this crew has done.
+    if (sub.trip.mission === 'dive' && sub.trip.phase !== 'dock' && me.practice.some((n) => n >= 1)) return '';
     if (sub.trip.trips > 0 || sub.loss || sub.trip.result || me.dead) return '';
     const lines = sub.trip.mission === 'race' && sub.trip.phase !== 'dock' ? AT_SEA : LINES;
     const line = lines.find((l) => l.key === this.now?.key);

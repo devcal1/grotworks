@@ -478,6 +478,7 @@ export class Sound {
       this.hunter(self, sub);
       this.wild(self, sub);
       this.raiders(self, others, sub);
+      this.trades(self, others, sub, dt);
       this.pot([self, ...others], now);
     }
     if (sub.trip.phase === 'dock') this.sea.dock(ears, dt);
@@ -1257,6 +1258,45 @@ export class Sound {
       this.puff(self, { pitch: 1200, to: 3000, loud: 0.9, long: 1.6, q: 0.7, after: 0.15 });
     }
   }
+  /** What only a goblin with a trade can make happen, and somebody becoming one. */
+  private trades(self: Player, others: Player[], sub: Sub, dt: number): void {
+    const { craft } = sub;
+    const known = new Map([self, ...others].map((p) => [p.id, p.practice.filter((n) => n >= 1).length]));
+    const was = this.skilled;
+    this.skilled = { leapt: craft.leapt, steam: craft.steam, darts: new Set(sub.darts.map((d) => d.id)), known, dive: sub.dive };
+    if (!was) return;
+    for (const p of [self, ...others]) {
+      if (known.get(p.id)! <= (was.known.get(p.id) ?? Infinity)) continue;
+      // A tin whistle's idea of a fanfare, and a cheer.
+      const at = { x: p.x, y: p.y + 1, z: p.z };
+      for (const [i, pitch] of [523, 659, 784, 1047].entries()) for (const [type, loud] of [['triangle', 0.4], ['sine', 0.3]] as const) this.ring(at, { pitch, to: pitch, loud, long: i === 3 ? 1.1 : 0.16, type, attack: 0.012, after: i * 0.13 }, 9);
+      for (let i = 0; i < 3; i++) this.cast(at, 'clink', 0.35, { rate: 1.3 + i * 0.2, after: 0.42 + i * 0.07 });
+    }
+    if (was.dive !== sub.dive) return;
+    if (craft.leapt < was.leapt) {
+      const under = { x: this.ears.x, y: this.ears.y - 1.6, z: 0 };
+      // Every tank blown at once, under everybody's feet, and the hull complaining about it.
+      this.puff(under, { pitch: 180, to: 1500, loud: 3, long: 1.3, q: 0.6 });
+      this.puff(under, { pitch: 90, to: 40, loud: 3, long: 0.8, type: 'lowpass' });
+      for (let i = 0; i < 16; i++) this.blip({ x: under.x + (Math.random() - 0.5) * 6, y: under.y, z: (Math.random() - 0.5) * 3 }, i * 0.06 + Math.random() * 0.05, 0.4);
+      this.creak(under, 0.4);
+    }
+    const { x, y, z } = SUB.flywheel;
+    if (craft.steam > was.steam) {
+      this.cast({ x, y, z }, 'clang', 0.6, { rate: 1.2 });
+      for (const [pitch, loud] of [[1180, 0.32], [1490, 0.22], [1770, 0.14]] as const) this.ring({ x, y: y + 1, z }, { pitch: pitch * 0.8, to: pitch, loud, long: 1.7, type: 'triangle', attack: 0.12 }, 14);
+    }
+    if (craft.steam > 0 && craft.running && (this.gasp -= dt) <= 0) {
+      // It comes in gasps, quicker than she has any right to go.
+      this.gasp = 0.17;
+      this.puff({ x, y: y + 0.4, z }, { pitch: 2300, to: 900, loud: 0.5 * Math.min(1, craft.steam / 3), long: 0.13, q: 0.6 });
+      this.puff({ x, y, z }, { pitch: 120, to: 50, loud: 0.7 * Math.min(1, craft.steam / 3), long: 0.12, type: 'lowpass' });
+    }
+    for (const d of sub.darts) if (!was.darts.has(d.id)) this.puff(toLocal(craft, d), { pitch: 420, to: 2100, loud: 1, long: 0.4, q: 0.8 });
+  }
+  private skilled: { leapt: number; steam: number; darts: Set<number>; known: Map<number, number>; dive: number } | null = null;
+  private gasp = 0;
+
   private raid: { octopuses: Sub['octopuses']; sharks: Sub['sharks']; jabs: Set<number>; down: boolean; dive: number } | null = null;
 
   /** One bubble. */

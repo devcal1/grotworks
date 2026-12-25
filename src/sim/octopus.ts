@@ -98,11 +98,11 @@ export class Octopuses {
     return o;
   }
 
-  /** A harpoon goes in. True if that was enough for it. */
-  stab(id: number): boolean {
+  /** A harpoon goes in, as good as some number of stabs. True if that was enough for it. */
+  stab(id: number, worth = 1): boolean {
     const o = this.all.find((k) => k.id === id);
     if (!o || o.mood !== 'clinging') return false;
-    o.hurt++;
+    o.hurt = Math.min(O.stabs, o.hurt + worth);
     if (o.hurt < O.stabs) return false;
     o.mood = 'leaving';
     this.squeezes.delete(id);

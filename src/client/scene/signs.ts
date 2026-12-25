@@ -8,8 +8,8 @@ export class Sign {
   private readonly picture: THREE.CanvasTexture;
   private said: string | null = null;
 
-  /** Size in metres, and what lights it, if not everything. */
-  constructor(wide: number, high: number, lit?: THREE.Light[], sharp = 420) {
+  /** Size in metres, and what lights it, if not everything. `glow` is how much of it can be read in the dark. */
+  constructor(wide: number, high: number, lit?: THREE.Light[], sharp = 420, glow = 0.07) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(wide * sharp);
     canvas.height = Math.round(high * sharp);
@@ -22,7 +22,7 @@ export class Sign {
     material.colorNode = seen;
     if (lit) material.lightsNode = lights(lit);
     // Never quite too dark to read.
-    material.emissiveNode = seen.rgb.mul(0.07);
+    material.emissiveNode = seen.rgb.mul(glow);
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), material);
     this.mesh.receiveShadow = true;
   }

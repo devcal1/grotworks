@@ -3,6 +3,7 @@ import { attribute, color, float, Fn, mix, normalLocal, positionGeometry, positi
 import { HULL } from '../../sim/hull.ts';
 import { STEP } from '../../sim/movement.ts';
 import { type Octopus, octopusAt, SEATS } from '../../sim/octopus.ts';
+import type { Dart } from '../../sim/world.ts';
 import type { Shark } from '../../sim/sharks.ts';
 import { TUNING } from '../../tuning.ts';
 import { ball, both, Flesh, lit } from './creatures.ts';
@@ -201,6 +202,25 @@ export class Raiders {
       return { mesh, id: 0, keen };
     });
   }
+
+  /** Harpoons thrown, point first until they have no go left in them. */
+  fly(darts: Dart[], painted: THREE.Material): void {
+    for (const [id, mesh] of this.thrown) if (!darts.some((d) => d.id === id)) {
+      mesh.removeFromParent();
+      this.thrown.delete(id);
+    }
+    for (const d of darts) {
+      let mesh = this.thrown.get(d.id);
+      if (!mesh) {
+        mesh = harpoon(painted);
+        this.thrown.set(d.id, mesh);
+        this.sharks.add(mesh);
+      }
+      mesh.position.set(d.x, d.y, d.z);
+      mesh.quaternion.setFromUnitVectors(v3(0, 0, -1), v3(d.vx, d.vy, d.vz).normalize());
+    }
+  }
+  private readonly thrown = new Map<number, THREE.Mesh>();
 
   update(octopuses: Octopus[], sharks: Shark[], dt: number): void {
     for (const slot of this.holding) if (!octopuses.some((o) => o.id === slot.id)) [slot.id, slot.group.visible] = [0, false];

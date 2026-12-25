@@ -3,6 +3,7 @@ import { atan, cameraPosition, color, float, mix, normalize, positionWorld, refl
 import { ARCH, DOCK, MIRROR, WING, STALL } from '../../sim/dock.ts';
 import type { SubLevel } from '../../sim/level.ts';
 import { type Job, JOBS } from '../../sim/salvage.ts';
+import { type Practice, unpractised } from '../../sim/trades.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import type { Assets } from './assets.ts';
 import { Lantern } from './lantern.ts';
@@ -11,6 +12,7 @@ import { paintedMaterial } from './painted.ts';
 import { Sign, slate, wrapped } from './signs.ts';
 import { fitOut } from './fitted.ts';
 import { Stall } from './stall.ts';
+import { TradesBoard } from './medals.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 import { Wing } from './wing.ts';
 
@@ -52,6 +54,7 @@ export class Dock {
   private readonly wing: Wing;
   private readonly stall: Stall;
   private readonly over: Lantern;
+  private readonly trades: TradesBoard;
 
   constructor(level: SubLevel, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, borrowed: THREE.PointLight[]) {
     this.borrowed = borrowed.map((light) => ({ light, home: light.position.clone() }));
@@ -181,6 +184,9 @@ export class Dock {
     this.stall = new Stall(boards, lit);
     this.group.add(this.stall.group);
 
+    this.trades = new TradesBoard(boards, lit, { x: DOCK.x + 4.42, y: 2.14, z: z0 + 0.01 });
+    this.group.add(this.trades.group);
+
     this.sub = sub;
     sub.position.set(DOCK.x, -4.1, 8.4);
     sub.traverse((o) => { o.userData.wet = { y: TIDE + 0.25 }; });
@@ -230,8 +236,8 @@ export class Dock {
     return [sky, plane];
   }
 
-  /** `primping` while the player is at the mirror. `code` is the crew's, for the slate. */
-  update(trip: Trip, eye: THREE.Vector3, time: number, primping = false, code = ''): void {
+  /** `primping` while the player is at the mirror. `code` is the crew's, for the slate, and `practice` the player's own, for the board. */
+  update(trip: Trip, eye: THREE.Vector3, time: number, primping = false, code = '', practice: Practice = unpractised()): void {
     const here = trip.phase === 'dock';
     this.group.visible = here;
     if (!here) {
@@ -263,6 +269,7 @@ export class Dock {
     }
     this.wing.update(trip, eye, time);
     this.stall.update(trip);
+    this.trades.update(practice);
     fitOut(this.sub, trip.owned);
     this.sub.position.y = -4.1 + Math.sin(time * 0.6) * 0.035;
     this.sub.rotation.x = Math.sin(time * 0.47) * 0.008;
