@@ -5,8 +5,9 @@ import { DECKS, NEST, PINS, SHEER, SHIP, YARD } from '../../sim/ship.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
 import { noiseTexture } from './noise.ts';
-import { BRASS, IRON, Timber, WOOD } from './timber.ts';
-import { blackFlag, type Livery } from './vessel.ts';
+import { BRASS, Timber } from './timber.ts';
+import { type Livery, piece } from './vessel.ts';
+import { storm } from './weather.ts';
 import { Dial } from './works.ts';
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -24,49 +25,30 @@ const FOOT = DECKS.top + 1.55;
 const HEAD = YARD.y - 0.12;
 const [ACROSS, DOWN] = [18, 14];
 
-/** The yard and what holds it off the mast, about the mast's axis at the yard's height. */
-function yard(t: Timber, look: Livery, x = 0, y = 0): void {
-  t.shape(new THREE.CylinderGeometry(0.08, 0.08, YARD.long, 12), place(x + REACH, y, 0, Math.PI / 2), look.trim, WOOD, 0.4);
-  for (const z of [-0.24, 0.24]) t.beam(v3(x + REACH / 2, y + 0.1, z), v3(REACH, 0, 0), v3(0, 1, 0), [REACH + 0.2, 0.08, 0.08], look.trim);
-  t.shape(new THREE.TorusGeometry(0.27, 0.035, 8, 20), place(x, y + 0.1, 0, Math.PI / 2), '#33323a', IRON, 0.5);
-}
-function rolled(t: Timber, look: Livery, x = 0, y = 0): void {
-  for (let i = -5; i <= 5; i++) t.shape(new THREE.SphereGeometry(0.27, 14, 10).scale(0.9, 0.85, 1.9), place(x + t.random(-0.03, 0.03), y + t.random(-0.04, 0.04), i * 0.78), look.sail, WOOD, 0.25);
-}
-function flag(t: Timber, look: Livery, x = 0, y = 0): void {
-  if (look.patched) blackFlag(t, x - 0.14, y);
-  else t.block([x - 1.2, y + 0.3, -0.015], [x - 0.15, y + 0.85, 0.015], look.stripe);
-}
-function helm(t: Timber, look: Livery, at = v3(0, 0, 0)): void {
-  t.shape(new THREE.TorusGeometry(0.42, 0.04, 8, 24), place(at.x, at.y, at.z, 0, Math.PI / 2), look.trim, WOOD, 0.6);
-  for (let i = 0; i < 4; i++) t.beam(at, v3(0, Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)), v3(1, 0, 0), [1.16, 0.035, 0.035], look.deck);
-  // One spoke is bound with cord, to tell by touch when the rudder is straight.
-  t.shape(new THREE.CylinderGeometry(0.036, 0.036, 0.13, 10), place(at.x, at.y + 0.52, at.z), '#b89a64', WOOD, 0.3);
+/** All that moves on her as it lies at a quay: the sail rolled up, and everything straight. */
+export function furled(assets: Assets, painted: THREE.Material, { whose }: Livery): THREE.Group {
+  const group = new THREE.Group();
+  for (const [name, x, y, z] of [['yard', MX, YARD.y, 0], ['roll', MX + REACH, YARD.y - 0.2, 0], ['flag', MX, FLAG, 0], ['helm', WHEEL.x, WHEEL.y, WHEEL.z]] as const) {
+    const mesh = piece(assets, `${whose}_${name}`, painted, false);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+  }
+  return group;
 }
 
-/** All of that as it lies at a quay: the sail rolled up, and everything straight. */
-export function furled(seed: number, look: Livery): THREE.BufferGeometry {
-  const t = new Timber(seed);
-  yard(t, look, MX, YARD.y);
-  rolled(t, look, MX + REACH, YARD.y - 0.22);
-  flag(t, look, MX, FLAG);
-  helm(t, look, v3(WHEEL.x, WHEEL.y, WHEEL.z));
-  return t.geometry();
-}
-
-/** A rope that is always taut: a rod moved to lie between two points. */
+/** A rope that is always taut: one length moved to lie between two points. */
 class Line {
   readonly mesh: THREE.Mesh;
-  private static readonly rod = new THREE.CylinderGeometry(0.02, 0.02, 1, 6);
-  constructor(material: THREE.Material) {
-    this.mesh = new THREE.Mesh(Line.rod, material);
+  constructor(assets: Assets, painted: THREE.Material) {
+    this.mesh = piece(assets, 'line', painted, false);
     this.mesh.frustumCulled = false;
   }
   run(a: THREE.Vector3, b: THREE.Vector3): void {
     const way = b.clone().sub(a);
     const long = way.length();
     this.mesh.position.copy(a).addScaledVector(way, 0.5);
-    this.mesh.scale.set(1, long, 1);
+    // Made eight metres long.
+    this.mesh.scale.set(1, long / 8, 1);
     this.mesh.quaternion.setFromUnitVectors(v3(0, 1, 0), way.divideScalar(long));
   }
 }
@@ -81,6 +63,8 @@ export class Rigging {
   private readonly roll: THREE.Mesh;
   private readonly sail: THREE.Mesh;
   private readonly flag: THREE.Mesh;
+  /** The flag as it was made, lying flat. */
+  private readonly still: Float32Array;
   private readonly wheel: THREE.Mesh;
   private readonly compass: Dial;
   private readonly lines: Line[];
@@ -89,29 +73,26 @@ export class Rigging {
   private belly = 0;
 
   constructor(assets: Assets, painted: THREE.Material, look: Livery) {
-    const mesh = (seed: number, draw: (t: Timber, look: Livery) => void) => {
-      const t = new Timber(seed);
-      draw(t, look);
-      const m = new THREE.Mesh(t.geometry(), painted);
-      m.castShadow = m.receiveShadow = false;
-      return m;
-    };
-    this.roll = mesh(913, rolled);
+    const mesh = (name: string) => piece(assets, `${look.whose}_${name}`, painted, false);
+    this.roll = mesh('roll');
     this.roll.position.set(REACH, -0.2, 0);
     this.sail = new THREE.Mesh(sheet(), canvas(look, this.torn));
     this.sail.frustumCulled = false;
     this.swing.position.set(MX, YARD.y, 0);
-    this.swing.add(mesh(911, yard), this.roll, this.sail);
-    this.flag = mesh(917, flag);
+    this.swing.add(mesh('yard'), this.roll, this.sail);
+    this.flag = mesh('flag');
+    // Its own copy, to set waving.
+    this.flag.geometry = this.flag.geometry.clone();
+    this.still = Float32Array.from(this.flag.geometry.getAttribute('position').array);
     this.flag.position.set(MX, FLAG, 0);
-    this.wheel = mesh(919, helm);
+    this.wheel = mesh('helm');
     this.wheel.position.set(WHEEL.x, WHEEL.y, WHEEL.z);
 
     // A compass on a post beside the wheel, tipped towards whoever steers.
-    const post = new Timber(921);
     const [cx, cy, cz] = [WHEEL.x + 0.3, WHEEL.y + 0.3, 1.0];
-    post.shape(new THREE.CylinderGeometry(0.07, 0.11, cy - DECKS.wheel - 0.16, 10), place(cx, (cy + DECKS.wheel - 0.16) / 2, cz), '#7a5b40', WOOD);
-    post.shape(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 16), place(cx, DECKS.wheel + 0.025, cz), '#5f5046', WOOD);
+    const post = piece(assets, 'compass_post', painted, false);
+    post.position.set(cx, DECKS.wheel, cz);
+    post.scale.y = (cy - DECKS.wheel - 0.16) / 1.12;
     this.compass = new Dial(assets, painted, 0.24, { title: '', marks: [], most: 1, compass: true });
     this.compass.group.position.set(cx, cy + 0.06, cz);
     const bowl = new Timber(923);
@@ -119,9 +100,8 @@ export class Rigging {
     this.compass.group.add(new THREE.Mesh(bowl.geometry(), painted));
     this.compass.group.lookAt(SHIP.posts[0]!.x, DECKS.wheel + 1.7, 0.1);
 
-    const cord = new THREE.MeshStandardNodeMaterial({ color: '#8d7a54', roughness: 0.95 });
-    this.lines = Array.from({ length: 6 }, () => new Line(cord));
-    this.group.add(this.swing, this.flag, this.wheel, new THREE.Mesh(post.geometry(), painted), this.compass.group, ...this.lines.map((l) => l.mesh));
+    this.lines = Array.from({ length: 6 }, () => new Line(assets, painted));
+    this.group.add(this.swing, this.flag, this.wheel, post, this.compass.group, ...this.lines.map((l) => l.mesh));
   }
 
   update(ship: Sails, time: number, dt: number): void {
@@ -139,6 +119,7 @@ export class Rigging {
 
     // It shivers more the harder it blows, and lies along the wind.
     this.flag.rotation.y = -(way - ship.heading) + Math.PI + Math.sin(time * 7.3) * 0.1 * strong + Math.sin(time * 2.1) * 0.12;
+    this.wave(time, strong);
     this.wheel.rotation.x = ship.wheel * 2.6;
     this.compass.turn(ship.heading);
 
@@ -152,6 +133,17 @@ export class Rigging {
       const corner = v3(0, 0, 0).fromBufferAttribute(at, DOWN * (ACROSS + 1) + (i ? ACROSS : 0));
       this.lines[i + 4]!.run(ship.sail > 0.02 ? spot(corner.x, corner.y, corner.z) : end, v3(PINS.x, DECKS.top + 0.8, side * PINS.z));
     }
+  }
+
+  /** Send ripples down the flag, more of them and quicker the harder it blows. */
+  private wave(time: number, strong: number): void {
+    const at = this.flag.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < at.count; i++) {
+      const [x, y, z] = [this.still[i * 3]!, this.still[i * 3 + 1]!, this.still[i * 3 + 2]!];
+      const far = Math.max(0, -x - 0.1);
+      at.setXYZ(i, x + far * 0.06, y - far * 0.1 * Math.max(0, 1.2 - strong), z + Math.sin(-x * 5.2 - time * (5 + strong * 4) + y * 1.4) * 0.13 * Math.min(1, far * 1.3));
+    }
+    at.needsUpdate = true;
   }
 
   /** Hang the sail from its yard: full of wind, or slatting about in it. */
@@ -196,8 +188,8 @@ function canvas(look: Livery, torn: THREE.UniformNode<'float', number>): THREE.M
   let paint: THREE.Node<'vec3'> = base.mul(strip.sub(0.5).mul(0.35).add(1)).mul(stain.r.mul(0.5).add(0.72)).mul(weave.a.mul(0.24).add(0.86));
   for (const [where, colour] of patches) paint = mix(paint, vec3(...new THREE.Color(colour).toArray()).mul(weave.r.mul(0.5).add(0.7)), where);
   material.colorNode = paint.mul(seam.mul(0.4).oneMinus());
-  // Some light comes through from behind.
-  material.emissiveNode = paint.mul(0.05);
+  // Low sun comes through old canvas from behind, and hardly any does in a storm.
+  material.emissiveNode = paint.mul(vec3(0.34, 0.25, 0.13)).mul(storm.oneMinus().mul(0.85).add(0.15));
   // Three rips, each wandering, widest at the foot.
   const rip = (x: number, high: number, k: number) => {
     const low = at.y.oneMinus();

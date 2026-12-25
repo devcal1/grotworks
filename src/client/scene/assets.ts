@@ -1,12 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SUB } from '../../sim/level.ts';
+import { SHIP } from '../../sim/ship.ts';
 import { TUNING } from '../../tuning.ts';
 
 /** Everything the scripts in art/ make, loaded before the first frame. */
 export interface Assets {
   /** Every room by its name in level.ts, as art/room.py and art/cabin.py built it. */
   rooms: Map<string, Cabin>;
+  /** The two sailing ships from outside, by art/ship.py: `hull`, what glows on it, and what shuts her holes. */
+  ships: Record<'our' | 'their', Map<string, THREE.BufferGeometry>>;
+  /** What moves on them. See art/tackle.py. */
+  tackle: Map<string, THREE.BufferGeometry>;
   /** Movable pieces by name. */
   props: Map<string, THREE.BufferGeometry>;
   /** What hangs on the outside of the sub, and the lamps among it. */
@@ -29,14 +34,18 @@ export interface Cabin {
   light: THREE.Texture;
   /** What the fire under the boiler adds to it when it roars. */
   fire?: THREE.Texture;
+  /** What comes in from outside by day, on the ship, for the weather to dim. */
+  day?: THREE.Texture;
+  /** Window glass. */
+  pane?: THREE.BufferGeometry;
 }
 
-async function cabin(name: string): Promise<Cabin> {
+async function cabin(name: string, afloat = false): Promise<Cabin> {
   // Models count texture rows from the top.
   const baked = (what: string) => picture(what, (t) => { t.flipY = false; t.anisotropy = 4; });
   const file = name === 'helm' ? 'room' : name;
-  const [made, light, fire] = await Promise.all([geometries(file), baked(`${file}-light`), name === 'engine' ? baked(`${file}-light-fire`) : undefined]);
-  return { shell: made.get('room')!, glow: made.get('glow'), light, fire };
+  const [made, light, more] = await Promise.all([geometries(file), baked(`${file}-light`), afloat || name === 'engine' ? baked(`${file}-light-fire`) : undefined]);
+  return { shell: made.get('room')!, glow: made.get('glow'), pane: made.get('pane'), light, [afloat ? 'day' : 'fire']: more };
 }
 
 async function model(name: string): Promise<GLTF> {
@@ -89,14 +98,15 @@ export async function loadAssets(): Promise<Assets> {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   };
-  const [rooms, props, rigging, goblins, moves, grain, dabs] = await Promise.all([
-    Promise.all(SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const)), geometries('props'), geometries('rigging'),
+  const [rooms, ours, theirs, tackle, props, rigging, goblins, moves, grain, dabs] = await Promise.all([
+    Promise.all([...SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const), ...SHIP.rooms.filter((r) => r.name !== 'deck').map(async ({ name }) => [name, await cabin(name, true)] as const)]),
+    geometries('ship-ours'), geometries('ship-theirs'), geometries('tackle'), geometries('props'), geometries('rigging'),
     Promise.all(Array.from({ length: TUNING.crew.max }, async (_, i) => (await model(`goblin-${i}`)).scene)),
     model('goblin-moves'),
     picture('brush-grain', brush), picture('brush-dabs', brush),
   ]);
   return {
-    rooms: new Map(rooms), props, rigging, goblins, grain, dabs,
+    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, goblins, grain, dabs,
     moves: new Map(moves.animations.map((clip) => [clip.name, clip])),
   };
 }

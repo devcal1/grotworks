@@ -18,6 +18,9 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 | `room.py` | The helm as one mesh, and its baked light |
 | `cabin.py` | Any other room, by name: `hold`, `engine`, `lock`, `stores`, `sonar`, `loft` |
 | `rigging.py` | What is nailed, lashed and hung on the outside of the sub |
+| `berth.py` | A room below the sailing ship's decks, by name: `bottom`, `guns`, `powder`, `cabin`. Its second light map is the daylight that gets in, which the game dims with the weather |
+| `ship.py` | A whole sailing ship from outside, `ours` or `theirs`, with her decks and standing rigging. Shade is baked into her colours |
+| `tackle.py` | What moves on the ships: guns, lids, yards, flags, wheels, anchor, winches, covers |
 | `grot/shape.py` | The building blocks: boards, turned shapes, tubes, rope, straps, rivets |
 | `grot/props_kit.py`, `grot/cabin_kit.py`, `grot/hull.py` | What is built from those blocks |
 | `grot/round.py` | The hull's round shape, and ways of bending and standing things on it |

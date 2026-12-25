@@ -166,6 +166,7 @@ export const SHIP: ShipLevel = {
     standing('winch', WINDLASS.x, TOP, WINDLASS.z, 0.6, 0.8, 1.5),
     standing('gun', BOWGUN.x, TOP, 0, 0.3, 1.1, 0.3),
     standing('tabletop', -9.6, TOP, 0, 0.9, 0.8, 1.6),
+    standing('bunk', -6.9, TOP, 2.95, 1.7, 0.5, 0.7),
     ...CANNONS.map(({ x, z }) => standing('cannon', x, GUN, z, 0.75, 1.1, 1.5)),
     standing('powder', -8.4, GUN, 0.3, 2, 0.9, 1),
     standing('spares', SPARES.x, GUN, SPARES.z, 0.72, 0.95, 0.72),

@@ -5,6 +5,7 @@ import { BOARDS, BONES, groundAt, onWreck, WRECK } from '../../sim/shallows.ts';
 import { BLOCK, FLOAT, LADDER, SHIP } from '../../sim/ship.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
+import type { Assets } from './assets.ts';
 import { Depths, glowing } from './depths.ts';
 import { Shoals } from './drifters.ts';
 import { HULL } from './hulk.ts';
@@ -16,6 +17,7 @@ import { setSwell, swellAt } from './swell.ts';
 import { Mooring } from './tackle.ts';
 import { IRON, Timber, WOOD } from './timber.ts';
 import { DRY, Treasures } from './treasure.ts';
+import { hullOf, OURS, THEIRS } from './vessel.ts';
 import { flash, setWeather, storm } from './weather.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -32,18 +34,18 @@ export class Below extends Depths {
   private readonly ship = new THREE.Group();
   private readonly waves: THREE.Mesh;
   /** The gnomes' hull, off beyond the wreck. */
-  private readonly rival: THREE.Mesh;
+  private readonly rival: THREE.Group;
   private readonly foot = glowing();
   private readonly lamp = new THREE.PointLight('#ffa04e', 20, 16, 1.6);
   /** From her coordinates to the sea's directions, as in aloft.ts, and from those to this scene's. */
   private readonly out = new THREE.Matrix4();
 
-  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, painted: THREE.Material, seabed: Seabed, hull: THREE.BufferGeometry, theirs: THREE.BufferGeometry) {
+  constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, assets: Assets, painted: THREE.Material, seabed: Seabed) {
     super(renderer, camera, seabed, SHIP.pegs.length);
     this.treasures = new Treasures(painted, LOOT.race);
-    this.mooring = new Mooring(painted);
-    const body = new THREE.Mesh(hull, painted);
-    body.userData.wet = DRY;
+    this.mooring = new Mooring(assets, painted);
+    const body = hullOf(assets, OURS, painted, { shut: true });
+    body.traverse((o) => { o.userData.wet = DRY; });
     this.ship.add(body, this.mooring.group);
     this.waves = ceiling();
     // The way home is lit: a lantern on the bottom of the ladder.
@@ -51,8 +53,8 @@ export class Below extends Depths {
     this.foot.glow.scale.setScalar(5);
     this.lamp.position.copy(this.foot.glow.position);
     this.ship.add(this.foot.glow, this.lamp);
-    this.rival = new THREE.Mesh(theirs, painted);
-    this.rival.userData.wet = DRY;
+    this.rival = hullOf(assets, THEIRS, painted, { shut: true });
+    this.rival.traverse((o) => { o.userData.wet = DRY; });
     this.rival.matrixAutoUpdate = false;
     this.world.add(wreckage(painted), this.waves, this.shoals.mesh, this.rival);
     this.scene.add(this.treasures.group, this.ship);

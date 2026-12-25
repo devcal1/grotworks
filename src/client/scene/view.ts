@@ -236,8 +236,8 @@ export class View {
     this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.4, 0.7, 1)).rgb));
     this.outside = new Outside(this.renderer, this.camera, level, assets, painted, seabed);
     this.aloft = new Aloft(this.renderer, this.camera, assets, painted);
-    this.below = new Below(this.renderer, this.camera, painted, shelf, this.aloft.hull, this.aloft.rival.hull);
-    this.dock = new Dock(level, assets, painted, air, this.outside.twin(), this.aloft.hull, this.aloft.rival.hull, this.lanterns.slice(0, 4).map((l) => l.light));
+    this.below = new Below(this.renderer, this.camera, assets, painted, shelf);
+    this.dock = new Dock(level, assets, painted, air, this.outside.twin(), this.lanterns.slice(0, 4).map((l) => l.light));
     this.scene.add(this.dock.group);
 
     const fit = () => {

@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: R7, the ship, finished.** Todd approved the layout the same day. R1 to R6 are built: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, a wreck to dive on along the way, and gnomes to race and to shoot at. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: the second half of R7:** the gnomes themselves, the wreck, the buoys, the sailing wing, and all her sounds and music. Todd approved the layout the same day. R1 to R6 are built: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, a wreck to dive on along the way, and gnomes to race and to shoot at. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -317,3 +317,15 @@ Decided in the second half:
   Sea-shanty music in the style of the band, turning wild with the storm.
 
 **Done when** pictures of the wreck and of every deck, dry, flooded and in the storm, match the sub's, at 60 fps. Then Claude offers Todd a release.
+
+First half built 2026-12-25: both ships outside, our four rooms, the guns, the rigging and all the deck gear. **Left for the second half:** gnomes, wreck, buoys, sailing wing, sounds and music.
+
+Decided in the first half:
+
+- Todd sent a picture of a bigger goblin ship. From it, ours has honey-coloured timber, a faded purple band, rope looped along her side, a stouter mast, a lantern on the bowsprit, and pale sails the sun shines through. She keeps one mast.
+- Her rooms are baked like the sub's, with daylight in a map of its own, brighter or dimmer with the weather, the hatches, the ports and the door.
+- Outside has no light map: shade in the corners is baked into the colours, and sun and lanterns are live.
+- Rooms that cannot be seen from where the eye is are not drawn.
+- The one new thing to bump into is the captain's bunk. Everything else keeps to where the plain shapes were.
+- The guns have faces.
+- The two ships add about 19 MB to a first visit, now about 45 MB. Making them lighter, or loading them after the dock, is worth weighing before the release.

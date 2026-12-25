@@ -23,15 +23,20 @@ export const setGlowTime = (now: number, flames: number) => { time.value = now; 
 export const roomLayer = (room: number) => room + 1;
 
 /** `lit` is every light in the room, for what is not baked, and `live` the ones left out of the bake. */
-export function buildQuarters(level: Level, index: number, assets: Assets, live: THREE.Light[], lit: THREE.Light[]): THREE.Group {
+export function buildQuarters(level: Level, index: number, assets: Assets, live: THREE.Light[], lit: THREE.Light[], day?: THREE.Node<'vec3'>): THREE.Group {
   const room = level.rooms[index]!;
   const made = assets.rooms.get(room.name)!;
   const group = new THREE.Group();
-  const shell = new THREE.Mesh(made.shell, paintedMaterial(assets, { baked: { live, light: made.light, fire: made.fire } }));
+  const shell = new THREE.Mesh(made.shell, paintedMaterial(assets, { baked: { live, light: made.light, fire: made.fire, day: day && made.day && { map: made.day, level: day } } }));
   shell.castShadow = shell.receiveShadow = true;
   shell.layers.set(roomLayer(index));
   group.add(shell);
   if (made.glow) group.add(new THREE.Mesh(made.glow, glowMaterial()));
+  if (made.pane && day) {
+    // Old glass, bright with whatever there is outside.
+    const tint = attribute<'vec4'>('_tint', 'vec4').xyz;
+    group.add(glowing(made.pane, day.mul(tint.mul(tint)).mul(1.2)));
+  }
 
   const drains = level.drains.filter((d) => d.rooms.includes(index));
   if (drains.length) {
@@ -50,7 +55,7 @@ export function buildQuarters(level: Level, index: number, assets: Assets, live:
 }
 
 /** Candles, bulbs and tubes: their own colour, brighter than anything lit by them, and never quite steady. */
-export function glowMaterial(): THREE.Material {
+export function glowMaterial(): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial({ fog: false });
   const tint = attribute<'vec4'>('_tint', 'vec4').xyz;
   const own = positionWorld.x.mul(3.1).add(positionWorld.z.mul(5.3)).floor();

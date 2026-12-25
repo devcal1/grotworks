@@ -37,3 +37,17 @@ test('every movement exists, and tasks leave the legs alone', () => {
     assert.deepEqual(clips.get(task)!.filter((b) => /^(root|hips|thigh|shin|foot)/.test(b)), [], task);
   }
 });
+
+test('both sailing ships have every part the game draws', () => {
+  const has = (file: string, parts: string[]) => {
+    const names = new Set(read(file).nodes.map((n) => n.name));
+    assert.deepEqual(parts.filter((p) => !names.has(p)), [], file);
+  };
+  has('ship-ours', ['hull', 'glow', 'shut']);
+  has('ship-theirs', ['hull', 'glow']);
+  for (const room of ['bottom', 'guns', 'powder', 'cabin']) has(room, ['room']);
+  has('tackle', [
+    ...['our', 'their'].flatMap((w) => ['yard', 'roll', 'flag', 'helm', 'lid', 'harpoon_gun'].map((p) => `${w}_${p}`)), 'our_gun_0', 'our_gun_1', 'their_gun',
+    'carriage', 'rammer', 'harpoon', 'harpoon_coil', 'harpoon_crank', 'line', 'compass_post', 'anchor', 'drum', 'windlass', 'cable', 'cover_0', 'cover_1', 'life_line', 'coaming',
+  ]);
+});

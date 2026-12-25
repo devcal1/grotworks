@@ -21,7 +21,7 @@ import { Lantern } from './lantern.ts';
 import { Leaks } from './leaks.ts';
 import { Spring } from './motion.ts';
 import { flameAt, paintedMaterial } from './painted.ts';
-import { HatchDoor } from './quarters.ts';
+import { buildQuarters, HatchDoor } from './quarters.ts';
 import { Rigging } from './rigging.ts';
 import { SeaChart } from './seachart.ts';
 import { Rival } from './rival.ts';
@@ -30,7 +30,7 @@ import { Spares } from './spares.ts';
 import { Spray } from './spray.ts';
 import { buildRain, Swell } from './swell.ts';
 import { Tackle } from './tackle.ts';
-import { buildShip, OURS, shipLadders } from './vessel.ts';
+import { hullOf, OURS, shipLadders } from './vessel.ts';
 import { Bolt, buildSky, setWeather, storm, SUN } from './weather.ts';
 
 const DRY = { y: -100 };
@@ -46,8 +46,10 @@ const FOUL = { sun: new THREE.Color('#a9c4e6'), above: new THREE.Color('#6d8796'
  */
 export class Aloft {
   readonly scene = new THREE.Scene();
-  /** Her hull and all that is fixed to it, for the dock to show another of. */
-  readonly hull: THREE.BufferGeometry;
+  /** Her rooms, and how much of the day gets into each. */
+  private readonly rooms: { group: THREE.Group; day: THREE.UniformNode<'vec3', THREE.Vector3>; wet: { y: number } }[];
+  /** Until this is so everything is drawn, so that the sun's one shadow is of all of it. */
+  private shaded = false;
   /** Everything that does not go with the ship: level, turned to the world, about the point she floats over. */
   private readonly world = new THREE.Group();
   /** From her coordinates to the world's. */
@@ -84,17 +86,26 @@ export class Aloft {
   private readonly pipeline: THREE.RenderPipeline;
 
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, assets: Assets, painted: THREE.Material) {
-    this.hull = buildShip(910, OURS);
     // Rain blackens whatever of her faces the sky.
     const open = positionWorld.x.lessThan(-5.3).select(smoothstep(DECKS.wheel - 0.1, DECKS.wheel, positionWorld.y), smoothstep(DECKS.top - 0.1, DECKS.top, positionWorld.y));
     const weathered = paintedMaterial(assets, { rain: open.mul(normalWorld.y.mul(0.4).add(0.6)).mul(smoothstep(0.2, 0.6, storm)) });
-    const ship = new THREE.Mesh(buildShip(910, OURS, true), weathered);
-    ship.castShadow = ship.receiveShadow = true;
+    const ship = hullOf(assets, OURS, weathered);
+    ship.children[0]!.castShadow = ship.children[0]!.receiveShadow = true;
+    // The last of them is the open deck, which is part of her hull.
+    this.rooms = SHIP.rooms.filter((r) => r.name !== 'deck').map((_, i) => {
+      const day = uniform(new THREE.Vector3());
+      const [group, wet] = [buildQuarters(SHIP, i, assets, [], [], day), { y: -100 }];
+      group.traverse((o) => {
+        o.userData.wet = wet;
+        o.layers.set(0);
+      });
+      return { group, day, wet };
+    });
     this.lanterns = SHIP.fittings.lanterns.map((l, i) => new Lantern(l, i + 9, assets, painted));
     this.doors = SHIP.hatches.map((h, i) => new HatchDoor(h, 9 + i, assets, painted));
     this.leaks = new Leaks(assets, painted);
-    this.deckwork = new Deckwork(painted);
-    this.tackle = new Tackle(painted);
+    this.deckwork = new Deckwork(assets, painted);
+    this.tackle = new Tackle(assets, painted);
     this.pegs = new Pegs(SHIP, assets, painted);
     this.rigging = new Rigging(assets, painted, OURS);
     // It faces whoever comes in at the cabin door.
@@ -108,7 +119,7 @@ export class Aloft {
     this.scene.fogNode = fog(uniform(MURK), densityFogFactor(this.murk));
     this.spares = new Spares(SHIP, assets, painted);
     this.afloat = new Afloat(assets, painted);
-    this.battery = new Battery(painted, (kind) => this.afloat.shapes[kind], this.spray);
+    this.battery = new Battery(assets, painted, (kind) => this.afloat.shapes[kind], this.spray);
     const pump = SHIP.pumps[0]!;
     this.crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
     this.crank.scale.setScalar(2);
@@ -123,7 +134,7 @@ export class Aloft {
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
-    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.tackle.group, this.pegs.group, this.rigging.group, this.chart.mesh, this.spares.group, this.crank, this.afloat.group, this.battery.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
+    this.scene.add(ship, ...this.rooms.map((r) => r.group), shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.tackle.group, this.pegs.group, this.rigging.group, this.chart.mesh, this.spares.group, this.crank, this.afloat.group, this.battery.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
     this.sky = buildSky(normalize(positionLocal));
     this.swell = new Swell(this.eye);
     this.rain = buildRain(this.eye);
@@ -142,6 +153,7 @@ export class Aloft {
     const at = sub.ship ?? CALM;
     this.sail(at, camera, dt);
     this.rival.update(at, this.out, time, dt);
+    this.enter(sub, at, camera.position);
     // Lamps hang true while she tips, and overshoot a little. Their own sums make more of a swing than there is.
     this.swingX.step(at.roll, dt, 22, 2.2);
     this.swingZ.step(at.pitch, dt, 22, 2.2);
@@ -179,6 +191,24 @@ export class Aloft {
       this.full[i] = l.full;
     }
     return under;
+  }
+
+  /** Let as much of the day into her rooms as gets past whatever is open, and leave out those that cannot be seen from here. */
+  private enter(sub: Sub, ship: Ship, eye: THREE.Vector3): void {
+    const covers = SHIP.covers.reduce((n, _, i) => n + (sub.open[SHIP.hatches.length + i] === false ? 0 : 0.5), 0);
+    const ports = ship.guns.reduce((n, g) => n + (g.port ? 1 : 0), 0) / ship.guns.length;
+    const guns = covers * 0.6 + ports * 0.4;
+    const light = this.sun.color.clone().multiplyScalar(this.sun.intensity * 0.16).add(this.air.color.clone().multiplyScalar(this.air.intensity * 0.42));
+    const share: Record<string, number> = { bottom: guns * 0.6, guns, powder: guns * (sub.open[0] === false ? 0 : 0.5), cabin: sub.open[1] === false ? 0.7 : 1 };
+    const [high, aft] = [eye.y > DECKS.top + 0.1, eye.x < -5.15];
+    for (const [i, { group, day, wet }] of this.rooms.entries()) {
+      const { name, floor } = SHIP.rooms[i]!;
+      day.value.set(light.r, light.g, light.b).multiplyScalar(share[name]!);
+      const level = sub.levels[i]!;
+      wet.y = level > floor + 0.005 ? level : -100;
+      group.visible = !this.shaded || (name === 'guns' || (name === 'cabin' ? eye.y > 0 : name === 'bottom' ? !high && !aft : !high));
+    }
+    this.shaded = !this.sun.shadow.needsUpdate;
   }
 
   /** Put the sea and sky where they are round her, and light her by them. */

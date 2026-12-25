@@ -8,6 +8,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { HULL } from '../src/sim/hull.ts';
 import { HELM, SUB } from '../src/sim/level.ts';
+import { BLOCK, BULWARK, DECKS, ENDS, FLOAT, HAWSE, KEEL, LADDER, NEST, PINS, PORT, RAIL, SHIP, WIDEST, YARD } from '../src/sim/ship.ts';
 
 const BLENDER = process.env.BLENDER ?? join(homedir(), '.local/opt/blender-5.2.6/blender');
 /** What can be built, and how. The two brushes are separate so they can be painted at once. */
@@ -19,6 +20,11 @@ const SCRIPTS: Record<string, string[]> = {
   rigging: ['rigging.py'],
   // One script, once for each of the other rooms.
   ...Object.fromEntries(SUB.rooms.slice(1).map((r) => [r.name, ['cabin.py', '--', r.name]])),
+  // The sailing ship: the rooms below her decks, then the outside of ours and of the gnomes', then what moves on them.
+  ...Object.fromEntries(SHIP.rooms.slice(0, 4).map((r) => [r.name, ['berth.py', '--', r.name]])),
+  'ship-ours': ['ship.py', '--', 'ours'],
+  'ship-theirs': ['ship.py', '--', 'theirs'],
+  tackle: ['tackle.py'],
   // One script, once for each of the crew.
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`goblin-${n}`, ['goblin.py', '--', String(n)]])),
   'goblin-moves': ['moves.py'],
@@ -38,7 +44,7 @@ if (unknown.length) {
 const root = resolve(import.meta.dirname, '..');
 for (const folder of ['public/models', 'public/textures']) mkdirSync(join(root, folder), { recursive: true });
 const level = join(tmpdir(), `grotworks-level-${process.pid}.json`);
-writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB }));
+writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB, ship: SHIP, shipSizes: { decks: DECKS, keel: KEEL, rail: RAIL, nest: NEST, bulwark: BULWARK, float: FLOAT, ends: ENDS, widest: WIDEST, port: PORT, pins: PINS, yard: YARD, ladder: LADDER, block: BLOCK, hawse: HAWSE } }));
 
 const build = (name: string) => new Promise<boolean>((done) => {
   const started = performance.now();

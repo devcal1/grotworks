@@ -44,7 +44,7 @@ export class Dock {
   private readonly sub: THREE.Object3D;
   private readonly wing: Wing;
 
-  constructor(level: SubLevel, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, ship: THREE.BufferGeometry, theirs: THREE.BufferGeometry, borrowed: THREE.PointLight[]) {
+  constructor(level: SubLevel, assets: Assets, painted: THREE.Material, air: THREE.Light, sub: THREE.Object3D, borrowed: THREE.PointLight[]) {
     this.borrowed = borrowed.map((light) => ({ light, home: light.position.clone() }));
     this.lanterns = LAMPS.map((l, i) => new Lantern(l, i + 4, assets, painted));
     // Out here the bars of the cage would throw shadows as big as houses.
@@ -146,7 +146,7 @@ export class Dock {
     });
     this.group.add(this.tin.mesh, warning.mesh);
 
-    this.wing = new Wing(assets, boards, lit, ship, theirs, TIDE);
+    this.wing = new Wing(assets, boards, lit, TIDE);
     this.group.add(this.wing.group);
 
     this.sub = sub;

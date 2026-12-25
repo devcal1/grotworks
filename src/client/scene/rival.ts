@@ -2,15 +2,16 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, mix, output, positionWorld, uniform, vec3, vec4 } from 'three/tsl';
 import type { Gnomes } from '../../sim/gnomes.ts';
 import type { Ship } from '../../sim/race.ts';
-import { DECKS, FLOAT, NEST, PINS, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
+import { BULWARK, DECKS, ENDS, FLOAT, NEST, PINS, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
 import { Retort } from './battery.ts';
 import { paintedMaterial } from './painted.ts';
+import { glowMaterial } from './quarters.ts';
 import { Rigging } from './rigging.ts';
 import { Glow } from './seamarks.ts';
 import { BRASS, Timber, WOOD } from './timber.ts';
-import { buildShip, THEIRS } from './vessel.ts';
+import { hullOf, THEIRS } from './vessel.ts';
 import { haze, sky } from './weather.ts';
 
 const DRY = { y: -100 };
@@ -61,7 +62,6 @@ function arm(coat: string): THREE.BufferGeometry {
 /** The gnomes' ship, under way: her hull, sail, lamps and crew. In the sea's directions, about the point our ship floats over. */
 export class Rival {
   readonly group = new THREE.Group();
-  readonly hull: THREE.BufferGeometry;
   /** From our ship's coordinates to the sea's directions. */
   private readonly turn = uniform(new THREE.Matrix4());
   private readonly rigging: Rigging;
@@ -70,7 +70,6 @@ export class Rival {
   private readonly retort: Retort;
 
   constructor(assets: Assets) {
-    this.hull = buildShip(977, THEIRS);
     const painted = this.aired(paintedMaterial(assets));
     this.rigging = new Rigging(assets, painted, THEIRS);
     this.rigging.group.traverse((o) => {
@@ -88,13 +87,13 @@ export class Rival {
       group.position.set(x, y, z);
       return { body: group, arm: shaken, yaw, below: !!below };
     });
-    this.lamps = ([[-10.9, DECKS.wheel + 1.5, 0], [SHIP.mast.x, NEST + 2.5, 0], [11.3, RAIL + 0.6, 0]] as const).map(([x, y, z], i) => {
+    this.lamps = ([[ENDS.aft - 0.58, DECKS.wheel + BULWARK + 1.12, 0], [SHIP.mast.x, NEST + 2.5, 0], [14.3, RAIL + 0.98, 0]] as const).map(([x, y, z], i) => {
       const lamp = new Glow(LAMP, i === 1 ? 1.6 : 2.1);
       lamp.sprite.position.set(x, y, z);
       return lamp;
     });
-    this.retort = new Retort(painted);
-    this.group.add(this.retort.group, new THREE.Mesh(this.hull, painted), this.rigging.group, ...this.crew.map((c) => c.body), ...this.lamps.map((l) => l.sprite));
+    this.retort = new Retort(assets, painted);
+    this.group.add(this.retort.group, hullOf(assets, THEIRS, painted, { shut: true, glow: this.aired(glowMaterial()) }), this.rigging.group, ...this.crew.map((c) => c.body), ...this.lamps.map((l) => l.sprite));
     this.group.traverse((o) => { o.userData.wet = DRY; o.castShadow = false; });
     this.group.matrixAutoUpdate = false;
   }
@@ -128,7 +127,7 @@ export class Rival {
   }
 
   /** The same air between as there is in front of everything else out there. */
-  private aired<M extends THREE.MeshStandardNodeMaterial>(material: M): M {
+  private aired<M extends THREE.NodeMaterial>(material: M): M {
     const sight = this.turn.mul(vec4(positionWorld.sub(cameraPosition), 0)).xyz;
     material.outputNode = vec4(mix(output.rgb, sky(vec3(sight.x, 0.02, sight.z).normalize()), haze(sight.length())), output.a);
     material.fog = false;

@@ -28,7 +28,7 @@ export const fireLevel = uniform(1);
  * `live` lights are added on top. With `only`, those are all the lights it sees, which keeps other
  * rooms' lanterns from shining through walls. `rain` is how wet the weather makes it, 0 to 1. With neither of the first two, every light in the scene falls on it.
  */
-export function paintedMaterial(assets: Assets, { baked, only, rain }: { baked?: { live: THREE.Light[]; light: Cabin['light']; fire?: Cabin['fire'] }; only?: THREE.Light[]; rain?: THREE.Node<'float'> } = {}): THREE.MeshStandardNodeMaterial {
+export function paintedMaterial(assets: Assets, { baked, only, rain }: { baked?: { live: THREE.Light[]; light: Cabin['light']; fire?: Cabin['fire']; /** Daylight, and its colour and strength. */ day?: { map: THREE.Texture; level: THREE.Node<'vec3'> } }; only?: THREE.Light[]; rain?: THREE.Node<'float'> } = {}): THREE.MeshStandardNodeMaterial {
   const material = new THREE.MeshStandardNodeMaterial();
   const tintWear = attribute<'vec4'>('_tint', 'vec4');
   const kind = attribute<'vec4'>('_mat', 'vec4');
@@ -75,6 +75,10 @@ export function paintedMaterial(assets: Assets, { baked, only, rain }: { baked?:
     if (baked.fire) {
       const cast = texture(baked.fire, uv(1)).r;
       light = light.add(vec3(1, 0.42, 0.13).mul(cast.mul(cast).mul(2)).mul(fireLevel));
+    }
+    if (baked.day) {
+      const cast = texture(baked.day.map, uv(1)).r;
+      light = light.add(baked.day.level.mul(cast.mul(cast).mul(2)));
     }
     // Strokes facing up catch a little more of the soft light, which keeps shadows painterly.
     const lift = stroke.mul(0.5).add(normalWorld.y.mul(0.06)).add(1);

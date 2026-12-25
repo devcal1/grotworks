@@ -72,7 +72,8 @@ def bake(shape, uv, size, fittings, path, glows=(), ghosts=None, fire=None, ambi
     """
     `fittings` are the room's lanterns and portholes. `glows` are small lights that never move: (place,
     colour, candela). `ghosts` stand in for things the game draws itself, so that they shade the room.
-    `fire` lists lights the game brightens and dims together, (place, candela), baked into a map of their own.
+    `fire` lists lights the game brightens and dims together, baked into a map of their own: (place, candela), or
+    for a window (place, watts, metres across, and a place it faces).
     """
     scene = stage.clear()
     thing = stage.add('room', shape, uv)
@@ -155,8 +156,11 @@ def bake(shape, uv, size, fittings, path, glows=(), ghosts=None, fire=None, ambi
     if fire:
         for lamp in live + still:
             lamp.hide_render = True
-        for at, candela in fire:
-            stage.light('POINT', at, (1, 1, 1), candela * 4 * math.pi, 0.12)
+        for at, strong, *window in fire:
+            if window:
+                stage.light('AREA', at, (1, 1, 1), strong, *window)
+            else:
+                stage.light('POINT', at, (1, 1, 1), strong * 4 * math.pi, 0.12)
         lit = run('DIFFUSE', samples, {'DIRECT', 'INDIRECT'}).mean(2, keepdims=True) * (0.4 + 0.6 * open_air[..., :1])
         # Half the size is plenty for one soft light.
         lit = (lit[::2, ::2] + lit[1::2, ::2] + lit[::2, 1::2] + lit[1::2, 1::2]) / 4
@@ -168,3 +172,21 @@ def bake(shape, uv, size, fittings, path, glows=(), ghosts=None, fire=None, ambi
         seen += open_air[y, x, 0]
         spots += 1
     return seen / spots > 0.045
+
+
+def open_sky(shape, reach=1.6, samples=48):
+    """How open to the air every corner is, 0 to 1, for things drawn out of doors with no light map."""
+    scene = stage.clear()
+    thing = stage.add('thing', shape)
+    layer = thing.data.color_attributes.new('open', 'FLOAT_COLOR', 'CORNER')
+    thing.data.color_attributes.active_color = layer
+    world = bpy.data.worlds.new('sky')
+    world.light_settings.distance = reach
+    scene.world = world
+    bpy.context.view_layer.objects.active = thing
+    thing.select_set(True)
+    scene.cycles.samples = 8 if FAST else samples
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    out = np.empty(len(shape) * 16, 'f4')
+    thing.data.color_attributes['open'].data.foreach_get('color', out)
+    return np.clip(out.reshape(-1, 4, 4)[..., 0], 0, 1)

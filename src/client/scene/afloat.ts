@@ -3,7 +3,6 @@ import type { LooseKind } from '../../sim/level.ts';
 import { BURNT, carriedAt, type Loose, SHAPE } from '../../sim/loose.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
-import { harpoonShape } from './battery.ts';
 import { ease } from './goblin.ts';
 import { Glow } from './seamarks.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
@@ -26,7 +25,7 @@ export class Afloat {
 
   constructor(assets: Assets, painted: THREE.Material) {
     const prop = (name: string) => assets.props.get(name)!;
-    this.shapes = { cask: prop('cask'), crate: prop('crate'), keg: prop('keg'), bucket: prop('bucket'), box: prop('box'), bottle: prop('bottle'), ...made() };
+    this.shapes = { cask: prop('cask'), crate: prop('crate'), keg: prop('keg'), bucket: prop('bucket'), box: prop('box'), bottle: prop('bottle'), harpoon: assets.tackle.get('harpoon')!.clone().translate(0, 0.05, 0), ...made() };
     this.painted = painted;
   }
 
@@ -102,7 +101,7 @@ export class Afloat {
 }
 
 /** The things simple enough to build here, all standing on y = 0. */
-function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match' | 'harpoon', THREE.BufferGeometry> {
+function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match', THREE.BufferGeometry> {
   const m = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const ball = (r: number, x = 1, y = 1, z = 1) => new THREE.SphereGeometry(r, 18, 12).scale(x, y, z);
   const build = (seed: number, draw: (t: Timber) => void) => {
@@ -168,7 +167,6 @@ function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 's
       for (let i = 0; i < 3; i++) t.shape(new THREE.TorusGeometry(0.022, 0.009, 6, 12), m(0, 0.32 + i * 0.022, 0, Math.PI / 2 + 0.2), '#c4a468', WOOD, 0.4);
       t.shape(ball(0.02), m(0, 0.41, 0), '#2a1a14', WOOD, 0);
     }),
-    harpoon: build(311, (t) => harpoonShape(t, 0.05)),
     skull: build(307, (t) => {
       const bone = '#cbbd98';
       t.shape(ball(0.1, 1.15, 0.95, 0.95), m(-0.02, 0.125, 0), bone, WOOD, 0.4);
