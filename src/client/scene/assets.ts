@@ -16,6 +16,12 @@ export interface Assets {
   props: Map<string, THREE.BufferGeometry>;
   /** What hangs on the outside of the sub, and the lamps among it. */
   rigging: Map<string, THREE.BufferGeometry>;
+  /** What the race passes: buoys and the far light, the wreck, and the gnomes in pieces. See art/marks.py, art/wreckage.py and art/gnomes.py. */
+  marks: Map<string, THREE.BufferGeometry>;
+  wreckage: Map<string, THREE.BufferGeometry>;
+  gnomes: Map<string, THREE.BufferGeometry>;
+  /** What stands about in the sailing wing, and its bulbs. See art/wing.py. */
+  wing: Map<string, THREE.BufferGeometry>;
   /** One rigged goblin for each of the crew's looks. Clone, never add directly. */
   goblins: THREE.Object3D[];
   /** Every goblin movement by name. See art/moves.py. */
@@ -98,15 +104,16 @@ export async function loadAssets(): Promise<Assets> {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   };
-  const [rooms, ours, theirs, tackle, props, rigging, goblins, moves, grain, dabs] = await Promise.all([
+  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, moves, grain, dabs] = await Promise.all([
     Promise.all([...SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const), ...SHIP.rooms.filter((r) => r.name !== 'deck').map(async ({ name }) => [name, await cabin(name, true)] as const)]),
     geometries('ship-ours'), geometries('ship-theirs'), geometries('tackle'), geometries('props'), geometries('rigging'),
+    geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'),
     Promise.all(Array.from({ length: TUNING.crew.max }, async (_, i) => (await model(`goblin-${i}`)).scene)),
     model('goblin-moves'),
     picture('brush-grain', brush), picture('brush-dabs', brush),
   ]);
   return {
-    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, goblins, grain, dabs,
+    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, grain, dabs,
     moves: new Map(moves.animations.map((clip) => [clip.name, clip])),
   };
 }

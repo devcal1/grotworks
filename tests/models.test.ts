@@ -51,3 +51,11 @@ test('both sailing ships have every part the game draws', () => {
     'carriage', 'rammer', 'harpoon', 'harpoon_coil', 'harpoon_crank', 'line', 'compass_post', 'anchor', 'drum', 'windlass', 'cable', 'cover_0', 'cover_1', 'life_line', 'coaming',
   ]);
 });
+
+test('the race has every buoy, bone and gnome the game draws', () => {
+  const names = (file: string) => read(file).nodes.map((n) => n.name).sort();
+  assert.deepEqual(names('marks'), ['buoy_port', 'buoy_starboard', 'buoy_wreck', 'light'].flatMap((n) => [n, `${n}_glow`]).sort());
+  assert.deepEqual(names('wreckage'), ['wreck']);
+  assert.deepEqual(names('wing'), ['glow', 'wing']);
+  assert.deepEqual(names('gnomes'), [...['body', 'head', 'upper', 'fore'].flatMap((p) => [0, 1, 2, 3].map((i) => `${p}_${i}`)), 'spyglass', 'axe', 'linstock', 'cup', 'needle'].sort());
+});

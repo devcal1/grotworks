@@ -17,6 +17,7 @@ import type { Breath } from './breathing.ts';
 import { powerOf } from '../sim/craft.ts';
 import { TUNING } from '../tuning.ts';
 import { moodOf, Music } from './music.ts';
+import { heardAt, SeaSounds } from './seasounds.ts';
 import { DRY_AT } from './prompt.ts';
 
 type Spot = { x: number; y: number; z: number };
@@ -56,6 +57,7 @@ export class Sound {
   private engineTone!: BiquadFilterNode;
   private fire!: { gain: GainNode; tone: BiquadFilterNode };
   private music!: Music;
+  private sea!: SeaSounds;
   /** How loud the player wants the music, 0 to 1. */
   tunes = 0.7;
   /** And everything else, 0 to 1. */
@@ -128,6 +130,7 @@ export class Sound {
     this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
 
     this.music = new Music(c, this.noise, this.band);
+    this.sea = new SeaSounds({ context: c, noise: this.noise, out: this.out, puff: (at, o) => this.puff(at, o), ring: (at, o, reach) => this.ring(at, o, reach), creak: (at, loud) => this.creak(at, loud) });
 
     // The engine's drone. Its beat is struck separately, turn by turn.
     const drone = c.createOscillator();
@@ -259,7 +262,10 @@ export class Sound {
       this.raiders(self, others, sub);
       this.pot([self, ...others], now);
     }
-    this.groan(self, sub, dt);
+    if (sub.trip.phase === 'dock') this.sea.dock(ears, dt);
+    else if (sub.ship) this.sea.sail(sub.ship, ears, under || abroad, dt);
+    else this.sea.hush();
+    if (!sub.ship) this.groan(self, sub, dt);
     this.water(sub, dt);
     this.pouring(sub);
     this.fittings(sub, patches, self);
@@ -781,13 +787,7 @@ export class Sound {
     const teeth = Math.floor((ship.tow?.long ?? 0) * 3) !== Math.floor((was.tow?.long ?? 0) * 3) || Math.floor(ship.bow.work * 12) > Math.floor(was.bow.work * 12);
     if (teeth) this.ring(bow, { pitch: 300, to: 170, loud: 0.14, long: 0.07, type: 'square' });
     if (was.tow && !ship.tow) this.puff(bow, { pitch: 700, to: 2800, loud: 1.2, long: 0.35 });
-    // Things out at sea are heard from the side they are on, and from as far as they are, more or less.
-    const off = (x: number, z: number): Spot & { far: number } => {
-      const [dx, dz] = [x - ship.x, z - ship.z];
-      const far = Math.max(1, Math.hypot(dx, dz));
-      const near = Math.min(far, 14) / far;
-      return { x: (dx * Math.cos(ship.heading) + dz * Math.sin(ship.heading)) * near, y: 2, z: (dz * Math.cos(ship.heading) - dx * Math.sin(ship.heading)) * near, far };
-    };
+    const off = (x: number, z: number) => heardAt(ship, x, z);
     for (const s of ship.shots) {
       if (s.by === 'gnomes' && !was.shots.has(s.id)) this.bang(off(s.x, s.z), 0.8);
       if (!s.end || was.end.has(s.id)) continue;
@@ -812,9 +812,11 @@ export class Sound {
 
   private bang(spot: Spot, loud: number): void {
     this.puff(spot, { pitch: 2600, to: 120, loud: 3 * loud, long: 0.16, type: 'lowpass' });
-    this.puff(spot, { pitch: 170, to: 36, loud: 5 * loud, long: 1, type: 'lowpass' });
+    this.puff(spot, { pitch: 170, to: 36, loud: 3.8 * loud, long: 1, type: 'lowpass' });
     this.ring(spot, { pitch: 92, to: 30, loud: 1.5 * loud, long: 0.55 }, 5);
     this.puff(spot, { pitch: 420, to: 90, loud: 0.8 * loud, long: 2.4, type: 'lowpass', after: 0.12 });
+    // And back off the sea, and off the sea beyond that.
+    for (const [after, l] of [[0.34, 1.1], [0.75, 0.7], [1.3, 0.4]] as const) this.puff({ x: spot.x, y: spot.y, z: spot.z * 4 }, { pitch: 210, to: 48, loud: l * loud, long: 1.1, type: 'lowpass', after });
   }
 
   private fittings(sub: Sub, patches: number, self: Player): void {

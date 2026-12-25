@@ -771,7 +771,8 @@ export const TUNING = {
      */
     rogue: { from: 0.5, first: 20, every: [55, 95], warning: 17, high: 5.2, long: 11, broad: 95, speed: 15, aside: 0.8 },
     /** No flashes in weather milder than this. Then one at most in so many seconds, and how often there is one. */
-    lightning: { from: 0.45, every: 7, often: 0.8 },
+    /** Thunder comes after it at `sound` metres a second, which is slower than it should be, and better. */
+    lightning: { from: 0.45, every: 7, often: 0.8, sound: 210 },
   },
   /** What spaces trouble out. */
   director: {

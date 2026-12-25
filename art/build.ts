@@ -7,7 +7,10 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { HULL } from '../src/sim/hull.ts';
+import { WING } from '../src/sim/dock.ts';
 import { HELM, SUB } from '../src/sim/level.ts';
+import { LOOT } from '../src/sim/salvage.ts';
+import { BOARDS, BONES, groundAt, WRECK } from '../src/sim/shallows.ts';
 import { BLOCK, BULWARK, DECKS, ENDS, FLOAT, HAWSE, KEEL, LADDER, NEST, PINS, PORT, RAIL, SHIP, WIDEST, YARD } from '../src/sim/ship.ts';
 
 const BLENDER = process.env.BLENDER ?? join(homedir(), '.local/opt/blender-5.2.6/blender');
@@ -25,6 +28,11 @@ const SCRIPTS: Record<string, string[]> = {
   'ship-ours': ['ship.py', '--', 'ours'],
   'ship-theirs': ['ship.py', '--', 'theirs'],
   tackle: ['tackle.py'],
+  gnomes: ['gnomes.py'],
+  // Along the course: the wreck, then the buoys and the light. And what furnishes the dock's sailing wing.
+  wreckage: ['wreckage.py'],
+  marks: ['marks.py'],
+  wing: ['wing.py'],
   // One script, once for each of the crew.
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`goblin-${n}`, ['goblin.py', '--', String(n)]])),
   'goblin-moves': ['moves.py'],
@@ -44,7 +52,10 @@ if (unknown.length) {
 const root = resolve(import.meta.dirname, '..');
 for (const folder of ['public/models', 'public/textures']) mkdirSync(join(root, folder), { recursive: true });
 const level = join(tmpdir(), `grotworks-level-${process.pid}.json`);
-writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB, ship: SHIP, shipSizes: { decks: DECKS, keel: KEEL, rail: RAIL, nest: NEST, bulwark: BULWARK, float: FLOAT, ends: ENDS, widest: WIDEST, port: PORT, pins: PINS, yard: YARD, ladder: LADDER, block: BLOCK, hawse: HAWSE } }));
+writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB, ship: SHIP, shipSizes: { decks: DECKS, keel: KEEL, rail: RAIL, nest: NEST, bulwark: BULWARK, float: FLOAT, ends: ENDS, widest: WIDEST, port: PORT, pins: PINS, yard: YARD, ladder: LADDER, block: BLOCK, hawse: HAWSE },
+  wing: WING,
+  // The sand round the wreck, as heights a metre apart, `reach` metres each way from her middle.
+  wreck: { ...WRECK, bones: BONES, boards: BOARDS, sand: Array.from({ length: 49 }, (_, i) => Array.from({ length: 49 }, (_, k) => groundAt(WRECK.x + i - 24, WRECK.z + k - 24))), loot: LOOT.race.map(({ x, z }) => [x - WRECK.x, z - WRECK.z]) } }));
 
 const build = (name: string) => new Promise<boolean>((done) => {
   const started = performance.now();

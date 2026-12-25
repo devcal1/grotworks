@@ -80,6 +80,15 @@ const SHORE: Box[] = [
   standing('barrel', WING.x1 - 0.6, 0, -2.8, 0.62, 0.85, 0.62),
   standing('barrel', WING.x1 - 1.3, 0, -2.95, 0.62, 0.85, 0.62),
   standing('crate', WING.x0 + 0.8, 0, -2.7, 1.1, 0.9, 1.1),
+  // What stands along its wall, as art/wing.py made it: crab pots, a boat on trestles, a chest, the cup, a sail being mended, and the gnomes' fence.
+  box('quay', 209.1, 0, z0, 211.3, 0.55, -2.6),
+  box('quay', 212.35, 0, z0, 215.45, 1.2, -1.85),
+  box('quay', 219.7, 0, z0, 220.5, 0.5, -2.75),
+  box('quay', 220.6, 0, z0, 221.6, 1.76, -2.8),
+  box('quay', 222.0, 0, z0, 225.1, 0.98, -2.1),
+  box('quay', 227.35, 0, z0, 229.55, 0.8, -2.05),
+  // Bollards.
+  ...[212.6, 221.9, 229.6].map((x) => standing('quay', x, 0, 2.85, 0.4, 0.56, 0.4)),
 ];
 
 /** The dock as it is for the crew of one mission: the other vessel's gangplank is roped off. */

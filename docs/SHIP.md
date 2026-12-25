@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: the second half of R7:** the gnomes themselves, the wreck, the buoys, the sailing wing, and all her sounds and music. Todd approved the layout the same day. R1 to R6 are built: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, a wreck to dive on along the way, and gnomes to race and to shoot at. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Every stage is built.** What is left is Todd's word on a release, then stage 13 in `PLAN.md`. Todd approved the layout the same day. R1 to R6 are built: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, a wreck to dive on along the way, and gnomes to race and to shoot at. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -311,7 +311,7 @@ Decided in the second half:
   That is too few races to be sure how much the cannon helps, only that it does not decide them. No ship was stuck. Pairs have nobody to spare for a gun.
 - The simulated harpooners hardly ever got a shot: the gnomes are seldom close ahead until the storm is at its worst. In tests the rope does drag them back, but what the harpoon gun is worth in a race is not known.
 
-#### [ ] R7: The ship, finished
+#### [x] R7: The ship, finished
 
 - The sailing wing, goblin ship, gnome ship, gnomes, wreck, cannons and buoys at the standard of stage 12, and sounds: wind, timbers, thunder, sails, guns.
   Sea-shanty music in the style of the band, turning wild with the storm.
@@ -329,3 +329,13 @@ Decided in the first half:
 - The one new thing to bump into is the captain's bunk. Everything else keeps to where the plain shapes were.
 - The guns have faces.
 - The two ships add about 19 MB to a first visit, now about 45 MB. Making them lighter, or loading them after the dock, is worth weighing before the release.
+
+Decided in the second half:
+
+- Gnomes are six stiff pieces each, posed by code, not rigged like goblins. The game sees at most seven at once, mostly from across the water, and code can point an arm at whatever is going on.
+- They trot between jobs, so where a gnome is says what is happening to their ship.
+- The wreck keeps exactly the shape divers bumped into before. Everything added to it is too small or soft to bump into.
+- Her sea sounds are in `seasounds.ts`, made from the state like all the rest. Thunder travels slower than it really does, because a longer wait is more frightening.
+- The shanty is our own tune, in twelve to the bar, so the feet that stamp it in a calm become the kick drum in a storm. The hunter's tunes, the rest and the sub's funk are unchanged.
+- The gnomes, wreck, marks and wing add about 3.5 MB to a first visit.
+- The storm is kept a little louder than the music at its worst, and well under it in fair weather. This was measured, not listened to.

@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9, 11 and 12 of `PLAN.md` are built, R1 to R6 of `SHIP.md`, and the first half of R7. The sub and both sailing ships are finished art, inside and out. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9, 11 and 12 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, and the sailing wing are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -24,14 +24,14 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## What works
 
 - The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
-- Through an archway is the sailing wing, still in plain shapes, with a board of its own. The board a job was taken from decides the vessel for the whole crew:
+- Through an archway is the sailing wing, with a board of its own, a boat being tarred, a sail being mended, the gnomes' cup in a locked case, and a gnome behind a little fence who watches whoever is about. The board a job was taken from decides the vessel for the whole crew:
   its gangplank is lit and the other is roped off. Taking a job on the other board changes it, and clears anyone aboard back to the quay.
 - The sailing ship: an old, patched pirate ship with a main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest, all furnished. Daylight below follows the weather, the lightning, and what is open. She lies low in a real swell.
   A minute after casting off the weather turns, and over nine minutes later it is night, with six-metre waves, foam, spray, rain and lightning. She heaves and tips, and slides goblins about; hold E to stay put. Holding E at the bell by the
   cabin door gives the race up, for nothing. Her barrel holds six spare goblins, and uses no air.
 - The course: over a start line, through five gates of lanterned buoys between rocks, round a lighthouse, and back the same way. The next gate's lanterns are brighter, and a chart in the cabin shows where she is.
   Crossing the line again brings everyone home to a result page, 120 brass, and the worth of any salvage aboard.
-- A ship of gnomes, white and spotless, sails the same course in the same weather. They pump, mend, sew, misjudge gusts, stop at the wreck, and shake their fists when we come close.
+- A ship of gnomes, white and spotless, sails the same course in the same weather. They pump, mend, sew, misjudge gusts, stop at the wreck, and shake their fists when we come close. One steers, one keeps a lookout, and others haul, sew, chop at our harpoon's rope, hold a match to their gun, or row when she is stuck. Far enough ahead, they have tea.
   The first ship home with something from the wreck gets a purse of 150 brass. They are the green arrow on the cabin chart, and text says who is ahead and what has gone wrong for them.
   Running into them hurts both ships.
 - Four cannons on the gun deck. With empty hands, E at one does its next job: swab, ram, open the port and run it out, then point it with A, D, W and S. Powder is aft, balls are in the bottom room, and a match is lit at a gun-deck lantern
@@ -63,6 +63,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   it to any piece with E. Then somebody holds E at the winch. An empty rope can be wound back too.
 - Now and then below 25 metres an octopus takes hold over a window, its arms spread across the glass. It slows the sub and squeezes leaks open.
   A diver with one of the two harpoons from the lock stabs it three times (click or E). Sharks circle meanwhile, stop, stare with red eyes, and charge.
+- She sounds like a ship: wind, a howl in the rigging, rain, the hull slapping down, timbers, a flapping sail, gusts, thunder that comes after its lightning, great waves heard coming, gulls, buoy bells, and gnomes laughing or complaining. Below deck all of it is dulled.
+- On the ship the band plays a shanty of its own. In a calm it is a squeezebox, a whistle and stamping feet; with the storm it speeds up and the fiddle, voices, kick drum and squelch pile in. Trouble aboard does the same.
 - Painted boards beside everything that is used say which keys do what.
 - Each pump has a flow dial and a lamp: green lifts water, red sucks air, and slow amber means there is water to pump. It sounds different
   too, and the prompt says how many tonnes are left.
@@ -135,7 +137,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   hold, wet lock, larder and crew loft. Outside, the sub has painted planks, a toothed bow, a shed for a tower, a mast with bunting, and lamps.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   cross to the wreck using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside; aboard the ship, about 100 to 170. A first visit downloads about 45 MB, some 19 of them the two sailing ships, and later ones almost
+- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside; aboard the ship, about 100 to 170. A first visit downloads about 49 MB, some 19 of them the two sailing ships, and later ones almost
   nothing; loading takes 3 to 4 seconds here besides the download.
   Everything is drawn once while loading, so no place stalls the first time it is seen.
 
@@ -224,9 +226,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
-- The storm has no sounds of its own until the second half of R7. The guns have plain ones.
 - Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest, and the simulated ones often leave the wreck with nothing.
-- The gnomes, the race's wreck, its buoys and the sailing wing are plain shapes until the second half of R7. Whoever boards her early sees open sea, not the dock, until everyone is aboard.
+- Whoever boards the ship early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
@@ -236,8 +237,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The wreck, salvage and dock are shapes made in code. Goblins do not reach for what they carry.
 - Simulated crews hardly ever get to fire the harpoon gun, so what it is worth in a race is not known.
-- The gnomes have one gun a side, in the after port, and nobody is drawn working it or chopping at the harpoon's rope.
-- The gnomes' oars are not drawn: when stuck, their ship just creeps along with the sail furled.
+- The gnomes have one gun a side, in the after port. When they pump or mend, they do it below, out of sight.
 - The brass in the tin is forgotten when the server restarts, and buys nothing yet.
 - Swimming inside the sub uses the jumping pose, and station hands do not reach for the real wheel or crank.
 - A goblin that wakes when even the loft is flooded can drown again before it gets out.
@@ -248,7 +248,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-The second half of stage R7 in `SHIP.md`: the gnomes, the race's wreck, the buoys and the sailing wing finished to the standard of the sub, with sounds and music for the race. Then offer Todd a release. Stage 13 in `PLAN.md` waits until the race is done.
+The race is finished. Todd decides whether to release it: a new version number, following `HOSTING.md`. Players on an older version have to reload, as the protocol changed. After that comes stage 13 in `PLAN.md`.
 
 Stage 12 is complete and released as v0.4.0.
 

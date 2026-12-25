@@ -38,6 +38,20 @@ const RESTS = [14, 22] as const;
 const ARP = [0, 2, 1, 3, 2, 0, 3, 1];
 const STABS = [0, 3, 6, 10, 12];
 
+/** Triplets in a bar of the shanty, which goes along in twelves, as anybody walking round a windlass does. */
+const REEL = 12;
+/** The shanty: a verse of four bars that one sings and a chorus of four that they all do, as keys and how many triplets each lasts. 0 is a breath. */
+const SHANTY: [number, number][][] = [
+  [[69, 2], [69, 1], [72, 2], [72, 1], [76, 3], [76, 2], [74, 1]], [[74, 2], [71, 1], [67, 2], [71, 1], [74, 3], [0, 3]],
+  [[69, 2], [69, 1], [72, 2], [74, 1], [76, 2], [79, 1], [76, 3]], [[74, 2], [72, 1], [71, 2], [67, 1], [69, 3], [0, 3]],
+  [[81, 3], [81, 2], [79, 1], [77, 2], [79, 1], [81, 3]], [[79, 2], [76, 1], [72, 2], [76, 1], [79, 3], [0, 3]],
+  [[74, 2], [76, 1], [77, 2], [76, 1], [74, 2], [71, 1], [67, 2], [71, 1]], [[72, 2], [71, 1], [68, 2], [71, 1], [69, 3], [0, 3]],
+];
+/** Under it: the bass's note and the chord of each half bar. */
+const HAULED: { root: number; notes: number[] }[][] = ([
+  ['Am', 'Am'], ['G', 'G'], ['Am', 'C'], ['Em', 'Am'], ['F', 'F'], ['C', 'C'], ['G', 'G'], ['E', 'Am'],
+] as const).map((bar) => bar.map((name) => ({ Am: { root: 33, notes: [57, 60, 64] }, G: { root: 31, notes: [55, 59, 62] }, C: { root: 36, notes: [55, 60, 64] }, Em: { root: 28, notes: [55, 59, 64] }, F: { root: 29, notes: [57, 60, 65] }, E: { root: 28, notes: [56, 59, 64] } })[name]));
+
 const hertz = (key: number) => 440 * 2 ** ((key - 69) / 12);
 const over = (x: number, from: number, to: number) => Math.max(0, Math.min(1, (x - from) / (to - from)));
 
@@ -66,6 +80,9 @@ export interface Mood {
   boss: boolean;
   /** At sea, where quiet has something to be filled with. */
   sea: boolean;
+  /** Is it the ship they are going in? She has a tune of her own, and the weather is in it. */
+  sails: boolean;
+  storm: number;
 }
 
 export function moodOf(level: Level, sub: Sub, self: Player): Mood {
@@ -77,10 +94,10 @@ export function moodOf(level: Level, sub: Sub, self: Player): Mood {
   const near = about ? 0.12 + 0.88 * over(far, TUNING.hunter.arriveFrom * 0.8, 14) : 0;
   // The small ones count too, for whoever is out there with them.
   const small = self.out && !self.dead ? sub.sharks.reduce((most, s) => (s.mood === 'leaving' ? most : Math.max(most, 0.25 + 0.65 * over(awayFrom(s, self), 24, 4))), 0) : 0;
-  return { peril: danger(level, sub, self), shark: Math.max(small, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea };
+  return { peril: danger(level, sub, self), shark: Math.max(small, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea, sails: trip.mission === 'race', storm: sea ? sub.ship?.storm ?? 0 : 0 };
 }
 
-export type Tune = 'funk' | 'rest' | 'shark' | 'boss';
+export type Tune = 'funk' | 'shanty' | 'rest' | 'shark' | 'boss';
 
 /** Chooses what to play, a beat at a time. Trouble cuts in at once; peace has to last. */
 export class Leader {
@@ -98,24 +115,26 @@ export class Leader {
   private between([a, b]: readonly [number, number]): number { return Math.round(a + (b - a) * this.random()); }
 
   /** Call on every beat. `bar` is whether it is the first of a bar. */
-  beat({ peril, shark, boss, sea }: Mood, bar: boolean): Tune {
+  beat({ peril, shark, boss, sea, sails, storm }: Mood, bar: boolean): Tune {
     this.beats++;
+    const own: Tune = sails ? 'shanty' : 'funk';
     const foe: Tune | null = boss ? 'boss' : shark > 0 ? 'shark' : null;
     // Worse at once; better only at a bar line, once it has had a few bars.
     const worse = foe === 'boss' ? this.tune !== 'boss' : foe === 'shark' && this.tune !== 'boss' && this.tune !== 'shark';
     if (worse) return this.to(foe!);
     if (this.tune === 'boss' || this.tune === 'shark') {
-      if (foe !== this.tune && bar && this.beats >= 16) this.to(foe ?? 'funk');
+      if (foe !== this.tune && bar && this.beats >= 16) this.to(foe ?? own);
       return this.tune;
     }
-    const calm = sea && peril < 0.12;
+    const calm = sea && peril < 0.12 && storm < 0.3;
     if (this.tune === 'rest') {
       if (!calm || (bar && this.beats >= this.long * 4)) {
-        this.to('funk');
+        this.to(own);
         this.long = this.between(PLAYS);
       }
       return this.tune;
     }
+    if (this.tune !== own && bar) return this.to(own);
     this.quiet = calm ? this.quiet + 1 : 0;
     if (bar && this.quiet >= this.long * 4) {
       this.to('rest');
@@ -130,11 +149,17 @@ export class Leader {
   }
 }
 
+/** How wild the shanty has gone, 0 to 1: with the weather, or with whatever else is wrong. */
+export const wildness = ({ storm, peril }: Pick<Mood, 'storm' | 'peril'>) => 1 - (1 - over(storm, 0.15, 1) * 0.85) * (1 - over(peril, 0.1, 1) * 0.8);
+/** Beats a minute of it. */
+export const reelAt = (wild: number) => 94 + 62 * wild;
+
 export const tempoAt = (peril: number) => TEMPO[0] + (TEMPO[1] - TEMPO[0]) * Math.max(0, Math.min(1, peril));
 
 /**
  * A small band, made up as it goes. Funk while all is well, turning to techno as things go wrong: the
  * worse they are, the faster it plays and the more of it joins in. The hunter has two tunes of its own.
+ * On the ship they play a shanty instead, which starts as a stroll round the windlass and ends as a brawl.
  */
 export class Music {
   private readonly c: BaseAudioContext;
@@ -153,6 +178,7 @@ export class Music {
   peril = 0;
   readonly leader: Leader;
   private shark = 0;
+  private wild = 0;
   /** Which of the shark's two notes comes next. */
   private second = false;
 
@@ -198,15 +224,25 @@ export class Music {
     const target = mood.peril;
     this.shark += (mood.shark - this.shark) * (1 - Math.exp(-dt / 0.8));
     this.peril += (target - this.peril) * (1 - Math.exp(-dt / (target > this.peril ? 1.6 : 7)));
+    const wild = wildness(mood);
+    this.wild += (wild - this.wild) * (1 - Math.exp(-dt / (wild > this.wild ? 2.5 : 8)));
     // After a pause, carry on from here instead of cramming in what was missed.
     if (this.next < now) this.next = now + 0.04;
     while (this.next < now + AHEAD) {
       const before = this.leader.tune;
-      if (this.step % 4 === 0) this.leader.beat(mood, this.step % BAR === 0);
+      const [beat, bar] = before === 'shanty' ? [3, REEL] : [4, BAR];
+      if (this.step % beat === 0) this.leader.beat(mood, this.step % bar === 0);
       const { tune } = this.leader;
       if (tune !== before) this.turn(before, tune);
       const tempo = tune === 'boss' ? 138 + 14 * this.peril : tune === 'shark' ? 96 + 54 * this.shark : tempoAt(this.peril);
       const sixteenth = 15 / tempo;
+      if (tune === 'shanty') {
+        const triplet = 20 / reelAt(this.wild);
+        this.haul(this.next, this.step, triplet);
+        this.next += triplet;
+        this.step++;
+        continue;
+      }
       if (tune === 'boss') this.fight(this.next, this.step, sixteenth);
       else if (tune === 'shark') this.creep(this.next, this.step, sixteenth);
       else if (tune === 'rest') this.drift(this.next, this.step, sixteenth);
@@ -220,6 +256,7 @@ export class Music {
   private turn(from: Tune, to: Tune): void {
     this.acidGain.gain.setTargetAtTime(0, this.next, 0.02);
     // Into a rest the last chord just rings; everything else starts with a crash.
+    if (from === 'shanty') this.step = 0;
     if (to !== 'rest') {
       this.step = 0;
       this.hiss(this.next, 4200, to === 'boss' ? 2.4 : 1.2, to === 'shark' ? 0.08 : 0.26);
@@ -287,6 +324,111 @@ export class Music {
       for (const [type, detune] of [['sawtooth', -9], ['square', 8]] as const) this.tone(type, hertz(note - (bar % 8 >= 6 ? 0 : 12)), at, long * 3.4, f, detune);
     }
     if (this.peril > 0.75 && beat === 0 && bar % 4 === 2) this.siren(at, long * BAR, 0.04);
+  }
+
+  /**
+   * The shanty. A squeezebox and a stamping foot to begin with, and a whistle for the tune. As it blows up, a
+   * fiddle takes the tune and will not leave it alone, the feet turn to a kick drum, and the squelch comes aboard.
+   */
+  private haul(at: number, step: number, long: number): void {
+    const { wild } = this;
+    const beat = step % REEL;
+    const bar = Math.floor(step / REEL);
+    const [verse, round] = [bar % 8, Math.floor(bar / 8)];
+    const { root, notes } = HAULED[verse]![beat < 6 ? 0 : 1]!;
+    const chorus = verse >= 4;
+    // Nobody stamps exactly together.
+    const t = at + (beat % 3 === 2 ? long * 0.12 * (1 - wild) : 0);
+    if (beat === 0) this.delay.delayTime.setTargetAtTime(long * 2, at, 0.05);
+
+    if (beat % 6 === 0) wild > 0.45 ? this.kick(at, 0.7 + 0.25 * wild, 0.4 + 0.5 * wild) : this.drum(at, 58, 0.55 + 0.3 * wild, 0.24);
+    if (beat % 6 === 3) {
+      this.snare(at, 0.24 + 0.3 * wild);
+      if (chorus) for (const n of [0.004, 0.017, 0.03]) this.hiss(at + n, 1500, 0.04, 0.16, 1.1);
+      if (wild > 0.6) this.kick(at, 0.7, 0.8);
+    }
+    this.hiss(t, 7600, 0.03, (beat % 3 === 0 ? 0.05 : beat % 3 === 2 ? 0.1 : 0.02) * (0.5 + wild));
+    // A roll round into every fourth bar, over more and more of it.
+    if (verse % 4 === 3 && beat >= 12 - Math.round(3 + wild * 6)) this.drum(at, 128 - (beat % 6) * 11, 0.2 + 0.34 * wild, 0.22);
+
+    if (beat % 6 === 0) this.slap(t, root, long * 1.4, false, false);
+    else if (beat % 6 === 3) this.slap(t, root + (beat === 9 ? 12 : 7), long * 1.3, false, wild > 0.3);
+    else if (beat % 6 === 5 && wild > 0.25) this.slap(t, root + 12, long * 0.7, bar % 2 === 1, true);
+    // The squeezebox, in between everybody's feet.
+    if (beat % 3 === 2 || wild > 0.5 && beat % 3 === 1) this.squeeze(t, notes, long * 0.95, 0.055 + 0.03 * wild);
+    if (beat === 0) this.pad(at, notes, long * REEL, wild, 0.022);
+
+    for (let i = 0, from = 0; i < SHANTY[verse]!.length; i++) {
+      const [key, lasts] = SHANTY[verse]![i]!;
+      if (from === beat && key) this.sing(t, key, long * lasts, chorus, round, wild);
+      from += lasts;
+    }
+    // Where the tune draws breath, all hands say something.
+    if (beat === 9 && [1, 3, 5, 7].includes(verse)) this.shout(at, root + 24, long * 2, 0.16 + 0.1 * wild);
+    // The fiddle fills whatever is left.
+    if (wild > 0.55 && beat >= 6 && verse % 2 === 1) this.fiddle(at, notes[beat % 3]! + 24 + (beat >= 9 ? 1 : 0) * (wild > 0.8 ? 1 : 0), long * 0.8, 0.05 * wild);
+    this.squelch(t, ACID[(beat + (bar % 2) * 4) % BAR]!, root, long, over(wild, 0.45, 0.85) * 0.9, bar);
+    if (wild > 0.75 && beat === 0 && verse % 4 === 2) this.siren(at, long * REEL * 2, 0.03);
+  }
+
+  /** One note of the tune, by whoever has it. */
+  private sing(at: number, key: number, long: number, chorus: boolean, round: number, wild: number): void {
+    // A whistle has the first verse in fair weather, then they take it in turns.
+    const whistle = wild < 0.35 && (!chorus || round % 2 === 0);
+    if (whistle) {
+      const g = this.shaped(at, 0.075, long * 0.95, this.pumped, 0.018);
+      g.connect(this.echo);
+      const o = this.tone('sine', hertz(key + 12) * 0.97, at, long, g);
+      o.frequency.exponentialRampToValueAtTime(hertz(key + 12), at + 0.03);
+      this.tone('triangle', hertz(key + 24), at, long, this.shaped(at, 0.012, long * 0.7, this.pumped, 0.01));
+    } else this.fiddle(at, key, long * 0.96, 0.1 + 0.05 * wild);
+    if (wild > 0.5) this.fiddle(at, key + 12, long * 0.6, 0.05 * wild);
+    if (chorus || wild < 0.35 && round % 2 === 1) this.voices(at, key - 12, long * 0.95, chorus ? 0.15 + 0.05 * wild : 0.08);
+  }
+
+  /** Reeds, a pair to each note and not quite in tune with each other. */
+  private squeeze(at: number, notes: number[], long: number, loud: number): void {
+    const f = this.filter('lowpass', 2400, 0.8, this.shaped(at, loud, long, this.pumped, 0.02));
+    for (const key of notes) for (const detune of [-9, 9]) this.tone('square', hertz(key + 12), at, long, f, detune);
+  }
+
+  /** Bowed hard, and sliding up to where it should have started. */
+  private fiddle(at: number, key: number, long: number, loud: number): void {
+    const g = this.shaped(at, loud, Math.max(0.08, long), this.pumped, 0.025);
+    g.connect(this.echo);
+    const f = this.filter('bandpass', 1700, 0.6, g);
+    const wobble = this.c.createGain();
+    wobble.gain.value = long > 0.25 ? 14 : 0;
+    this.tone('sine', 6.2, at, long, wobble);
+    for (const detune of [-5, 6]) {
+      const o = this.tone('sawtooth', hertz(key) * 0.965, at, long, f, detune);
+      o.frequency.exponentialRampToValueAtTime(hertz(key), at + 0.045);
+      wobble.connect(o.detune);
+    }
+  }
+
+  /** All hands, singing something with an open mouth. */
+  private voices(at: number, key: number, long: number, loud: number): void {
+    const g = this.shaped(at, loud, Math.max(0.12, long), this.pumped, 0.035);
+    const mouths = [[560, 1], [1050, 0.5]] as const;
+    const throats = [-17, -4, 9, 21].map((detune) => this.tone('sawtooth', hertz(key), at, long, this.c.createGain(), detune));
+    for (const [pitch, much] of mouths) {
+      const part = this.c.createGain();
+      part.gain.value = much;
+      part.connect(g);
+      const f = this.filter('bandpass', pitch, 4, part);
+      for (const o of throats) o.connect(f);
+    }
+  }
+
+  /** "Hey!" */
+  private shout(at: number, key: number, long: number, loud: number): void {
+    const g = this.shaped(at, loud, long, this.volume, 0.02);
+    const f = this.filter('bandpass', 700, 2.5, g);
+    f.frequency.setValueAtTime(520, at);
+    f.frequency.exponentialRampToValueAtTime(1700, at + long * 0.6);
+    for (const [step, detune] of [[0, -20], [0, 15], [7, 0], [12, 10]] as const) this.tone('sawtooth', hertz(key + step), at, long, f, detune).frequency.exponentialRampToValueAtTime(hertz(key + step) * 0.86, at + long);
+    this.hiss(at, 1900, 0.09, loud * 0.4, 0.9);
   }
 
   private write(at: number, step: number, long: number): void {

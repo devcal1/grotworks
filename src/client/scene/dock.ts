@@ -25,7 +25,7 @@ const NIGHT = { far: 46, high: 34, low: -3, arc: Math.PI * 1.3 };
 const LAMPS = [
   { x: DOCK.x - 0.2, y: 3.75, z: -1.5, rope: 0.7, live: true },
   { x: DOCK.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false },
-  { x: WING.x + 0.9, y: 3.9, z: -1.7, rope: 0.7, live: false, power: 12 },
+  { x: WING.x - 0.6, y: 3.9, z: -1.5, rope: 0.7, live: false, power: 16 },
   { x: WING.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false, power: 9 },
 ];
 
@@ -198,7 +198,7 @@ export class Dock {
     return [sky, plane];
   }
 
-  update(trip: Trip, time: number): void {
+  update(trip: Trip, eye: THREE.Vector3, time: number): void {
     const here = trip.phase === 'dock';
     this.group.visible = here;
     if (!here) {
@@ -214,7 +214,7 @@ export class Dock {
       light.intensity = l.light.intensity;
       light.position.copy(light.parent!.worldToLocal(l.flame.clone()));
     }
-    this.wing.update(trip, time);
+    this.wing.update(trip, eye, time);
     this.sub.position.y = -4.1 + Math.sin(time * 0.6) * 0.035;
     this.sub.rotation.x = Math.sin(time * 0.47) * 0.008;
     for (const [i, note] of this.notes.entries()) {

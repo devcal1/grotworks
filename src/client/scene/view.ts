@@ -340,7 +340,7 @@ export class View {
     this.graspers.update(sub.octopuses, dt);
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
     for (const [i, m] of this.rack.entries()) m.visible = i >= gone;
-    this.dock.update(sub.trip, time);
+    this.dock.update(sub.trip, this.camera.position, time);
     this.works.update(sub, this.camera.position, time, dt);
     // Three quarters of a turn each way, and it never quite rests.
     this.wheel.rotation.x = sub.craft.wheel * 4.7 + Math.sin(time * 0.83) * 0.02;

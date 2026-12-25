@@ -37,6 +37,8 @@ export interface Gnomes extends Pose, Omit<Rig, 'gust'> {
   provoked: boolean;
   /** Their own gun, once its port is open: which side of her, and the clock when it goes off. */
   gun: { side: -1 | 1; at: number } | null;
+  /** Are the oars out? */
+  rowing: boolean;
 }
 
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -52,7 +54,7 @@ export const THEIR_DROP: Spot = (() => {
 /** Where she lies before the race, and where she goes when it is over. */
 const QUAY = { x: BERTH.x - Math.sin(BERTH.heading) * G.aside, z: BERTH.z + Math.cos(BERTH.heading) * G.aside, heading: BERTH.heading };
 
-const fresh = (): Afloat => ({ ...QUAY, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, doing: 'waiting', water: 0, holes: 0, anchor: null, loot: 0, home: 0, provoked: false, gun: null, clock: 0, storm: 0, rogue: null });
+const fresh = (): Afloat => ({ ...QUAY, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, doing: 'waiting', water: 0, holes: 0, anchor: null, loot: 0, home: 0, provoked: false, gun: null, rowing: false, clock: 0, storm: 0, rogue: null });
 
 export class Rival {
   readonly is: Afloat = fresh();
@@ -89,7 +91,7 @@ export class Rival {
     this.struck = -Infinity;
     this.nearest = this.least = Infinity;
     this.leg = this.idle = 0;
-    this.rowing = this.clear = false;
+    this.clear = false;
     this.tries = 1;
     this.shipped = -Infinity;
   }
@@ -205,29 +207,28 @@ export class Rival {
     // Metres still to go, to whatever is next.
     const left = this.diving || is.home ? Math.hypot(to.x - is.x, to.z - is.z) : -progress(is);
     const leg = this.diving ? -1 : is.passed;
-    if (leg !== this.leg || left < this.least - (this.rowing ? G.oars.clear * this.tries : 4)) {
+    if (leg !== this.leg || left < this.least - (this.is.rowing ? G.oars.clear * this.tries : 4)) {
       // Going through a gate under oars is not the same as being clear of whatever she was on.
-      this.clear = leg === this.leg || !this.rowing;
+      this.clear = leg === this.leg || !this.is.rowing;
       [this.leg, this.least, this.idle] = [leg, left, 0];
     } else this.idle += STEP;
-    if (!this.rowing && this.idle >= G.oars.after) {
+    if (!this.is.rowing && this.idle >= G.oars.after) {
       // Back on the same rock already? Then further, this time.
       this.tries = is.clock - this.shipped < 60 ? this.tries + 1 : 1;
-      [this.rowing, this.clear] = [true, false];
+      [this.is.rowing, this.clear] = [true, false];
     }
     // Once out, they stay out until she is well clear, and pointing the right way.
-    if (this.rowing && this.clear && Math.abs(by) < 0.6) return this.ship();
-    if (!this.rowing) return;
+    if (this.is.rowing && this.clear && Math.abs(by) < 0.6) return this.ship();
+    if (!this.is.rowing) return;
     is.speed += (G.oars.speed * Math.max(0, Math.cos(by)) - is.speed) * STEP;
     is.turning = Math.max(-G.oars.turns, Math.min(G.oars.turns, by * 1.5));
   }
   /** Oars in. */
   private ship(): void {
-    if (this.rowing) this.shipped = this.is.clock;
-    this.rowing = false;
+    if (this.is.rowing) this.shipped = this.is.clock;
+    this.is.rowing = false;
     this.idle = 0;
   }
-  private rowing = false;
   /** Times running that the oars have come out, and when they were last put away. */
   private tries = 1;
   private shipped = -Infinity;
@@ -245,7 +246,7 @@ export class Rival {
   /** Our ship is one more thing to go round. She gives way, with a good deal of tutting. */
   private shy(ours: Ship): { x: number; z: number; r: number }[] {
     // Under oars she can squeeze by closer.
-    const rocks = this.rowing ? ROCKS.map(({ x, z, r }) => ({ x, z, r: r - G.oars.closer })) : ROCKS;
+    const rocks = this.is.rowing ? ROCKS.map(({ x, z, r }) => ({ x, z, r: r - G.oars.closer })) : ROCKS;
     return Math.hypot(ours.x - this.is.x, ours.z - this.is.z) < 70 ? [...rocks, { x: ours.x, z: ours.z, r: 3 }] : rocks;
   }
 
@@ -257,7 +258,7 @@ export class Rival {
       this.lined = is.passed;
       this.line = (this.luck() * 2 - 1) * G.line;
     }
-    return this.rowing ? through(is, is.passed) : makeFor(is, is.passed, this.line);
+    return this.is.rowing ? through(is, is.passed) : makeFor(is, is.passed, this.line);
   }
 
   /** Let go her anchor, once she is where she wants it or has begun to pass it. */
@@ -293,7 +294,7 @@ export class Rival {
     let most = this.slipped ? 1 : Math.min(1, (0.88 * S.holds) / (strong + soon) ** 2);
     if (is.doing === 'pumping' || is.doing === 'mending') most = Math.min(most, G.busy);
     const near = Math.hypot(to.x - is.x, to.z - is.z);
-    if (is.anchor || this.rowing) most = 0;
+    if (is.anchor || this.is.rowing) most = 0;
     else if ((this.diving || is.home) && near < 45) most = Math.min(most, 0.25);
     return { set: most - is.sail, swing: bestBrace(windFrom(is.heading, way)) - is.brace };
   }
@@ -349,5 +350,5 @@ const round = (n: number, places = 1000) => Math.round(n * places) / places;
 export const gnomesSent = (g: Gnomes): Gnomes => ({
   x: round(g.x), z: round(g.z), y: round(g.y), heading: round(g.heading, 1e4), pitch: round(g.pitch, 1e4), roll: round(g.roll, 1e4),
   speed: round(g.speed), turning: round(g.turning), wheel: round(g.wheel), sail: round(g.sail), brace: round(g.brace), fray: round(g.fray, 100), torn: round(g.torn),
-  passed: g.passed, doing: g.doing, water: round(g.water, 10), holes: g.holes, anchor: g.anchor && { x: round(g.anchor.x, 100), z: round(g.anchor.z, 100), cable: round(g.anchor.cable, 100) }, loot: g.loot, home: round(g.home, 10), provoked: g.provoked, gun: g.gun && { side: g.gun.side, at: round(g.gun.at, 100) },
+  passed: g.passed, doing: g.doing, water: round(g.water, 10), holes: g.holes, anchor: g.anchor && { x: round(g.anchor.x, 100), z: round(g.anchor.z, 100), cable: round(g.anchor.cable, 100) }, loot: g.loot, home: round(g.home, 10), provoked: g.provoked, gun: g.gun && { side: g.gun.side, at: round(g.gun.at, 100) }, rowing: g.rowing,
 });

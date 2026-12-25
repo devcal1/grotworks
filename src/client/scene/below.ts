@@ -1,21 +1,19 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, Fn, length, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, varying, vec2, vec3 } from 'three/tsl';
 import { LOOT } from '../../sim/salvage.ts';
-import { BOARDS, BONES, groundAt, onWreck, WRECK } from '../../sim/shallows.ts';
+import { groundAt, WRECK } from '../../sim/shallows.ts';
 import { BLOCK, FLOAT, LADDER, SHIP } from '../../sim/ship.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
 import { Depths, glowing } from './depths.ts';
 import { Shoals } from './drifters.ts';
-import { HULL } from './hulk.ts';
 import { noiseTexture } from './noise.ts';
 import { openSea, seaTime, through } from './sea.ts';
 import { lying } from './rival.ts';
 import type { Seabed } from './seabed.ts';
 import { setSwell, swellAt } from './swell.ts';
 import { Mooring } from './tackle.ts';
-import { IRON, Timber, WOOD } from './timber.ts';
 import { DRY, Treasures } from './treasure.ts';
 import { hullOf, OURS, THEIRS } from './vessel.ts';
 import { flash, setWeather, storm } from './weather.ts';
@@ -56,7 +54,10 @@ export class Below extends Depths {
     this.rival = hullOf(assets, THEIRS, painted, { shut: true });
     this.rival.traverse((o) => { o.userData.wet = DRY; });
     this.rival.matrixAutoUpdate = false;
-    this.world.add(wreckage(painted), this.waves, this.shoals.mesh, this.rival);
+    const wreck = new THREE.Mesh(assets.wreckage.get('wreck')!, painted);
+    wreck.position.set(WRECK.x, 0, WRECK.z);
+    wreck.userData.wet = DRY;
+    this.world.add(wreck, this.waves, this.shoals.mesh, this.rival);
     this.scene.add(this.treasures.group, this.ship);
   }
 
@@ -117,42 +118,5 @@ function ceiling(): THREE.Mesh {
   })();
   const mesh = new THREE.Mesh(g, material);
   mesh.frustumCulled = false;
-  return mesh;
-}
-
-/** The wreck, from the very bones and boards that divers bump into, in the world's coordinates. Plain until R7. */
-function wreckage(painted: THREE.Material): THREE.Mesh {
-  const t = new Timber(760);
-  const pick = <T>(from: T[]) => from[Math.floor(t.random() * from.length)]!;
-  const middle = v3(onWreck(0, 3, 0));
-  for (const { a, b, r } of BONES) {
-    const [from, to] = [v3(a), v3(b)];
-    const along = to.clone().sub(from);
-    const long = along.length();
-    const at = from.clone().lerp(to, 0.5);
-    if (r === 0.27 || r === 0.24) {
-      t.shape(new THREE.CylinderGeometry(r * 0.72, r, long, 14), new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.clone().normalize())).setPosition(at), '#5f5046', WOOD, 0.5);
-      for (const part of [0.2, 0.5, 0.8]) t.shape(new THREE.TorusGeometry(r * (1.02 - part * 0.28), 0.03, 6, 18), new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), along.clone().normalize())).setPosition(from.clone().lerp(to, part)), '#34333b', IRON, 0.4);
-      continue;
-    }
-    // Square to itself, and facing the middle of her.
-    const up = middle.clone().sub(at);
-    up.addScaledVector(along, -up.dot(along) / along.lengthSq());
-    t.beam(at, along, up, [long + r * 0.9, r * 1.7, r * 1.7], r > 0.2 ? '#4a4038' : pick(['#4f463d', '#574c42', '#443d38']), { crooked: 0.015 });
-  }
-  for (const { at, u, v, thick } of BOARDS) {
-    const [long, wide] = [v3(u), v3(v)];
-    const out = long.clone().cross(wide).normalize();
-    const n = Math.max(2, Math.round((wide.length() * 2) / 0.42));
-    for (let i = 0; i < n; i++) {
-      // Some are shorter than they were, and none lies quite flat any more.
-      const lost = t.random() < 0.3 ? t.random(0.05, 0.3) : 0;
-      const spot = v3(at).addScaledVector(wide, ((i + 0.5) / n) * 2 - 1).addScaledVector(long, lost * (t.random() < 0.5 ? -1 : 1));
-      const lean = long.clone().addScaledVector(wide, t.random(-0.03, 0.03)).addScaledVector(out, t.random(-0.04, 0.04));
-      t.beam(spot, lean, out, [long.length() * 2 * (1 - lost) + 0.12, thick * 1.7, ((wide.length() * 2) / n) * 0.94], pick(HULL), { crooked: 0.01 });
-    }
-  }
-  const mesh = new THREE.Mesh(t.geometry(), painted);
-  mesh.userData.wet = DRY;
   return mesh;
 }

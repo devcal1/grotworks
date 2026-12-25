@@ -60,7 +60,7 @@ export class Aloft {
   private readonly swell: Swell;
   private readonly spray = new Spray();
   private readonly rain: THREE.Mesh;
-  private readonly marks = new Seamarks();
+  private readonly marks: Seamarks;
   readonly rival: Rival;
   private readonly rigging: Rigging;
   private readonly chart: SeaChart;
@@ -138,6 +138,7 @@ export class Aloft {
     this.sky = buildSky(normalize(positionLocal));
     this.swell = new Swell(this.eye);
     this.rain = buildRain(this.eye);
+    this.marks = new Seamarks(assets);
     this.rival = new Rival(assets);
     this.world.matrixAutoUpdate = false;
     this.world.add(this.sky, this.swell.mesh, this.bolt.mesh, this.spray.mesh, this.rain, this.marks.group, this.rival.group, this.battery.sky);

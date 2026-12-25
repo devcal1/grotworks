@@ -1,10 +1,14 @@
 import * as THREE from 'three/webgpu';
+import { lights } from 'three/tsl';
 import { ARCH, BERTHS, DOCK, GANGWAY, WING } from '../../sim/dock.ts';
 import { RACES } from '../../sim/race.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import type { Assets } from './assets.ts';
 import { paintNote } from './dock.ts';
-import { FLOAT } from '../../sim/ship.ts';
+import { Gnome, STANCES, type Stance } from './gnomefolk.ts';
+import { fleshMaterial } from './painted.ts';
+import { glowMaterial } from './quarters.ts';
+import { DECKS, FLOAT } from '../../sim/ship.ts';
 import { Sign, slate } from './signs.ts';
 import { Timber, WOOD } from './timber.ts';
 import { furled } from './rigging.ts';
@@ -26,6 +30,9 @@ export class Wing {
   readonly group = new THREE.Group();
   private readonly note: Sign;
   private readonly ropes: Record<Trip['mission'], THREE.Object3D>;
+  /** Gnomes about their own ship, and one who has been told to keep an eye on us. */
+  private readonly gnomes: { gnome: Gnome; stance: (t: number, i: number) => Stance; yaw: number }[] = [];
+  private readonly guard: Gnome;
   private readonly ships: { ship: THREE.Object3D; y: number }[] = [];
 
   constructor(assets: Assets, boards: THREE.Material, lit: THREE.Light[], tide: number) {
@@ -98,6 +105,57 @@ export class Wing {
       this.group.add(s.mesh);
     }
 
+    // The honours, by the cup.
+    const honours = new Sign(1.16, 0.92, lit);
+    honours.mesh.position.set(221.1, 2.36, z0 + 0.05);
+    honours.mesh.rotation.z = 0.012;
+    honours.write('won', (g, w, h) => {
+      slate(g, w, h);
+      g.font = `bold ${h * 0.115}px Georgia`;
+      g.fillText('The Lantern Run', w / 2, h * 0.19);
+      g.font = `italic ${h * 0.085}px Georgia`;
+      for (const [i, line] of ['Three years ago: the gnomes', 'Two years ago: the gnomes', 'Last year: the gnomes', 'This year: the gnomes'].entries()) g.fillText(line, w / 2, h * (0.36 + i * 0.13));
+      g.strokeStyle = g.fillStyle = '#e07a5a';
+      g.lineWidth = h * 0.014;
+      g.beginPath();
+      g.moveTo(w * 0.47, h * 0.735);
+      g.lineTo(w * 0.82, h * 0.715);
+      g.stroke();
+      g.font = `bold ${h * 0.11}px Georgia`;
+      g.save();
+      g.translate(w * 0.62, h * 0.89);
+      g.rotate(-0.05);
+      g.fillText('US', 0, 0);
+      g.restore();
+    });
+    const rule = new Sign(0.78, 0.26, lit);
+    rule.mesh.position.set(228.45, 0.36, -2.055);
+    rule.write('gnomes', (g, w, h) => {
+      g.fillStyle = '#e9e4d4';
+      g.fillRect(0, 0, w, h);
+      g.textAlign = 'center';
+      g.fillStyle = '#8c2a22';
+      g.font = `bold ${h * 0.36}px Georgia`;
+      g.fillText('GNOMES ONLY', w / 2, h * 0.45);
+      g.fillStyle = '#33443a';
+      g.font = `italic ${h * 0.27}px Georgia`;
+      g.fillText('Kindly wipe your feet', w / 2, h * 0.82);
+    });
+    this.group.add(honours.mesh, rule.mesh);
+    const things = new THREE.Mesh(assets.wing.get('wing')!, boards);
+    things.castShadow = things.receiveShadow = true;
+    const bulbs = new THREE.Mesh(assets.wing.get('glow')!, glowMaterial());
+    for (const m of [things, bulbs]) {
+      m.position.x = WING.x;
+      this.group.add(m);
+    }
+    const skin = fleshMaterial(assets);
+    skin.lightsNode = lights(lit);
+    this.guard = new Gnome(assets, 2, skin, ['cup']);
+    this.guard.group.position.set(228.1, 0.05, -2.62);
+    this.guard.group.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    this.group.add(this.guard.group);
+
     for (const [look, spot, turn, size] of [[OURS, OURS_AT, 0, 1], [THEIRS, THEIRS_AT, Math.PI, THEIRS_AT.size]] as const) {
       const ship = new THREE.Group();
       ship.add(hullOf(assets, look, boards, { shut: true }), furled(assets, boards, look));
@@ -106,17 +164,34 @@ export class Wing {
       ship.position.set(spot.x, y, spot.z);
       ship.rotation.y = turn;
       ship.scale.setScalar(size);
+      if (look === THEIRS) for (const [i, x, y, z, yaw, stance] of [[0, -8.6, DECKS.wheel, 1.6, Math.PI / 2, STANCES.gloating], [1, 1.6, DECKS.top, 2.6, Math.PI / 2, STANCES.idling], [3, 5.2, DECKS.top, 2.7, 1.2, STANCES.waving], [2, -2.4, DECKS.top, 3.2, 1.9, STANCES.idling]] as const) {
+        const gnome = new Gnome(assets, i, skin, ['cup']);
+        gnome.group.position.set(x, y, z);
+        ship.add(gnome.group);
+        this.gnomes.push({ gnome, stance, yaw });
+      }
       ship.traverse((o) => { o.userData.wet = { y: tide + 0.25 }; });
       this.group.add(ship);
       this.ships.push({ ship, y });
     }
   }
 
-  update(trip: Trip, time: number): void {
+  /** `eye` is whoever is looking. */
+  update(trip: Trip, eye: THREE.Vector3, time: number): void {
     this.ropes.dive.visible = trip.mission !== 'dive';
     this.ropes.race.visible = trip.mission !== 'race';
     const taken = trip.mission === 'race' && trip.job === 0;
     this.note.write(`${taken}`, (g, w, h) => paintNote(g, w, h, RACES[0]!, 0, taken));
+    for (const [i, { gnome, stance, yaw }] of this.gnomes.entries()) {
+      gnome.pose(stance(time, i));
+      gnome.group.rotation.y = -yaw + Math.sin(time * 0.3 + i * 2) * 0.25;
+    }
+    // Wherever you go, there it is, looking at you over its tea.
+    const { x, z } = this.guard.group.position;
+    const to = Math.atan2(eye.z - z, eye.x - x);
+    const turned = THREE.MathUtils.clamp(to, 0.35, Math.PI - 0.35);
+    this.guard.group.rotation.y = -turned;
+    this.guard.pose({ ...STANCES.gloating(time, 1), look: THREE.MathUtils.clamp(Math.atan2(Math.sin(to - turned), Math.cos(to - turned)), -0.9, 0.9) });
     for (const [i, { ship, y }] of this.ships.entries()) {
       ship.position.y = y + Math.sin(time * 0.55 + i * 2) * 0.03;
       ship.rotation.x = Math.sin(time * 0.43 + i) * 0.008;

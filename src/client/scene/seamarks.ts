@@ -1,10 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, color, float, mix, normalWorld, positionLocal, positionWorld, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, color, float, mix, normalWorld, output, positionLocal, positionWorld, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { buoysOf, GATES, MARKS, ROCKS, type Rock, TURN } from '../../sim/course.ts';
 import { chance, seaAt } from '../../sim/ocean.ts';
 import type { Ship } from '../../sim/race.ts';
 import { WRECK } from '../../sim/shallows.ts';
+import type { Assets } from './assets.ts';
 import { noiseTexture } from './noise.ts';
+import { paintedMaterial } from './painted.ts';
+import { glowMaterial } from './quarters.ts';
 import { swellAt } from './swell.ts';
 import { flash, haze, sky, storm, SUNWARD } from './weather.ts';
 
@@ -13,6 +16,9 @@ type Vec = THREE.Node<'vec3'>;
 /** How far the great light stands above the sea, and how it turns, in radians a second. */
 const TOWER = 14;
 const TURNS = 1.1;
+/** And a buoy's lamp above the water. */
+const LAMP = 3.05;
+const DRY = { y: -100 };
 const NEXT = '#ffb050';
 /** The wreck's buoy burns another colour, and stands off her a little so as not to be in anybody's way. */
 const GHOST = '#7dffb0';
@@ -27,44 +33,37 @@ export class Seamarks {
   private readonly rocks = new THREE.Group();
   private readonly beacon: Glow;
 
-  constructor() {
+  constructor(assets: Assets) {
     const stone = new THREE.Mesh(boulders(), this.stone());
     stone.frustumCulled = false;
     this.rocks.add(stone);
-    const tower = new THREE.Mesh(lighthouse(), this.lit());
+    const wood = aired(paintedMaterial(assets), this.turn);
+    const shining = aired(glowMaterial(), this.turn);
+    const solid = (name: string) => [new THREE.Mesh(assets.marks.get(name)!, wood), new THREE.Mesh(assets.marks.get(`${name}_glow`)!, shining)];
+    const tower = new THREE.Group();
+    tower.add(...solid('light'));
     tower.position.set(TURN.x, 0, TURN.z);
-    tower.frustumCulled = false;
     this.beacon = new Glow('#fff0c8', 5);
     this.beacon.sprite.position.set(TURN.x, TOWER, TURN.z);
     this.rocks.add(tower, this.beacon.sprite);
 
-    const wood = this.lit();
-    const [port, starboard] = [barrel('#8c3a2c'), barrel('#3f6a4a')];
-    this.buoys = GATES.flatMap((g, gate) => buoysOf(g).map(({ side, x, z }) => {
+    const buoy = (name: string, tint: string, size: number) => {
       const group = new THREE.Group();
-      const glow = new Glow(NEXT, 1.7);
-      glow.sprite.position.y = 3.05;
-      const body = new THREE.Mesh(side < 0 ? port : starboard, wood);
-      group.add(body, glow.sprite);
+      const glow = new Glow(tint, size);
+      glow.sprite.position.y = LAMP;
+      group.add(...solid(name), glow.sprite);
+      return { group, glow };
+    };
+    this.buoys = GATES.flatMap((g, gate) => buoysOf(g).map(({ side, x, z }) => {
+      const { group, glow } = buoy(side < 0 ? 'buoy_port' : 'buoy_starboard', NEXT, 1.7);
       this.group.add(group);
       return { group, glow, x, z, gate };
     }));
-    const group = new THREE.Group();
-    const glow = new Glow(GHOST, 2);
-    glow.sprite.position.y = 3.05;
-    group.add(new THREE.Mesh(joined([
-      ...barrelParts('#2a2530'),
-      // A black flag, stiff with salt, and somebody's idea of a skull.
-      [new THREE.CylinderGeometry(0.035, 0.05, 2.2, 6).translate(0, 4.5, 0), '#6a5238'],
-      [new THREE.BoxGeometry(1.15, 0.72, 0.03).translate(0.6, 5.15, 0), '#17141b'],
-      [new THREE.SphereGeometry(0.17, 10, 8).scale(1, 1, 0.35).translate(0.58, 5.22, 0), '#d9d2bd'],
-      [new THREE.BoxGeometry(0.2, 0.1, 0.09).translate(0.58, 5.02, 0), '#d9d2bd'],
-      ...[-0.065, 0.065].map((x) => [new THREE.SphereGeometry(0.045, 6, 5).translate(0.58 + x, 5.24, 0), '#17141b'] as [THREE.BufferGeometry, string]),
-      ...[-0.065, 0.065].map((x) => [new THREE.SphereGeometry(0.045, 6, 5).translate(0.58 + x, 5.24, 0.045), '#17141b'] as [THREE.BufferGeometry, string]),
-    ]), wood), glow.sprite);
+    const { group, glow } = buoy('buoy_wreck', GHOST, 2);
     this.group.add(group);
     this.buoys.push({ group, glow, ...FLAG, gate: WRECKED });
     this.group.add(this.rocks);
+    this.group.traverse((o) => { o.userData.wet = DRY; });
   }
 
   update(ship: Ship, out: THREE.Matrix4, eye: THREE.Vector3): void {
@@ -91,8 +90,8 @@ export class Seamarks {
     this.beacon.set(0.3 + beam * 2.6, Math.hypot(dx, dz), ship.storm);
   }
 
-  /** Something out there with light and air on it. */
-  private aired(material: THREE.MeshBasicNodeMaterial, paint: Vec): void {
+  /** Rock with light and air on it. */
+  private weathered(material: THREE.MeshBasicNodeMaterial, paint: Vec): void {
     const sight = this.turn.mul(vec4(positionWorld.sub(cameraPosition), 0)).xyz;
     const n = this.turn.mul(vec4(normalWorld, 0)).xyz.normalize();
     const low = mix(vec3(1.5, 0.92, 0.62), vec3(0.1, 0.13, 0.16), smoothstep(0, 0.7, storm)).mul(n.dot(SUNWARD).max(0));
@@ -102,14 +101,6 @@ export class Seamarks {
     const level = vec3(sight.x, 0.02, sight.z).normalize();
     material.colorNode = mix(lit, sky(level), haze(far));
     material.fog = false;
-  }
-
-  private lit(): THREE.Material {
-    const material = new THREE.MeshBasicNodeMaterial();
-    const tint = attribute<'vec3'>('color', 'vec3');
-    const worn = texture(noiseTexture(), positionLocal.xy.add(positionLocal.z).mul(0.4)).a;
-    this.aired(material, tint.mul(worn.mul(0.6).add(0.65)));
-    return material;
   }
 
   private stone(): THREE.Material {
@@ -123,9 +114,17 @@ export class Seamarks {
     const dry = mix(color('#3f3a40'), color('#77706c'), broad.r.mul(0.6).add(fine.b.mul(0.5)));
     const soaked = mix(dry.mul(0.34), dry, smoothstep(1.2, 3.6, over));
     const foam = smoothstep(mix(1.0, 2.1, storm), 0.2, over).mul(smoothstep(0.3, 0.7, fine.g.add(float(0.25)))).mul(0.8);
-    this.aired(material, mix(soaked, vec3(0.8, 0.86, 0.88), foam));
+    this.weathered(material, mix(soaked, vec3(0.8, 0.86, 0.88), foam));
     return material;
   }
+}
+
+/** The same air in front of a thing out there as there is in front of the sea. `turn` goes from our ship's coordinates to the sea's directions. */
+export function aired<M extends THREE.NodeMaterial>(material: M, turn: THREE.UniformNode<'mat4', THREE.Matrix4>): M {
+  const sight = turn.mul(vec4(positionWorld.sub(cameraPosition), 0)).xyz;
+  material.outputNode = vec4(mix(output.rgb, sky(vec3(sight.x, 0.02, sight.z).normalize()), haze(sight.length())), output.a);
+  material.fog = false;
+  return material;
 }
 
 /** A lamp far off: bigger than it should be, so that it can be seen, and dimmed only slowly by thick air. */
@@ -150,52 +149,8 @@ export class Glow {
   }
 }
 
-/** Shapes joined into one, each in its own colour. */
-function joined(parts: [THREE.BufferGeometry, string][]): THREE.BufferGeometry {
-  const [at, n, c]: number[][] = [[], [], []];
-  for (const [part, tint] of parts) {
-    const g = part.toNonIndexed();
-    const { r, g: green, b } = new THREE.Color(tint);
-    at!.push(...g.getAttribute('position').array);
-    n!.push(...g.getAttribute('normal').array);
-    for (let i = 0; i < g.getAttribute('position').count; i++) c!.push(r, green, b);
-  }
-  const g = new THREE.BufferGeometry();
-  for (const [name, list] of [['position', at], ['normal', n], ['color', c]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list!, 3));
-  return g;
-}
-
 /** Stands for the wreck where gates are numbered. */
 const WRECKED = -2;
-
-/** A barrel for a float, a pole through it and a lantern in a cage on top. */
-const barrel = (side: string) => joined(barrelParts(side));
-function barrelParts(side: string): [THREE.BufferGeometry, string][] {
-  const post = (x: number, z: number) => new THREE.CylinderGeometry(0.03, 0.03, 0.62, 5).translate(x, 2.98, z);
-  return [
-    [new THREE.CylinderGeometry(0.62, 0.62, 0.5, 14).translate(0, 0.35, 0), side],
-    [new THREE.CylinderGeometry(0.5, 0.62, 0.5, 14).translate(0, 0.85, 0), '#7a6144'],
-    [new THREE.CylinderGeometry(0.62, 0.45, 0.6, 14).translate(0, -0.2, 0), '#4d3f30'],
-    [new THREE.CylinderGeometry(0.07, 0.09, 2, 8).translate(0, 1.7, 0), '#6a5238'],
-    [new THREE.BoxGeometry(0.62, 0.38, 0.05).translate(0.34, 2.1, 0), side],
-    [new THREE.CylinderGeometry(0.24, 0.24, 0.06, 10).translate(0, 2.68, 0), '#2d2a30'],
-    ...([[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const).map(([x, z]) => [post(x, z), '#2d2a30'] as [THREE.BufferGeometry, string]),
-    [new THREE.ConeGeometry(0.32, 0.26, 10).translate(0, 3.42, 0), '#2d2a30'],
-  ];
-}
-
-/** The far light: a crooked tower of timber, banded, with a lamp room. */
-function lighthouse(): THREE.BufferGeometry {
-  const parts: [THREE.BufferGeometry, string][] = [];
-  const [foot, bands] = [3, 5];
-  const high = (TOWER - 0.9 - foot) / bands;
-  const wide = (i: number) => 2.1 - i * 0.2;
-  for (let i = 0; i < bands; i++) parts.push([new THREE.CylinderGeometry(wide(i + 1), wide(i), high, 12).translate(Math.sin(i * 1.7) * 0.09, foot + high * (i + 0.5), Math.cos(i * 2.3) * 0.09), i % 2 ? '#b9ab8c' : '#8c3a2c']);
-  parts.push([new THREE.CylinderGeometry(1.7, 1.5, 0.2, 12).translate(0, TOWER - 0.9, 0), '#4d3f30']);
-  for (let i = 0; i < 6; i++) parts.push([new THREE.CylinderGeometry(0.06, 0.06, 1.7, 6).translate(Math.cos(i * Math.PI / 3) * 1.05, TOWER, Math.sin(i * Math.PI / 3) * 1.05), '#2d2a30']);
-  parts.push([new THREE.ConeGeometry(1.5, 1.2, 12).translate(0, TOWER + 1.4, 0), '#3d4a44']);
-  return joined(parts);
-}
 
 /** Every rock on the course, where it stands. */
 function boulders(): THREE.BufferGeometry {

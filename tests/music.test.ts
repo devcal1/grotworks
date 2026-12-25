@@ -1,7 +1,7 @@
 /** What the music listens to. How it sounds was measured from recordings, not here. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { danger, Leader, type Mood, moodOf, tempoAt, type Tune } from '../src/client/music.ts';
+import { danger, Leader, type Mood, moodOf, reelAt, tempoAt, type Tune, wildness } from '../src/client/music.ts';
 import { SUB } from '../src/sim/level.ts';
 import { World } from '../src/sim/world.ts';
 
@@ -26,7 +26,7 @@ test('the music is calm when all is well and quickens with every kind of trouble
   assert.equal(danger(SUB, { ...sub, trip: { ...sub.trip, phase: 'dock' }, air: 0 }, p), 0);
 });
 
-const CALM: Mood = { peril: 0.02, shark: 0, boss: false, sea: true };
+const CALM: Mood = { peril: 0.02, shark: 0, boss: false, sea: true, sails: false, storm: 0 };
 /** Play some bars, and say which tunes were heard in them, in order. */
 const hear = (band: Leader, mood: Partial<Mood>, bars: number) => {
   const heard: Tune[] = [];
@@ -66,4 +66,20 @@ test('the hunter brings its own tune, and a worse one once it hunts', () => {
   assert.ok(!met(20, 'curious').boss && met(20, 'hunting').boss);
   const diver = { ...p, out: true, x: sub.craft.x + 60, y: sub.craft.y, z: sub.craft.z };
   assert.ok(met(70, 'stalking', diver).shark > met(70, 'stalking').shark + 0.3, 'a diver hears it by how near it is to them');
+});
+
+test('the ship has a shanty, which goes wild with the storm', () => {
+  const band = new Leader(() => 0.5);
+  assert.deepEqual(hear(band, { sails: true, storm: 0.6 }, 100), ['shanty'], 'no resting in a blow');
+  assert.deepEqual(hear(new Leader(() => 0.5), { sails: true }, 80), ['shanty', 'rest', 'shanty'], 'but in a calm');
+  assert.deepEqual(hear(band, { sails: true, shark: 0.9, boss: true }, 1), ['boss']);
+  assert.deepEqual(hear(band, { sails: true }, 8), ['boss', 'shanty']);
+  assert.deepEqual(hear(band, {}, 4), ['funk'], 'and goes back to the sub with them');
+  const calm = wildness({ storm: 0.1, peril: 0.02 });
+  assert.ok(calm < 0.05 && wildness({ storm: 1, peril: 0.02 }) > 0.8 && wildness({ storm: 0.1, peril: 0.9 }) > 0.5);
+  assert.ok(reelAt(1) > reelAt(calm) + 50);
+
+  const w = new World();
+  const mood = moodOf(SUB, { ...w.sub(), trip: { ...w.sub().trip, phase: 'dive', mission: 'race' } }, w.addPlayer());
+  assert.ok(mood.sails && mood.sea);
 });
