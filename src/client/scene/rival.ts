@@ -5,6 +5,7 @@ import type { Ship } from '../../sim/race.ts';
 import { DECKS, FLOAT, NEST, PINS, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
+import { Retort } from './battery.ts';
 import { paintedMaterial } from './painted.ts';
 import { Rigging } from './rigging.ts';
 import { Glow } from './seamarks.ts';
@@ -66,6 +67,7 @@ export class Rival {
   private readonly rigging: Rigging;
   private readonly crew: { body: THREE.Group; arm: THREE.Mesh; yaw: number; below: boolean }[];
   private readonly lamps: Glow[];
+  private readonly retort: Retort;
 
   constructor(assets: Assets) {
     this.hull = buildShip(977, THEIRS);
@@ -91,7 +93,8 @@ export class Rival {
       lamp.sprite.position.set(x, y, z);
       return lamp;
     });
-    this.group.add(new THREE.Mesh(this.hull, painted), this.rigging.group, ...this.crew.map((c) => c.body), ...this.lamps.map((l) => l.sprite));
+    this.retort = new Retort(painted);
+    this.group.add(this.retort.group, new THREE.Mesh(this.hull, painted), this.rigging.group, ...this.crew.map((c) => c.body), ...this.lamps.map((l) => l.sprite));
     this.group.traverse((o) => { o.userData.wet = DRY; o.castShadow = false; });
     this.group.matrixAutoUpdate = false;
   }
@@ -106,6 +109,7 @@ export class Rival {
     this.group.matrixWorldNeedsUpdate = true;
     this.rigging.update({ ...g, clock: ship.clock, storm: ship.storm, gust: ship.gust }, time, dt);
     for (const l of this.lamps) l.set(0.5 + ship.storm * 0.5, far, ship.storm);
+    this.retort.update(g.gun, ship.clock, far, time, dt);
     this.pose(g, ship, far, time);
   }
 

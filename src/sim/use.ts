@@ -4,6 +4,7 @@ import { type Place, type Pose, toLocal, WAIST, type Waters } from './diving.ts'
 import { BERTHS, type MissionKind } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
+import { type Arms, takes } from './gunnery.ts';
 import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
@@ -44,10 +45,16 @@ export type Target =
   | { kind: 'anchor' }
   /** A split sail, from the nest. */
   | { kind: 'sew' }
-  | { kind: 'hold' };
+  | { kind: 'hold' }
+  /** One of the cannons or the gun in the bow: the next job with E, and shutting up or cutting loose with F. */
+  | { kind: 'gun'; index: number }
+  | { kind: 'bowgun' }
+  /** Where powder, balls and the like are kept; and something in one's arms going into a gun, or -1 for the bow's. */
+  | { kind: 'store'; of: 'charge' | 'ball' | 'match' | 'harpoon' }
+  | { kind: 'feed'; index: number };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -92,7 +99,18 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
       const chest = { x: p.x, y: p.y + 0.75, z: p.z };
       // A leg reached for will do, or a head, if the edge of a deck is in the way.
       if ([0.25, 0.75, 1.05].some((up) => clear(level.boxes, { x: body.x, y: eye, z: body.z }, { ...chest, y: p.y + up }))) consider({ kind: 'pass', id: p.id }, chest.x, chest.y, chest.z, 1, 0.8, TUNING.bucket.passes);
-          }
+    }
+    if (level.kind === 'ship' && on!.arms) {
+      const item = on!.loose[mine]!;
+      for (const [index, g] of on!.arms.guns.entries()) if (takes(g, item)) {
+        const { x, z } = level.cannons[index]!;
+        consider({ kind: 'feed', index }, x, 0.92, Math.sign(z) * 1.95, 1.1, 0.6);
+      }
+      if (item.kind === 'harpoon' && !on!.arms.bow.step && !on!.arms.tow) consider({ kind: 'feed', index: -1 }, level.bowgun.x, level.bowgun.y, level.bowgun.z, 1.1, 0.6);
+      // Spoilt powder goes back where it came from, for some that is not.
+      const powder = level.stores[0]!;
+      if (item.kind === 'charge' && item.full) consider({ kind: 'store', of: 'charge' }, powder.x, powder.y, powder.z, 1, 0.7);
+    }
     return best ?? { kind: 'put', index: mine };
   }
   for (const leak of leaks) consider({ kind: 'leak', id: leak.id }, leak.x, leak.y, leak.z, 1.15, 0.72);
@@ -100,13 +118,16 @@ export function findTarget(level: Level, leaks: Leak[], body: Body, on?: Outlook
     consider({ kind: 'hatch', index }, (h.x0 + h.x1) / 2, h.y0 + 0.93, (h.z0 + h.z1) / 2, 1, 0.8);
   }
   for (const [index, p] of level.pumps.entries()) consider({ kind: 'pump', index }, p.x, p.y, p.z, 1.05, 0.7);
-  for (const [index, { at }] of level.posts.entries()) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);
+  for (const [index, { at, gun }] of level.posts.entries()) if (gun === undefined) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);
   if (level.kind === 'ship') {
     consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
     for (const [index, c] of level.covers.entries()) consider({ kind: 'cover', index }, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2, 0.95, 0.8);
     if (!on?.gone) consider({ kind: 'anchor' }, level.windlass.x, level.windlass.y, level.windlass.z, 1, 0.7);
     // Everyone else has a rail to hold on to here.
     if (body.suit >= 0) consider({ kind: 'pot' }, level.side.x, level.side.y, level.side.z, 1.05, 0.6);
+    for (const [index, { x, z }] of level.cannons.entries()) consider({ kind: 'gun', index }, x, 0.92, Math.sign(z) * 1.95, 1, 0.75);
+    consider({ kind: 'bowgun' }, level.bowgun.x, level.bowgun.y, level.bowgun.z, 0.98, 0.8);
+    for (const s of level.stores) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.96, s.of === 'match' ? 0.93 : 0.8);
     for (const [index, l] of level.lines.entries()) consider({ kind: 'line', index }, l.x, l.y, l.z, 1.05, 0.6);
   } else {
     const { flywheel: f } = level;

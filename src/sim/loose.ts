@@ -15,7 +15,7 @@ export interface Loose {
   vx: number; vy: number; vz: number;
   /** Who threw it, until it lands. Browsers are not told. */
   thrown: number;
-  /** A bucket with water in it. */
+  /** A bucket with water in it, or powder that has got wet. */
   full: boolean;
   /** Lying still, so there is little to work out. Browsers are not told. */
   still: boolean;
@@ -47,10 +47,14 @@ export const SHAPE: Record<LooseKind, Shape> = {
   buoy: { radius: 0.3, height: 0.13, draught: 0.05, throw: 8 },
   fish: { radius: 0.16, height: 0.09, draught: 0.05, throw: 10.5 },
   skull: { radius: 0.14, height: 0.2, draught: 0.15, throw: 9.5 },
+  ball: { radius: 0.13, height: 0.26, draught: 9, throw: 5, heavy: true },
+  charge: { radius: 0.14, height: 0.3, draught: 0.16, throw: 8 },
+  match: { radius: 0.05, height: 0.1, draught: 0.02, throw: 6 },
+  harpoon: { radius: 0.16, height: 0.1, draught: 9, throw: 7 },
 };
 
-export const laid = (item: { kind: LooseKind; x: number; y: number; z: number }, i: number): Loose =>
-  ({ ...item, yaw: i * 2.1, afloat: false, by: 0, vx: 0, vy: 0, vz: 0, thrown: 0, full: false, still: false });
+export const laid = (item: { kind: LooseKind; x: number; y: number; z: number; stored?: boolean }, i: number): Loose =>
+  ({ kind: item.kind, x: item.x, y: item.y, z: item.z, yaw: i * 2.1, afloat: false, by: item.stored ? BURNT : 0, vx: 0, vy: 0, vz: 0, thrown: 0, full: false, still: false });
 
 /** Where a carried thing is: hugged to the chest. */
 export function carriedAt(p: { x: number; y: number; z: number; yaw: number; crouched: boolean }, kind: LooseKind): { x: number; y: number; z: number } {

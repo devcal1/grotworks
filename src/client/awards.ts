@@ -14,6 +14,7 @@ const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: T
   { of: (t) => t.pings, lot: 40, title: 'Told everything where we were', why: (t) => `pinged ${times(t.pings)}` },
   { of: (t) => t.steered, lot: 400, title: 'Blames the current', why: (t) => `had the wheel for ${long(t.steered)}` },
   { of: (t) => t.hoisted, lot: 90, title: 'Knows the ropes', why: (t) => `pulled ropes for ${long(t.hoisted)}, some of them the right ones` },
+  { of: (t) => t.fired, lot: 3, title: 'Started it', why: (t) => `let off a gun ${times(t.fired)} at people who were only sailing` },
   { of: (t) => t.outside, lot: 200, title: 'Prefers it out there', why: (t) => `spent ${long(t.outside)} in the sea` },
 ];
 

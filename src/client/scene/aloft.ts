@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { densityFogFactor, fog, normalize, normalWorld, pass, positionLocal, positionWorld, smoothstep, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Patch } from '../../sim/damage.ts';
+import { armed } from '../../sim/gunnery.ts';
 import { groundBelow } from '../../sim/movement.ts';
 import type { Ship } from '../../sim/race.ts';
 import { rigged } from '../../sim/sails.ts';
@@ -10,6 +11,7 @@ import { roomAt, waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { Afloat } from './afloat.ts';
 import type { Assets } from './assets.ts';
+import { Battery } from './battery.ts';
 import { Flood } from './flood.ts';
 import { Deckwork } from './deckwork.ts';
 import { Pegs } from './gear.ts';
@@ -34,7 +36,7 @@ import { Bolt, buildSky, setWeather, storm, SUN } from './weather.ts';
 const DRY = { y: -100 };
 const MURK = new THREE.Color('#07282c');
 const LEVEL = { x: 0, z: 0 };
-export const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0, by: 'rock' }, gnomes: null };
+export const CALM: Ship = { spares: 0, clock: 0, storm: 0, rogue: null, lines: [], anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, x: 0, z: 0, heading: 0, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0, by: 'rock' }, gnomes: null, ...armed() };
 const FAIR = { sun: new THREE.Color('#ffc890'), above: new THREE.Color('#8fa3c8'), below: new THREE.Color('#4a4048') };
 const FOUL = { sun: new THREE.Color('#a9c4e6'), above: new THREE.Color('#6d8796'), below: new THREE.Color('#1e2a30') };
 
@@ -77,6 +79,7 @@ export class Aloft {
   private readonly spares: Spares;
   private readonly crank: THREE.Mesh;
   private readonly afloat: Afloat;
+  private readonly battery: Battery;
   private readonly sun = new THREE.DirectionalLight('#ffd9b0', 2.6);
   private readonly pipeline: THREE.RenderPipeline;
 
@@ -85,7 +88,7 @@ export class Aloft {
     // Rain blackens whatever of her faces the sky.
     const open = positionWorld.x.lessThan(-5.3).select(smoothstep(DECKS.wheel - 0.1, DECKS.wheel, positionWorld.y), smoothstep(DECKS.top - 0.1, DECKS.top, positionWorld.y));
     const weathered = paintedMaterial(assets, { rain: open.mul(normalWorld.y.mul(0.4).add(0.6)).mul(smoothstep(0.2, 0.6, storm)) });
-    const ship = new THREE.Mesh(this.hull, weathered);
+    const ship = new THREE.Mesh(buildShip(910, OURS, true), weathered);
     ship.castShadow = ship.receiveShadow = true;
     this.lanterns = SHIP.fittings.lanterns.map((l, i) => new Lantern(l, i + 9, assets, painted));
     this.doors = SHIP.hatches.map((h, i) => new HatchDoor(h, 9 + i, assets, painted));
@@ -105,6 +108,7 @@ export class Aloft {
     this.scene.fogNode = fog(uniform(MURK), densityFogFactor(this.murk));
     this.spares = new Spares(SHIP, assets, painted);
     this.afloat = new Afloat(assets, painted);
+    this.battery = new Battery(painted, (kind) => this.afloat.shapes[kind], this.spray);
     const pump = SHIP.pumps[0]!;
     this.crank = new THREE.Mesh(assets.props.get('handwheel')!, painted);
     this.crank.scale.setScalar(2);
@@ -119,13 +123,13 @@ export class Aloft {
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
-    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.tackle.group, this.pegs.group, this.rigging.group, this.chart.mesh, this.spares.group, this.crank, this.afloat.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
+    this.scene.add(ship, shipLadders(painted), ...this.doors.map((d) => d.group), this.flood.group, this.leaks.group, this.deckwork.group, this.tackle.group, this.pegs.group, this.rigging.group, this.chart.mesh, this.spares.group, this.crank, this.afloat.group, this.battery.group, ...this.lanterns.map((l) => l.group), this.sun, this.air);
     this.sky = buildSky(normalize(positionLocal));
     this.swell = new Swell(this.eye);
     this.rain = buildRain(this.eye);
     this.rival = new Rival(assets);
     this.world.matrixAutoUpdate = false;
-    this.world.add(this.sky, this.swell.mesh, this.bolt.mesh, this.spray.mesh, this.rain, this.marks.group, this.rival.group);
+    this.world.add(this.sky, this.swell.mesh, this.bolt.mesh, this.spray.mesh, this.rain, this.marks.group, this.rival.group, this.battery.sky);
     this.scene.add(this.world);
 
     this.pipeline = new THREE.RenderPipeline(renderer);
@@ -161,6 +165,7 @@ export class Aloft {
     this.tackle.update(sub, this.out, dt);
     this.pegs.update(sub.suits, crew);
     this.rigging.update(at, time, dt);
+    this.battery.update(at, this.out, time, dt);
     this.chart.update(at, time, eye.x < -5.3 && eye.y < DECKS.wheel);
     this.spares.update(sub, crew, time, dt);
     this.crank.rotation.z = sub.cranks[0]! * Math.PI * 2;
@@ -169,7 +174,7 @@ export class Aloft {
       return room < 0 ? DRY : { y: sub.levels[room]! + 0.01 };
     }, time, dt);
     for (const [i, l] of sub.loose.entries()) {
-      const by = this.full[i] && !l.full && l.by ? crew.find((p) => p.id === l.by) : undefined;
+      const by = l.kind === 'bucket' && this.full[i] && !l.full && l.by ? crew.find((p) => p.id === l.by) : undefined;
       if (by) this.spray.splash(new THREE.Vector3(by.x, by.y + 0.75, by.z), new THREE.Vector3(-Math.sin(by.yaw), 0.15, -Math.cos(by.yaw)), this.out);
       this.full[i] = l.full;
     }

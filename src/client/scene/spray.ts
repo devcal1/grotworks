@@ -8,7 +8,7 @@ import { beamHere } from './swell.ts';
 import { flash, storm, WIND } from './weather.ts';
 
 const MOST = 900;
-interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; thick: number }
+interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; thick: number; /** What else but water it is. */ as?: 'smoke' | 'wood' }
 /** Places round her side where the sea can hit her: along, and which side. */
 const SIDES = [...[-9, -5, -1, 3, 6, 8.5, 10.4].flatMap((x) => [[x, -1], [x, 1]] as const), [ENDS.fore - 0.1, 1] as const];
 
@@ -48,8 +48,14 @@ export class Spray {
     const seen = varying(look) as THREE.Node<'vec2'>;
     const r = uv().sub(0.5).length().mul(2);
     const torn = texture(noiseTexture(), uv().mul(0.3).add(vec2(seen.y, seen.y.mul(7.3))));
-    material.opacityNode = smoothstep(1, 0.1, r.add(torn.b.sub(0.5).mul(1.1))).mul(torn.r.mul(0.8).add(0.35)).mul(seen.x).mul(clear);
-    material.colorNode = mix(vec3(0.66, 0.56, 0.52), vec3(0.3, 0.38, 0.41), smoothstep(0, 0.7, storm)).add(vec3(0.6, 0.7, 0.9).mul(flash.mul(0.8)));
+    const drops = smoothstep(1, 0.1, r.add(torn.b.sub(0.5).mul(1.1))).mul(torn.r.mul(0.8).add(0.35));
+    // Smoke is softer, and fades out well inside its square.
+    const puffs = smoothstep(1, 0.15, r.add(torn.b.sub(0.5).mul(0.7))).mul(smoothstep(1, 0.55, r)).mul(torn.r.mul(0.5).add(0.3));
+    material.opacityNode = seen.y.greaterThan(1).and(seen.y.lessThan(2)).select(puffs, drops).mul(seen.x).mul(clear);
+    const water = mix(vec3(0.66, 0.56, 0.52), vec3(0.3, 0.38, 0.41), smoothstep(0, 0.7, storm)).add(vec3(0.6, 0.7, 0.9).mul(flash.mul(0.8)));
+    const smoke = mix(vec3(0.58, 0.5, 0.45), vec3(0.25, 0.27, 0.29), smoothstep(0, 0.7, storm));
+    // Whole numbers in its looks say what it is made of.
+    material.colorNode = seen.y.greaterThan(2).select(vec3(0.16, 0.1, 0.06), seen.y.greaterThan(1).select(smoke, water));
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 8;
@@ -72,6 +78,31 @@ export class Spray {
         vx: go.x * power + any(-0.6, 0.6), vy: go.y * power + any(0.2, 1.7), vz: go.z * power + any(-0.6, 0.6),
         size: fine ? any(0.25, 0.5) : any(0.05, 0.16), age: 0, life: any(0.4, 0.95), thick: fine ? any(0.15, 0.3) : any(0.6, 1),
       });
+    }
+  }
+
+  /** Smoke let go at a place, going this way, both in the sea's directions. */
+  smoke(at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, many: number, size: number, thick: number): void {
+    const any = (low: number, high: number) => low + Math.random() * (high - low);
+    for (let i = 0; i < many; i++) this.throw({
+      x: at.x + any(-0.15, 0.15), y: at.y + any(-0.1, 0.1), z: at.z + any(-0.15, 0.15),
+      vx: way.x + any(-0.4, 0.4) * size, vy: way.y + any(-0.2, 0.4) * size, vz: way.z + any(-0.4, 0.4) * size,
+      size: size * any(0.6, 1.2), age: 0, life: any(1.4, 3.6) * Math.min(1, 0.4 + size * 0.5), thick: thick * any(0.5, 0.9), as: 'smoke',
+    });
+  }
+  /** Splinters. */
+  bits(at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, many: number): void {
+    const any = (low: number, high: number) => low + Math.random() * (high - low);
+    for (let i = 0; i < many; i++) this.throw({ ...at, vx: way.x * any(0.3, 1.4) + any(-3, 3), vy: way.y * any(0.4, 1.5), vz: way.z * any(0.3, 1.4) + any(-3, 3), size: any(0.1, 0.34), age: 0, life: any(0.7, 1.6), thick: 1, as: 'wood' });
+  }
+  /** The column that goes up where something heavy comes down in the sea. */
+  plume(at: { x: number; y: number; z: number }, big: number): void {
+    const any = (low: number, high: number) => low + Math.random() * (high - low);
+    for (let i = 0; i < 70 * big; i++) {
+      const up = any(0.1, 1);
+      const fine = Math.random() < 0.35;
+      const wide = (1.1 - up) * 2.2 * big;
+      this.throw({ x: at.x + any(-0.3, 0.3), y: at.y, z: at.z + any(-0.3, 0.3), vx: any(-wide, wide), vy: up * 11 * Math.sqrt(big), vz: any(-wide, wide), size: (fine ? any(0.7, 1.6) : any(0.2, 0.5)) * Math.sqrt(big), age: 0, life: any(0.9, 2), thick: fine ? any(0.3, 0.5) : any(0.6, 1) });
     }
   }
 
@@ -130,10 +161,10 @@ export class Spray {
         this.live.pop();
         continue;
       }
-      const slow = Math.exp(-step * (d.size > 0.45 ? 1.4 : 0.3));
+      const slow = Math.exp(-step * (d.as === 'smoke' ? 2.4 : d.size > 0.45 ? 1.4 : 0.3));
       d.vx = d.vx * slow + WIND.x * wild * 9 * (1 - slow);
       d.vz = d.vz * slow + WIND.z * wild * 9 * (1 - slow);
-      d.vy = d.vy * slow - (d.size > 0.45 ? 4 : 9) * step;
+      d.vy = d.vy * slow - (d.as === 'smoke' ? -0.25 : d.size > 0.45 ? 4 : 9) * step;
       d.x += d.vx * step - goneX;
       d.y += d.vy * step;
       d.z += d.vz * step - goneZ;
@@ -142,7 +173,7 @@ export class Spray {
     for (const d of this.live) {
       const part = d.age / d.life;
       this.spots.setXYZW(n, d.x, d.y, d.z, d.size);
-      this.looks.setXY(n++, d.thick * Math.min(1, part * 9) * (1 - part) ** 0.8, (d.life * 13.7) % 1);
+      this.looks.setXY(n++, d.thick * Math.min(1, part * 9) * (1 - part) ** 0.8, ((d.life * 13.7) % 1) + (d.as === 'smoke' ? 1 : d.as === 'wood' ? 2 : 0));
     }
     for (; n < MOST; n++) this.spots.setXYZW(n, 0, 0, 0, 0);
     this.spots.needsUpdate = this.looks.needsUpdate = true;

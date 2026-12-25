@@ -399,6 +399,11 @@ function blendShip(a: Sub, b: Sub, t: number): Sub['ship'] {
   if (from.anchor.is === anchor.is) mixed.anchor = { ...anchor, x: from.anchor.x + (anchor.x - from.anchor.x) * t, z: from.anchor.z + (anchor.z - from.anchor.z) * t, cable: from.anchor.cable + (anchor.cable - from.anchor.cable) * t };
   const both = ['x', 'z', 'heading', 'y', 'pitch', 'roll', 'speed', 'turning', 'wheel', 'sail', 'brace', 'fray', 'torn'] as const;
   for (const k of ['clock', 'storm', ...both] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  // Pointed smoothly, unless something else has happened to them.
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  mixed.guns = to.guns.map((g, i) => { const was = from.guns[i]!; return was.step === g.step ? { ...g, aim: mix(was.aim, g.aim), lift: mix(was.lift, g.lift), work: g.work < was.work ? g.work : mix(was.work, g.work) } : g; });
+  mixed.bow = { ...to.bow, aim: mix(from.bow.aim, to.bow.aim), lift: mix(from.bow.lift, to.bow.lift) };
+  if (from.tow && to.tow) mixed.tow = { ...to.tow, long: mix(from.tow.long, to.tow.long) };
   if (from.gnomes && to.gnomes) {
     mixed.gnomes = { ...to.gnomes };
     for (const k of both) mixed.gnomes[k] = from.gnomes[k] + (to.gnomes[k] - from.gnomes[k]) * t;

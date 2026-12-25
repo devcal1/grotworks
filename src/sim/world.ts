@@ -18,6 +18,7 @@ import { type Cause, headUnder } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, STEP, stepBody, type Surroundings } from './movement.ts';
 import { gnomesSent } from './gnomes.ts';
+import { armsSent } from './gunnery.ts';
 import { Racing, type Ship } from './race.ts';
 import { holdToRepair, type Repair } from './repair.ts';
 import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
@@ -334,7 +335,7 @@ export class World {
   private shipSent(): Ship {
     const { is } = this.racing;
     const { jolt, anchor } = is;
-    return { ...is, anchor: { ...anchor, x: round(anchor.x, 100), z: round(anchor.z, 100), cable: round(anchor.cable, 100) }, speed: round(is.speed), turning: round(is.turning, 1e4), wheel: round(is.wheel), sail: round(is.sail), brace: round(is.brace), fray: round(is.fray, 100), torn: round(is.torn), jolt: { ...jolt, x: round(jolt.x), z: round(jolt.z), hard: round(jolt.hard) }, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), gnomes: is.gnomes && gnomesSent(is.gnomes), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
+    return { ...is, ...armsSent(is), anchor: { ...anchor, x: round(anchor.x, 100), z: round(anchor.z, 100), cable: round(anchor.cable, 100) }, speed: round(is.speed), turning: round(is.turning, 1e4), wheel: round(is.wheel), sail: round(is.sail), brace: round(is.brace), fray: round(is.fray, 100), torn: round(is.torn), jolt: { ...jolt, x: round(jolt.x), z: round(jolt.z), hard: round(jolt.hard) }, clock: round(is.clock), storm: round(is.storm, 1e4), x: round(is.x), z: round(is.z), heading: round(is.heading, 1e4), y: round(is.y), pitch: round(is.pitch, 1e4), roll: round(is.roll, 1e4), sinking: round(is.sinking), lines: is.lines.map((l) => ({ to: l.to, part: round(l.part, 100) })), gnomes: is.gnomes && gnomesSent(is.gnomes), rogue: is.rogue && { ...is.rogue, way: round(is.rogue.way, 1e4), at: round(is.rogue.at), high: round(is.rogue.high) } };
   }
 
   private tripSent(): Trip {
@@ -435,7 +436,7 @@ export class World {
       this.mercy.set(hit.id, hit.down + Math.round(TUNING.leaks.mercySeconds / STEP));
       this.rest(hit);
     }
-    for (const l of this.loose) if (l.full && !l.by) this.spill(l, l);
+    for (const l of this.loose) if (l.full && !l.by && l.kind === 'bucket') this.spill(l, l);
     for (const p of this.players.values()) if (p.load === 4 && !this.loose.some((l) => l.by === p.id)) p.load = 0;
   }
 
@@ -443,7 +444,7 @@ export class World {
   private carry(player: Player, item: Loose, buttons: number): void {
     this.rest(player);
     player.task = 'carry';
-    player.load = SHAPE[item.kind].heavy || item.full ? 4 : 0;
+    player.load = SHAPE[item.kind].heavy || (item.kind === 'bucket' && item.full) ? 4 : 0;
     if (buttons & BUTTON.throw) {
       if (item.kind === 'bucket' && this.level.kind === 'ship' && this.bail(player, item)) return;
       hurl(item, player);
@@ -459,6 +460,10 @@ export class World {
       item.by = BURNT;
       this.craft.fire = Math.min(1, this.craft.fire + SHAPE[item.kind].burns!);
       this.did(player).stoked++;
+    } else if (target?.kind === 'feed') this.mission.feed?.(player, item, target.index);
+    else if (target?.kind === 'store') {
+      item.by = BURNT;
+      this.mission.use(player, target, false);
     } else if (target?.kind === 'pass') {
       item.by = target.id;
       // Whatever E was doing for its new owner, it is not putting this down.
@@ -468,7 +473,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone' };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -870,7 +875,7 @@ export class World {
     if (player.out) {
       this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
-    if (raking && target?.kind !== 'fire' && target?.kind !== 'anchor') return this.rest(player);
+    if (raking && target?.kind !== 'fire' && target?.kind !== 'anchor' && target?.kind !== 'gun' && target?.kind !== 'bowgun') return this.rest(player);
     if (!target || (player.out && target.kind !== 'pot')) {
       this.rest(player);
       if (player.load) player.task = 'carry';

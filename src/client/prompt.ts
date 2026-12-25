@@ -2,6 +2,8 @@ import { drawing, loadOn, windAt, windFrom } from '../sim/sails.ts';
 import type { LooseKind } from '../sim/level.ts';
 import { ROOM_NAMES, vesselOf } from '../sim/levels.ts';
 import { canAnchor, RACES, type Ship } from '../sim/race.ts';
+import { bowJob, type Cannon, gunJob, rangeOf } from '../sim/gunnery.ts';
+import { SHIP } from '../sim/ship.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
 import { canLeave } from '../sim/diving.ts';
@@ -25,7 +27,7 @@ const HELP: Record<string, string> = {
 };
 
 const NAMES: Record<LooseKind, string> = {
-  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull',
+  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', match: 'match', harpoon: 'harpoon',
 };
 
 /** Less flow than this and a pump is only sucking air. */
@@ -53,6 +55,38 @@ function sailing(ship: Ship): string {
   return [key('W', 'set more'), key('S', 'take it in'), key('A', '') + key('D', 'swing it'), key('E', 'let go'), `Sail ${Math.round(ship.sail * 20) * 5}%. ${how}.`].join(' &ensp; ');
 }
 
+/** Pointing a gun: which keys, about where a shot would come down, and where the gnomes are. */
+function aiming(ship: Ship, gun: number): string {
+  const g = gun < 0 ? ship.bow : ship.guns[gun]!;
+  const far = Math.round(rangeOf(g.lift + (gun < 0 ? ship.pitch : Math.sign(SHIP.cannons[gun]!.z) * -ship.roll), gun < 0 ? TUNING.towing.speed : TUNING.guns.speed, gun < 0 ? 2.4 : 0.6));
+  const them = ship.gnomes;
+  let where = '';
+  if (them) {
+    const [dx, dz] = [them.x - ship.x, them.z - ship.z];
+    const away = Math.hypot(dx, dz);
+    // How far they are to the right of where it points.
+    const points = ship.heading + (gun < 0 ? g.aim : Math.sign(SHIP.cannons[gun]!.z) * (Math.PI / 2 - g.aim));
+    const off = Math.atan2(Math.sin(Math.atan2(dz, dx) - points), Math.cos(Math.atan2(dz, dx) - points));
+    where = ` The gnomes are ${Math.round(away)} off, ${Math.abs(off) < Math.min(0.5, 9 / away) ? 'dead ahead of it' : Math.abs(off) > 1.4 ? 'nowhere near where it points' : `${Math.round(Math.abs(off) * 57 / 5) * 5 || 5} degrees to the ${off > 0 ? 'right' : 'left'}`}.`;
+  }
+  const how = gun < 0 ? (ship.bow.step === 3 ? key('Click', 'let fly') : 'It is not loaded') : 'Light it with a match';
+  return [key('A', '') + key('D', 'swing it'), key('W', '') + key('S', 'raise and lower'), key('E', 'let go'), `${how}. It would fall ${far} metres off.${where}`].join(' &ensp; ');
+}
+
+/** What E does at a cannon, and F. */
+function gunner(g: Cannon): string {
+  const shut = g.port ? '. Hold F to shut its port' : '';
+  if (g.fuse) return 'Stand clear!';
+  const job = gunJob(g);
+  if (job === 'swab') return `Hold to swab it out, or it may go off early${shut}`;
+  if (job === 'ram') return g.step === 1 ? 'Hold to ram the powder home' : `Hold to ram the ${NAMES[g.shot!]} home`;
+  if (job === 'haul') return 'Hold to open the port and run it out';
+  if (job === 'aim') return `Point it. Then bring a match from a lantern${shut}`;
+  return g.step === 2 ? `It wants a cannonball, from the bottom of the ship${shut}` : `Cannon. It wants powder first, from aft on this deck${shut}`;
+}
+const BOW = { tie: 'Hold to tie its rope on', wind: 'Hold to wind it back', aim: 'Point it', heave: 'Hold to wind in the rope. Hold F to cut it' };
+const STORES = { charge: 'Take some powder', ball: 'Take a cannonball', match: 'Light a match', harpoon: 'Take a harpoon' };
+
 /** The one line of help on screen: what E would do to the thing in front of you. */
 export class Prompt {
   private readonly box = document.getElementById('prompt')!;
@@ -73,8 +107,9 @@ export class Prompt {
     const post = me && !me.dead ? me.post : -1;
     if (post !== this.post) [this.post, this.keysUntil] = [post, post >= 0 ? now + 7000 : 0];
     // The sail wants watching the whole time, and the state of it is the news.
-    if (sub?.ship && post >= 0 && vesselOf(sub).posts[post]?.kind === 'sails') {
-      const words = sailing(sub.ship);
+    const at = sub?.ship && post >= 0 ? vesselOf(sub).posts[post] : undefined;
+    if (sub?.ship && at && (at.kind === 'sails' || at.gun !== undefined)) {
+      const words = at.gun === undefined ? sailing(sub.ship) : aiming(sub.ship, at.gun);
       if (words !== this.helpFor) this.help.innerHTML = this.helpFor = words;
       this.help.hidden = false;
       return;
@@ -119,8 +154,8 @@ export class Prompt {
     else if (target?.kind === 'burn') words = `Burn the ${NAMES[sub!.loose[target.index]!.kind]}`;
     else if (target?.kind === 'put') {
       const item = sub!.loose[target.index]!;
-      words = item.kind !== 'bucket' || !sub!.ship ? 'Put it down. Click to throw it' : item.full ? 'Click to throw the water. Over the rail is best' : 'Put it down. Click in water to fill it';
-      use = !(sub!.ship && item.full);
+      words = item.kind === 'charge' && item.full ? 'The powder is wet, and no use. Change it where you got it' : item.kind === 'match' ? 'Put it out' : item.kind !== 'bucket' || !sub!.ship ? 'Put it down. Click to throw it' : item.full ? 'Click to throw the water. Over the rail is best' : 'Put it down. Click in water to fill it';
+      use = !(sub!.ship && item.full && item.kind === 'bucket');
     } else if (target?.kind === 'pass') words = `Hand over the ${NAMES[sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'bucket']}`;
     else if (target?.kind === 'hold') words = 'Hold on';
     else if (target?.kind === 'sew') {
@@ -132,7 +167,7 @@ export class Prompt {
       use = !!to || overboard;
     }
     else if (target?.kind === 'post') {
-      if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast', wheel: 'Take the wheel', sails: 'Work the sail' }[vesselOf(sub!).posts[target.index]!.kind];
+      if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast', wheel: 'Take the wheel', sails: 'Work the sail', cannon: '', harpoon: '' }[vesselOf(sub!).posts[target.index]!.kind];
     } else if (target?.kind === 'suit') {
       if (!taken.suits.has(target.index)) {
         const air = Math.round((sub?.suits[target.index] ?? 0) * 100);
@@ -188,6 +223,21 @@ export class Prompt {
       words = is === 'down' ? 'Hold to heave in the anchor. Hold F to cut it loose' : deep ? 'Windlass. It is too deep to anchor here' : 'Hold to drop the anchor';
       use = is === 'down' || !deep;
       done = is === 'down' && !work ? 1 - Math.min(1, ship!.anchor.cable / TUNING.anchor.scope) : work;
+    } else if (target?.kind === 'gun') {
+      const g = ship!.guns[target.index]!;
+      words = gunner(g);
+      const job = gunJob(g);
+      use = !!job && !(job === 'aim' && taken.posts.has(SHIP.posts.findIndex((p) => p.gun === target.index)));
+      done = g.work;
+    } else if (target?.kind === 'bowgun') {
+      const job = bowJob(ship!);
+      words = job ? BOW[job] : 'Harpoon gun. It wants a harpoon, from the fore end of the gun deck';
+      use = !!job;
+      done = job === 'heave' ? 0 : ship!.bow.work;
+    } else if (target?.kind === 'store') words = sub!.loose.some((l) => l.by === me?.id) ? 'Change it for dry powder' : STORES[target.of];
+    else if (target?.kind === 'feed') {
+      const { kind } = sub!.loose.find((l) => l.by === me?.id) ?? { kind: 'ball' as const };
+      words = kind === 'match' ? 'Light the fuse, and do not stand behind it' : target.index < 0 ? 'Load the harpoon' : kind === 'charge' && ship!.guns[target.index]!.foul ? 'Put the powder in. It has not been swabbed' : `Put the ${NAMES[kind]} in`;
     } else if (target?.kind === 'bell') {
       words = 'Hold to ring the bell, give up the race and go home';
       done = work;

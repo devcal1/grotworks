@@ -3,11 +3,13 @@ import type { LooseKind } from '../../sim/level.ts';
 import { BURNT, carriedAt, type Loose, SHAPE } from '../../sim/loose.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
+import { harpoonShape } from './battery.ts';
 import { ease } from './goblin.ts';
+import { Glow } from './seamarks.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 /** How each kind sits in the arms, turned from how it stands. */
-const HELD: Partial<Record<LooseKind, [number, number, number]>> = { buoy: [1.35, 0, 0], pan: [0.5, 0, 0], plank: [0, Math.PI / 2, 0], fish: [0.4, 0.6, 0], bottle: [0.3, 0, 0] };
+const HELD: Partial<Record<LooseKind, [number, number, number]>> = { buoy: [1.35, 0, 0], pan: [0.5, 0, 0], plank: [0, Math.PI / 2, 0], fish: [0.4, 0.6, 0], harpoon: [0, Math.PI / 2 - 0.25, 0.1], bottle: [0.3, 0, 0] };
 /** Extra size for models made for something else. */
 const SIZE: Partial<Record<LooseKind, number>> = { cask: 0.8, crate: 0.72 };
 
@@ -15,8 +17,10 @@ const SIZE: Partial<Record<LooseKind, number>> = { cask: 0.8, crate: 0.72 };
 export class Afloat {
   readonly group = new THREE.Group();
   private readonly items: { mesh: THREE.Mesh; lift: number; by: number; slip: THREE.Vector3; last: THREE.Vector3; tumble: number; spin: number }[] = [];
-  private readonly shapes: Record<LooseKind, THREE.BufferGeometry>;
+  readonly shapes: Record<LooseKind, THREE.BufferGeometry>;
   private readonly painted: THREE.Material;
+  /** On the ends of lit matches. */
+  private readonly flames: Glow[] = [];
   /** What shows in a full bucket. */
   private readonly brim = new THREE.Mesh(new THREE.CircleGeometry(0.135, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#2b6a68', roughness: 0.12, metalness: 0.1 }));
 
@@ -28,6 +32,7 @@ export class Afloat {
 
   /** `self` is the player's own goblin, whose arms are in front of `camera`. */
   update(loose: Loose[], crew: Player[], self: Player | null, camera: THREE.Camera, wet: (x: number, y: number, z: number) => { y: number }, time: number, dt: number): void {
+    for (const f of this.flames) f.set(0.9 + Math.sin(time * 31) * 0.15, 0, 0);
     for (const [i, item] of loose.entries()) {
       let own = this.items[i];
       if (!own) {
@@ -41,12 +46,18 @@ export class Afloat {
           water.position.y = 0.215;
           mesh.add(water);
         }
+        if (item.kind === 'match') {
+          const flame = new Glow('#ff9a40', 0.5);
+          flame.sprite.position.y = 0.43;
+          mesh.add(flame.sprite);
+          this.flames.push(flame);
+        }
         this.group.add(mesh);
       }
       const { mesh } = own;
       mesh.visible = item.by !== BURNT;
       if (!mesh.visible) continue;
-      if (mesh.children[0]) mesh.children[0].visible = item.full;
+      if (mesh.children[0]) mesh.children[0].visible = item.full || item.kind === 'match';
       const mine = !!self && item.by === self.id;
       const holder = mine ? self : item.by ? crew.find((p) => p.id === item.by) : undefined;
       const spot = new THREE.Vector3(item.x, item.y, item.z);
@@ -91,7 +102,7 @@ export class Afloat {
 }
 
 /** The things simple enough to build here, all standing on y = 0. */
-function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull', THREE.BufferGeometry> {
+function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match' | 'harpoon', THREE.BufferGeometry> {
   const m = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const ball = (r: number, x = 1, y = 1, z = 1) => new THREE.SphereGeometry(r, 18, 12).scale(x, y, z);
   const build = (seed: number, draw: (t: Timber) => void) => {
@@ -145,6 +156,19 @@ function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 's
       t.shape(ball(0.017), m(0.11, 0.078, 0.02), '#e8dfb8', WOOD, 0);
       t.shape(ball(0.009), m(0.115, 0.091, 0.022), '#0c0a0a', WOOD, 0);
     }),
+    ball: build(308, (t) => t.shape(ball(0.13), m(0, 0.13, 0), '#33323a', IRON, 0.6)),
+    // A bag of powder, tied at the neck.
+    charge: build(309, (t) => {
+      t.shape(ball(0.14, 1, 0.95, 1), m(0, 0.13, 0), '#c0ad84', WOOD, 0.3);
+      t.shape(new THREE.CylinderGeometry(0.075, 0.045, 0.08, 12), m(0, 0.28, 0), '#a8946c', WOOD, 0.4);
+      t.shape(new THREE.TorusGeometry(0.052, 0.014, 6, 14), m(0, 0.25, 0, Math.PI / 2), '#8a3a2a', WOOD, 0.4);
+    }),
+    match: build(310, (t) => {
+      t.shape(new THREE.CylinderGeometry(0.014, 0.018, 0.4, 8), m(0, 0.2, 0), '#96784f', WOOD, 0.5);
+      for (let i = 0; i < 3; i++) t.shape(new THREE.TorusGeometry(0.022, 0.009, 6, 12), m(0, 0.32 + i * 0.022, 0, Math.PI / 2 + 0.2), '#c4a468', WOOD, 0.4);
+      t.shape(ball(0.02), m(0, 0.41, 0), '#2a1a14', WOOD, 0);
+    }),
+    harpoon: build(311, (t) => harpoonShape(t, 0.05)),
     skull: build(307, (t) => {
       const bone = '#cbbd98';
       t.shape(ball(0.1, 1.15, 0.95, 0.95), m(-0.02, 0.125, 0), bone, WOOD, 0.4);

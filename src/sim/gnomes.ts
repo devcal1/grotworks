@@ -4,6 +4,7 @@
  * water, holes, and what her hands are busy with. She never sinks, and never gives up.
  */
 import { BERTH, GATES, MARKS, passes, ROCKS } from './course.ts';
+import { liftFor, muzzleOf, toSea } from './gunnery.ts';
 import { STEP } from './movement.ts';
 import { type Pose, ride, rogueAt, type Sway } from './ocean.ts';
 import { headFor, makeFor, progress, type Spot, through } from './pilot.ts';
@@ -11,7 +12,7 @@ import type { Ship } from './race.ts';
 import { bestBrace, gusting, heelOf, type Rig, rigged, stepRig, windAt, windFrom } from './sails.ts';
 import { fend, lieTo } from './seamanship.ts';
 import { WRECK } from './shallows.ts';
-import { HAWSE } from './ship.ts';
+import { HAWSE, SHIP } from './ship.ts';
 import { TUNING } from '../tuning.ts';
 
 const G = TUNING.gnomes;
@@ -32,6 +33,10 @@ export interface Gnomes extends Pose, Omit<Rig, 'gust'> {
   loot: number;
   /** Seconds into the race that she got home, or 0. */
   home: number;
+  /** Have we fired on them? They never fire first. */
+  provoked: boolean;
+  /** Their own gun, once its port is open: which side of her, and the clock when it goes off. */
+  gun: { side: -1 | 1; at: number } | null;
 }
 
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -47,7 +52,7 @@ export const THEIR_DROP: Spot = (() => {
 /** Where she lies before the race, and where she goes when it is over. */
 const QUAY = { x: BERTH.x - Math.sin(BERTH.heading) * G.aside, z: BERTH.z + Math.cos(BERTH.heading) * G.aside, heading: BERTH.heading };
 
-const fresh = (): Afloat => ({ ...QUAY, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, doing: 'waiting', water: 0, holes: 0, anchor: null, loot: 0, home: 0, clock: 0, storm: 0, rogue: null });
+const fresh = (): Afloat => ({ ...QUAY, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, doing: 'waiting', water: 0, holes: 0, anchor: null, loot: 0, home: 0, provoked: false, gun: null, clock: 0, storm: 0, rogue: null });
 
 export class Rival {
   readonly is: Afloat = fresh();
@@ -78,12 +83,15 @@ export class Rival {
     Object.assign(this.is, fresh());
     Object.assign(this.sway, { y: 0, pitch: 0, roll: 0 });
     this.out = this.line = this.squall = this.drenched = this.mended = this.lain = this.stay = this.alone = 0;
+    this.loading = this.speechless = this.battered = 0;
     this.lined = -1;
     this.slipped = this.dived = false;
     this.struck = -Infinity;
     this.nearest = this.least = Infinity;
     this.leg = this.idle = 0;
     this.rowing = this.clear = false;
+    this.tries = 1;
+    this.shipped = -Infinity;
   }
 
   /** Share our sea and weather, and float on it. */
@@ -101,12 +109,73 @@ export class Rival {
     is.holes++;
   }
 
+  /** We have fired on them, and that will not be forgotten. */
+  provoke(): void {
+    if (this.is.provoked) return;
+    this.is.provoked = true;
+    this.loading = 5;
+  }
+  /** Something of ours has landed: a ball, or something sillier. */
+  hit(what: 'hull' | 'sail', ball: boolean): void {
+    const { is } = this;
+    this.provoke();
+    if (!ball) this.speechless = G.speechless;
+    else if (what === 'sail') is.torn = 1;
+    else {
+      is.holes += G.holed;
+      this.battered = Math.min(G.battered, this.battered + 1);
+    }
+  }
+  private speechless = 0;
+  /** Balls that have gone through her side. She is never quite so quick again. */
+  private battered = 0;
+  private loading = 0;
+  /** Lets fly: from where, which way, and how fast she was going. */
+  fires: (at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, going: { x: number; z: number }) => void = () => {};
+
+  /** Provoked, they shoot back: slowly, only at something abeam and near, and never without a port opening first. */
+  private retort(ours: Ship): void {
+    const { is } = this;
+    const { warns, every, near, far, errs } = G.gun;
+    if (!is.provoked || is.home || is.anchor) return void (is.gun = null);
+    this.loading = Math.max(0, this.loading - STEP);
+    const [dx, dz] = [ours.x - is.x, ours.z - is.z];
+    const away = Math.hypot(dx, dz);
+    const across = (dz * Math.cos(is.heading) - dx * Math.sin(is.heading)) / away;
+    const side = across < 0 ? -1 : 1;
+    const able = away > near && away < far && Math.abs(across) > 0.82;
+    if (!is.gun) {
+      if (able && !this.loading) is.gun = { side, at: is.clock + warns };
+      return;
+    }
+    if (!able || is.gun.side !== side) {
+      is.gun = null;
+      this.loading = 8;
+      return;
+    }
+    if (is.clock < is.gun.at) return;
+    is.gun = null;
+    this.loading = every * (0.8 + this.luck() * 0.4);
+    const { speed, barrel } = TUNING.guns;
+    const at = toSea(is, { x: SHIP.cannons[0]!.x, y: barrel, z: side * Math.abs(muzzleOf(0).z) }, G.size);
+    const going = { x: Math.cos(is.heading) * is.speed, z: Math.sin(is.heading) * is.speed };
+    // Where we will be by the time it gets there, as near as they can judge.
+    const t = away / speed;
+    const to = { x: ours.x + (Math.cos(ours.heading) * ours.speed - going.x) * t, z: ours.z + (Math.sin(ours.heading) * ours.speed - going.z) * t };
+    const err = () => (this.luck() + this.luck() - 1) * errs;
+    const way = Math.atan2(to.z - at.z, to.x - at.x) + err();
+    const lift = (liftFor(Math.hypot(to.x - at.x, to.z - at.z), ours.y + 0.9 - at.y, speed) ?? 0.4) + err() * 0.5;
+    this.fires(at, { x: Math.cos(way) * Math.cos(lift), y: Math.sin(lift), z: Math.sin(way) * Math.cos(lift) }, going);
+  }
+
   step(ours: Ship, crew: number): void {
     const { is } = this;
     this.out += STEP;
     // It would hardly be sporting to start without us.
     if (is.doing === 'waiting' && ours.speed < 0.8 && ours.passed === 0 && this.out < G.patience) return;
     this.toil(ours);
+    this.retort(ours);
+    this.speechless = Math.max(0, this.speechless - STEP);
     if (is.doing === 'home' && Math.hypot(is.x - QUAY.x, is.z - QUAY.z) < 14) return void Object.assign(is, { speed: 0, turning: 0, sail: 0, wheel: 0 });
     const from = { x: is.x, z: is.z };
     const to = this.goal();
@@ -136,11 +205,16 @@ export class Rival {
     // Metres still to go, to whatever is next.
     const left = this.diving || is.home ? Math.hypot(to.x - is.x, to.z - is.z) : -progress(is);
     const leg = this.diving ? -1 : is.passed;
-    if (leg !== this.leg || left < this.least - (this.rowing ? G.oars.clear : 4)) {
+    if (leg !== this.leg || left < this.least - (this.rowing ? G.oars.clear * this.tries : 4)) {
+      // Going through a gate under oars is not the same as being clear of whatever she was on.
+      this.clear = leg === this.leg || !this.rowing;
       [this.leg, this.least, this.idle] = [leg, left, 0];
-      this.clear = true;
     } else this.idle += STEP;
-    if (!this.rowing && this.idle >= G.oars.after) [this.rowing, this.clear] = [true, false];
+    if (!this.rowing && this.idle >= G.oars.after) {
+      // Back on the same rock already? Then further, this time.
+      this.tries = is.clock - this.shipped < 60 ? this.tries + 1 : 1;
+      [this.rowing, this.clear] = [true, false];
+    }
     // Once out, they stay out until she is well clear, and pointing the right way.
     if (this.rowing && this.clear && Math.abs(by) < 0.6) return this.ship();
     if (!this.rowing) return;
@@ -149,10 +223,14 @@ export class Rival {
   }
   /** Oars in. */
   private ship(): void {
+    if (this.rowing) this.shipped = this.is.clock;
     this.rowing = false;
     this.idle = 0;
   }
   private rowing = false;
+  /** Times running that the oars have come out, and when they were last put away. */
+  private tries = 1;
+  private shipped = -Infinity;
   private clear = false;
   private leg = 0;
   private least = Infinity;
@@ -161,7 +239,7 @@ export class Rival {
   /** Far ahead she takes it easy, and far behind she makes an effort. */
   private pace(ours: Ship, crew: number): number {
     const lead = Math.max(-1, Math.min(1, (progress(this.is) - progress(ours)) / G.within));
-    return G.pace[crew - 1]! * (1 - lead * (lead > 0 ? G.eases : G.hurries));
+    return G.pace[crew - 1]! * (this.speechless ? G.dawdles : 1) * (1 - this.battered * G.batters) * (1 - lead * (lead > 0 ? G.eases : G.hurries));
   }
 
   /** Our ship is one more thing to go round. She gives way, with a good deal of tutting. */
@@ -271,5 +349,5 @@ const round = (n: number, places = 1000) => Math.round(n * places) / places;
 export const gnomesSent = (g: Gnomes): Gnomes => ({
   x: round(g.x), z: round(g.z), y: round(g.y), heading: round(g.heading, 1e4), pitch: round(g.pitch, 1e4), roll: round(g.roll, 1e4),
   speed: round(g.speed), turning: round(g.turning), wheel: round(g.wheel), sail: round(g.sail), brace: round(g.brace), fray: round(g.fray, 100), torn: round(g.torn),
-  passed: g.passed, doing: g.doing, water: round(g.water, 10), holes: g.holes, anchor: g.anchor && { x: round(g.anchor.x, 100), z: round(g.anchor.z, 100), cable: round(g.anchor.cable, 100) }, loot: g.loot, home: round(g.home, 10),
+  passed: g.passed, doing: g.doing, water: round(g.water, 10), holes: g.holes, anchor: g.anchor && { x: round(g.anchor.x, 100), z: round(g.anchor.z, 100), cable: round(g.anchor.cable, 100) }, loot: g.loot, home: round(g.home, 10), provoked: g.provoked, gun: g.gun && { side: g.gun.side, at: round(g.gun.at, 100) },
 });

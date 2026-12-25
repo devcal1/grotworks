@@ -2,13 +2,21 @@ import { GATES, MARKS } from '../sim/course.ts';
 import { progress } from '../sim/pilot.ts';
 import { LOOT, worthOf } from '../sim/salvage.ts';
 import type { Ship } from '../sim/race.ts';
+import type { LooseKind } from '../sim/level.ts';
 import type { Sub } from '../sim/world.ts';
+import { TUNING } from '../tuning.ts';
 
 const STAYS = 4500;
+const SILLY: Partial<Record<LooseKind, string>> = {
+  duck: 'We have hit the gnomes with a duck. They are speechless.', boot: 'We have hit the gnomes with a boot. They are holding it up and pointing at it.', fish: 'We have hit the gnomes with a fish. Their deck was clean this morning.',
+  skull: 'We have hit the gnomes with a skull. They have stopped to give it a funeral.', bottle: 'We have hit the gnomes with a bottle. Somebody is sweeping it up.',
+};
 
 /** What the whole crew hears of the race as it happens, however often they have raced: marks passed, sails lost, rocks found, salvage got aboard. */
 export class Calls {
-  private was: { dive: number; passed: number; torn: boolean; jolt: number; anchor: string; stowed: number; doing: string; ahead: boolean } | null = null;
+  private was: { dive: number; passed: number; torn: boolean; jolt: number; anchor: string; stowed: number; doing: string; ahead: boolean; tow: boolean; port: boolean; bangs: number } | null = null;
+  /** Shots whose end has been told. */
+  private told = 0;
   private words = '';
   private until = 0;
 
@@ -18,19 +26,37 @@ export class Calls {
     return Math.abs(by) < 18 ? this.was?.ahead ?? true : by > 0;
   }
 
+  /** What our guns have done, and what the gnomes are about to do with theirs. */
+  private guns(ship: Ship, was: { tow: boolean; port: boolean; bangs: number }, is: { tow: boolean; port: boolean; bangs: number }): string {
+    if (is.port && !was.port) return 'The gnomes have opened a gun port! Turn away, or duck.';
+    if (is.tow !== was.tow) return is.tow ? 'Got them! Wind in the rope at the harpoon gun, before they chop through it.' : 'The harpoon\'s rope is gone.';
+    if (is.bangs > was.bangs && !ship.shots.some((s) => s.by === 'us' && s.kind !== 'harpoon' && ship.clock - s.at < 1)) return 'A gun went off early! Swab them out before loading.';
+    const down = ship.shots.find((s) => s.id > this.told && s.by === 'us' && s.end);
+    if (!down) return '';
+    this.told = down.id;
+    const { what, x, z } = down.end!;
+    if (what === 'hull' || what === 'sail') return down.kind === 'ball' ? (what === 'hull' ? 'A hit! The gnomes are holed.' : 'We have split their sail!') : down.kind === 'harpoon' ? '' : SILLY[down.kind] ?? 'That hit them. They do not know what to say.';
+    const near = ship.gnomes ? Math.hypot(x - ship.gnomes.x, z - ship.gnomes.z) : Infinity;
+    return what === 'rock' ? 'We have hit a rock. It has not noticed.' : near < TUNING.guns.insults ? 'Missed, but near enough to annoy them.' : 'Missed.';
+  }
+
   /** `swimming`: is any diver out in the sea? */
   say({ ship, dive, trip }: Sub, now: number, swimming = false): string {
     if (!ship || trip.phase === 'dock') {
       this.was = null;
+      this.told = 0;
       this.words = '';
       return '';
     }
-    const is = { dive, passed: ship.passed, torn: ship.torn > 0, jolt: ship.jolt.id, anchor: ship.anchor.is as string, stowed: trip.stowed.length, doing: ship.gnomes?.doing ?? '', ahead: this.ahead(ship) };
+    const is = { dive, passed: ship.passed, torn: ship.torn > 0, jolt: ship.jolt.id, anchor: ship.anchor.is as string, stowed: trip.stowed.length, doing: ship.gnomes?.doing ?? '', ahead: this.ahead(ship), tow: !!ship.tow, port: !!ship.gnomes?.gun, bangs: ship.guns.reduce((n, g) => n + g.bangs, 0) };
     const { was } = this;
     this.was = is;
     if (was && was.dive === dive) {
-      const news = is.jolt !== was.jolt && ship.jolt.by !== 'cable' ? (ship.jolt.by === 'gnomes' ? 'We have hit the gnomes! Look below for leaks.' : 'Rock! Look below for leaks.')
+      const fired = this.guns(ship, was, is);
+      const news = is.jolt !== was.jolt && ship.jolt.by === 'shot' ? 'The gnomes have hit us! Look below for leaks.'
+        : is.jolt !== was.jolt && ship.jolt.by !== 'cable' ? (ship.jolt.by === 'gnomes' ? 'We have hit the gnomes! Look below for leaks.' : 'Rock! Look below for leaks.')
         : is.torn && !was.torn ? 'The sail has split! Somebody has to climb to the nest and sew it up.'
+          : fired ? fired
           : is.anchor !== was.anchor ? { down: 'The anchor is down.', home: `The anchor is up!${swimming ? ' But somebody is still in the water!' : ''}`, gone: `The cable is cut!${swimming ? ' But somebody is still in the water!' : ''}` }[is.anchor]!
           : is.stowed > was.stowed ? `Got the ${LOOT.race[trip.stowed.at(-1)!]!.name}! ${worthOf(trip.stowed, LOOT.race)} brass aboard.`
           : !is.torn && was.torn ? 'The sail is mended.'

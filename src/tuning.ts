@@ -596,7 +596,7 @@ export const TUNING = {
     eases: 0.22,
     hurries: 0.16,
     /** Seconds without headway before the oars come out, metres a second under them, radians a second, how many metres closer she passes rocks, and how many she gains before they are put away. */
-    oars: { after: 14, speed: 2.4, turns: 0.35, closer: 6, clear: 25 },
+    oars: { after: 12, speed: 3.2, turns: 0.45, closer: 6, clear: 25 },
     /** How near the middle of a gate she aims. */
     line: 7,
     /** Tonnes a second she ships in the worst weather side on, and the share of that she ships end on. A great wave from the side adds so many at once. */
@@ -621,6 +621,70 @@ export const TUNING = {
     stay: [120, 165],
     each: 17,
     follows: 12,
+    /** What a ball does: so many holes, and this much of her speed gone for good, up to so many times. Anything else only leaves them speechless, so many seconds at this share of their pace. */
+    holed: 4,
+    batters: 0.07,
+    battered: 2,
+    speechless: 8,
+    dawdles: 0.6,
+    /** Their own gun, once provoked: seconds of warning, seconds between shots, how near and far they will try, and how far off they may point it, in radians. */
+    gun: { warns: 7, every: 90, near: 16, far: 72, errs: 0.11 },
+  },
+  /** Cannons. See gunnery.ts and armoury.ts. */
+  guns: {
+    /** Metres a second out of the barrel, and how fast a shot falls. */
+    speed: 42,
+    falls: 9.8,
+    /** Seconds to swab, ram, run out, and shut the port again; and from match to bang. */
+    swabs: 3,
+    rams: 1.8,
+    hauls: 2.6,
+    shuts: 1.6,
+    fuse: 1.1,
+    /** How often powder goes off early in a barrel nobody swabbed, and how near it is then unwise to stand. */
+    early: 0.4,
+    near: 1.9,
+    /** Seconds on the floor for whoever is behind one, and how hard it pushes them. */
+    floors: 1.6,
+    push: 4,
+    /** Seconds a match burns, and how deep the powder room may be under water before its powder is spoilt. */
+    matches: 45,
+    dry: 0.35,
+    /** Radians a second they are pointed, how far each way, how low and high, and where they start. */
+    points: 0.3,
+    wide: 0.6,
+    low: -0.05,
+    high: 0.4,
+    rests: 0.1,
+    /** The barrel's height over the gun deck, and tonnes a second in through a port a metre under. */
+    barrel: 0.95,
+    pours: 1.1,
+    /** A shot that comes down this near the gnomes is taken personally. */
+    insults: 22,
+  },
+  /** The harpoon gun and its rope. */
+  towing: {
+    /** Metres a second it flies, and how far to either side of ahead it points. */
+    speed: 36,
+    wide: 1.2,
+    /** Seconds to tie its rope on, wind the gun back, and cut the rope again. */
+    ties: 2,
+    cocks: 4,
+    cuts: 1.5,
+    /** The shortest the rope can be wound, metres a second each goblin winds, and how far over its length it parts. */
+    least: 15,
+    winds: 0.7,
+    breaks: 22,
+    /** Metres a second each second it speeds us and slows them, and metres a second it draws them together. */
+    pulls: 0.3,
+    gives: 0.5,
+    /** How it swings our bow after it, how it wrenches it about in the worst weather, and the seconds until that is at its worst. */
+    swings: 0.12,
+    wrenches: 0.16,
+    wearies: 22,
+    /** Seconds the gnomes take to chop through it, and how much slower they are at it with other things to do. */
+    chops: 26,
+    distracted: 0.55,
   },
   /** How she sails. See sails.ts. */
   sailing: {

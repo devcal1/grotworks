@@ -3,7 +3,7 @@
 The same goblins take a leaky sailing ship along a marked course to a shipwreck, dive for what is on it, and race
 a ship of gnomes home through a storm. The weather is the enemy. The gnomes are the rivals.
 
-**Status:** planned with Todd on 2026-12-24. **Next stage: the second half of R6, the weapons.** Todd approved the layout the same day. R1 to R5 are built, and the first half of R6: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, a wreck to dive on along the way, and gnomes to race. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+**Status:** planned with Todd on 2026-12-24. **Next stage: R7, the ship, finished.** Todd approved the layout the same day. R1 to R6 are built: both vessels, both boards, a storm that can swamp and sink the ship, a course to sail out and home, a wreck to dive on along the way, and gnomes to race and to shoot at. How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
 
@@ -274,7 +274,7 @@ Done on 2026-12-25. Decided on the way:
   Staying five and a half minutes, 20 of 30 got home, measured before two pieces of salvage were last moved.
 - Even without stopping, crews of two get home only 9 times in 12, against 7 in 12 before this stage. The test of a careful pair uses a race known to end well.
 
-#### [ ] R6: The gnomes (half done: they race, and there are no weapons yet)
+#### [x] R6: The gnomes
 
 - The rival ship and her crew, who stop at the wreck too, then the cannon and the harpoon gun with every step above.
 
@@ -282,7 +282,7 @@ Done on 2026-12-25. Decided on the way:
 
 **Done when** careful crews of each size win somewhat more than half their simulated races, weapons help but do not decide them, and neither ship is ever stuck.
 
-The clear point was reached on 2026-12-25. **Left to do:** the cannon, the harpoon gun, and gnomes who fire back only if provoked. Decided on the way:
+Both halves were built on 2026-12-25: first the race, then the weapons. Decided on the way:
 
 - The first ship home with something from the wreck takes a purse of 150 brass. The fee of 120 is still paid for finishing, first or not.
   So stopping at the wreck is still a choice, but there is no winning without it.
@@ -293,9 +293,23 @@ The clear point was reached on 2026-12-25. **Left to do:** the cannon, the harpo
 - When they get nowhere for 14 seconds, against a rock or going round in circles, they row until they are clear and pointing the right way. The oars are not drawn yet.
 - At the wreck they anchor on the far side for two to three minutes, and leave early if we get away first.
 - They have their own luck in the simulation, so that changing them does not change what happens to our crew.
-- Balance, from 24 simulated races by careful crews who stop at the wreck: the purse went to 3 of 8 pairs, 5 of 8 threes and 5 of 8 fours, which is 13 of the 21 crews that got home.
+- Balance after the first half, from 24 simulated races by careful crews who stop at the wreck: the purse went to 3 of 8 pairs, 5 of 8 threes and 5 of 8 fours, which is 13 of the 21 crews that got home.
   Replaying the gnomes against 36 recorded crews, twelve times each, gave the purse to 50, 53 and 66 in 100, and the usual gap at the line was under a minute.
   Pairs lose more to the sea than to the gnomes. No ship was stuck; in one replay of 432 the gnomes took a minute over 25 metres.
+
+Decided in the second half:
+
+- E with empty hands always does a gun's next job, and F shuts its port. Two goblins on one job are twice as quick. After firing, the port stays open until somebody shuts it.
+- A match burns for 45 seconds, only in somebody's hands. A second goblin with a match, while the first points the gun, is the quick way.
+- Cannons swing 34 degrees each way, so a crew that is behind has to turn off its course to fire. The text line gives the distance and the way to turn, because the port shows so little.
+- A ball makes four holes to mend, and the first two each take 7% off the gnomes' speed for good. Without that, they made up all they had lost, since they hurry when behind.
+- Skulls and bottles go down the barrel too. They, ducks, boots and fish make no holes.
+- Once provoked, the gnomes fire at anything abeam within 72 metres, about every 90 seconds, after 7 seconds' warning. They stop only when home.
+- When the gnomes hit the same rock again within a minute they row further, and their oars are stronger than before.
+- The rope ladder moved 1.6 metres aft, out of the way of a gun port. Shots have plain sounds until R7.
+- Balance, all by careful crews who stop at the wreck: unarmed, the purse went to 6 of 12 pairs, 5 of 12 threes and 9 of 12 fours. With one of the crew on the cannon, it went to 6 of 10 threes and 6 of 10 fours.
+  That is too few races to be sure how much the cannon helps, only that it does not decide them. No ship was stuck. Pairs have nobody to spare for a gun.
+- The simulated harpooners hardly ever got a shot: the gnomes are seldom close ahead until the storm is at its worst. In tests the rope does drag them back, but what the harpoon gun is worth in a race is not known.
 
 #### [ ] R7: The ship, finished
 

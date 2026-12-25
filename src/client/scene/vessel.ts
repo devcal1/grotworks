@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { GAP, opening, THICK } from '../../sim/level.ts';
-import { BLOCK, BULWARK, DECKS, ENDS, FLOAT, HAWSE, KEEL, LADDER, NEST, PINS, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
+import { BLOCK, BULWARK, DECKS, ENDS, FLOAT, HAWSE, KEEL, LADDER, NEST, PINS, PORT, RAIL, SHEER, SHIP } from '../../sim/ship.ts';
+import { stowed } from './battery.ts';
 import { buildLadders } from './quarters.ts';
 import { BRASS, IRON, type Rect, Timber, WOOD } from './timber.ts';
 
@@ -20,20 +21,26 @@ const POOP = wheel + BULWARK;
 /** Her length as the boards run, just short of the ends, where her width falls to nothing. */
 const [AFT, FORE] = [ENDS.aft + 0.02, ENDS.fore - 0.02];
 
-/** A sailing ship in plain shapes, in the coordinates of `ship.ts`: everything about her that does not move. The rest is in rigging.ts. Finished in R7. */
-export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
+/**
+ * A sailing ship in plain shapes, in the coordinates of `ship.ts`: everything about her that does not move. The rest is in rigging.ts.
+ * With `armed` her ports are holes and her guns are left out, for battery.ts to draw. Finished in R7.
+ */
+export function buildShip(seed: number, look: Livery, armed = false): THREE.BufferGeometry {
   const t = new Timber(seed);
   const big = { wide: [0.3, 0.45] as [number, number], long: [2, 4.2] as [number, number] };
+  // Longer ones than this show daylight behind them amidships, where she swells.
+  const bent = { ...big, long: [1.4, 2.6] as [number, number] };
   // Boards are flat, so on the outside of a bend they have to be short.
   const short = { wide: [0.26, 0.4] as [number, number], long: [0.6, 1.3] as [number, number] };
 
+  const ports: Rect[] = armed ? SHIP.cannons.filter((c) => c.z > 0).map(({ x }) => ({ u0: x - PORT.half, u1: x + PORT.half, v0: PORT.sill, v1: PORT.top })) : [];
   // Her sides, inside and out, higher behind the main deck. Then the flat stern.
   for (const side of [-1, 1]) for (const [u0, u1, v1] of [[AFT, -5, POOP], [-5, FORE, top + BULWARK]] as const) {
     const at = (out: number) => (u: number, v: number, sunk: number) => v3(u, v, side * Math.max(0, SHEER.halfAt(Math.min(Math.max(u, AFT), FORE), v) + out * (SKIN - sunk) + (out ? 0 : sunk)));
     // Long planks where she is nearly straight, and short ones round her bow.
-    const spans = u0 === AFT ? [[AFT - SKIN, u1, { ...short, long: [1, 2.2] as [number, number] }]] as const : [[u0, 4.6, big], [4.6, 8.2, { ...short, long: [0.9, 1.6] as [number, number] }], [8.2, u1, { ...short, long: [0.28, 0.5] as [number, number] }]] as const;
-    for (const [a, b, boards] of spans) t.curve(at(1), { u0: a, u1: b, v0: KEEL + 0.05, v1 }, [], (_, v) => (v < FLOAT ? look.low : v > top - 0.3 && v < top + 0.3 ? look.stripe : look.side), boards);
-    t.curve(at(0), { u0, u1, v0: low - 0.1, v1 }, [], () => look.inside, big);
+    const spans = u0 === AFT ? [[AFT - SKIN, u1, { ...short, long: [1, 2.2] as [number, number] }]] as const : [[u0, 5.0, bent], [5.0, 8.2, { ...short, long: [0.9, 1.6] as [number, number] }], [8.2, u1, { ...short, long: [0.28, 0.5] as [number, number] }]] as const;
+    for (const [a, b, boards] of spans) t.curve(at(1), { u0: a, u1: b, v0: KEEL + 0.05, v1 }, ports.filter((p) => p.u0 > a && p.u1 < b), (_, v) => (v < FLOAT ? look.low : v > top - 0.3 && v < top + 0.3 ? look.stripe : look.side), boards);
+    t.curve(at(0), { u0, u1, v0: low - 0.1, v1 }, ports.filter((p) => p.u0 > u0 && p.u1 < u1), () => look.inside, big);
     // A cap along her solid side, then posts and a rail, open between so that the sea shows through.
     const edge = (x: number, y: number) => v3(x, y, side * (SHEER.halfAt(x, v1) + SKIN / 2));
     const [odd, high] = [look.patched ? 1 : 0, v1 + RAIL - top - BULWARK];
@@ -123,8 +130,7 @@ export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
 
   // What the wheel turns on, the harpoon gun, the table in the cabin.
   t.block([-7.35, wheel, -0.12], [-7.1, wheel + 0.85, 0.12], look.trim);
-  t.shape(new THREE.CylinderGeometry(0.12, 0.17, 0.85, 12), place(9.45, top + 0.42, 0), look.trim, WOOD, 0.5);
-  t.shape(new THREE.CylinderGeometry(0.075, 0.1, 1.5, 12), place(9.7, top + 1, 0, 0, 0, -Math.PI / 2 + 0.12), '#34333b', IRON, 0.6);
+  t.shape(new THREE.CylinderGeometry(0.11, 0.17, 0.62, 12), place(9.45, top + 0.31, 0), look.trim, WOOD, 0.5);
   t.block([-10.05, top + 0.74, -0.8], [-9.15, top + 0.8, 0.8], look.trim);
   for (const x of [-9.95, -9.25]) for (const z of [-0.7, 0.7]) t.block([x - 0.04, top, z - 0.04], [x + 0.04, top + 0.74, z + 0.04], look.trim);
 
@@ -141,17 +147,25 @@ export function buildShip(seed: number, look: Livery): THREE.BufferGeometry {
     }
   }
 
-  // Cannons at shut ports, and what they eat.
+  if (!armed) stowed(t, look.trim, look.deck);
+  // Frames round the ports, through the thickness of her side.
+  else for (const { x, z } of SHIP.cannons) {
+    const s = Math.sign(z);
+    const [inner, outer] = [Math.min(...[PORT.sill, PORT.top].map((y) => SHEER.halfAt(x, y))) - 0.03, Math.max(...[PORT.sill, PORT.top].map((y) => SHEER.halfAt(x, y))) + SKIN + 0.02];
+    const [z0, z1] = s > 0 ? [inner, outer] : [-outer, -inner];
+    for (const y of [PORT.sill, PORT.top]) t.block([x - PORT.half - 0.06, y - 0.05, z0], [x + PORT.half + 0.06, y + 0.05, z1], look.trim);
+    for (const dx of [-PORT.half, PORT.half]) t.block([x + dx - 0.05, PORT.sill, z0], [x + dx + 0.05, PORT.top, z1], look.trim);
+  }
+  // Harpoons on the fore bulkhead.
+  for (let i = 0; i < 2; i++) {
+    const y = gun + 0.95 + i * 0.28;
+    t.shape(new THREE.CylinderGeometry(0.022, 0.026, 1.1, 10), place(9.24, y, -1.05, Math.PI / 2), '#96784f', WOOD, 0.6);
+    t.shape(new THREE.ConeGeometry(0.05, 0.24, 8), place(9.24, y, -0.4, Math.PI / 2), '#8d8c96', IRON, 0.9);
+    for (const z of [-1.4, -0.75]) t.block([9.2, y - 0.09, z - 0.03], [9.4, y - 0.03, z + 0.03], look.trim);
+  }
+  // What the guns eat.
   for (const b of SHIP.boxes) {
     const [x, z] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
-    if (b.kind === 'cannon') {
-      const s = Math.sign(z);
-      t.block([x - 0.32, b.y0 + 0.12, z - 0.55], [x + 0.32, b.y0 + 0.72, z + 0.55], look.trim);
-      for (const [dx, dz] of [[-0.34, -0.38], [0.34, -0.38], [-0.34, 0.38], [0.34, 0.38]] as const) t.shape(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16), place(x + dx, b.y0 + 0.14, z + dz, 0, 0, Math.PI / 2), look.deck, WOOD, 0.5);
-      t.shape(new THREE.CylinderGeometry(0.13, 0.19, 1.45, 18), place(x, b.y0 + 0.92, z, s * Math.PI / 2), '#2f2e35', IRON, 0.6);
-      const side = SHEER.halfAt(x, 0.95);
-      for (const [out, d] of [[side - 0.05, 0.05], [side + SKIN, 0.05]] as const) t.block([x - 0.36, 0.66, s * out - d], [x + 0.36, 1.26, s * out + d], look.trim);
-    }
     if (b.kind === 'powder') for (const dx of [-0.66, 0, 0.66]) for (const dz of [-0.25, 0.25]) t.shape(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 16), place(x + dx, b.y0 + 0.28 + (dz > 0 ? 0.3 : 0), z + dz), '#6e5238', WOOD, 0.4);
     if (b.kind === 'shot') for (let i = 0; i < 30; i++) t.shape(new THREE.SphereGeometry(0.12, 12, 9), place(x - 0.56 + (i % 6) * 0.22, b.y0 + 0.12 + Math.floor(i / 18) * 0.2, z - 0.32 + (Math.floor(i / 6) % 3) * 0.3), '#33323a', IRON, 0.5);
     if (b.kind === 'pump') {
@@ -178,6 +192,8 @@ function patch(t: Timber): void {
     const along = out(0.4).sub(out(-0.4)).normalize();
     const face = v3(0, 1, 0).cross(along).normalize();
     const iron = i % 4 === 2;
+    // Not over a gun port.
+    if (SHIP.cannons.some((c) => Math.abs(c.x - x) < PORT.half + 0.75)) continue;
     for (let k = 0; k < (iron ? 1 : 2 + (i % 2)); k++) {
       const turn = t.random(-0.35, 0.35) + (k ? 0.5 * (-1) ** k : 0);
       const way = along.clone().applyAxisAngle(face, turn);

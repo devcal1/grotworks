@@ -7,7 +7,10 @@ import { HULL } from './hull.ts';
 import { groundAt, shallows } from './shallows.ts';
 import { BERTH, MARKS, passes } from './course.ts';
 import { type Gnomes, Rival } from './gnomes.ts';
+import { Armoury } from './armoury.ts';
+import { type Arms, armed } from './gunnery.ts';
 import { type Cause, breathe } from './lungs.ts';
+import type { Loose } from './loose.ts';
 import type { Mission } from './mission.ts';
 import { BUTTON, STEP } from './movement.ts';
 import { ride, type Sway } from './ocean.ts';
@@ -20,11 +23,11 @@ import type { Harm, Player, World } from './world.ts';
 import { TUNING } from '../tuning.ts';
 
 /** What the ship has that the sub does not. Plain data, sent to browsers as it is. */
-export interface Ship extends Sailing, Rig {
+export interface Ship extends Sailing, Rig, Arms {
   /** How many of MARKS she has passed. */
   passed: number;
   /** The last jolt she took: where on her, how hard, and from what. */
-  jolt: { id: number; x: number; y: number; z: number; hard: number; by: 'rock' | 'cable' | 'gnomes' };
+  jolt: { id: number; x: number; y: number; z: number; hard: number; by: 'rock' | 'cable' | 'gnomes' | 'shot' };
   /** The other ship in the race, or null when she sails alone. */
   gnomes: Gnomes | null;
   /** Goblins left in the barrel. There is no tank to run out, so they are counted instead. */
@@ -40,7 +43,7 @@ export interface Ship extends Sailing, Rig {
   /** Seconds since she began to go down, or 0. */
   sinking: number;
 }
-const afloat = (): Ship => ({ spares: TUNING.race.spares, clock: 0, storm: 0, rogue: null, lines: SHIP.lines.map(() => ({ to: 0, part: 0 })), anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, ...BERTH, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0, by: 'rock' }, gnomes: null });
+const afloat = (): Ship => ({ spares: TUNING.race.spares, clock: 0, storm: 0, rogue: null, lines: SHIP.lines.map(() => ({ to: 0, part: 0 })), anchor: { is: 'home', x: 0, z: 0, cable: 0 }, sinking: 0, ...BERTH, y: 0, pitch: 0, roll: 0, ...rigged(), ...armed(), passed: 0, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0, by: 'rock' }, gnomes: null });
 
 export interface Race { title: string; ask: string; from: string; /** For coming home at all, and for being the first home with something from the wreck. */ pay: number; purse: number }
 /** What is on the race board. */
@@ -98,12 +101,15 @@ export class Racing implements Mission {
   private readonly random: () => number;
 
   readonly rival: Rival;
+  readonly armoury: Armoury;
 
   constructor(world: World, random: () => number, luck: () => number) {
     this.world = world;
     this.random = random;
     this.rival = new Rival(luck);
     this.is.gnomes = this.rival.is;
+    this.armoury = new Armoury(world, this.is, this.rival, random, () => this.going, (what, on) => this.holed(what, on));
+    this.rival.fires = (at, way, going) => this.armoury.answer(at, way, going);
   }
 
   /** Send the gnomes home, for tests and pictures. */
@@ -143,6 +149,7 @@ export class Racing implements Mission {
     this.shipped = 0;
     this.nextRogue = TUNING.ocean.rogue.first;
     this.swept.clear();
+    this.armoury.reset();
     this.haulers.fill(0);
     this.slack.fill(0);
   }
@@ -168,6 +175,7 @@ export class Racing implements Mission {
     this.idle();
     if (!this.held) this.sail();
     if (is.gnomes) this.rival.step(is, this.world.crew());
+    this.armoury.step();
     this.squall();
     if (is.passed >= MARKS.length) return this.finish();
     if (this.rung) return this.world.restart(true);
@@ -268,6 +276,15 @@ export class Racing implements Mission {
     this.knock(met.hard, met.along, met.across, 'gnomes');
   }
 
+  /** One of the gnomes' balls has come aboard. */
+  private holed(what: 'hull' | 'sail', on: { x: number; y: number; z: number }): void {
+    const { is, world } = this;
+    if (what === 'sail') return void (is.torn = 1);
+    is.jolt = { id: is.jolt.id + 1, x: on.x, y: on.y, z: on.z, hard: 1.5, by: 'shot' };
+    if (world.leaking) world.spring(on, 1, 0.1, 'gnomes');
+    for (const p of world.players.values()) if (!p.adrift && !p.out && p.task !== 'hold' && Math.hypot(p.x - on.x, p.y - on.y, p.z - on.z) < 3) world.floor(p, 1.3, 0, -Math.sign(on.z) * 3);
+  }
+
   /** Something hard has hit her side. */
   private knock(hard: number, along: number, across: number, by: 'rock' | 'gnomes'): void {
     const { is, world } = this;
@@ -330,6 +347,7 @@ export class Racing implements Mission {
       if (off > 0) loss += R.sheds * SPAN * off ** 1.5;
       if (sea < DECKS.top) loss += R.scuppers * SPAN * (inside - DECKS.top);
     }
+    if (is.guns.some((g) => g.port)) volumes[GUNS] = Math.min(crammed(SHIP.rooms[GUNS]!), volumes[GUNS]! + this.armoury.leak());
     this.shipped += gain * STEP;
     volumes[MAIN] = Math.max(0, Math.min(crammed(share), volumes[MAIN]! + (gain - loss) * STEP));
   }
@@ -500,7 +518,12 @@ export class Racing implements Mission {
     world.rest(player);
   }
 
+  feed(player: Player, item: Loose, index: number): boolean {
+    return this.armoury.feed(player, item, index);
+  }
+
   use(player: Player, target: Target, raking: boolean): void {
+    if (this.armoury.use(player, target, raking)) return;
     if (target.kind === 'anchor') return this.windlass(player, raking);
     if (target.kind === 'pot') return this.over(player);
     if (target.kind === 'suit') return this.world.divers.dress(player, target.index);
@@ -534,6 +557,8 @@ export class Racing implements Mission {
   }
 
   man(player: Player, on: (bit: number) => number): void {
+    const { gun } = SHIP.posts[player.post]!;
+    if (gun !== undefined) return this.armoury.man(player, gun, on);
     const [side, ahead] = [on(BUTTON.right) - on(BUTTON.left), on(BUTTON.forward) - on(BUTTON.back)];
     if (SHIP.posts[player.post]!.kind === 'wheel') {
       this.steer = side;

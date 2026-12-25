@@ -80,6 +80,8 @@ export class Recorder {
     if (now.dive === was.dive && now.torn !== was.torn) say(now.torn ? 'sail split' : 'sail mended');
     if (now.dive === was.dive && now.struck > was.struck) say('struck', { by: world.racing.is.jolt.by, hard: round(world.racing.is.jolt.hard) });
     if (now.dive === was.dive && now.gnomes !== was.gnomes) say('gnomes', { doing: now.gnomes, loot: world.racing.is.gnomes?.loot });
+    if (now.dive === was.dive && now.shots > was.shots) for (const s of world.racing.is.shots) if (s.id > was.shots) say('fired', { by: s.by, kind: s.kind });
+    if (now.dive === was.dive && now.tow !== was.tow) say(now.tow ? 'harpooned' : 'rope gone');
     if (now.running !== was.running) say(now.running ? 'engine on' : 'engine off');
     if (now.octopuses !== was.octopuses) say('octopuses', { clinging: now.octopuses });
     if (now.sharks !== was.sharks) say('sharks', { near: now.sharks });
@@ -101,7 +103,7 @@ function glance(world: World) {
   return {
     phase: is.phase as string, job: is.job, mission: is.mission as string, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
     octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
-    running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
+    running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, shots: world.racing.armoury.shots, tow: !!world.racing.is.tow, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {
       const t = world.tally.get(p.id);
       return [p.id, { look: p.look, awake: p.awake, dead: p.dead, out: p.out, adrift: p.adrift, room: p.out || p.adrift ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0 }] as const;

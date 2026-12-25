@@ -26,8 +26,9 @@ import { LOW, POT, SUB } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
 import type { Gnomes } from '../src/sim/gnomes.ts';
 import type { Ship } from '../src/sim/race.ts';
+import { armed, type Cannon } from '../src/sim/gunnery.ts';
 import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
-import { DECKS, LADDER, NEST } from '../src/sim/ship.ts';
+import { DECKS, LADDER, NEST, SHIP } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
 import { BUTTON } from '../src/sim/movement.ts';
 import { volumeAt } from '../src/sim/water.ts';
@@ -149,7 +150,7 @@ const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wi
   craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0, fired: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 /** Making for a mark, this many metres short of it, with the sail set as it should be. */
 const sailing = (mark: number, short: number, storm: number, more: Partial<Ship> = {}): Pick<Tour, 'trip' | 'sea' | 'ship'> => {
@@ -163,6 +164,11 @@ const moored = (storm: number, more: Partial<Ship> = {}, trip: Partial<Trip> = {
   trip: { mission: 'race', job: 0, ...trip }, sea: { storm, heading: 0, clock: 30 }, wait: 1500,
   ship: { x: WRECK.x, z: WRECK.z - 9, heading: 0, sail: 0, speed: 0, passed: 5, anchor: { is: 'down', x: WRECK.x + 25, z: WRECK.z - 9, cable: 16 }, ...more },
 });
+/** Her guns, with these as they are said to be. */
+const battery = (said: Record<number, Partial<Cannon>>): Cannon[] => armed().guns.map((g, i) => ({ ...g, ...said[i] }));
+const thing = (kind: string) => SHIP.loose.findIndex((l) => l.kind === kind);
+/** The post at the starboard cannon forward. The harpoon gun's is the next. */
+const AT_GUN = SHIP.posts.findIndex((p) => p.gun === 3);
 const HELM: Pick<Tour, 'at' | 'yaw' | 'pitch' | 'own' | 'me'> = { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-8, DECKS.wheel, 0], me: { post: 0 } };
 const TOURS: Record<string, Tour> = {
   'dry-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }] },
@@ -398,7 +404,7 @@ const TOURS: Record<string, Tour> = {
   'light-far': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [1.9, NEST, 0.3], ...sailing(-1, 230, 0.6, { sail: 0.6 }) },
   gust: { at: [0, 0, 0], yaw: -WEST, pitch: -0.12, own: [1.9, NEST, 0.3], ...sailing(1, 150, 0.35, { heading: 0.2 }), gust: 5.5 },
   'sea-chart': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-8.4, DECKS.top, 0], ...sailing(3, 130, 0.4), gnomes: { x: GATES[2]!.x, z: GATES[2]!.z, heading: 0.9, sail: 0.8, speed: 5, passed: 3 } },
-  'home-race': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2, DECKS.top, 1], ...sailing(0, -6, 0.9), wait: 5000, world: { lostAt: Infinity }, trip: { mission: 'race', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 702, stowed: [], worth: 0, pay: 120, purse: 0, gnomes: { home: 655, loot: 6 }, dumped: 0, mended: 12, woken: 1, left: [], ready: [], tally: [tally(0, { steered: 640 }), tally(1, { hoisted: 210, floored: 2 }), tally(2, { bailed: 38, hammered: 90 })] } } },
+  'home-race': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2, DECKS.top, 1], ...sailing(0, -6, 0.9), wait: 5000, world: { lostAt: Infinity }, trip: { mission: 'race', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 702, stowed: [], worth: 0, pay: 120, purse: 0, gnomes: { home: 655, loot: 6 }, dumped: 0, mended: 12, woken: 1, left: [], ready: [], tally: [tally(0, { steered: 640 }), tally(1, { hoisted: 210, fired: 0, floored: 2 }), tally(2, { bailed: 38, hammered: 90 })] } } },
   covers: { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [3] },
   'covers-shut': { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [2, 3, 1] },
   'cabin-door': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-1.6, DECKS.top, -0.4], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [1] },
@@ -410,6 +416,19 @@ const TOURS: Record<string, Tour> = {
   'overboard-rope': { at: [0, 0, 0], yaw: Math.PI + 0.35, pitch: -0.25, own: [-1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.6 }, crew: [{ x: -2.6, y: DECKS.top, z: 3.0, yaw: Math.PI, buttons: BUTTON.use, pitch: -0.55 }, { x: -4, y: 0, z: 11, yaw: 0, hold: { adrift: true, x: -4, z: 9 } }], wait: 1700 },
   foundering: { at: [16, 11, -15], yaw: Math.PI - 0.75, pitch: -0.4, trip: { mission: 'race', job: 0 }, sea: { storm: 1 }, wet: { bottom: 2, guns: 1.75, deck: 0.5, powder: 1.6 }, wait: 3400 },
   bucket: { at: [0, 0, 0], yaw: WEST + 0.6, pitch: -0.35, own: [-1.4, 0, 1.4], trip: { mission: 'race', job: 0 }, wet: { guns: 0.25 }, holds: [0, -1], full: true, sea: { storm: 0.5 } },
+  // The guns: at rest, run out, being pointed, going off, and the gnomes' answer.
+  guns: { at: [0, 0, 0], yaw: -WEST - 0.35, pitch: -0.05, own: [0.6, DECKS.gun, -0.3], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 3: { step: 4, port: true, out: true } }) } },
+  'guns-load': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.2, own: [4.3, DECKS.gun, 1.0], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, holds: [thing('charge'), -1] },
+  'guns-ram': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.2, own: [4.3, DECKS.gun, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 3: { step: 1, work: 0.4 } }) } },
+  'guns-aim': { at: [0, 0, 0], yaw: Math.PI + 0.35, pitch: -0.02, own: [5.02, DECKS.gun, 2.3], me: { post: AT_GUN }, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 3: { step: 4, port: true, out: true } }) }, gnomes: { x: 4, z: 34, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'guns-match': { at: [0, 0, 0], yaw: Math.PI - 0.3, pitch: -0.1, own: [3.6, DECKS.gun, 1.0], holds: [thing('match'), -1], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 3: { step: 4, port: true, out: true } }) }, gnomes: { x: 4, z: 34, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'guns-fire': { at: [-2, 2.6, 9], yaw: -1.05, pitch: -0.1, wait: 1250, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 1: { step: 4, port: true, out: true, shot: 'ball', fuse: 1 }, 3: { step: 4, port: true, out: true, shot: 'ball', fuse: 0.9 } }) } },
+  'guns-hit': { at: [0, 0, 0], yaw: Math.PI + 0.05, pitch: 0.02, own: [1.6, DECKS.top, 2.9], wait: 1500, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 1: { step: 4, port: true, out: true, shot: 'ball', fuse: 0.7, lift: 0.07 }, 3: { step: 4, port: true, out: true, shot: 'duck', fuse: 0.75, lift: 0.07 } }) }, gnomes: { x: 1, z: 30, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'guns-answer': { at: [0, 0, 0], yaw: Math.PI + 0.12, pitch: 0.04, own: [1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, gnomes: { x: 4, z: 22, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing', provoked: true, gun: { side: -1, at: 36 } } },
+  harpooner: { at: [0, 0, 0], yaw: -WEST, pitch: -0.08, own: [8.4, DECKS.top, 0], me: { post: AT_GUN + 1 }, trip: { mission: 'race', job: 0 }, sea: { storm: 0.2, clock: 30 }, ship: { bow: { step: 3, aim: 0.15, lift: 0.08, work: 0, bangs: 0 } }, gnomes: { x: 48, z: 6, heading: 0.1, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'harpoon-rope': { at: [0, 0, 0], yaw: -WEST, pitch: -0.05, own: [7.2, DECKS.top, 0.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.4, clock: 30 }, ship: { tow: { long: 26, chop: 0.1, since: 29 } }, gnomes: { x: 45, z: 4, heading: 0.1, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'harpoon-out': { at: [16, 5, -13], yaw: Math.PI - 0.2, pitch: -0.12, trip: { mission: 'race', job: 0 }, sea: { storm: 0.4, clock: 30 }, ship: { tow: { long: 26, chop: 0.1, since: 29 } }, gnomes: { x: 45, z: 4, heading: 0.1, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'harpoon-rack': { at: [0, 0, 0], yaw: -WEST, pitch: -0.05, own: [7.9, DECKS.gun, -0.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 } },
   // The gnomes, near and far, fair and foul, and beyond the wreck.
   gnomes: { at: [0, 0, 0], yaw: Math.PI + 0.12, pitch: 0.04, own: [1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, gnomes: { x: 4, z: 22, heading: 0, sail: 1, brace: 0.5, speed: 5, doing: 'sailing' } },
   'gnomes-ahead': { at: [0, 0, 0], yaw: -WEST, pitch: 0.02, own: [7.4, DECKS.top, 1.0], ...sailing(1, 90, 0.35), gnomes: { x: GATES[1]!.x, z: GATES[1]!.z, heading: 0.9, sail: 0.8, brace: 0.6, speed: 5, doing: 'pumping', passed: 2 } },

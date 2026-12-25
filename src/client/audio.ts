@@ -12,6 +12,7 @@ import { MOUTH, toLocal } from '../sim/diving.ts';
 import { octopusAt } from '../sim/octopus.ts';
 import type { Trip } from '../sim/voyage.ts';
 import type { Player, Sub } from '../sim/world.ts';
+import type { Ship } from '../sim/race.ts';
 import type { Breath } from './breathing.ts';
 import { powerOf } from '../sim/craft.ts';
 import { TUNING } from '../tuning.ts';
@@ -264,6 +265,7 @@ export class Sound {
     this.fittings(sub, patches, self);
     this.voyage(self, sub);
     this.anchor(sub);
+    this.gunnery(sub);
     this.clatter(sub, dt);
     // It stops dead when the sub is lost, and hangs back while its goblin is dead.
     this.music.level(sub.loss ? 0 : this.tunes * (self.dead ? 0.5 : 1), sub.loss ? 1.5 : 0.4);
@@ -453,7 +455,7 @@ export class Sound {
     this.pinged = c.ping?.id ?? 0;
     // In the operator's ears: the bell, far away.
     const bell = c.heard.find((h) => h.kind === 'bell');
-    if (bell && self.post >= 0 && this.level.posts[self.post]!.kind === 'sonar' && (this.toll -= dt) <= 0) {
+    if (bell && self.post >= 0 && this.level.posts[self.post]?.kind === 'sonar' && (this.toll -= dt) <= 0) {
       this.toll = 2.85;
       const ahead = bell.bearing;
       // The bow is +X, so a bearing becomes a place to the side it comes from.
@@ -498,7 +500,7 @@ export class Sound {
     const far = Math.hypot(at.ahead, at.up, at.aside);
     const near = Math.min(1, 7 / Math.max(far, 1));
     const spot = { x: at.ahead * near, y: 1 + at.up * near, z: at.aside * near };
-    const listening = self.post >= 0 && this.level.posts[self.post]!.kind === 'sonar';
+    const listening = self.post >= 0 && this.level.posts[self.post]?.kind === 'sonar';
     const loud = Math.min(1, (listening ? 0.55 : 0.2) + 0.8 / (1 + (far / 30) ** 2));
     this.voice(call.kind, spot, loud);
   }
@@ -514,7 +516,7 @@ export class Sound {
       const far = Math.hypot(at.ahead, at.up, at.aside);
       const near = Math.min(1, 7 / Math.max(far, 1));
       const spot = { x: at.ahead * near, y: 1 + at.up * near, z: at.aside * near };
-      const listening = self.post >= 0 && this.level.posts[self.post]!.kind === 'sonar';
+      const listening = self.post >= 0 && this.level.posts[self.post]?.kind === 'sonar';
       const loud = (listening ? 0.2 : 0.1) + 0.26 / (1 + (far / 28) ** 2);
       if (w.species === 'whale') {
         // Three or four long notes, never the same song twice, with the sea floor answering.
@@ -749,6 +751,71 @@ export class Sound {
     }
   }
   private cable: { is: string; cable: number } | null = null;
+
+  /** The guns: every job on them, the bang, and what comes of it. */
+  private gunnery({ ship }: Sub): void {
+    const was = this.armed;
+    this.armed = ship && { guns: ship.guns, bow: ship.bow, tow: ship.tow, clock: ship.clock, port: !!ship.gnomes?.gun, end: new Set(ship.shots.filter((s) => s.end).map((s) => s.id)), shots: new Set(ship.shots.map((s) => s.id)) };
+    if (!was || !ship || ship.clock < was.clock) return;
+    const thump = (spot: Spot, loud: number) => this.puff(spot, { pitch: 340, to: 90, loud, long: 0.12, type: 'lowpass' });
+    for (const [i, g] of ship.guns.entries()) {
+      const old = was.guns[i]!;
+      const { x, z } = SHIP.cannons[i]!;
+      const spot = { x, y: 0.9, z };
+      if (g.bangs > old.bangs) this.bang(spot, 1);
+      else if (g.step > old.step) thump(spot, 1.1);
+      // The rammer, the swab and the wheels, each with every stroke.
+      if (Math.floor(g.work * 6) > Math.floor(old.work * 6)) {
+        if (g.step === 4 || !g.step && !g.foul) this.creak(spot, 0.35);
+        else this.puff(spot, { pitch: g.step ? 520 : 900, to: 240, loud: 0.5, long: 0.16, q: 1.6 });
+      }
+      if (g.port !== old.port) { thump(spot, 1.6); this.creak(spot, 0.4); }
+      if (g.fuse && !old.fuse) this.puff(spot, { pitch: 3800, to: 6200, loud: 0.6, long: TUNING.guns.fuse, q: 0.8 });
+    }
+    const bow = { ...SHIP.bowgun };
+    if (ship.bow.step > was.bow.step) thump(bow, 0.9);
+    if (ship.bow.bangs > was.bow.bangs) {
+      this.bang(bow, 0.35);
+      this.puff(bow, { pitch: 500, to: 2400, loud: 0.9, long: 0.7, after: 0.05 });
+    }
+    const teeth = Math.floor((ship.tow?.long ?? 0) * 3) !== Math.floor((was.tow?.long ?? 0) * 3) || Math.floor(ship.bow.work * 12) > Math.floor(was.bow.work * 12);
+    if (teeth) this.ring(bow, { pitch: 300, to: 170, loud: 0.14, long: 0.07, type: 'square' });
+    if (was.tow && !ship.tow) this.puff(bow, { pitch: 700, to: 2800, loud: 1.2, long: 0.35 });
+    // Things out at sea are heard from the side they are on, and from as far as they are, more or less.
+    const off = (x: number, z: number): Spot & { far: number } => {
+      const [dx, dz] = [x - ship.x, z - ship.z];
+      const far = Math.max(1, Math.hypot(dx, dz));
+      const near = Math.min(far, 14) / far;
+      return { x: (dx * Math.cos(ship.heading) + dz * Math.sin(ship.heading)) * near, y: 2, z: (dz * Math.cos(ship.heading) - dx * Math.sin(ship.heading)) * near, far };
+    };
+    for (const s of ship.shots) {
+      if (s.by === 'gnomes' && !was.shots.has(s.id)) this.bang(off(s.x, s.z), 0.8);
+      if (!s.end || was.end.has(s.id)) continue;
+      const at = off(s.end.x, s.end.z);
+      const loud = 1.4 * Math.min(1, 45 / at.far);
+      if (s.end.what === 'sea') this.puff(at, { pitch: 900, to: 260, loud: loud * 1.5, long: 0.9, type: 'lowpass' });
+      else if (s.end.what === 'sail') this.puff(at, { pitch: 1700, to: 500, loud: loud * 1.6, long: 0.4 });
+      else {
+        this.puff(at, { pitch: 260, to: 60, loud: loud * 2.4, long: 0.35, type: 'lowpass' });
+        this.puff(at, { pitch: 1500, to: 500, loud, long: 0.5, q: 0.8, after: 0.04 });
+        if (s.kind === 'duck') this.ring(at, { pitch: 900, to: 1500, loud: 0.5, long: 0.16, type: 'square', after: 0.05 });
+      }
+    }
+    // Their port coming up, and somebody over there saying something short.
+    if (ship.gnomes?.gun && !was.port) {
+      const at = off(ship.gnomes.x, ship.gnomes.z);
+      for (const [after, pitch] of [[0, 620], [0.2, 620], [0.4, 820]] as const) this.ring(at, { pitch, to: pitch * 0.96, loud: 0.3, long: 0.16, type: 'triangle', after }, 4);
+      thump(at, 1.2);
+    }
+  }
+  private armed: { guns: Ship['guns']; bow: Ship['bow']; tow: Ship['tow']; clock: number; port: boolean; end: Set<number>; shots: Set<number> } | null = null;
+
+  private bang(spot: Spot, loud: number): void {
+    this.puff(spot, { pitch: 2600, to: 120, loud: 3 * loud, long: 0.16, type: 'lowpass' });
+    this.puff(spot, { pitch: 170, to: 36, loud: 5 * loud, long: 1, type: 'lowpass' });
+    this.ring(spot, { pitch: 92, to: 30, loud: 1.5 * loud, long: 0.55 }, 5);
+    this.puff(spot, { pitch: 420, to: 90, loud: 0.8 * loud, long: 2.4, type: 'lowpass', after: 0.12 });
+  }
 
   private fittings(sub: Sub, patches: number, self: Player): void {
     this.open ??= sub.open;

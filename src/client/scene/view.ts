@@ -480,6 +480,9 @@ export class View {
     this.tilt.setFromEuler(new THREE.Euler(-ship.roll * SEALEGS, 0, -ship.pitch * SEALEGS));
     this.camera.quaternion.premultiply(this.tilt);
     if (ship.jolt.id > (this.struck ?? ship.jolt.id)) this.shudder = Math.min(0.12, ship.jolt.hard * 0.04);
+    const bangs = ship.guns.reduce((n, g) => n + g.bangs, 0);
+    if (bangs > (this.banged ?? bangs)) this.shudder = Math.max(this.shudder, 0.05);
+    this.banged = bangs;
     this.struck = ship.jolt.id;
     this.shudder *= Math.exp(-2.6 * dt);
     if (this.shudder < 0.001) return;
@@ -487,6 +490,7 @@ export class View {
     this.camera.position.y += Math.sin(time * 83 + 1) * this.shudder;
   }
 
+  private banged: number | null = null;
   /** The last rock she struck, and what is left of the shaking. */
   private struck: number | null = null;
   private shudder = 0;
