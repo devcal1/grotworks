@@ -37,6 +37,8 @@ const SCRIPTS: Record<string, string[]> = {
   // Where the sub goes: the ship on the shelf, and what grows and creeps down there.
   hulk: ['hulk.py'],
   growth: ['growth.py'],
+  // And what is out there with it: the hunter in pieces, and something much larger.
+  ...Object.fromEntries(['hunter', 'giant'].map((n) => [n, ['monsters.py', '--', n]])),
   wing: ['wing.py'],
   // One script, once for each kind of goblin, then for all their hair and hats, and the diving suit.
   ...Object.fromEntries(['0', '1', '2', '3', 'heads', 'suit'].map((n) => [`goblin-${n}`, ['goblin.py', '--', n]])),

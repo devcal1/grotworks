@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, atan, color, exp, floor, fract, length, max, min, mix, screenSize, screenUV, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, atan, color, exp, float, floor, fract, length, max, min, mix, screenSize, screenUV, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -15,28 +15,67 @@ export const helmet = {
   /** Air left in the suit, 0 to 1, and how steamed up the glass is. */
   air: uniform(1),
   steam: uniform(0),
+  /** The last breath out on the glass: how far it has spread, and how thick it still is. */
+  puff: uniform(0),
+  mist: uniform(0),
   /** Light falling on the brass: from the sea or the room, and from the hand lantern. */
   glow: uniform(new THREE.Color('#223')),
   lamp: uniform(0),
   time: uniform(0),
 };
 
-/** Where on the picture to look through the glass: bent a little at its edge. */
+/** From the middle of the picture, in half-heights of the screen, moving with the helmet. */
+const onGlass = (): Pair => vec2(screenUV.x.sub(0.5).mul(screenSize.x.div(screenSize.y)), screenUV.y.sub(0.5).negate()).mul(2).add(helmet.lag);
+const hash = (p: Pair): Pair => fract(sin(vec2(p.dot(vec2(127.1, 311.7)), p.dot(vec2(269.5, 183.3)))).mul(43758.545));
+
+/**
+ * The wet on the inside of the glass: beads that sit there, and drops that gather, stick, and run down it.
+ * `lens` is which way each bends the light and how much, `drop` where they are, and `trail` what they have wiped.
+ */
+function wet(g: Pair): { lens: Pair; drop: Scalar; trail: Scalar } {
+  const { time, steam } = helmet;
+  // Thickest round the edge, where it is coldest, and out of the middle of what one is looking at.
+  const outward = smoothstep(0.72, 1.12, length(g.mul(vec2(0.6, 0.98)))).toVar();
+  const beads = (scale: number, share: number, seed: number): { at: Pair; on: Scalar } => {
+    const cell = g.mul(scale).add(seed).toVar();
+    const luck = hash(floor(cell)).toVar();
+    const wide = luck.x.mul(0.17).add(0.07).mul(outward.mul(0.6).add(0.4));
+    const at = fract(cell).sub(luck.yx.mul(0.4).add(0.3)).mul(vec2(1.15, 0.9)).div(wide).toVar();
+    return { at, on: smoothstep(1, 0.8, length(at)).mul(smoothstep(share, share - 0.05, fract(luck.x.add(luck.y).mul(7.3)))).mul(smoothstep(0.02, 0.2, outward)) };
+  };
+  const [big, small] = [beads(7.5, 0.26, 3.7), beads(19, 0.3, 11.3)];
+  // Each strip of glass has a drop of its own that sets off from the top, stops, and goes on.
+  const strip = g.x.mul(3.1).toVar();
+  const luck = hash(vec2(floor(strip), 4.7)).toVar();
+  const t = time.mul(luck.x.mul(0.035).add(0.03)).add(luck.y.mul(9)).toVar();
+  const run = fract(t);
+  const y = float(1.05).sub(run.add(sin(run.mul(37)).mul(0.021)).mul(2.3)).toVar();
+  const wander = (h: Scalar): Scalar => sin(h.mul(5.3).add(luck.x.mul(30))).mul(0.13).add(sin(h.mul(13).add(luck.y.mul(20))).mul(0.045)).add(0.5);
+  const side = fract(strip).sub(wander(g.y)).div(3.1).toVar();
+  const above = g.y.sub(y).toVar();
+  const on = smoothstep(steam.mul(0.9).add(0.12), steam.mul(0.9).add(0.07), luck.y);
+  const at = vec2(side, above.mul(mix(float(1), float(0.55), smoothstep(-0.005, 0.01, above)))).div(0.015).toVar();
+  const runner = smoothstep(1, 0.78, length(at)).mul(on);
+  const trail = smoothstep(0.011, 0.005, abs(side)).mul(smoothstep(0, 0.02, above)).mul(smoothstep(1.1, 0.1, above)).mul(on);
+  return { lens: big.at.mul(big.on).mul(1.6).add(small.at.mul(small.on).mul(0.6)).add(at.mul(runner).mul(1.8)), drop: big.on.max(small.on).max(runner), trail };
+}
+
+/** Where on the picture to look through the glass: bent a little at its edge, and upside down through a drop. */
 export function throughGlass(): Pair {
   const p = screenUV.sub(0.5).mul(2);
   const edge = smoothstep(0.55, 1.05, length(p.mul(vec2(0.98, 1))));
-  return screenUV.sub(p.mul(edge).mul(edge).mul(0.035).mul(helmet.worn));
+  const { lens } = wet(onGlass());
+  return screenUV.sub(p.mul(edge).mul(edge).mul(0.035).add(lens.mul(vec2(0.022, -0.036))).mul(helmet.worn)).clamp(0.001, 0.999);
 }
 
 export function wearHelmet(scene: Vec): Vec {
-  const { worn, lag, air, steam, lamp, time } = helmet;
+  const { worn, air, steam, lamp, puff, mist } = helmet;
   // Mostly the brightness of the light round about: brass stays brass even in green water.
   const tint = helmet.glow as unknown as Vec;
   const glow = mix(tint, vec3(tint.dot(vec3(0.3, 0.5, 0.2))), 0.55).toVar();
   const noise = noiseTexture();
   const aspect = screenSize.x.div(screenSize.y);
-  // From the middle, in half-heights of the screen.
-  const p = vec2(screenUV.x.sub(0.5).mul(aspect), screenUV.y.sub(0.5).negate()).mul(2).add(lag).toVar();
+  const p = onGlass().toVar();
   const half = vec2(aspect.sub(0.13), 0.9);
   // A window between a circle and a square, wider than it is high, a little flat on top.
   const q = p.sub(vec2(0, 0.0)).abs().div(half).toVar();
@@ -74,23 +113,57 @@ export function wearHelmet(scene: Vec): Vec {
     .add(metal.mul(glow.mul(0.9).add(color('#ffab5a').mul(lamp.mul(0.12)))).mul(head).mul(gleam.mul(1.4).add(0.35)).mul(depth.add(0.25)));
   rim = mix(face, rim, lip);
 
-  // The glass: wet beads that the sea bends upside down, old scratches, steam from each breath.
+  // The glass, and what is on it. The hand lantern shines on it from low on the left, and the day from above.
   let glass: Vec = scene;
-  const g = p.toVar();
-  const steamed = steam.mul(smoothstep(0.35, 1.0, size).mul(0.75).add(smoothstep(0.2, -1, g.y).mul(0.35))).mul(texture(noise, g.mul(0.21)).r.mul(0.7).add(0.5)).clamp(0, 0.8);
-  glass = mix(glass, glow.mul(0.75).add(scene.mul(0.35)), steamed.mul(0.7));
+  const g = p;
+  const flameAt = vec2(aspect.mul(-0.62), -0.95);
+  const warm = (color('#ffab5a') as unknown as Vec).mul(lamp).mul(exp(length(g.sub(flameAt)).mul(-1.15))).toVar();
+  const { lens, drop, trail } = wet(g);
+  // Steam creeps in from the rim, and each breath spreads over it from the mouth, ragged at the edge, and draws back.
+  const clouds = texture(noise, g.mul(0.19)).r.mul(0.6).add(texture(noise, g.mul(0.47)).b.mul(0.4)).toVar();
+  const rimmed = steam.mul(smoothstep(0.6, 1.08, size.add(clouds.mul(0.3)).sub(0.15)));
+  const breath = g.sub(vec2(0.04, -1.0)).mul(vec2(0.62, 1));
+  const spread = puff.mul(0.95).add(0.05);
+  const bloom = smoothstep(spread, spread.mul(0.35), length(breath).add(clouds.sub(0.5).mul(0.5))).mul(mist);
+  const grain = texture(noise, g.mul(2.3)).b.mul(0.3).add(0.8);
+  const fogged = rimmed.mul(0.75).add(bloom).mul(grain).mul(trail.oneMinus()).mul(drop.mul(0.85).oneMinus()).clamp(0, 0.72).toVar();
+  // It scatters whatever falls on it.
+  glass = mix(glass, glow.mul(0.6).add(warm.mul(0.42)).add(scene.mul(0.4)), fogged);
+
+  // Years of fine scratches, of which only those that lie across the light can be seen, so that they ring it round.
+  const [toFlame, toDay] = [g.sub(flameAt).normalize().toVar(), g.sub(vec2(0.3, 2.2)).normalize().toVar()];
+  let [byFlame, byDay]: [Scalar, Scalar] = [float(0) as Scalar, float(0) as Scalar];
+  for (let i = 0; i < 6; i++) {
+    const turn = (i / 6) * Math.PI + 0.21 * (i % 2);
+    const way = vec2(Math.cos(turn), Math.sin(turn));
+    const q = vec2(g.dot(way), g.dot(vec2(-Math.sin(turn), Math.cos(turn))));
+    // One in each cell of a grid, somewhere across it, a little bowed, and faint at both ends.
+    const cell = q.mul(vec2(1.3, 9)).add(vec2(i * 3.3, i * 7.1)).toVar();
+    const luck = hash(floor(cell)).toVar();
+    const along = fract(cell.x).sub(0.5).toVar();
+    const line = abs(fract(cell.y).sub(luck.y.mul(0.5).add(0.25)).add(along.mul(along).sub(0.1).mul(luck.x.sub(0.5))).add(along.mul(luck.y.sub(0.5)).mul(0.3)));
+    const mark = smoothstep(0.02, 0.003, line).mul(smoothstep(0.5, 0.15, abs(along).add(luck.x.mul(0.15)))).mul(smoothstep(0.35, 0.9, luck.x)).toVar();
+    byFlame = byFlame.add(mark.mul(toFlame.dot(way).abs().oneMinus().pow(3)));
+    byDay = byDay.add(mark.mul(toDay.dot(way).abs().oneMinus().pow(3)));
+  }
+  glass = glass.add(warm.mul(byFlame).mul(0.4)).add(glow.mul(byDay).mul(0.13));
+  // And a few deep ones that always show.
   const scratch = (angle: number, shift: number): Scalar => {
     const line = g.x.mul(Math.cos(angle)).add(g.y.mul(Math.sin(angle)));
     const along = g.y.mul(Math.cos(angle)).sub(g.x.mul(Math.sin(angle)));
-    return smoothstep(0.0024, 0.0004, abs(line.sub(shift).add(along.mul(along).mul(0.16)))).mul(smoothstep(0.55, 0.7, texture(noise, vec2(along.mul(0.3), shift)).b));
+    return smoothstep(0.0028, 0.0004, abs(line.sub(shift).add(along.mul(along).mul(0.16)))).mul(smoothstep(0.55, 0.7, texture(noise, vec2(along.mul(0.3), shift)).b));
   };
-  glass = glass.add(glow.mul(scratch(0.6, 1.02).add(scratch(0.9, -1.13)).add(scratch(-1.1, 0.8))).mul(0.16));
-  const cell = g.mul(4.2).add(vec2(0, time.mul(0.012))).toVar();
-  const luck = fract(sin(vec2(floor(cell).dot(vec2(127.1, 311.7)), floor(cell).dot(vec2(269.5, 183.3)))).mul(43758.545)).toVar();
-  const spot = fract(cell).sub(luck.mul(0.5).add(0.25)).toVar();
-  const wide = luck.x.mul(0.055).add(0.025);
-  const bead = smoothstep(wide, wide.mul(0.7), length(spot.mul(vec2(1.2, 0.85)))).mul(smoothstep(0.7, 0.75, luck.y)).mul(smoothstep(0.55, 0.95, size));
-  glass = mix(glass, glass.mul(0.6).add(glow.mul(smoothstep(0.03, -0.05, spot.y).mul(0.6))), bead);
+  glass = glass.add(glow.add(warm).mul(scratch(0.6, 1.02).add(scratch(0.9, -1.13)).add(scratch(-1.1, 0.8))).mul(0.2));
+  // A chip, high on the right, from something nobody talks about.
+  const chip = g.sub(vec2(aspect.mul(0.6), 0.56)).toVar();
+  const far = length(chip).toVar();
+  const star = abs(sin(atan(chip.y, chip.x).mul(3.5).add(texture(noise, chip.mul(1.5)).b.mul(2.5))));
+  glass = glass.add(glow.add(warm.mul(2)).mul(smoothstep(0.1, 0.0, star.mul(far.mul(14).add(0.35))).mul(smoothstep(0.13, 0.02, far)).add(smoothstep(0.014, 0.008, far).mul(0.5))).mul(0.4));
+
+  // Drops are dark above and light below, as lenses are, with a glint towards the flame.
+  const curve = lens.div(length(lens).add(0.35)).toVar();
+  glass = mix(glass, glass.mul(curve.y.mul(-0.3).add(0.82)).add(glow.mul(smoothstep(0.1, -0.7, curve.y)).mul(0.28)).add(warm.mul(smoothstep(0.25, 0.8, curve.dot(vec2(-0.7, -0.7)))).mul(1.5)), drop);
+  glass = glass.add(glow.mul(0.05).add(warm.mul(0.1)).mul(trail));
   // Shade where the glass meets the brass.
   glass = glass.mul(smoothstep(1.0, 0.86, size).mul(0.6).add(0.4));
 

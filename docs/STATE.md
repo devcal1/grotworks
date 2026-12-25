@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 13 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 14 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -76,9 +76,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   Bottom: stores, diving lock and the engine room floor. Four hatches between rooms on the same deck.
 - Two suits hang in the lock, with air dials. E puts one on. The copper pot beside them floods, opens under the keel,
   and drains again on the way in. Outside: W swims where you look, Space rises, C sinks, F is the lantern.
-- Outside there is a helmet view with an air gauge, breath, bubbles and a low-air whistle; teal shallows with shafts of
+- Outside there is a helmet view with an air gauge, breath, bubbles and a low-air whistle. Drops sit on its glass and run down it, bending what is behind them, scratches catch the lantern, and each breath clouds it, more when afraid or short of air.
+  First come teal shallows with shafts of
   light that soon give way to blue, then near-black depths with glowing jellies and plants. The sub's windows, bow and hatch glow.
-- The hunter stalks a noisy diver, calls, lunges, and carries the body off. Hanging still loses it.
+- The hunter stalks a noisy diver, calls, lunges, and carries the body off. Hanging still loses it. It is long, starved and blind, with too many teeth, webbed hands, a torn sail, a row of green lights,
+  and fans either side of its head that spread when it calls. Mostly it is an outline; a lantern shows a part of it at a time. In the windows it has the same outline.
+- The trench opens on a gulf 340 metres deep. Something stands in it, seen from the trench, faintly from the shelf, and through the windows. It does nothing, and is not there for anyone who goes close.
 - Three ladders. Walk into one to climb: W climbs, Space goes on up, C goes down.
 - Water high up pours down the ladder holes. When a low room is full, water rises through the hole instead.
 - At the wheel: A and D steer, W and S throttle, E lets go. A lettered compass stands beside it. The sub is dead still
@@ -144,7 +147,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   hold, wet lock, larder and crew loft. Outside, the sub has painted planks, a toothed bow, a shed for a tower, a mast with bunting, and lamps.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   cross to the wreck using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside, 180 to 200 at the wreck and in the trench; aboard the ship, about 100 to 170. A first visit downloads about 54 MB, some 19 of them the two sailing ships, and later ones almost
+- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside, 180 to 200 at the wreck and in the trench; aboard the ship, about 100 to 170. A first visit downloads about 58 MB, some 19 of them the two sailing ships, and later ones almost
   nothing; loading takes 3 to 4 seconds here besides the download.
   Everything is drawn once while loading, so no place stalls the first time it is seen.
 
@@ -196,10 +199,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `falls.ts`, `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
 - `outside.ts` is the sea round the sub and `below.ts` the race's shallows: separate scenes, drawn only while the camera is out. `depths.ts` is what they share. The vessel stands still in them
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and where things grow on it, `growth.ts` how those plants and small creatures move and glow, `drifters.ts`
-  specks, jellies, shoals, seahorses and nautiluses, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
+  specks, jellies, shoals, seahorses and nautiluses, `beast.ts` the hunter, `giant.ts` what stands in the gulf (`GIANT` in `seafloor.ts` is where; nothing on the server knows of it), `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, from `art/hulk.py`, which reads the bones and boards of `src/sim/wreck.ts`: rebuild it after changing those or the sea floor near it.
   `art/growth.py` makes everything that grows. Its corners store second colour, sway, glow and beat instead of paint; the top of the script says which is which.
   `Seabed.dress` puts those models in once they have loaded.
+- `art/monsters.py` makes the hunter in five pieces, which `beast.ts` moves, and the giant. `bearing` in `beast.ts` says how wide its mouth is, how spread its fans are and where its arms are for each act, for the portholes too.
+  `giant.ts` also draws the giant's outline into a picture at loading, for the portholes. `apparent` is where it can be seen from.
 - `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `pile.ts` the heap of it, `tackle.ts` the ship's windlass, winch, rope and anchor, `dock.ts` the dock and `signs.ts`
   anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows four of the sub's lights, because every light costs the same wherever it is.
 - `src/sim/ocean.ts` is the sea's surface: one formula of place, clock and how wild the weather is. `ride` floats a ship on it, and `lightning` is there too. `Sub.ship` carries
@@ -247,7 +252,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
-- The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes in the second half of stage 14.
+- The hunter in the portholes is a flat outline worked out in the shader, not the model, so it only looks right from the side. If its pose or shape changes, change both.
+- A crew's giants shut their eyes together only as far as their computers' clocks agree.
 - From inside, sharks, divers and their lanterns cannot be seen through the windows.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The salvage and the dock are shapes made in code.
@@ -264,9 +270,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-The second half of stage 14 in `PLAN.md`: the final hunter, something enormous far off in the trench, and the helmet view. The site itself is finished.
+Stage 15 in `PLAN.md`: sound, feel and speed. It is long, and has no clear point marked yet; the sound pass on its own would make a good first half.
 
-The race and the new goblins are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins and the finished deep are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

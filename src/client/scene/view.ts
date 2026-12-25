@@ -24,6 +24,7 @@ import { Dock } from './dock.ts';
 import { Dust } from './dust.ts';
 import { Flood, type Lamp } from './flood.ts';
 import { ease, Goblin, type Mood } from './goblin.ts';
+import { outline } from './giant.ts';
 import { Hands } from './hands.ts';
 import { Hold } from './hold.ts';
 import { Pegs } from './gear.ts';
@@ -56,7 +57,7 @@ const GLOOM = new THREE.Color('#120b12');
 const MURK = new THREE.Color('#07282c');
 /** How far the camera draws, in the sub and out of it. */
 const SEALIGHT = new THREE.Color('#5fb5ac');
-const FAR = { in: 60, out: 150, aloft: 900 };
+const FAR = { in: 60, out: 250, aloft: 900 };
 /** How much of a ship's lean the horizon keeps out of. The rest tips the eye with her, as a goblin's own legs do. */
 const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
@@ -230,7 +231,8 @@ export class View {
     const notices = innerNotices(level, painted, (room) => [...inRoom(room).map((l) => l.light), air]);
     for (const { group, room } of notices) soak(group, room);
     this.scene.add(this.graspers.group, ...this.rack, ...notices.map((n) => n.group));
-    const portholes = level.fittings.portholes.map((p) => new Porthole(p));
+    const giantOutline = outline(assets);
+    const portholes = level.fittings.portholes.map((p) => new Porthole(p, giantOutline));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust();
     this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
@@ -473,6 +475,10 @@ export class View {
     const part = this.breathing.at(self.id);
     const out = part > 0.45 ? Math.sin(((part - 0.45) / 0.55) * Math.PI) : 0;
     helmet.steam.value = ease(helmet.steam.value, 0.14 + out * 0.3 + Math.max(0, 0.3 - air) * 1.6 + this.dread * 0.25, 2.5, dt);
+    // It spreads while the breath lasts, then dries from its edge inwards, slower the harder the breathing.
+    const hard = Math.max(this.dread, 1 - self.breath, air < 0.25 ? 0.7 : 0);
+    helmet.puff.value = ease(helmet.puff.value, out > 0 ? 0.62 + hard * 0.35 : 0.2, out > 0 ? 2.2 : 0.7, dt);
+    helmet.mist.value = ease(helmet.mist.value, out * (0.42 + hard * 0.3), out > helmet.mist.value ? 3 : 0.9, dt);
     helmet.lamp.value = ease(helmet.lamp.value, self.lamp ? 1 : 0, 6, dt);
     if (this.abroad) helmet.glow.value.set('#0a1230').lerp(SEALIGHT, daylight.value);
     else helmet.glow.value.set('#2a1a12');

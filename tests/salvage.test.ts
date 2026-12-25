@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canReach } from './crew.ts';
-import { clearance } from '../src/sim/seafloor.ts';
+import { clearance, GIANT, groundAt } from '../src/sim/seafloor.ts';
 import { WAIST } from '../src/sim/diving.ts';
 import { ASHORE } from '../src/sim/hull.ts';
 import { MID, SUB } from '../src/sim/level.ts';
@@ -43,6 +43,16 @@ test('every piece lies clear of the ground and the wreck', () => {
     const p = placeOf(k);
     assert.ok(clearance(p.x, p.y, p.z).gap > -0.05, `${k.name} is buried`);
   }
+});
+
+test('the trench opens on the gulf, and nothing worth having lies in it', () => {
+  assert.ok(groundAt(GIANT.x, GIANT.z) < -300);
+  // From the trench's floor there is a clear sight of what stands out there.
+  for (let t = 0; t < 1; t += 0.02) {
+    const [x, y, z] = [GIANT.x, -203 + (GIANT.y + 203) * t, 172 + (GIANT.z - 172) * t];
+    assert.ok(groundAt(x, z) < y, `rock in the way at z ${z.toFixed(0)}`);
+  }
+  for (const k of SALVAGE) assert.ok(placeOf(k).y > -212, k.name);
 });
 
 test('the winch and the red lever can be reached', () => {

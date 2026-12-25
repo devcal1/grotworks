@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 14, second half: the hunter, something enormous, and the helmet.** The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 15, sound, feel and speed.** The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -90,6 +90,10 @@ Todd has not ruled on these. They stand unless he says otherwise.
   crosses open water, instead of keeping to the way to the wreck. Added at stage 11.
 - **The sea is 60 metres deeper**, and the hull strains from 100 metres instead of 50, so that three or four players
   find a dive about as hard as before. Careless pairs find it harder. Changed at stage 11.
+- **The giant** stands in a gulf that the trench now opens on, too deep for any sub. It shows from the trench, dimly from the shelf, and
+  through the windows. It breathes, and its eyes, which look like lit windows, go out one by one and come back. It is not on the sonar, it never
+  does anything, and it is gone for anyone who goes to look. Stage 23 may change that. Added at stage 14.
+- **The hunter is blind**, with white eyes, and listens with fans beside its head that spread when it calls or means to strike. Added at stage 14.
 - **Trouble is paced:** leaks slow while the crew is stretched and hurry after a calm, and the hunter stays
   away while the crew has too much on. Added at stage 7.
 - **Voice** is Discord.
@@ -496,7 +500,7 @@ clearly from across the sub.
 
 `/clear`
 
-#### [ ] Stage 14: The deep, finished
+#### [x] Stage 14: The deep, finished
 
 First half, built:
 
@@ -504,11 +508,11 @@ First half, built:
 
 `/clear`
 
-Second half:
+Second half, built:
 
-- The final hunter, built to be seen in pieces and silhouette.
-- Something enormous, far off in the trench, that does nothing at all.
-- Final helmet view: droplets, scratches, breath fog.
+- [x] The final hunter, built to be seen in pieces and silhouette.
+- [x] Something enormous, far off past the trench, that does nothing at all.
+- [x] Final helmet view: droplets, scratches, breath fog.
 
 **Done when** the descent from surface to trench floor looks beautiful, then wrong, at 60 fps.
 

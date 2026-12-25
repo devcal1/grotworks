@@ -121,6 +121,11 @@ function siteFloor(x: number, z: number): number {
   return from + ((to - from) * (out - a)) / (b - a);
 }
 
+/** Past the trench the bottom goes out of the sea altogether. What stands in it is `GIANT`, which is only ever looked at. */
+const GULF = { x0: 548, x1: 664, z0: 179, z1: 344, deep: 175 };
+/** The middle of its body. */
+export const GIANT = { x: 603, y: -196, z: 287 };
+
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 
 /** The road as felt from every tenth metre: how far off it is, half its width, and its depth. */
@@ -184,7 +189,11 @@ export function landAt(x: number, z: number): number {
   // A low mound under each vent.
   for (const v of VOICES) if (v.kind === 'vent') y += 4 * smooth(1 - Math.hypot(x - v.x, z - v.z) / 11);
   y += lumps(x / 11, z / 11 + 9) * 1.1;
-  return here ? y + (siteFloor(x, z) + lumps(x / 11, z / 11 + 9) * 1.1 - y) * here : y;
+  if (here) y += (siteFloor(x, z) + lumps(x / 11, z / 11 + 9) * 1.1 - y) * here;
+  if (z < GULF.z0 - 12 || z > GULF.z1 + 12 || x < GULF.x0 - 12 || x > GULF.x1 + 12) return y;
+  const ragged = lumps(x / 13, z / 13 + 50) * 5 + lumps(x / 6, z / 6 + 70) * 2;
+  const inside = Math.min((z - GULF.z0 + ragged) / 15, (GULF.z1 - z + ragged) / 22, (x - GULF.x0 + ragged) / 20, (GULF.x1 - x + ragged) / 20);
+  return y - GULF.deep * smooth(inside);
 }
 
 let pillars: Stack[] | undefined;

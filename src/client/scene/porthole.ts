@@ -2,11 +2,14 @@ import * as THREE from 'three/webgpu';
 import {
   abs, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
-import { GRID, tops } from '../../sim/seafloor.ts';
+import { GIANT, GRID, tops } from '../../sim/seafloor.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
 import type { Mount } from '../../sim/hull.ts';
 import type { Hunter } from '../../sim/hunter.ts';
 import type { Creature, Species } from '../../sim/wildlife.ts';
+import { bearing, type Bearing } from './beast.ts';
+import { apparent, FRAME, gloaming, opened, tick } from './giant.ts';
+import { ease } from './goblin.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -36,6 +39,14 @@ const beastBend = uniform(0);
 const beastHere = uniform(0);
 /** Head to tail, in metres. */
 const LONG = 17;
+/** Its open mouth, and its arm as seen from the side: shoulder, elbow, wrist and four fingertips, as metres from its nose and up. */
+const beastGape = uniform(0);
+const beastArm = Array.from({ length: 7 }, () => uniform(new THREE.Vector2()));
+const SHOULDER = [4.5, -0.55] as const;
+const ARM = [[0, 0], [1.25, -1.15], [-0.55, -1.95], [-1.9, -2.0], [-2.3, -2.4], [-2.2, -2.75], [-1.7, -3.0]] as const;
+const held: Bearing = { gape: 0, flare: 0, reach: -1 };
+/** How plainly the giant shows from here. */
+const giantSeen = uniform(0);
 let faced: { heading: number; at: number } | null = null;
 
 /**
@@ -130,7 +141,17 @@ export function setSea(c: Craft, h: Hunter, wild: Creature[], now: number): void
     const rate = Math.max(-1, Math.min(1, (h.heading - faced.heading) / (now - faced.at)));
     beastBend.value += (rate - beastBend.value) * Math.min(1, (now - faced.at) * 2);
   }
+  const want = bearing(h, now);
+  const since = faced ? Math.min(0.1, Math.max(0, now - faced.at)) : 0.1;
+  held.gape = ease(held.gape, want.gape, 2.5, since);
+  held.reach = ease(held.reach, want.reach, 1.5, since);
+  beastGape.value = held.gape;
+  // Backwards along its body is the way this counts, so turning is the other way too.
+  const [c1, s1] = [Math.cos(held.reach), Math.sin(held.reach)];
+  for (const [i, [x, y]] of ARM.entries()) beastArm[i]!.value.set(SHOULDER[0] + x * c1 + y * s1, SHOULDER[1] - x * s1 + y * c1);
   faced = { heading: h.heading, at: now };
+  giantSeen.value = apparent(c);
+  tick();
 }
 
 /** How far the sub is rolled to starboard and pitched bow up, in radians, so the sea outside stays level. */
@@ -156,8 +177,8 @@ function groundTexture(): THREE.DataTexture {
 export class Porthole {
   readonly group = new THREE.Group();
 
-  constructor(p: Mount & { radius: number }) {
-    const pane = new THREE.Mesh(new THREE.CircleGeometry(p.radius + 0.03, 48), sea(p));
+  constructor(p: Mount & { radius: number }, giant: THREE.Texture) {
+    const pane = new THREE.Mesh(new THREE.CircleGeometry(p.radius + 0.03, 48), sea(p, giant));
     this.group.add(pane);
     this.group.rotation.set(-p.tilt, p.yaw, 0, 'YXZ');
     this.group.position.set(0, 0, -SET_BACK).applyEuler(this.group.rotation).add(new THREE.Vector3(p.x, p.y, p.z));
@@ -166,7 +187,7 @@ export class Porthole {
 
 const hash = (p: Pair): Pair => fract(sin(vec2(p.dot(vec2(127.1, 311.7)), p.dot(vec2(269.5, 183.3)))).mul(43758.545));
 
-function sea(p: Mount & { radius: number }): THREE.Material {
+function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Material {
   const material = new THREE.MeshBasicNodeMaterial({ fog: false });
   const noise = noiseTexture();
   // Looking out: `right` and `out` in the room's axes.
@@ -250,6 +271,15 @@ function sea(p: Mount & { radius: number }): THREE.Material {
     };
     paint = paint.add(fish(4.2, 0.5, 0.9)).add(fish(7, 0.8, -0.7).mul(0.7)).toVar();
 
+    // Far out past the trench, something standing.
+    const span = float(GIANT.z).sub(from.z).div(max(ray.z, 0.05)).toVar();
+    const spread = from.add(ray.mul(span)).sub(vec3(GIANT.x, GIANT.y, GIANT.z)).toVar();
+    const shape = texture(giant, vec2(spread.x.sub(FRAME.x0).div(FRAME.wide), spread.y.sub(FRAME.y0).div(FRAME.high))).level(float(0)).toVar();
+    const framed = smoothstep(94, 90, abs(spread.x)).mul(smoothstep(FRAME.y0, FRAME.y0 + 30, spread.y));
+    const clear = smoothstep(40, 46, reach).mul(smoothstep(0.05, 0.12, ray.z)).mul(giantSeen).toVar();
+    paint = paint.add(gloaming(spread.xy).mul(shape.r.mul(framed).oneMinus()).mul(clear).mul(0.3)
+      .add(color('#ffb45e').mul(shape.g).mul(framed).mul(opened(shape.b as unknown as Scalar)).mul(clear).mul(0.85))).toVar();
+
     // Whatever else is passing: seen by the light of the windows, or its own, or as a darkness.
     for (const g of guests) {
       const into = (v: Colour): Colour => vec3(v.x.mul(g.way.x).add(v.z.mul(g.way.y)), v.y, v.z.mul(g.way.x).sub(v.x.mul(g.way.y)));
@@ -288,13 +318,32 @@ function sea(p: Mount & { radius: number }): THREE.Material {
     const spine = toHead.add(back.mul(along0)).add(flank.mul(wave)).toVar();
     const away = max(spine.dot(ray), 0.05).toVar();
     const off = ray.mul(away).sub(spine).toVar();
-    // Blunt head, heavy shoulders, a long taper, and a ragged fin at the end.
-    const girth = smoothstep(-0.06, 0.13, part).mul(smoothstep(1.02, 0.12, part)).mul(1.45)
-      .add(smoothstep(0.84, 0.95, part).mul(smoothstep(1.0, 0.96, part)).mul(abs(off.y).mul(0.3).add(0.7)))
-      .add(smoothstep(0.2, 0.3, part).mul(smoothstep(0.5, 0.32, part)).mul(smoothstep(0, 1.6, off.y)).mul(0.9));
+    // A long skull, heavy shoulders, a starved belly, a whip of a tail, and torn quills along the back.
+    const tine = fract(along0.mul(1.35).sub(abs(off.y).mul(0.55))).toVar();
+    const quills = tine.mul(smoothstep(1, 0.82, tine)).mul(0.95).add(0.2);
+    const girth = smoothstep(0.1, 0.27, part).mul(smoothstep(0.62, 0.3, part)).mul(0.62).add(smoothstep(0.02, 0.12, part).mul(smoothstep(1.02, 0.6, part)).mul(0.62))
+      .add(smoothstep(0.17, 0.3, part).mul(smoothstep(0.6, 0.36, part)).mul(smoothstep(0, 1.1, off.y)).mul(1.35).mul(quills))
+      .add(smoothstep(0.64, 0.8, part).mul(smoothstep(1.0, 0.9, part)).mul(quills).mul(0.95).mul(abs(off.y).mul(0.5).add(0.5).min(1)))
+      .add(smoothstep(0.0, 0.03, part).mul(0.16)).toVar();
     const ragged = texture(noise, vec2(along0.mul(0.09), off.y.mul(0.12))).level(float(0)).r.sub(0.5).mul(0.5);
     const edge = away.mul(0.02).add(0.12);
-    const body = smoothstep(edge, edge.negate(), length(off).sub(girth).add(ragged.mul(girth))).mul(beastHere)
+    // Its mouth is a wedge cut from the front of it, with the jaw hung below.
+    const back0 = float(2.5).sub(along0).max(0);
+    const drop = back0.mul(beastGape).mul(0.85);
+    const mouth = smoothstep(0.0, 0.05, back0).mul(smoothstep(0.03, -0.03, off.y)).mul(smoothstep(drop.negate().sub(0.03), drop.negate().add(0.03), off.y)).toVar();
+    const chin = smoothstep(0.0, 0.1, back0).mul(smoothstep(0.05, -0.05, abs(off.y.add(drop).add(0.2)).sub(0.17)));
+    const spike = abs(fract(along0.mul(4.5)).sub(0.5)).mul(2).toVar();
+    const fangs = mouth.mul(smoothstep(0.1, 0.0, off.y.negate().sub(spike.mul(0.4))).max(smoothstep(0.1, 0.0, off.y.add(drop).sub(spike.mul(0.4)))));
+    // The arm, as strokes on the same flat outline.
+    const flat = vec2(along0, off.y);
+    const stroke = (a: Pair, b: Pair, r: number): Scalar => {
+      const [ab, ap] = [b.sub(a), flat.sub(a)];
+      return length(ap.sub(ab.mul(ap.dot(ab).div(ab.dot(ab)).clamp(0, 1)))).sub(r);
+    };
+    const joints = beastArm as unknown as Pair[];
+    const arm = joints.slice(3).reduce((d, tip) => d.min(stroke(joints[2]!, tip, 0.035)), stroke(joints[0]!, joints[1]!, 0.17).min(stroke(joints[1]!, joints[2]!, 0.1)));
+    const solid = smoothstep(edge, edge.negate(), length(off).sub(girth).add(ragged.mul(girth))).mul(mouth.oneMinus()).max(chin).max(smoothstep(edge.mul(0.6), edge.mul(-0.6), arm)).max(fangs);
+    const body = solid.mul(beastHere)
       .mul(smoothstep(0.3, 1.2, away)).mul(smoothstep(reach.add(1.5), reach, away)).toVar();
     // It shows against the water further off than rock does, being darker than any water.
     const loom = exp(away.div(sight.mul(1.25)).pow(2).negate()).toVar();
@@ -307,8 +356,8 @@ function sea(p: Mount & { radius: number }): THREE.Material {
     // A row of sickly lights down its side, and one pale eye.
     const beads = exp(length(vec2(fract(along0.mul(0.75)).sub(0.5).div(0.75), off.y.add(0.15))).mul(-13)).mul(smoothstep(0.16, 0.22, part)).mul(smoothstep(0.85, 0.6, part));
     const pulse = sin(along0.mul(0.9).add(time.mul(1.7))).mul(0.5).add(0.5).pow(2).mul(0.8).add(0.2);
-    const eye = exp(length(vec2(along0.sub(1.7), off.y.sub(0.3))).mul(-15));
-    paint = paint.add(color('#8fe0a8').mul(beads.mul(pulse).mul(0.5)).add(color('#e8e2a0').mul(eye).mul(1.3)).mul(body).mul(exp(away.div(sight).negate()))).toVar();
+    const eye = exp(length(vec2(along0.sub(1.55), off.y.sub(0.36))).mul(-17));
+    paint = paint.add(color('#8fe0a8').mul(beads.mul(pulse).mul(0.5)).add(color('#d8dcae').mul(eye).mul(0.75)).add(color('#c9b98e').mul(fangs).mul(0.16)).mul(body).mul(exp(away.div(sight).negate()))).toVar();
 
     // Drifting specks near and far, and the odd living light.
     const specks = (metres: number, cell: number, size: number, bright: number): Colour => {

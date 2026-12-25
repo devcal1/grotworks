@@ -80,4 +80,6 @@ test('the sub\'s wreck and everything that grows has a model', () => {
   const names = (file: string) => read(file).nodes.map((n) => n.name).sort();
   assert.deepEqual(names('hulk'), ['bell', 'hulk', 'lamp', 'life']);
   assert.deepEqual(names('growth'), [...Object.keys(LOOKS), 'nautilus', 'seahorse'].sort());
+  assert.deepEqual(names('hunter'), ['arm', 'frill', 'jaw', 'skull', 'trunk']);
+  assert.deepEqual(names('giant'), ['eyes', 'giant']);
 });

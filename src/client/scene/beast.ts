@@ -1,153 +1,165 @@
 import * as THREE from 'three/webgpu';
-import { abs, cameraPosition, color, exp, float, Fn, fract, length, mix, normalWorld, positionGeometry, positionWorld, sin, smoothstep, texture, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, color, exp, float, Fn, fract, length, mix, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Hunter } from '../../sim/hunter.ts';
+import type { Assets } from './assets.ts';
 import { ease } from './goblin.ts';
 import { noiseTexture } from './noise.ts';
-import { openSea, seaTime, through } from './sea.ts';
+import { daylight, openSea, seaTime, through } from './sea.ts';
 
 /** Head to tail, as in porthole.ts, which draws the same creature on glass. */
 const LONG = 17;
+/** Where its pieces join, as art/monsters.py has them. */
+const HINGE = [-2.35, -0.02, 0] as const;
+const NECK = [-2.55, 0.1, 0.52] as const;
+const SHOULDER = [-4.5, -0.55, 0.62] as const;
+
+/** How it holds itself: mouth open, frills spread, and arms, from trailing (-2) to reaching out ahead (0.4). */
+export interface Bearing { gape: number; flare: number; reach: number }
+export function bearing(h: Pick<Hunter, 'act' | 'mood'>, time: number): Bearing {
+  const idle = 0.07 + Math.sin(time * 0.7) * 0.05;
+  switch (h.act) {
+    case 'lunge': return { gape: 1, flare: 1, reach: 0.45 };
+    case 'poise': return { gape: 0.42, flare: 0.85, reach: 0.12 };
+    case 'windup': return { gape: 0.3, flare: 1, reach: -0.5 };
+    case 'charge': return { gape: 0.55, flare: 0.1, reach: -1.9 };
+    case 'brush': return { gape: idle, flare: 0.55, reach: 0.2 };
+    case 'pass': case 'stalk': return { gape: idle + 0.06, flare: 0.4, reach: -0.35 + Math.sin(time * 0.8) * 0.2 };
+    default: return { gape: idle, flare: 0.2, reach: -1.0 + Math.sin(time * 0.9) * 0.25 };
+  }
+}
+/** How far its body is to one side, `part` of the way from nose to tail. The same as in the shader. */
+const sideways = (part: number, bend: number, time: number) => Math.sin(part * LONG * 0.42 - time * 2.1) * part * part * 1.5 - bend * part * part * 5;
 
 /**
- * The hunter as a diver meets it: a long dark shape that the water hides most of. In the world's
- * coordinates, its head at the origin and its body trailing towards -X.
+ * The hunter as a diver meets it: a long starved shape that the water hides most of, and a lantern shows in pieces.
+ * In the world's coordinates, its nose at the origin and its body trailing towards -X. It is blind.
  */
 export class Beast {
   readonly group = new THREE.Group();
   private readonly bend = uniform(0);
-  private gape = 0;
-  private last: { heading: number; time: number } | null = null;
+  private readonly jaws: THREE.Mesh[];
+  private readonly sides: { side: THREE.Group; frill: THREE.Mesh; arm: THREE.Mesh }[];
+  private readonly held: Bearing = { gape: 0.05, flare: 0.2, reach: -1 };
+  private last: { heading: number; time: number; call: number } | null = null;
+  /** What is left of the start it gives when it calls. */
+  private start = 0;
 
-  constructor() {
-    const { bend } = this;
+  constructor({ hunter }: Pick<Assets, 'hunter'>) {
+    const mesh = (name: string, kind: 'trunk' | 'mouth' | 'limb', at: readonly [number, number, number] = [0, 0, 0]) => {
+      const m = new THREE.Mesh(hunter.get(name)!, this.hide(kind, name === 'jaw' ? 1 : -1));
+      m.position.set(...at);
+      m.frustumCulled = false;
+      return m;
+    };
+    this.jaws = [mesh('skull', 'mouth', HINGE), mesh('jaw', 'mouth', HINGE)];
+    const limb = this.hide('limb', 1);
+    // The models are its left, which is -Z. The right is the same turned inside out.
+    this.sides = [1, -1].map((s) => {
+      const side = new THREE.Group();
+      side.scale.z = s;
+      const part = (name: string, [x, y, z]: readonly [number, number, number]) => {
+        const m = new THREE.Mesh(hunter.get(name)!, limb);
+        m.position.set(x, y, -z);
+        m.frustumCulled = false;
+        side.add(m);
+        return m;
+      };
+      return { side, frill: part('frill', NECK), arm: part('arm', SHOULDER) };
+    });
+    this.group.add(mesh('trunk', 'trunk'), ...this.jaws, ...this.sides.map((s) => s.side));
+  }
+
+  /** Its skin. `gum` is which way up the inside of the mouth faces. */
+  private hide(kind: 'trunk' | 'mouth' | 'limb', gum: 1 | -1): THREE.Material {
     const noise = noiseTexture();
-    const [long, round] = [72, 20];
-    const g = new THREE.CylinderGeometry(1, 1, 1, round, long, true).rotateZ(-Math.PI / 2).translate(0.5, 0, 0);
-    // Now x runs from 0 at the head to 1 at the tail, with a unit circle about it.
-    const body = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide });
-    // Its head is made apart, so that it can open; the body begins inside the back of it.
-    const part = positionGeometry.x.mul(0.89).add(0.11);
-    const girthAt = (p: THREE.Node<'float'>) => smoothstep(-0.035, 0.12, p).mul(smoothstep(1.03, 0.1, p)).mul(1.22).mul(smoothstep(0.1, 0.27, p).mul(0.3).add(0.7)).add(0.02);
-    const flank = (p: THREE.Node<'float'>) => sin(p.mul(LONG * 0.42).sub(seaTime.mul(2.1))).mul(p.mul(p)).mul(1.5).sub(bend.mul(p.mul(p)).mul(5));
-    body.positionNode = Fn(() => {
-      const [y, z] = [positionGeometry.y, positionGeometry.z];
-      const wide = girthAt(part).toVar();
-      // Deeper than broad, with a ridge of a fin and a tall ragged tail.
-      const fin = smoothstep(0.2, 0.3, part).mul(smoothstep(0.52, 0.32, part)).mul(smoothstep(0.75, 1, y)).mul(1.15);
-      const tail = smoothstep(0.82, 0.93, part).mul(smoothstep(1.01, 0.96, part)).mul(1.5);
-      const ragged = sin(part.mul(210)).mul(0.12).add(1);
-      const high = wide.mul(1.08).add(fin.mul(ragged)).add(tail.mul(ragged));
-      return vec3(part.mul(-LONG), y.mul(high), z.mul(wide.mul(0.86)).add(flank(part)));
+    const m = new THREE.MeshStandardNodeMaterial({ fog: false, metalness: 0 });
+    const ink = attribute<'vec4'>('_tint', 'vec4');
+    const [light, thin, loose, bone] = [ink.x.mul(ink.x), ink.y.mul(ink.y), ink.z.mul(ink.z), ink.w];
+    const at = positionGeometry;
+    m.positionNode = Fn(() => {
+      const p = positionLocal.toVar();
+      const flutter = sin(seaTime.mul(2.6).add(at.x.mul(1.9)).add(at.y.mul(1.3))).mul(loose);
+      if (kind === 'trunk') {
+        const part = at.x.div(-LONG).max(0);
+        p.z.addAssign(sin(part.mul(LONG * 0.42).sub(seaTime.mul(2.1))).mul(part.mul(part)).mul(1.5).sub(this.bend.mul(part.mul(part)).mul(5)));
+        p.z.addAssign(flutter.mul(0.3));
+      } else p.addAssign(vec3(0, flutter.mul(0.13), sin(seaTime.mul(2.1).add(at.x.mul(2.4))).mul(loose).mul(0.1)));
+      return p;
     })();
-    const p = varying(part).toVar();
-    const side = varying(positionGeometry.y).toVar();
+
+    const blotch = texture(noise, at.xy.mul(vec2(0.11, 0.17)).add(at.z.mul(0.05))).toVar();
+    const fine = texture(noise, vec2(at.x.mul(0.9), at.y.add(at.z).mul(0.7))).toVar();
+    const eye = smoothstep(0.7, 0.9, thin).mul(bone).toVar();
+    const bare = mix(color('#08080e'), color('#3d3d49'), light.mul(blotch.r.mul(0.7).add(fine.a.mul(0.5)).add(0.1)).clamp(0, 1));
+    // Old scars, paler, and skin so thin that it is mostly the colour of what is behind it.
+    const scarred = mix(bare, color('#5f5a64'), smoothstep(0.86, 0.97, fine.g).mul(smoothstep(0.5, 0.7, blotch.b)).mul(0.45));
+    let paint: THREE.Node<'vec3'> = mix(scarred, color('#4a3440').mul(fine.a.mul(0.7).add(0.5)), thin);
+    if (kind === 'mouth') {
+      const inside = smoothstep(0.25, 0.75, normalLocal.y.mul(gum)).mul(smoothstep(0.36, 0.2, at.y.abs())).mul(bone.oneMinus());
+      paint = mix(paint, color('#7a1c26').mul(light.mul(0.8).add(0.15)).mul(smoothstep(-0.4, 1.8, at.x).mul(0.8).add(0.2)), inside);
+    }
+    paint = mix(paint, color('#c9b98e').mul(light.mul(0.85).add(0.1)).mul(fine.a.mul(0.4).add(0.7)), bone);
+    m.colorNode = mix(paint, color('#d9d8c4'), eye);
+    // Always wet.
+    m.roughnessNode = mix(mix(fine.b.mul(0.35).add(0.42), 0.32, bone), 0.12, eye);
+
     const sight = positionWorld.sub(cameraPosition).toVar();
     const far = length(sight).toVar();
     const way = sight.div(far).toVar();
-    const hide = texture(noise, vec2(p.mul(2.7), side.mul(0.24))).a.mul(0.8).add(0.35);
     const facing = abs(normalWorld.normalize().dot(way));
-    // Wet edges catch what light there is; close to, a lantern shows more than anyone wants.
-    const rim = facing.oneMinus().pow(3).mul(openSea(vec3(0, 0.6, 0))).mul(0.5);
-    const close = color('#5a4452').mul(hide).mul(facing).mul(float(1.3).div(far.mul(far).mul(0.09).add(1)));
-    const beads = exp(length(vec2(fract(p.mul(LONG * 0.75)).sub(0.5).div(0.75), side.add(0.12).mul(1.3))).mul(-12)).mul(smoothstep(0.14, 0.2, p)).mul(smoothstep(0.85, 0.6, p));
-    const pulse = sin(p.mul(LONG * 0.9).add(seaTime.mul(1.7))).mul(0.5).add(0.5).pow(2).mul(0.85).add(0.15);
-    const skin = color('#0b0a12').mul(hide).add(rim).add(close).add(color('#8fe0a8').mul(beads).mul(pulse).mul(1.6));
-    // Darker than any water, it shows further off than rock does.
-    body.colorNode = mix(openSea(way), skin, through(far, 0.72));
-    const hull = new THREE.Mesh(g, body);
-
-    // What is at the front of it, seen once.
-    const glow = (tint: string, much: number) => {
-      const m = new THREE.MeshBasicNodeMaterial({ fog: false });
-      const off = positionWorld.sub(cameraPosition).length();
-      m.colorNode = mix(openSea(vec3(0, 0, 1)), color(tint).mul(much), through(off, 0.6));
-      return m;
-    };
-    const flesh = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide });
-    const throat = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide });
-    {
-      const sight = positionWorld.sub(cameraPosition).toVar();
-      const far = length(sight).toVar();
-      const way = sight.div(far).toVar();
-      const facing = abs(normalWorld.normalize().dot(way));
-      const pocks = texture(noise, positionGeometry.xz.mul(0.3)).b.mul(0.7).add(texture(noise, positionGeometry.xy.mul(0.9)).r.mul(0.5)).add(0.15);
-      const rim = facing.oneMinus().pow(3).mul(openSea(vec3(0, 0.6, 0))).mul(0.5);
-      const near = float(1.3).div(far.mul(far).mul(0.09).add(1));
-      flesh.colorNode = mix(openSea(way), color('#0b0a12').mul(pocks).add(rim).add(color('#5a4452').mul(pocks).mul(facing).mul(near)), through(far, 0.72));
-      // Darkest at the back.
-      const inward = smoothstep(-2.2, 0.1, positionGeometry.x);
-      throat.colorNode = mix(openSea(way), color('#6e1a22').mul(pocks).mul(inward.mul(near).mul(0.8).add(0.02)), through(far, 0.72));
+    // Its edges catch what light there is, and thin skin lets some of it through.
+    const above = openSea(vec3(0, 0.6, 0));
+    // Teeth show from further off than anything else does, as if they had a little light of their own.
+    let glow: THREE.Node<'vec3'> = color('#b9b094').mul(bone.mul(eye.oneMinus())).mul(light).mul(smoothstep(2, 9, far)).mul(0.2).add(above.mul(facing.oneMinus().pow(3).mul(0.4))).add(above.mul(thin).mul(eye.oneMinus()).mul(0.3))
+      .add(color('#1c4a4a').mul(facing.oneMinus().pow(4)).mul(0.16).mul(daylight.oneMinus()))
+      .add(color('#d8dcae').mul(eye).mul(0.3));
+    if (kind === 'trunk') {
+      // A row of sickly lights down each side, and a row of lesser ones below.
+      const row = (apart: number, low: number, size: number) => {
+        const u = at.x.div(apart);
+        return exp(length(vec2(fract(u).sub(0.5).mul(apart), at.y.sub(low).add(sin(at.x.mul(0.9)).mul(0.06)))).div(size).pow(2).negate());
+      };
+      const beat = sin(at.x.mul(-0.9).add(seaTime.mul(1.7))).mul(0.5).add(0.5).pow(2).mul(0.9).add(0.1);
+      const along = smoothstep(-3.2, -4.2, at.x).mul(smoothstep(-14.5, -11, at.x)).mul(smoothstep(0.02, 0.12, abs(at.z))).mul(thin.oneMinus()).mul(bone.oneMinus());
+      glow = glow.add(color('#8fe0a8').mul(row(1.24, 0.12, 0.085).mul(2.6).add(row(1.24, 0.12, 0.3).mul(0.16)).add(row(0.62, -0.42, 0.036).mul(1.5))).mul(beat).mul(along));
     }
-    const wide = (u: number) => 1.18 * (1 - u ** 2.4) ** 0.62 + 0.03;
-    const jaw = (up: 1 | -1, inside: boolean): THREE.BufferGeometry => {
-      const [n, m] = [22, 18];
-      const position: number[] = [];
-      const index: number[] = [];
-      for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) {
-        const u = i / n;
-        const a = ((k / m) * 2 - 1) * (Math.PI / 2);
-        const tall = (up > 0 ? 1.12 : 0.92) * (1 - u ** 2) ** 0.7 * (inside ? 0.45 : 1) + 0.02;
-        // A brow over the eyes.
-        const brow = !inside && up > 0 ? Math.exp(-(((u - 0.42) / 0.16) ** 2)) * Math.exp(-(((Math.abs(a) - 0.8) / 0.3) ** 2)) * 0.2 : 0;
-        position.push(u * 2.45, up * (Math.cos(a) * tall + brow), Math.sin(a) * wide(u) * (inside ? 0.97 : 1));
-        if (i && k) {
-          const c = i * (m + 1) + k;
-          index.push(c, c - 1, c - m - 2, c, c - m - 2, c - m - 1);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-      g.setIndex(index);
-      g.computeVertexNormals();
-      return g;
-    };
-    const fang = new THREE.ConeGeometry(0.035, 1, 6).translate(0, 0.42, 0);
-    const bone = glow('#b9b094', 0.55);
-    this.jaws = ([1, -1] as const).map((up) => {
-      const half = new THREE.Group();
-      half.position.x = -2.2;
-      const teeth = new THREE.InstancedMesh(fang, bone, 30);
-      for (let i = 0; i < 30; i++) {
-        const side = i % 2 ? 1 : -1;
-        const u = 0.3 + (Math.floor(i / 2) / 14) * 0.68;
-        // Needles, no two alike, that do not fit inside its own mouth.
-        const long = 0.22 + (((i * 7 + (up > 0 ? 0 : 3)) % 5) / 5) * 0.42 * (0.5 + u * 0.5);
-        teeth.setMatrixAt(i, new THREE.Matrix4().compose(
-          new THREE.Vector3(u * 2.45, 0, side * wide(u) * 0.98),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(side * -0.12 * up + (up > 0 ? Math.PI : 0), 0, up * -0.2 + (i % 3) * 0.08)),
-          new THREE.Vector3(1, long, 1),
-        ));
-      }
-      half.add(new THREE.Mesh(jaw(up, false), flesh), new THREE.Mesh(jaw(up, true), throat), teeth);
-      if (up > 0) for (const s of [-1, 1]) for (const [x, y, z, r] of [[1.12, 0.52, 0.9, 0.105], [0.78, 0.42, 1.02, 0.06]] as const) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), glow('#efe6a0', 2.2));
-        eye.position.set(x, y, z * s);
-        half.add(eye);
-      }
-      return half;
-    });
-    // The back of its throat.
-    const gullet = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14).scale(0.35, 0.86, 1.02), throat);
-    gullet.position.x = -2.1;
-    this.group.add(hull, gullet, ...this.jaws);
-    this.group.traverse((o) => { o.frustumCulled = false; });
+    m.emissiveNode = glow;
+    // Darker than any water, it shows further off than rock does.
+    // The front of the trunk is only ever seen down the throat, where no light gets.
+    const lit = kind === 'trunk' ? output.rgb.mul(mix(vec3(1), vec3(0.16, 0.03, 0.03), smoothstep(-2.45, -2, at.x))) : output.rgb;
+    m.outputNode = vec4(mix(openSea(way), lit, through(far, 0.72)), float(1));
+    return m;
   }
-  /** Upper, then lower, each turning about the back of the head. */
-  private readonly jaws: THREE.Group[];
 
   update(h: Hunter, dt: number, time: number): void {
     this.group.visible = h.mood !== 'away';
     this.group.position.set(h.x, h.y, h.z);
-    // It looks where it is going, up and down as well.
+    // It turns where it is going, up and down as well.
     const level = Math.hypot(h.vx, h.vz);
     this.group.rotation.set(0, -h.heading, THREE.MathUtils.clamp(Math.atan2(h.vy, Math.max(level, 1)), -0.7, 0.7), 'YZX');
     if (this.last && time > this.last.time) {
       const rate = THREE.MathUtils.clamp((h.heading - this.last.heading) / (time - this.last.time), -1, 1);
       this.bend.value = ease(this.bend.value, rate, 2, dt);
     }
-    this.last = { heading: h.heading, time };
-    this.gape = ease(this.gape, h.act === 'lunge' ? 1 : h.act === 'poise' ? 0.4 : 0.06 + Math.sin(time * 0.7) * 0.04, h.act === 'lunge' ? 6 : 2, dt);
-    this.jaws[0]!.rotation.z = this.gape * 0.5;
-    this.jaws[1]!.rotation.z = -this.gape * 0.75;
+    if (this.last && this.last.call !== h.call.id) this.start = 1;
+    this.last = { heading: h.heading, time, call: h.call.id };
+    this.start *= Math.exp(-0.9 * dt);
+    const want = bearing(h, time);
+    const { held } = this;
+    const quick = h.act === 'lunge' ? 6 : 2;
+    held.gape = ease(held.gape, Math.max(want.gape, this.start * 0.45), quick, dt);
+    held.flare = ease(held.flare, Math.max(want.flare, this.start), quick, dt);
+    held.reach = ease(held.reach, want.reach, quick * 0.7, dt);
+    this.jaws[0]!.rotation.z = held.gape * 0.42;
+    this.jaws[1]!.rotation.z = -0.03 - held.gape * 0.78;
+    const drift = sideways(-SHOULDER[0] / LONG, this.bend.value, time);
+    for (const [i, { side, frill, arm }] of this.sides.entries()) {
+      const s = i ? -1 : 1;
+      // Spread, they shiver.
+      frill.rotation.y = 0.4 - held.flare * 1.25 + Math.sin(time * 9 + i) * 0.025 * held.flare;
+      frill.rotation.z = Math.sin(time * 0.9 + i * 0.6) * 0.05;
+      side.position.z = drift;
+      arm.rotation.set(0.12 * Math.sin(time * 0.8 + i * 1.9), -0.18 - held.reach * 0.1 + s * this.bend.value * 0.3, held.reach + Math.sin(time * 1.1 + i * 2.2) * 0.13, 'YZX');
+    }
   }
 }
