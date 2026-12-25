@@ -14,6 +14,7 @@ from grot import bake, cabin_kit as more, props_kit as kit
 from grot.glb import write_glb
 from grot.hull import aged
 from grot.outdoor import board, sweep, timber
+from grot.sunken import Sunken, cask, facing
 from grot.shape import BRASS, CLAY, CLOTH, IRON, ROPE, WOOD, join, lathe, noise, rgb, rope, sheet, smooth_path, tube
 
 PI = math.pi
@@ -25,11 +26,8 @@ P = lambda q: np.array([q['x'], q['y'], q['z']]) - MID
 SAND = np.array(W['sand'])
 OLD = ['#6b5f4d', '#57604f', '#75664f', '#4a5a52', '#665146']
 FRAME = ['#54493e', '#5e5143', '#4a453d']
-parts = []
-
-
-def put(*s):
-    parts.extend(s)
+her = Sunken(rng)
+put, splinters, weed, grow, box_ = her.put, her.splinters, her.weed, her.grow, her.box
 
 
 def floor(x, z):
@@ -48,70 +46,6 @@ def on(u, v, w):
     """A place on her, as onWreck in shallows.ts: towards her bow, up from her keel, and to starboard."""
     y, a = v * math.cos(_r) - w * math.sin(_r), v * math.sin(_r) + w * math.cos(_r)
     return np.array([u * math.cos(_h) - a * math.sin(_h), FOOT + y, u * math.sin(_h) + a * math.cos(_h)])
-
-
-def facing(s, at, n, up=(0, 1, 0)):
-    """Stand a thing made facing +Z at a place, facing `n`."""
-    n = np.asarray(n, float) / np.linalg.norm(n)
-    side = np.cross(up, n)
-    if np.linalg.norm(side) < 1e-3:
-        side = np.array([1.0, 0, 0])
-    side /= np.linalg.norm(side)
-    frame = np.stack([side, np.cross(n, side), n])
-    return s.warp(lambda q: q @ frame + at)
-
-
-def splinters(at, along, thick, count=5):
-    """What is left where a timber has snapped."""
-    along = along / np.linalg.norm(along)
-    a = np.cross(along, (0.3, 1, 0.2))
-    a /= np.linalg.norm(a)
-    b = np.cross(along, a)
-    for _ in range(count):
-        off = a * rng.uniform(-1, 1) * thick * 0.36 + b * rng.uniform(-1, 1) * thick * 0.36
-        long = rng.uniform(0.12, 0.42)
-        lean = a * rng.uniform(-0.12, 0.12) + b * rng.uniform(-0.12, 0.12)
-        put(tube([at + off - along * 0.08, at + off + along * long * 0.6 + lean * 0.4, at + off + (along + lean) * long], [thick * 0.17, thick * 0.11, 0.004], 5, 0.6).paint('#8d7a5c', WOOD, 0.2, rng))
-
-
-def weed(at, long, out=(0, 0, 0), wide=0.03):
-    """A ribbon hanging from something, stirred by the swell."""
-    t = np.linspace(0, 1, 7)
-    a = rng.uniform(0, 2 * PI)
-    way = np.array([math.cos(a), 0, math.sin(a)])
-    line = np.asarray(at) + np.outer(t, np.array([0.2, -1, 0.12]) * long + np.asarray(out) * long) + np.outer(np.sin(t * 5 + a) * 0.07 * long, way)
-    side = np.cross(way, (0, 1, 0)) * wide * 0.5
-    k = np.sin(np.clip(t * 1.1, 0, 1) * PI) ** 0.5 + 0.12
-    grid = np.stack([line - np.outer(k, side), line + np.outer(k, side)], 1)
-    uv = np.stack([np.column_stack([t * long, np.full(7, s)]) for s in (0, wide)], 1)
-    colour = ['#4d6b34', '#6a7a36', '#3a5a40', '#7a6a34'][int(rng.integers(4))]
-    put(sheet(grid, uv, 0.3).paint(colour, CLOTH, 0.2, rng), sheet(grid, uv, 0.3, flip=True).paint(colour, CLOTH, 0.2, rng))
-
-
-def grow(at, n, size=1.0):
-    """Whatever has settled on a timber here."""
-    luck = rng.random()
-    if luck < 0.5:
-        put(facing(more.barnacles(rng, 0.45, 0.36, 4).scale(rng.uniform(1.8, 2.8) * size), at, n))
-    elif luck < 0.68:  # An anemone.
-        r, colour = rng.uniform(0.05, 0.09) * size, ['#c8605a', '#d98a4a', '#a85a92'][int(rng.integers(3))]
-        bits = [lathe([(r, 0), (r * 0.8, r * 0.9), (1e-4, r)], 9).turn('x', PI / 2).paint(colour, CLAY, 0.1, rng)]
-        for i in range(11):
-            a = i * 2.4
-            k = r * (0.35 + 0.5 * (i / 11))
-            tip = np.array([math.cos(a) * k * 2.3, math.sin(a) * k * 2.3, r * rng.uniform(1.7, 2.4)])
-            bits.append(tube([(math.cos(a) * k, math.sin(a) * k, r * 0.9), tip * (0.8, 0.8, 0.85), tip], [r * 0.16, r * 0.13, r * 0.07], 4).paint('#ecc39a', CLAY))
-        put(facing(join(bits), at, n))
-    elif luck < 0.84:  # A starfish.
-        r = rng.uniform(0.09, 0.16) * size
-        arms = [tube([(0, 0, 0.012), (math.cos(a) * r * 0.55, math.sin(a) * r * 0.55, 0.016), (math.cos(a + 0.12) * r, math.sin(a + 0.12) * r, 0.006)], [r * 0.24, r * 0.17, r * 0.05], 6, 0.4) for a in np.arange(5) * 2 * PI / 5 + rng.uniform(0, 1)]
-        put(facing(join(arms).paint(['#d2683a', '#c9a04a', '#b04a52'][int(rng.integers(3))], CLAY), at, n))
-    else:  # Sponge, in pipes.
-        bits = []
-        for i in range(4):
-            r, long = rng.uniform(0.03, 0.055) * size, rng.uniform(0.14, 0.34) * size
-            bits.append(lathe([(r * 0.7, 0), (r, long * 0.6), (r * 1.1, long), (r * 0.75, long * 1.01), (r * 0.6, long * 0.7), (1e-4, long * 0.6)], 8).turn('x', PI / 2 + rng.uniform(-0.3, 0.3)).move(rng.uniform(-0.08, 0.08), rng.uniform(-0.08, 0.08), 0))
-        put(facing(join(bits).paint(['#b8794a', '#8a5a80', '#c2a24e'][int(rng.integers(3))], CLAY, 0.1, rng), at, n))
 
 
 # --- her bones -------------------------------------------------------------------------------------
@@ -253,23 +187,6 @@ for t, (u, v, w) in ((0.12, (3.4, 3.9, -3.2)), (0.3, (-1.4, 3.3, -3.3)), (0.5, (
 LOOT = np.array(W['loot'])
 
 
-def cask(r, h):
-    """A barrel from a tenth of what those aboard are made of."""
-    ys = np.linspace(0, h, 9)
-    side = r * (0.8 + 0.2 * np.sin(ys / h * PI))
-    body = lathe([*zip(side, ys), (side[-1] - 0.03, h), (side[-1] - 0.035, h - 0.04), (1e-4, h - 0.04)], 16).paint('#7a5f42', WOOD).shade(lambda p: 0.8 + 0.4 * (np.floor(np.arctan2(p[:, 0], p[:, 2]) * 8 / PI) % 2))
-    body.uv = body.uv[..., ::-1]
-    hoops = [lathe([(np.interp(y, ys, side) + d, y + e) for d, e in ((0, -0.03), (0.01, -0.025), (0.01, 0.025), (0, 0.03))], 16, wear=[0, 0.7, 0.7, 0]).paint('#4a3a36', IRON) for y in (0.1 * h, 0.32 * h, 0.68 * h, 0.9 * h)]
-    return join(body, hoops)
-
-
-def box_(w, h, d):
-    bits = [board(w, 0.04, h / 3 - 0.01, rng, step=0.3, chips=0.8).turn('x', PI / 2).turn('y', t).move(math.sin(t) * d / 2, (i + 0.5) * h / 3, math.cos(t) * d / 2).paint('#75604a', WOOD, 0.2, rng) for i in range(3) for t in (0, PI)]
-    bits += [board(d, 0.04, h / 3 - 0.01, rng, step=0.3, chips=0.8).turn('x', PI / 2).turn('y', PI / 2).move(s_ * w / 2, (i + 0.5) * h / 3, 0).paint('#6b5842', WOOD, 0.2, rng) for i in range(3) for s_ in (-1, 1)]
-    bits += [timber(rng, (a * w / 2, 0, c * d / 2), (a * w / 2, h + 0.02, c * d / 2), 0.08, 0.08, '#5c4b39') for a in (-1, 1) for c in (-1, 1)]
-    return join(bits)
-
-
 def lie(s, x, z, sunk, tilt=0.0, turn=0.0):
     put(s.turn('x', tilt).turn('y', turn).move(x, floor(x, z) - sunk, z))
 
@@ -322,7 +239,7 @@ lie(join(hook, tube([(0, 1.65, -0.8), (0, 1.65, 0.8)], 0.07, 8, 0.3).paint('#5c4
 top = np.array([x, floor(x, z), z])
 put(more.chain(top + (0.4, 0.05, 1.5), np.array([*(q := on(10.6, 2.2, 0.4))]), 0.075, '#4f3b34'))
 
-wreck = join(parts)
+wreck = join(her.parts)
 # The sand is there while shade is worked out, and then is not.
 G = np.stack(np.meshgrid(np.arange(49) - 24.0, np.arange(49) - 24.0, indexing='ij'), -1)
 sand = sheet(np.stack([G[..., 0], SAND, G[..., 1]], -1), G, flip=True)

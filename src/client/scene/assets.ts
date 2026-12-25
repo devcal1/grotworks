@@ -20,6 +20,9 @@ export interface Assets {
   marks: Map<string, THREE.BufferGeometry>;
   wreckage: Map<string, THREE.BufferGeometry>;
   gnomes: Map<string, THREE.BufferGeometry>;
+  /** Where the sub goes: the ship on the shelf, and one of each thing that grows or creeps on the sea floor. See art/hulk.py and art/growth.py. */
+  hulk: Map<string, THREE.BufferGeometry>;
+  growth: Map<string, THREE.BufferGeometry>;
   /** What stands about in the sailing wing, and its bulbs. See art/wing.py. */
   wing: Map<string, THREE.BufferGeometry>;
   /** One goblin for each face: its skeleton, to be cloned, and its parts by name. See body.ts and art/goblin.py. */
@@ -110,10 +113,10 @@ export async function loadAssets(): Promise<Assets> {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   };
-  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, heads, suit, moves, grain, dabs] = await Promise.all([
+  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, growth, goblins, heads, suit, moves, grain, dabs] = await Promise.all([
     Promise.all([...SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const), ...SHIP.rooms.filter((r) => r.name !== 'deck').map(async ({ name }) => [name, await cabin(name, true)] as const)]),
     geometries('ship-ours'), geometries('ship-theirs'), geometries('tackle'), geometries('props'), geometries('rigging'),
-    geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'),
+    geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'), geometries('hulk'), geometries('growth'),
     Promise.all(FACES.map(async (_, i) => {
       const { scene: root } = await model(`goblin-${i}`);
       return { root, parts: partsOf(root) };
@@ -123,7 +126,7 @@ export async function loadAssets(): Promise<Assets> {
     picture('brush-grain', brush), picture('brush-dabs', brush),
   ]);
   return {
-    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, goblins, heads, suit, grain, dabs,
+    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, growth, goblins, heads, suit, grain, dabs,
     moves: new Map(moves.animations.map((clip) => [clip.name, clip])),
   };
 }

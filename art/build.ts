@@ -10,8 +10,10 @@ import { HULL } from '../src/sim/hull.ts';
 import { WING } from '../src/sim/dock.ts';
 import { HELM, SUB } from '../src/sim/level.ts';
 import { LOOT } from '../src/sim/salvage.ts';
+import { BELL, groundAt as deepAt } from '../src/sim/seafloor.ts';
 import { BOARDS, BONES, groundAt, WRECK } from '../src/sim/shallows.ts';
 import { BLOCK, BULWARK, DECKS, ENDS, FLOAT, HAWSE, KEEL, LADDER, NEST, PINS, PORT, RAIL, SHIP, WIDEST, YARD } from '../src/sim/ship.ts';
+import * as deep from '../src/sim/wreck.ts';
 
 const BLENDER = process.env.BLENDER ?? join(homedir(), '.local/opt/blender-5.2.6/blender');
 /** What can be built, and how. The two brushes are separate so they can be painted at once. */
@@ -32,6 +34,9 @@ const SCRIPTS: Record<string, string[]> = {
   // Along the course: the wreck, then the buoys and the light. And what furnishes the dock's sailing wing.
   wreckage: ['wreckage.py'],
   marks: ['marks.py'],
+  // Where the sub goes: the ship on the shelf, and what grows and creeps down there.
+  hulk: ['hulk.py'],
+  growth: ['growth.py'],
   wing: ['wing.py'],
   // One script, once for each kind of goblin, then for all their hair and hats, and the diving suit.
   ...Object.fromEntries(['0', '1', '2', '3', 'heads', 'suit'].map((n) => [`goblin-${n}`, ['goblin.py', '--', n]])),
@@ -55,7 +60,10 @@ const level = join(tmpdir(), `grotworks-level-${process.pid}.json`);
 writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB, ship: SHIP, shipSizes: { decks: DECKS, keel: KEEL, rail: RAIL, nest: NEST, bulwark: BULWARK, float: FLOAT, ends: ENDS, widest: WIDEST, port: PORT, pins: PINS, yard: YARD, ladder: LADDER, block: BLOCK, hawse: HAWSE },
   wing: WING,
   // The sand round the wreck, as heights a metre apart, `reach` metres each way from her middle.
-  wreck: { ...WRECK, bones: BONES, boards: BOARDS, sand: Array.from({ length: 49 }, (_, i) => Array.from({ length: 49 }, (_, k) => groundAt(WRECK.x + i - 24, WRECK.z + k - 24))), loot: LOOT.race.map(({ x, z }) => [x - WRECK.x, z - WRECK.z]) } }));
+  wreck: { ...WRECK, bones: BONES, boards: BOARDS, sand: Array.from({ length: 49 }, (_, i) => Array.from({ length: 49 }, (_, k) => groundAt(WRECK.x + i - 24, WRECK.z + k - 24))), loot: LOOT.race.map(({ x, z }) => [x - WRECK.x, z - WRECK.z]) },
+  // The sub's wreck, and the sea floor round it and down the trench, as heights a metre apart from `corner`.
+  hulk: { mid: deep.WRECK, ship: deep.SHIP, halves: deep.HALVES, decks: deep.DECKS, spars: deep.SPARS, bell: BELL, corner: [560, 80],
+    sand: Array.from({ length: 81 }, (_, i) => Array.from({ length: 101 }, (_, k) => deepAt(560 + i, 80 + k))), loot: LOOT.dive.map(({ x, z }) => [x, z]) } }));
 
 const build = (name: string) => new Promise<boolean>((done) => {
   const started = performance.now();

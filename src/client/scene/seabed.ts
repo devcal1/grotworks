@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, color, float, Fn, length, mix, modelWorldMatrix, normalLocal, normalView, positionGeometry, positionLocal, sin, smoothstep, texture, transformNormalToView, vec2, vec3, vec4, varying } from 'three/tsl';
+import { attribute, cameraProjectionMatrix, cameraViewMatrix, color, exp, float, Fn, fwidth, length, mix, modelWorldMatrix, normalLocal, positionGeometry, positionLocal, sin, smoothstep, texture, transformNormalToView, vec2, vec3, vec4, varying } from 'three/tsl';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clearance, GRID, groundAt, heights, nearest, VOICES } from '../../sim/seafloor.ts';
 import * as shelf from '../../sim/shallows.ts';
 import { wreckGap } from '../../sim/wreck.ts';
+import { growthMaterial, LOOKS, watcher } from './growth.ts';
 import { noiseTexture } from './noise.ts';
 import { caustics, daylight, openSea, seaTime, through } from './sea.ts';
 
@@ -41,30 +43,45 @@ const SHELF: Land = {
   low: (x, z) => Math.hypot(x - shelf.WRECK.x, z - shelf.WRECK.z) < shelf.WRECK.reach + 4,
 };
 
+/** Most of each kind that are drawn at once. Kinds from art/growth.py go by their names there. */
+const MOST = {
+  rocks: 700, pebbles: 900, weeds: 2200, forest: 260,
+  sponge: 260, lamps: 420, fan: 260, antler: 200, anemone: 160, whip: 140, feather: 160, worms: 140, eel: 260, urchin: 160, star: 120, crab: 120, louse: 60, clam: 120,
+};
+type Kind = keyof typeof MOST;
+
 /** The sea floor and what grows, scuttles and smokes on it, in the world's coordinates: the sub's, or the shelf that the race's wreck lies on. */
 export class Seabed {
   readonly group = new THREE.Group();
-  private readonly beds: Bed[];
+  private readonly beds = Object.fromEntries(Object.entries(MOST).map(([kind, most]) => [kind, new Bed(most)])) as Record<Kind, Bed>;
   private readonly last = new THREE.Vector3(1e9, 0, 0);
 
   constructor(where: 'trench' | 'shelf' = 'trench') {
     const land = where === 'trench' ? TRENCH : SHELF;
     const ground = new THREE.Mesh(landGeometry(land), stoneMaterial(false));
-    this.beds = [
-      new Bed(boulder(), stoneMaterial(true), 700), new Bed(weed(), weedMaterial(), 2200),
-      new Bed(pipes(), pipeMaterial(), 600), new Bed(bulbs(), bulbMaterial(), 700),
-      new Bed(kelp(), kelpMaterial(), 260), new Bed(fan(), fanMaterial(), 420), new Bed(clam(), clamMaterial(), 160), new Bed(crab(), crabMaterial(), 220),
-    ];
     sow(this.beds, land);
-    this.group.add(ground, ...this.beds.map((b) => b.mesh));
+    this.group.add(ground);
     if (where === 'trench') this.group.add(skeletons(), chimneys(), smoke());
+  }
+
+  /** Give everything sown its shape, once the models are here. */
+  dress(growth: Map<string, THREE.BufferGeometry>): void {
+    const { rocks, pebbles, weeds, forest } = this.beds;
+    const loose = stoneMaterial(true);
+    rocks.dress(boulder(5, 7), loose);
+    pebbles.dress(boulder(2, 3), loose);
+    weeds.dress(weed(), weedMaterial());
+    forest.dress(kelp(), kelpMaterial());
+    for (const [name, look] of Object.entries(LOOKS)) this.beds[name as Kind].dress(growth.get(name)!.clone(), growthMaterial(look));
+    this.group.add(...Object.values(this.beds).map((b) => b.mesh!));
   }
 
   /** `eye` is in the world. */
   update(eye: THREE.Vector3): void {
+    watcher.value.copy(eye);
     if (eye.distanceTo(this.last) < MOVED) return;
     this.last.copy(eye);
-    for (const bed of this.beds) bed.gather(eye);
+    for (const bed of Object.values(this.beds)) bed.gather(eye);
   }
 }
 
@@ -89,36 +106,57 @@ function landGeometry(land: Land): THREE.BufferGeometry {
   return g;
 }
 
-/** Slabs of rock in loose strokes, silt where it is flat, weed and light near the surface. */
+/** Slabs of rock in loose strokes, silt where it is flat, weed and light near the surface; and, down the trench, something in the seams. */
 function stoneMaterial(loose: boolean): THREE.Material {
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 });
   const noise = noiseTexture();
   // Boulders carry their own place in the world in with them.
   const p = varying(positionLocal).toVar();
   const n = varying(normalLocal).normalize().toVar();
-  const along = p.x.add(p.z).mul(0.7);
-  const strokes = texture(noise, vec2(along.mul(0.05), p.y.mul(0.085))).a.toVar();
-  const lumps = texture(noise, vec2(along.mul(0.1), p.y.mul(0.13).add(p.x.mul(0.05)))).toVar();
-  const fine = texture(noise, vec2(along.mul(0.36), p.y.mul(0.42).add(p.z.mul(0.2)))).toVar();
+  // Painted from three sides, so that no cliff smears whichever way it faces. Strokes lie level, as rock does.
+  const sides = n.abs().pow(vec3(5)).toVar();
+  const share = sides.div(sides.x.add(sides.y).add(sides.z)).toVar();
+  const laid = (wide: number, tall: number, shift = 0) => texture(noise, vec2(p.z.mul(wide).add(shift), p.y.mul(tall))).mul(share.x)
+    .add(texture(noise, p.xz.mul(wide)).mul(share.y)).add(texture(noise, vec2(p.x.mul(wide).add(shift), p.y.mul(tall))).mul(share.z)).toVar();
+  const strokes = laid(0.045, 0.1);
+  const lumps = laid(0.13, 0.17, 0.3);
+  const fine = laid(0.47, 0.6, 0.7);
   // Grit and pebbles, which only show close to.
-  const grit = texture(noise, p.xz.mul(0.9).add(p.y.mul(0.7))).toVar();
-  const silty = smoothstep(0.62, 0.9, n.y.add(lumps.r.sub(0.5).mul(0.3))).mul(loose ? 0.45 : 1).toVar();
-  const tone = smoothstep(0.32, 0.68, strokes.mul(0.5).add(lumps.b.mul(0.32)).add(fine.a.mul(0.2)));
-  const crack = smoothstep(0.7, 0.96, lumps.g).mul(0.65).max(smoothstep(0.78, 0.97, fine.g).mul(0.4));
-  const cold = mix(color('#26333f'), color('#7d8f8c'), tone);
-  const warm = mix(color('#3a2f38'), color('#94796a'), tone);
-  const stone: Vec = mix(cold, warm, smoothstep(0.4, 0.62, texture(noise, p.xz.mul(0.011)).r)).mul(crack.oneMinus());
-  // Ripples in the silt, all lying the same way.
+  const grit = texture(noise, p.xz.mul(1.1).add(p.y.mul(0.9))).toVar();
+  const silty = smoothstep(0.6, 0.86, n.y.add(lumps.r.sub(0.5).mul(0.3))).mul(loose ? 0.4 : 1).toVar();
+  // Down past the shelf the rock is another sort, black and wet, and older.
+  const abyss = smoothstep(-162, -174, p.y).toVar();
+  const tone = smoothstep(0.3, 0.7, strokes.a.mul(0.45).add(lumps.b.mul(0.3)).add(fine.a.mul(0.32))).toVar();
+  // Beds of harder and softer rock, one over another, dipping a little.
+  const layer = sin(p.y.mul(2.1).add(p.x.mul(0.13)).add(p.z.mul(0.09)).add(strokes.r.mul(7))).mul(0.5).add(0.5);
+  const crack = smoothstep(0.93, 1, lumps.g).mul(smoothstep(0.45, 0.65, fine.r)).mul(0.6).max(smoothstep(0.88, 1, layer).mul(0.4).mul(share.y.oneMinus()));
+  const cold = mix(color('#2c3a45'), color('#8a9a94'), tone);
+  const warm = mix(color('#43343c'), color('#a08472'), tone);
+  const black = mix(color('#17151f'), color('#57536a'), tone);
+  const stone: Vec = mix(mix(cold, warm, smoothstep(0.4, 0.62, texture(noise, p.xz.mul(0.011)).r)), black, abyss.mul(0.85)).mul(crack.oneMinus()).mul(layer.mul(0.22).add(0.86));
+  // Ripples in the silt, all lying the same way, with shells and stones among them.
   const ripple = sin(p.x.mul(5.2).add(p.z.mul(2.1)).add(lumps.r.mul(9))).mul(0.5).add(0.5);
-  const silt = mix(color('#6d6a62'), color('#a39a80'), texture(noise, p.xz.mul(0.09)).b.mul(0.5).add(ripple.mul(0.22)).add(grit.a.sub(0.5).mul(0.5)).clamp(0, 1)).mul(grit.b.mul(0.35).add(0.82));
+  const shells = smoothstep(0.2, 0.08, texture(noise, p.xz.mul(0.72)).g).mul(smoothstep(0.5, 0.7, lumps.b));
+  const silt = mix(mix(color('#6d6a62'), color('#a99f84'), texture(noise, p.xz.mul(0.09)).b.mul(0.5).add(ripple.mul(0.24)).add(grit.a.sub(0.5).mul(0.4)).clamp(0, 1)), color('#4b4757'), abyss.mul(0.6)).mul(grit.b.mul(0.35).add(0.82)).add(color('#8d8778').mul(shells.mul(0.5)));
   const moss = mix(color('#2f5a3c'), color('#6b3d63'), smoothstep(-62, -100, p.y)).mul(fine.b.mul(0.8).add(0.5));
   const growth = smoothstep(0.5, 0.64, texture(noise, p.xz.mul(0.045).add(p.y.mul(0.03))).r).mul(smoothstep(0.15, 0.55, n.y)).mul(silty.mul(0.6).oneMinus()).mul(smoothstep(-165, -115, p.y).mul(0.75));
   material.colorNode = mix(mix(stone, silt, silty), moss, growth).mul(0.85);
-  // Rough strokes catch the light at every angle, which hides how coarse the rock really is.
-  const rough = vec3(fine.r.sub(0.5), fine.b.sub(0.5).mul(0.6), texture(noise, vec2(p.z.mul(0.31).add(p.y.mul(0.17)), along.mul(0.27))).r.sub(0.5)).add(vec3(grit.r.sub(0.5), 0, grit.b.sub(0.5)).mul(0.9));
-  const broad = vec3(lumps.r.sub(0.5), 0, lumps.b.sub(0.5));
-  material.normalNode = transformNormalToView(n.add(rough.mul(mix(float(1.15), float(0.4), silty))).add(broad.mul(silty.oneMinus().mul(1.1))).normalize());
-  material.emissiveNode = color('#9fe8d0').mul(caustics(p)).mul(n.y.max(0)).mul(daylight.mul(daylight)).mul(0.42);
+  material.roughnessNode = mix(0.95, 0.5, abyss.mul(silty.oneMinus()));
+  // Rough strokes catch the light at every angle, which hides how coarse the rock really is. Never so rough that a lantern beside it leaves it black.
+  const rough = vec3(fine.r.sub(0.5), fine.b.sub(0.5).mul(0.6), fine.a.sub(0.5)).mul(0.75).add(vec3(grit.r.sub(0.5), 0, grit.b.sub(0.5)).mul(0.45));
+  const broad = vec3(lumps.r.sub(0.5), strokes.a.sub(0.5).mul(0.5), lumps.b.sub(0.5));
+  material.normalNode = transformNormalToView(n.add(rough.mul(mix(float(0.9), float(0.5), silty))).add(broad.mul(silty.oneMinus().mul(0.6))).normalize());
+  // Threads of light in the black rock. They beat, twice and then a rest, from the bottom up, and the lowest are the wrong colour.
+  const wander = laid(0.027, 0.04, 0.11);
+  // Where two slow noises agree. Divided by how fast they change, or they would pool where both are flat.
+  const apart = wander.r.sub(wander.b.mul(0.5).add(0.25)).toVar();
+  const wide = fwidth(apart).div(fwidth(p).length().max(1e-4)).max(0.02);
+  const thread = smoothstep(0.07, 0.008, apart.abs().div(wide)).mul(smoothstep(0.35, 0.6, lumps.b)).mul(fine.b.mul(0.9).add(0.35));
+  const pulse = seaTime.mul(0.34).sub(p.y.mul(0.035)).fract();
+  const beat = exp(pulse.sub(0.12).mul(16).pow(2).negate()).add(exp(pulse.sub(0.31).mul(15).pow(2).negate()).mul(0.6));
+  const ember = mix(color('#1fb6c8'), mix(color('#7a4dff'), color('#ff2f3f'), smoothstep(-190, -205, p.y)), smoothstep(-170, -186, p.y));
+  material.emissiveNode = color('#9fe8d0').mul(caustics(p)).mul(n.y.max(0)).mul(daylight.mul(daylight)).mul(0.42)
+    .add(ember.mul(thread).mul(silty.mul(0.8).oneMinus()).mul(abyss).mul(beat.mul(1.1).add(0.12)));
   return material;
 }
 
@@ -126,19 +164,23 @@ interface Seed { x: number; y: number; z: number; turn: THREE.Quaternion; size: 
 
 /** Many of one thing, of which only those near the eye are drawn. */
 class Bed {
-  readonly mesh: THREE.InstancedMesh;
+  mesh: THREE.InstancedMesh | null = null;
   private readonly squares = new Map<string, Seed[]>();
   private readonly most: number;
   private readonly luck: THREE.InstancedBufferAttribute;
-  private shown = 0;
+  private readonly spot: THREE.InstancedBufferAttribute;
 
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, most: number) {
+  constructor(most: number) {
     this.most = most;
-    this.luck = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
+    [this.luck, this.spot] = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3)) as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute];
+  }
+
+  dress(geometry: THREE.BufferGeometry, material: THREE.Material): void {
     geometry.setAttribute('luck', this.luck);
-    this.mesh = new THREE.InstancedMesh(geometry, material, most);
+    geometry.setAttribute('spot', this.spot);
+    this.mesh = new THREE.InstancedMesh(geometry, material, this.most);
     this.mesh.frustumCulled = false;
-    for (let i = 0; i < most; i++) this.mesh.setMatrixAt(i, GONE);
+    for (let i = 0; i < this.most; i++) this.mesh.setMatrixAt(i, GONE);
   }
 
   plant(seed: Seed): void {
@@ -158,20 +200,23 @@ class Bed {
     if (near.length > this.most) near.sort((a, b) => a.far - b.far).length = this.most;
     const size = new THREE.Vector3();
     const at = new THREE.Vector3();
+    const mesh = this.mesh!;
     for (const [i, { s }] of near.entries()) {
-      this.mesh.setMatrixAt(i, lay.compose(at.set(s.x, s.y, s.z), s.turn, size.setScalar(s.size)));
+      mesh.setMatrixAt(i, lay.compose(at.set(s.x, s.y, s.z), s.turn, size.setScalar(s.size)));
       this.luck.setXYZ(i, s.luck, s.y, s.size);
+      this.spot.setXYZ(i, s.x, s.y, s.z);
     }
-    for (let i = near.length; i < this.shown; i++) this.mesh.setMatrixAt(i, GONE);
-    this.shown = near.length;
-    this.mesh.instanceMatrix.needsUpdate = this.luck.needsUpdate = true;
+    // One is always drawn, if only at no size, so that the graphics card has met them all before they are wanted.
+    if (!near.length) mesh.setMatrixAt(0, GONE);
+    mesh.count = Math.max(1, near.length);
+    mesh.instanceMatrix.needsUpdate = this.luck.needsUpdate = this.spot.needsUpdate = true;
   }
 }
 const lay = new THREE.Matrix4();
 const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Decide, once, where everything grows. The same for everyone. */
-function sow([rocks, weeds, tubes, lights, forest, fans, clams, crabs]: Bed[], land: Land): void {
+function sow(beds: Record<Kind, Bed>, land: Land): void {
   let seed = 77;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const up = new THREE.Vector3(0, 1, 0);
@@ -190,53 +235,74 @@ function sow([rocks, weeds, tubes, lights, forest, fans, clams, crabs]: Bed[], l
       }
     };
     const stand = (n: THREE.Vector3, lean: number) => new THREE.Quaternion().setFromUnitVectors(up, up.clone().lerp(n, lean).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(up, random() * 7));
+    /** Plant one, leaning this much with the ground, of a size from the first to the second, most of them small. */
+    const plant = (kind: Kind, at: { x: number; y: number; z: number }, n: THREE.Vector3, lean: number, small: number, large: number, sunk = 0) =>
+      beds[kind].plant({ ...at, y: at.y - sunk, turn: stand(n, lean), size: small + random() ** 2.2 * (large - small), luck: random() });
+    const flat = (n: THREE.Vector3) => n.y > 0.86;
     // Round the wreck they are kept small, or they would bury what people come for.
-    const most = low ? 0.55 : 2.6;
-    drop(patch * patch * 0.5 + 0.25, (at, n) => rocks!.plant({ ...at, y: at.y - 0.12, turn: stand(n, 1), size: 0.25 + random() ** 4 * most, luck: random() }));
+    drop(patch * patch * 0.5 + 0.25, (at, n) => plant('rocks', at, n, 1, 0.25, low ? 0.75 : 2.6, 0.12));
+    drop(0.9, (at, n) => plant('pebbles', at, n, 1, 0.05, 0.24, 0.02));
     drop(patch > 0 ? 4.2 : 0.8, (at, n) => {
       if (n.y < 0.4 || at.y < -150) return;
       const tall = at.y > -80 && random() < 0.16 ? 2.2 + random() * 2 : 1;
-      weeds!.plant({ ...at, turn: stand(n, 0.4), size: (0.35 + random() * 0.55) * tall, luck: random() });
+      beds.weeds.plant({ ...at, turn: stand(n, 0.4), size: (0.35 + random() * 0.55) * tall, luck: random() });
     });
-    drop(patch < -0.5 ? 1.0 : 0.2, (at, n) => tubes!.plant({ ...at, turn: stand(n, 0.8), size: 0.45 + random() ** 2 * 1.3, luck: random() }));
-    drop(Math.sin(x * 0.19) * Math.sin(z * 0.17 + 2) > 0.3 ? 1.2 : 0.12, (at, n) => {
-      if (at.y < -58 || random() < 0.15) lights!.plant({ ...at, turn: stand(n, 0.9), size: 0.6 + random() ** 2 * 1.2, luck: random() });
+    drop(patch < -0.5 ? 0.7 : 0.14, (at, n) => plant('sponge', at, n, 0.8, 0.45, low ? 1 : 1.7));
+    drop(Math.sin(x * 0.19) * Math.sin(z * 0.17 + 2) > 0.3 ? 1 : 0.1, (at, n) => {
+      if (at.y < -58 || random() < 0.15) plant('lamps', at, n, 0.9, 0.5, low ? 1 : 1.8);
     });
     // Whole forests in the shallows, taller than the sub, with clearings between.
-    const vent = VOICES.some((v) => v.kind === 'vent' && Math.hypot(v.x - x, v.z - z) < 20);
-    const wood = vent ? -1 : Math.sin(x * 0.043 + 1) + Math.sin(z * 0.051 + Math.sin(x * 0.03) * 2);
+    const vent = Math.min(...VOICES.filter((v) => v.kind === 'vent').map((v) => Math.hypot(v.x - x, v.z - z)));
+    const wood = land === TRENCH && vent < 20 ? -1 : Math.sin(x * 0.043 + 1) + Math.sin(z * 0.051 + Math.sin(x * 0.03) * 2);
     drop(wood > 0.55 ? 0.42 : 0, (at, n) => {
       if (n.y < 0.5 || at.y < -88 || at.y > -6 || (low && land === SHELF)) return;
-      forest!.plant({ ...at, turn: stand(n, 0), size: Math.min(9 + random() * 13, land === SHELF ? -at.y - 2.5 : Infinity), luck: random() });
+      beds.forest.plant({ ...at, turn: stand(n, 0), size: Math.min(9 + random() * 13, land === SHELF ? -at.y - 2.5 : Infinity), luck: random() });
     });
-    // Fans crowd wherever the rock is steep, for the current.
-    drop(patch < 0.4 ? 0.55 : 0.12, (at, n) => {
-      if (n.y < 0.9 || random() < 0.35) fans!.plant({ ...at, turn: stand(n, 0.75), size: (0.6 + random() ** 2 * 2) * (low ? 0.5 : 1), luck: random() });
-    });
-    drop(0.07, (at, n) => {
-      if (n.y > 0.75) clams!.plant({ ...at, turn: stand(n, 0.9), size: 0.4 + random() ** 3 * 1.5, luck: random() });
-    });
+    // Fans and whips crowd wherever the rock is steep, for the current.
+    drop(patch < 0.4 ? 0.45 : 0.1, (at, n) => { if (n.y < 0.9 || random() < 0.35) plant('fan', at, n, 0.75, low ? 0.4 : 0.6, low ? 1.4 : 2.6); });
+    drop(0.5, (at, n) => { if (at.y < -84 && (n.y < 0.8 || random() < 0.12)) plant('whip', at, n, 0.95, 1.2, at.y < -160 ? 4.6 : 3); });
+    drop(patch > 0.3 ? 0.5 : 0.08, (at, n) => { if (at.y > -76 && n.y > 0.5) plant('antler', at, n, 0.6, 0.5, low ? 0.9 : 1.7); });
+    drop(patch < 0 ? 0.2 : 0.08, (at, n) => plant('anemone', at, n, 1, 0.3, 0.9));
+    drop(patch > -0.6 && patch < 0.4 ? 0.3 : 0.04, (at, n) => { if (at.y < -70 && flat(n)) plant('feather', at, n, 0.3, 0.45, 1.3); });
+    // Worms by the vents, where it is warm, and at the very bottom, where it should not be.
+    const warm = land === TRENCH && (vent < 13 || land.groundAt(x, z) < -186);
+    // They are not turned, because their plumes go back in by the world's directions.
+    drop(warm ? 0.55 : 0, (at, n) => { if (n.y > 0.6) beds.worms.plant({ ...at, turn: new THREE.Quaternion(), size: 0.7 + random() ** 2 * 1.4, luck: random() }); });
+    // Eels keep to towns of their own on open silt.
+    const town = Math.sin(x * 0.087 + 0.6) * Math.sin(z * 0.079 + 0.4) > 0.62;
+    drop(town && vent > 24 ? 2.6 : 0, (at, n) => { if (flat(n)) beds.eel.plant({ ...at, turn: new THREE.Quaternion().setFromAxisAngle(up, 2.6 + random() * 0.9), size: 0.45 + random() * 0.55, luck: random() }); });
+    drop(patch > 0.8 ? 0.35 : 0.05, (at, n) => { if (at.y > -110) plant('urchin', at, n, 1, 0.25, 0.7); });
+    drop(0.09, (at, n) => { if (n.y > 0.6) plant('star', at, n, 1, 0.35, 0.95); });
+    drop(0.07, (at, n) => { if (n.y > 0.75) plant('clam', at, n, 0.9, 0.4, 1.6, 0.05); });
     drop(0.16, (at, n) => {
-      if (n.y > 0.85) crabs!.plant({ ...at, turn: new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, random() < 0.5 ? Math.PI : 0)), size: 0.16 + random() ** 4 * 0.5, luck: random() });
+      if (n.y < 0.85) return;
+      const deep = at.y < -128;
+      beds[deep ? 'louse' : 'crab'].plant({ ...at, turn: new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, random() < 0.5 ? Math.PI : 0)), size: (deep ? 0.32 : 0.16) + random() ** 4 * 0.5, luck: random() });
     });
   }
 }
 
-function boulder(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 3);
+/** A stone broken off along a few flat faces and rolled about since. */
+function boulder(detail: number, seed: number): THREE.BufferGeometry {
+  const ico = new THREE.IcosahedronGeometry(1, detail);
+  ico.deleteAttribute('uv');
+  ico.deleteAttribute('normal');
+  const g = mergeVertices(ico, 1e-4);
+  let s = seed * 7919;
+  const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const cuts = Array.from({ length: 11 }, () => ({ n: new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), at: 0.62 + random() * 0.3 }));
   const p = g.getAttribute('position');
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const lump = 1 + Math.sin(v.x * 3.1 + 1) * 0.16 + Math.sin(v.y * 4.3 + v.z * 2) * 0.13 + Math.sin(v.z * 5.2 + v.x * 3) * 0.08;
-    v.multiplyScalar(lump);
-    // Knocked flat here and there.
-    v.x = Math.min(v.x, 0.82);
-    v.z = Math.max(v.z, -0.75);
-    p.setXYZ(i, v.x, v.y * 0.72, v.z);
+    v.fromBufferAttribute(p, i).multiplyScalar(1 + Math.sin(p.getX(i) * 3.1 + 1) * 0.1 + Math.sin(p.getY(i) * 4.3 + p.getZ(i) * 2) * 0.08);
+    for (const c of cuts) {
+      const over = v.dot(c.n) - c.at;
+      if (over > 0) v.addScaledVector(c.n, -over * 0.94);
+    }
+    v.multiplyScalar(1 + Math.sin(v.x * 13 + v.y * 7) * 0.012 + Math.sin(v.z * 17 - v.y * 11) * 0.012);
+    p.setXYZ(i, v.x, v.y * 0.76, v.z);
   }
   g.computeVertexNormals();
-  g.deleteAttribute('uv');
   return g;
 }
 
@@ -285,32 +351,6 @@ function weed(): THREE.BufferGeometry {
   }));
 }
 
-/** Leaning tubes with a lip that glows. */
-function pipes(): THREE.BufferGeometry {
-  return join(Array.from({ length: 7 }, (_, i) => {
-    const a = i * 2.1;
-    const [tall, wide] = [0.35 + ((i * 5) % 7) * 0.1, 0.055 + ((i * 3) % 4) * 0.017];
-    const line = [[wide * 0.7, 0], [wide * 0.8, tall * 0.5], [wide, tall * 0.92], [wide * 1.35, tall], [wide * 1.2, tall * 1.015], [wide * 0.75, tall * 0.94], [wide * 0.5, tall * 0.6]] as const;
-    const g = new THREE.LatheGeometry(line.map(([x, y]) => new THREE.Vector2(x, y)), 10);
-    const out = i ? 0.1 + (i % 3) * 0.05 : 0;
-    g.rotateX(0.12 + (i % 4) * 0.1).rotateY(a).translate(Math.sin(a) * out, -0.03, Math.cos(a) * out);
-    return { g, part: (v: THREE.Vector3) => v.y / tall, own: (i * 0.29) % 1 };
-  }));
-}
-
-/** Round lights on thin stalks. */
-function bulbs(): THREE.BufferGeometry {
-  return join(Array.from({ length: 9 }, (_, i) => {
-    const a = i * 2.4;
-    const [tall, out] = [0.16 + ((i * 5) % 9) * 0.075, 0.04 + Math.sqrt(i) * 0.11];
-    const [x, z] = [Math.sin(a) * out, Math.cos(a) * out];
-    const own = (i * 0.41) % 1;
-    const head = new THREE.SphereGeometry(0.036 + ((i * 7) % 5) * 0.016, 10, 8).translate(x * 1.3, tall, z * 1.3);
-    const stalk = new THREE.CylinderGeometry(0.006, 0.013, tall, 5, 1, true).translate(x * 1.15, tall / 2, z * 1.15);
-    return [{ g: stalk, part: (): number => 0, own }, { g: head, part: (): number => 1, own }];
-  }).flat());
-}
-
 /** One long stem to the light with leaves all the way up, a metre tall before it is stretched. */
 function kelp(): THREE.BufferGeometry {
   const pieces: Parameters<typeof join>[0] = [];
@@ -330,50 +370,6 @@ function kelp(): THREE.BufferGeometry {
       g.translate(0, 0.025, 0).rotateX(0.95 + ((i * 3) % 5) * 0.14).rotateY(i * 2.4 + s).translate(ox, up, oz);
       pieces.push({ g, part: (): number => 1, own: (i * 0.31) % 1 });
     }
-  }
-  return join(pieces);
-}
-
-/** A fan of fine branches, cut out of a curved sheet. */
-function fan(): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(1.5, 1.15, 12, 8).translate(0, 0.53, 0);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 2.4 + 0.5) * 0.13 * p.getY(i) + p.getX(i) ** 2 * 0.2);
-  g.computeVertexNormals();
-  return join([{ g, part: (v) => v.y, own: 0 }]);
-}
-
-/** Two rippled shells ajar, and something shining between them. */
-function clam(): THREE.BufferGeometry {
-  const shell = (up: 1 | -1) => {
-    const g = new THREE.SphereGeometry(0.6, 26, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-    const p = g.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const a = Math.atan2(p.getZ(i), p.getX(i));
-      const rim = Math.hypot(p.getX(i), p.getZ(i)) / 0.6;
-      p.setXYZ(i, p.getX(i) * (1 + Math.cos(a * 9) * 0.06 * rim), p.getY(i) * 0.5 + Math.cos(a * 9) * 0.05 * rim ** 3, p.getZ(i) * 0.8 * (1 + Math.cos(a * 9) * 0.06 * rim));
-    }
-    if (up < 0) g.rotateX(Math.PI);
-    g.translate(0, 0, 0.45).rotateX(up > 0 ? -0.62 : 0.08).translate(0, 0.27, -0.45);
-    g.computeVertexNormals();
-    return { g, part: (): number => 0, own: up > 0 ? 1 : 0 };
-  };
-  return join([shell(1), shell(-1), { g: new THREE.SphereGeometry(0.42, 16, 8).scale(1, 0.2, 0.75).translate(0, 0.33, 0.02), part: (): number => 0.5, own: 0 }, { g: new THREE.SphereGeometry(0.11, 14, 10).translate(0, 0.44, 0.08), part: (): number => 1, own: 0 }]);
-}
-
-function crab(): THREE.BufferGeometry {
-  const pieces: Parameters<typeof join>[0] = [{ g: new THREE.SphereGeometry(0.5, 14, 8).scale(1, 0.42, 0.78).translate(0, 0.42, 0), part: (): number => 0, own: 0 }];
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const z = (i - 1.5) * 0.24;
-      const own = i / 4 + (s > 0 ? 0.125 : 0);
-      const knee = new THREE.Vector3(s * 0.85, 0.62, z * 1.5);
-      const bone = (a: THREE.Vector3, b: THREE.Vector3, r: number) => new THREE.CylinderGeometry(r * 0.5, r, a.distanceTo(b), 5, 1, true)
-        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-      pieces.push({ g: bone(new THREE.Vector3(s * 0.4, 0.4, z), knee, 0.07), part: (): number => 0.5, own }, { g: bone(knee, new THREE.Vector3(s * 1.2, 0, z * 1.9), 0.05), part: (): number => 1, own });
-    }
-    pieces.push({ g: new THREE.SphereGeometry(0.2, 10, 6).scale(0.75, 0.6, 1.4).translate(s * 0.62, 0.42, 0.68), part: (): number => 0.3, own: 0 });
-    pieces.push({ g: new THREE.SphereGeometry(0.055, 8, 6).translate(s * 0.16, 0.68, 0.34), part: (): number => 0.1, own: 0 });
   }
   return join(pieces);
 }
@@ -456,7 +452,7 @@ function chimneys(): THREE.Mesh {
   const n = texture(noiseTexture(), vec2(p.x.add(p.z).mul(0.16), p.y.mul(0.11)));
   const up = part.x.toVarying();
   m.colorNode = mix(color('#17141a'), color('#7a5a3a'), smoothstep(0.55, 0.8, n.b).mul(0.7)).mul(n.a.mul(0.7).add(0.5));
-  const crack = smoothstep(0.86, 0.99, n.g).mul(smoothstep(0.1, 0.8, up));
+  const crack = smoothstep(0.86, 0.99, n.g).mul(smoothstep(0.1, 0.8, up)).mul(smoothstep(0.42, 0.62, texture(noiseTexture(), vec2(p.x.sub(p.z).mul(0.11), p.y.mul(0.09))).r));
   const beat = sin(seaTime.mul(1.9).add(part.y.toVarying().mul(9))).mul(0.25).add(0.75);
   m.emissiveNode = color('#ff5a1c').mul(crack.mul(1.6).add(smoothstep(0.86, 1, up).mul(2.2))).mul(beat);
   const mesh = new THREE.Mesh(join(pieces), m);
@@ -515,31 +511,6 @@ function weedMaterial(): THREE.Material {
   return material;
 }
 
-function pipeMaterial(): THREE.Material {
-  const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.75 });
-  const lip = smoothstep(0.84, 0.99, part.x).toVarying();
-  const body = mix(mix(color('#7d3b2e'), color('#b0694a'), part.y), mix(color('#3b2550'), color('#75457f'), part.y), deep(50, 85)).toVarying();
-  material.colorNode = mix(body.mul(part.x.mul(0.8).add(0.3).toVarying()), color('#e0b9c9'), lip.mul(0.6));
-  const beat = sin(seaTime.mul(0.8).add(luck.x.mul(40)).add(part.y.mul(3))).mul(0.3).add(0.7);
-  material.emissiveNode = mix(color('#ff6fae'), color('#8d6bff'), luck.x.toVarying()).mul(lip).mul(deep(42, 75).mul(beat).mul(0.75).toVarying());
-  return material;
-}
-
-function bulbMaterial(): THREE.Material {
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.4 });
-  material.positionNode = swaying(0.09);
-  const head = part.x.toVarying();
-  material.colorNode = mix(color('#2c2440'), color('#3f7a88'), head);
-  // Cyan and violet; very deep, now and then, a colour that does not belong.
-  const wrong = smoothstep(0.86, 0.88, luck.x).mul(deep(135, 160));
-  const tint = mix(mix(color('#28e0e6'), color('#6f63ff'), smoothstep(0.35, 0.65, luck.x)), color('#ff5a2a'), wrong).toVarying();
-  const beat = sin(seaTime.mul(luck.x.mul(0.6).add(0.5)).add(part.y.mul(5)).add(luck.x.mul(50))).mul(0.5).add(0.5);
-  // Brightest in the middle, so that they look round and full of light.
-  const facing = normalView.z.clamp(0, 1).pow(1.6).mul(1.15).add(0.16);
-  material.emissiveNode = tint.mul(head).mul(facing).mul(beat.mul(1.3).add(0.5).mul(deep(48, 80).mul(0.85).add(0.15)).toVarying());
-  return material;
-}
-
 function kelpMaterial(): THREE.Material {
   const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.7 });
   // The whole stem leans with the swell; its leaves flutter as well.
@@ -554,59 +525,5 @@ function kelpMaterial(): THREE.Material {
   const paint = mix(color('#1f2f16'), color('#7d7a30'), high.mul(0.6).add(part.y.mul(0.4)).clamp(0, 1)).mul(luck.x.mul(0.4).add(0.75)).toVarying();
   material.colorNode = paint;
   material.emissiveNode = paint.mul(color('#8fe0b0')).mul(daylight.mul(0.4)).mul(part.x.mul(high).toVarying());
-  return material;
-}
-
-function fanMaterial(): THREE.Material {
-  const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.5 });
-  material.positionNode = swaying(0.05);
-  const p = varying(positionGeometry).toVar();
-  // Branches spread from the foot, finer and finer.
-  const out = length(p.xy.sub(vec2(0, -0.05))).toVar();
-  const angle = p.x.div(p.y.add(0.09).max(0.03)).atan().toVar();
-  const twist = texture(noiseTexture(), p.xy.mul(0.7)).r.sub(0.5).mul(0.5);
-  const vein = (n: number, w: number) => smoothstep(w, w * 0.4, sin(angle.add(twist).mul(n)).abs());
-  const net = smoothstep(0.62, 0.8, texture(noiseTexture(), vec2(angle.mul(0.55), out.mul(0.5))).g);
-  const lace = vein(5, 0.22).max(vein(11, 0.4).mul(smoothstep(0.25, 0.4, out))).max(net.mul(smoothstep(0.2, 0.5, out)));
-  const edge = smoothstep(0.98, 0.93, out.add(sin(angle.mul(9)).mul(0.04))).mul(smoothstep(0.86, 0.8, angle.abs().mul(0.72)));
-  material.opacityNode = lace.mul(edge);
-  const red = mix(color('#c23a2e'), color('#e08a2c'), smoothstep(0.4, 0.6, luck.x));
-  const violet = mix(color('#6a2f86'), color('#2f6a86'), smoothstep(0.4, 0.6, luck.x));
-  const paint = mix(red, violet, deep(85, 135)).toVarying();
-  material.colorNode = paint.mul(out.mul(0.5).add(0.6));
-  // Little mouths along the edge, alight in the deep.
-  const beat = sin(seaTime.mul(0.9).sub(out.mul(7)).add(luck.x.toVarying().mul(30))).mul(0.5).add(0.5);
-  material.emissiveNode = mix(color('#ff8a5a'), color('#7f8bff'), deep(95, 140).toVarying()).mul(smoothstep(0.6, 0.95, out)).mul(beat.mul(0.6).add(0.15)).mul(deep(66, 110).toVarying());
-  return material;
-}
-
-function clamMaterial(): THREE.Material {
-  const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.6 });
-  const p = varying(positionGeometry);
-  const [pearl, lips] = [smoothstep(0.7, 0.9, part.x).toVarying(), smoothstep(0.3, 0.45, part.x).mul(smoothstep(0.7, 0.6, part.x)).toVarying()];
-  const n = texture(noiseTexture(), p.xz.mul(0.5));
-  const shell = mix(color('#5d5548'), color('#b3a88e'), n.a);
-  const mantle = mix(color('#2a4fae'), color('#8a35a8'), luck.x.toVarying()).mul(sin(p.x.mul(38)).mul(0.25).add(0.75));
-  material.colorNode = mix(mix(shell, mantle, lips), color('#f3ead8'), pearl);
-  const breath = sin(seaTime.mul(0.7).add(luck.x.mul(40))).mul(0.35).add(0.65).toVarying();
-  material.emissiveNode = color('#9ff5e4').mul(pearl.mul(2.4).mul(breath)).add(mantle.mul(lips).mul(0.8).mul(breath));
-  return material;
-}
-
-function crabMaterial(): THREE.Material {
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.6 });
-  // Runs sideways, stops to think, and runs back.
-  material.positionNode = Fn(() => {
-    const t = seaTime.mul(0.16).add(luck.x.mul(20));
-    const run = smoothstep(0.35, 0.65, t.fract().mul(2).sub(1).abs());
-    const going = smoothstep(0.02, 0.1, run.mul(run.oneMinus()));
-    const step = sin(seaTime.mul(17).add(part.y.mul(6.28))).mul(part.x).mul(going);
-    return positionLocal.add(vec3(run.sub(0.5).mul(luck.z).mul(5), step.max(0).mul(luck.z).mul(0.22), step.mul(luck.z).mul(0.12)));
-  })();
-  const shell = mix(mix(color('#a8452c'), color('#6d5a3a'), smoothstep(0.4, 0.6, luck.x)), color('#cfd3cf'), deep(105, 150)).toVarying();
-  const n = texture(noiseTexture(), varying(positionGeometry).xz.mul(0.4));
-  material.colorNode = shell.mul(n.a.mul(0.6).add(0.6));
-  const eyes = smoothstep(0.05, 0.1, part.x).mul(smoothstep(0.2, 0.12, part.x)).toVarying();
-  material.emissiveNode = color('#ffe9a0').mul(eyes).mul(0.7);
   return material;
 }

@@ -259,7 +259,9 @@ export class View {
     const loading = loadAssets();
     // The sea floor needs nothing that has to be fetched, so it is built meanwhile.
     const [seabed, shelf] = [new Seabed(), new Seabed('shelf')];
-    const view = new View(canvas, level, await loading, seabed, shelf, forceWebGL);
+    const assets = await loading;
+    for (const bed of [seabed, shelf]) bed.dress(assets.growth);
+    const view = new View(canvas, level, assets, seabed, shelf, forceWebGL);
     await view.renderer.init();
     view.warm();
     return view;

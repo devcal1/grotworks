@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 14.** The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 14, second half: the hunter, something enormous, and the helmet.** The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -498,9 +498,13 @@ clearly from across the sub.
 
 #### [ ] Stage 14: The deep, finished
 
-- The wreck, shelf and trench, with plants, glowing life and small harmless creatures.
+First half, built:
 
-*Clear point: the site is finished.*
+- [x] The wreck, shelf and trench, with plants, glowing life and small harmless creatures.
+
+`/clear`
+
+Second half:
 
 - The final hunter, built to be seen in pieces and silhouette.
 - Something enormous, far off in the trench, that does nothing at all.

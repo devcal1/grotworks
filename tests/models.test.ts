@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LABOURS, STANCES } from '../src/client/scene/acts.ts';
+import { LOOKS } from '../src/client/scene/growth.ts';
 import { SIGNS } from '../src/sim/world.ts';
 import { FACES, TOPS } from '../src/sim/guise.ts';
 
@@ -73,4 +74,10 @@ test('the race has every buoy, bone and gnome the game draws', () => {
   assert.deepEqual(names('wreckage'), ['wreck']);
   assert.deepEqual(names('wing'), ['glow', 'wing']);
   assert.deepEqual(names('gnomes'), [...['body', 'head', 'upper', 'fore'].flatMap((p) => [0, 1, 2, 3].map((i) => `${p}_${i}`)), 'spyglass', 'axe', 'linstock', 'cup', 'needle'].sort());
+});
+
+test('the sub\'s wreck and everything that grows has a model', () => {
+  const names = (file: string) => read(file).nodes.map((n) => n.name).sort();
+  assert.deepEqual(names('hulk'), ['bell', 'hulk', 'lamp', 'life']);
+  assert.deepEqual(names('growth'), [...Object.keys(LOOKS), 'nautilus', 'seahorse'].sort());
 });

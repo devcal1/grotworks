@@ -7,7 +7,7 @@ import type { Assets } from './assets.ts';
 import { Beast } from './beast.ts';
 import { Creatures } from './creatures.ts';
 import { Depths } from './depths.ts';
-import { Jellies, Shoals } from './drifters.ts';
+import { Floaters, Jellies, Shoals } from './drifters.ts';
 import { Hulk } from './hulk.ts';
 import { outerNotices } from './notices.ts';
 import { Raiders } from './raiders.ts';
@@ -28,7 +28,7 @@ export class Outside extends Depths {
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: SubLevel, assets: Assets, painted: THREE.Material, seabed: Seabed) {
     super(renderer, camera, seabed, level.pegs.length);
     this.shell = new SubShell(level, assets, painted);
-    this.hulk = new Hulk(painted);
+    this.hulk = new Hulk(assets, painted);
     this.treasures = new Treasures(painted, SALVAGE);
     // A little of the lamplight that spills from the hatch and the bow, and from the lamps she carries.
     for (const [x, y, power] of [[-0.75, -4.1, 14], [12.6, 1, 22], ...level.riding.map((p) => [p.x, p.y, 16] as const)] as const) {
@@ -36,7 +36,7 @@ export class Outside extends Depths {
       spill.position.set(x, y, 0);
       this.scene.add(spill);
     }
-    this.world.add(new Jellies().group, this.shoals.mesh, this.creatures.group, this.beast.group, this.hulk.group, this.raiders.sharks);
+    this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.hulk.group, this.raiders.sharks);
     this.scene.add(this.treasures.group, this.raiders.clingers, outerNotices(painted), this.shell.group);
   }
 

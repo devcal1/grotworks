@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 13 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing and the goblins themselves are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 13 of `PLAN.md` are built, and all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -99,8 +99,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   springs leaks near the blow, and a hard hit floors everyone.
 - The sea is open for more than 100 metres on every side of the way to the wreck, over hills, ledges, rifts, craters and some 60 to 120
   rock stacks, alone or in crowds a sub can hide in. Cliffs shut it in far out. The straight way to the bell is kept clear of stacks.
-- On the bottom: kelp forests in the shallows, coral fans, clams with a light inside, crabs, five whale skeletons, and black chimneys smoking
-  over each vent. Most of it glows further down.
+- On the bottom: kelp forests in the shallows, coral, sponges, anemones, sea whips, feather stars, urchins, starfish, clams with a light inside, crabs, five whale skeletons, and black chimneys smoking
+  over each vent, with red worms round them. Most of it glows further down. Eels sink into the sand and worms pull in when a diver comes near. Seahorses and nautiluses drift about.
+- In the trench the rock turns black, and thin threads of light beat in it, teal at the top, then violet, then red at the floor.
+- The wreck is an old ship broken in two: masts down, topsail in ribbons, small lights along her rails and ropes, and what spilled out of her lying down the steps of the trench.
 - Whales, rays, oarfish, squid and anglers come out of the dark every half minute or so, pass close or stop to look, and leave. All players
   see the same ones, from the windows, outside, and as soft green marks on a ping. Whales sing. None does harm. They flee a ping or a
   hard knock, and all of them, and the shoals of small fish, vanish while the hunter is about.
@@ -142,7 +144,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   hold, wet lock, larder and crew loft. Outside, the sub has painted planks, a toothed bow, a shed for a tower, a mast with bunting, and lamps.
 - Simulated crews that ignore leaks die, and ones that mend them last a dive. Crews of two, three and four
   cross to the wreck using only sonar, and go silent when they hear the hunter. Loud crews are rammed. Pairs must stop the sub to mend.
-- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside; aboard the ship, about 100 to 170. A first visit downloads about 49 MB, some 19 of them the two sailing ships, and later ones almost
+- On this computer, uncapped, about 80 to 165 fps aboard (the hold is slowest) and 150 to 260 outside, 180 to 200 at the wreck and in the trench; aboard the ship, about 100 to 170. A first visit downloads about 54 MB, some 19 of them the two sailing ships, and later ones almost
   nothing; loading takes 3 to 4 seconds here besides the download.
   Everything is drawn once while loading, so no place stalls the first time it is seen.
 
@@ -193,9 +195,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `src/client/scene/`: `quarters.ts` draws the rooms that `art/cabin.py` built, with their fires, ladders and hatches; `timber.ts` makes boards in the browser; `flood.ts`,
   `falls.ts`, `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
 - `outside.ts` is the sea round the sub and `below.ts` the race's shallows: separate scenes, drawn only while the camera is out. `depths.ts` is what they share. The vessel stands still in them
-  and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and what grows on it, `drifters.ts`
-  specks, jellies and shoals, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
-- `hulk.ts` is the wreck, `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `pile.ts` the heap of it, `tackle.ts` the ship's windlass, winch, rope and anchor, `dock.ts` the dock and `signs.ts`
+  and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and where things grow on it, `growth.ts` how those plants and small creatures move and glow, `drifters.ts`
+  specks, jellies, shoals, seahorses and nautiluses, `beast.ts` the hunter, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
+- `hulk.ts` is the wreck, from `art/hulk.py`, which reads the bones and boards of `src/sim/wreck.ts`: rebuild it after changing those or the sea floor near it.
+  `art/growth.py` makes everything that grows. Its corners store second colour, sway, glow and beat instead of paint; the top of the script says which is which.
+  `Seabed.dress` puts those models in once they have loaded.
+- `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `pile.ts` the heap of it, `tackle.ts` the ship's windlass, winch, rope and anchor, `dock.ts` the dock and `signs.ts`
   anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows four of the sub's lights, because every light costs the same wherever it is.
 - `src/sim/ocean.ts` is the sea's surface: one formula of place, clock and how wild the weather is. `ride` floats a ship on it, and `lightning` is there too. `Sub.ship` carries
   the clock, the weather and how she lies; nothing else about the sea is sent. `World.racing.weather` holds the weather still, for tests and pictures.
@@ -242,10 +247,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Nobody has listened to the sounds or the music. Only their level, tempo and freedom from errors were checked.
 - Divers do not see the sub lean from outside.
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
-- The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes at stage 14.
+- The hunter outside is shapes made in code, and is drawn separately from the one in the portholes. A model comes in the second half of stage 14.
 - From inside, sharks, divers and their lanterns cannot be seen through the windows.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
-- The wreck, salvage and dock are shapes made in code.
+- The salvage and the dock are shapes made in code.
 - Simulated crews hardly ever get to fire the harpoon gun, so what it is worth in a race is not known.
 - The gnomes have one gun a side, in the after port. When they pump or mend, they do it below, out of sight.
 - The brass in the tin is forgotten when the server restarts, and buys nothing yet.
@@ -259,7 +264,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 14 in `PLAN.md`: the deep, finished.
+The second half of stage 14 in `PLAN.md`: the final hunter, something enormous far off in the trench, and the helmet view. The site itself is finished.
 
 The race and the new goblins are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 

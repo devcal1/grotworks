@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, float, fract, length, mix, normalView, positionGeometry, positionView, positionWorld, sin, smoothstep, uniform, vec2, vec3, vec4,
+  attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, float, fract, length, mix, normalGeometry, normalView, positionGeometry, positionView, positionWorld, sin, smoothstep, transformNormalToView, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { groundAt, MARKS } from '../../sim/seafloor.ts';
 import { daylight, openSea, seaTime, through } from './sea.ts';
@@ -195,11 +195,10 @@ export class Shoals {
         kinds.set([pace, size * (0.75 + random() * 0.5), phase], at * 3);
       }
     }
-    // A leaf of a body and a forked tail, nose towards +X.
     const g = new THREE.InstancedBufferGeometry();
-    const p = [1, 0, 0, 0.25, 0.34, 0, 0.25, 0, 0.13, 0.25, -0.34, 0, 0.25, 0, -0.13, -0.75, 0, 0, -1.25, 0.34, 0, -1.25, -0.34, 0];
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, 5, 2, 1, 5, 3, 2, 5, 4, 3, 5, 1, 4, 5, 6, 7]);
+    const shape = fish();
+    g.setAttribute('position', shape.getAttribute('position'));
+    g.setIndex(shape.index);
     g.instanceCount = SHOALS * EACH;
     g.setAttribute('home', new THREE.InstancedBufferAttribute(homes, 4));
     g.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
@@ -231,9 +230,12 @@ export class Shoals {
     // They flash as they turn their sides to the light.
     const flash = sin(t.mul(2.3).add(seed.w.mul(44)).add(angle.mul(3))).mul(0.5).add(0.5).pow(4).toVarying();
     const scale = mix(mix(color('#7f9ba0'), color('#c9a24e'), smoothstep(0.55, 0.6, sin(kind.z.mul(7)).mul(0.5).add(0.5))), color('#3c3557'), deep).toVarying();
+    // Dark along the back and pale beneath, so that from above and below there is nothing to see; and an eye.
+    const at = positionGeometry.toVarying();
+    const coat = mix(float(1.35), float(0.4), smoothstep(-0.12, 0.2, at.y)).mul(smoothstep(0.035, 0.05, length(at.xy.sub(vec2(0.72, 0.045)))).mul(0.95).add(0.05));
     const lit = openSea(vec3(0, 0.7, 0)).mul(daylight.add(0.3)).mul(1.6).add(vec3(1.1, 0.85, 0.6).mul(float(1.1).div(far.mul(far).mul(0.06).add(1))));
     const spark = mix(color('#36e0ff'), color('#8f7bff'), seed.x.toVarying()).mul(deep).mul(smoothstep(0.3, 0.1, positionGeometry.y.abs().add(positionGeometry.x.sub(0.3).abs()).toVarying())).mul(1.3);
-    material.colorNode = mix(openSea(sight.div(far)), scale.mul(lit).mul(flash.mul(1.7).add(0.55)).add(spark), through(far, 0.8));
+    material.colorNode = mix(openSea(sight.div(far)), scale.mul(coat).mul(lit).mul(flash.mul(1.7).add(0.55)).add(spark), through(far, 0.8));
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.frustumCulled = false;
   }
@@ -242,5 +244,96 @@ export class Shoals {
     this.eye.value.copy(eye);
     this.sub.value.set(sub.x, sub.y, sub.z);
     this.hush.value += ((hunted ? 1 : 0) - this.hush.value) * (1 - Math.exp(-dt * (hunted ? 1.2 : 0.15)));
+  }
+}
+
+/** One small fish, nose towards +X: a plump body, a fin above and below, and a forked tail. */
+function fish(): THREE.BufferGeometry {
+  const rings = [[1, 0.015, 0.01], [0.86, 0.12, 0.07], [0.62, 0.23, 0.12], [0.3, 0.3, 0.14], [-0.1, 0.24, 0.11], [-0.5, 0.12, 0.05], [-0.8, 0.055, 0.02]] as const;
+  const round = 8;
+  const position: number[] = [];
+  const index: number[] = [];
+  for (const [i, [x, tall, wide]] of rings.entries()) for (let k = 0; k < round; k++) {
+    const a = (k / round) * Math.PI * 2;
+    position.push(x, Math.cos(a) * tall, Math.sin(a) * wide);
+    if (!i) continue;
+    const [c, d] = [i * round + k, i * round + ((k + 1) % round)];
+    index.push(c - round, c, d, c - round, d, d - round);
+  }
+  const fin = (...points: [number, number][]) => {
+    const first = position.length / 3;
+    for (const [x, y] of points) position.push(x, y, 0);
+    for (let i = 2; i < points.length; i++) index.push(first, first + i - 1, first + i);
+  };
+  fin([-0.76, 0], [-1.02, 0.17], [-1.28, 0.36], [-1.1, 0.04]);
+  fin([-0.76, 0], [-1.1, -0.04], [-1.28, -0.36], [-1.02, -0.17]);
+  fin([0.34, 0.27], [0.08, 0.5], [-0.3, 0.38], [-0.36, 0.15]);
+  fin([0.02, -0.25], [-0.26, -0.42], [-0.5, -0.12]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  return g;
+}
+
+/** Things that hang about by themselves: seahorses among the kelp, and nautiluses down by the wreck and over the trench. */
+export class Floaters {
+  readonly group = new THREE.Group();
+
+  constructor(growth: Map<string, THREE.BufferGeometry>) {
+    let s = 5150;
+    const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const homes = (many: number, from: number, to: number, above: [number, number], size: [number, number], spots: () => { x: number; z: number }) => {
+      const found: number[][] = [];
+      for (let tries = 0; tries < many * 30 && found.length < many; tries++) {
+        const { x, z } = spots();
+        const ground = groundAt(x, z);
+        if (ground > -from || ground < -to) continue;
+        found.push([x, ground + above[0] + random() * (above[1] - above[0]), z, size[0] + random() ** 2 * (size[1] - size[0])]);
+      }
+      return found;
+    };
+    const along = (from: number, wide: number) => () => {
+      const m = MARKS[Math.floor((from + random() * (1 - from)) * (MARKS.length - 1))]!;
+      const aside = (random() * 2 - 1) * wide;
+      return { x: m.x - m.dz * aside, z: m.z + m.dx * aside };
+    };
+    this.add(growth.get('seahorse')!, homes(150, 12, 92, [0.6, 3.6], [0.3, 0.62], along(0, 45)), ['#6a4a20', '#e0b050', '#f0e0a0'], '#ffd070', 0.35);
+    this.add(growth.get('nautilus')!, [
+      ...homes(16, 120, 230, [1.6, 9], [0.35, 0.8], along(0.6, 45)),
+      ...homes(11, 130, 230, [1.4, 12], [0.35, 0.8], () => ({ x: 575 + random() * 55, z: 100 + random() * 75 })),
+    ], ['#5a4a48', '#c9b896', '#8a2f1e'], '#58e0d8', 1);
+  }
+
+  private add(shape: THREE.BufferGeometry, homes: number[][], [dark, light, second]: [string, string, string], glow: string, roams: number): void {
+    const g = shape.clone();
+    const count = homes.length;
+    g.setAttribute('home', new THREE.InstancedBufferAttribute(new Float32Array(homes.flat()), 4));
+    const home = attribute<'vec4'>('home', 'vec4');
+    const ink = attribute<'vec4'>('_tint', 'vec4');
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.4 });
+    const own = home.x.mul(0.71).add(home.z.mul(0.37));
+    const t = seaTime.mul(0.11).add(own);
+    // Round a small loop, tail or shell first, rocking as each puff of water takes it on.
+    const wide = home.w.mul(roams * 2.4 + 0.3);
+    const puff = sin(seaTime.mul(1.9).add(own.mul(9)));
+    const place = home.xyz.add(vec3(t.cos().mul(wide), sin(t.mul(2.3)).mul(0.5).add(puff.mul(0.05)), t.sin().mul(wide)));
+    const [c, n] = [t.sin(), t.cos()];
+    const turned = (v: THREE.Node<'vec3'>) => {
+      const rock = puff.mul(0.09);
+      const w = vec3(v.x.sub(v.y.mul(rock)), v.y.add(v.x.mul(rock)), v.z);
+      return vec3(w.x.mul(c).add(w.z.mul(n)), w.y, w.z.mul(c).sub(w.x.mul(n)));
+    };
+    const loose = ink.z.mul(ink.z);
+    const flutter = vec3(0, sin(seaTime.mul(3).add(positionGeometry.x.mul(9)).add(own)), sin(seaTime.mul(2.3).add(positionGeometry.y.mul(12)))).mul(loose).mul(0.035);
+    m.positionNode = place.add(turned(positionGeometry.add(flutter)).mul(home.w));
+    m.normalNode = transformNormalToView(turned(normalGeometry)).toVarying().normalize();
+    const value = ink.x.mul(ink.x);
+    m.colorNode = mix(mix(color(dark), color(light), value), color(second), ink.y.mul(ink.y)).mul(value.mul(0.5).add(0.5)).toVarying();
+    m.emissiveNode = color(glow).mul(ink.w.mul(sin(seaTime.mul(1.2).add(own)).mul(0.4).add(0.8)).mul(smoothstep(-50, -100, home.y)).mul(0.9).toVarying());
+    const mesh = new THREE.InstancedMesh(g, m, count);
+    const still = new THREE.Matrix4();
+    for (let i = 0; i < count; i++) mesh.setMatrixAt(i, still);
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
   }
 }
