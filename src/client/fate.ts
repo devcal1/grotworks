@@ -14,7 +14,7 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
 const OUTSIDE = -2;
-const ENDS = { drowned: 'drowned', choked: 'ran out of air', smoked: 'was overcome by smoke', taken: 'was taken', eaten: 'was eaten by a shark', swept: 'was carried off by the sea', sunk: 'went down with the ship', left: 'was left behind' };
+const ENDS = { drowned: 'drowned', choked: 'ran out of air', smoked: 'was overcome by smoke', taken: 'was taken', eaten: 'was eaten by a shark', torn: 'was torn up by lampjaws', swept: 'was carried off by the sea', sunk: 'went down with the ship', left: 'was left behind' };
 
 export function lasted(seconds: number): string {
   const [m, s] = [Math.floor(seconds / 60), seconds % 60];
@@ -37,7 +37,7 @@ export function verdict(loss: Loss, level: Level = SUB): { title: string; why: s
   }
   if (!worst || worst.tonnes < 1) return { title: 'The sub flooded', why: 'There was more water inside than goblins could breathe.' };
   const open = worst.mended ? `before it was mended, after ${lasted(worst.seconds)}` : `and was open for ${lasted(worst.seconds)}`;
-  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.', waves: ' The storm opened it.', gnomes: ' The gnomes had a hand in it.' }[worst.by];
+  const cause = { wear: '', depth: ' The depth opened it.', rock: ' Hitting rock opened it.', beast: ' Something out there rammed it open.', arms: ' An octopus squeezed it open.', waves: ' The storm opened it.', gnomes: ' The gnomes had a hand in it.', pack: ' Lampjaws broke it open, coming for the light.', tick: ' A tick bit through it.' }[worst.by];
   return { title: 'The sub flooded', why: `The worst leak was in ${place(level, worst.room)}. It let in ${count(worst.tonnes, 'tonne')} of water ${open}.${cause}` };
 }
 
@@ -82,7 +82,7 @@ export class Fate {
     $('waiting').hidden = !dead || !!loss || gone < 1;
     if (dead && !loss) {
       const left = Math.ceil(me.back);
-      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : me.dead === 'smoked' ? 'The smoke got you. It was lower to the floor than you were.' : 'You ran out of air.';
+      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'torn' ? 'The lampjaws got you. They came to your lantern.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : me.dead === 'smoked' ? 'The smoke got you. It was lower to the floor than you were.' : 'You ran out of air.';
       const next = !canWake(sub) ? (sub.ship ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }

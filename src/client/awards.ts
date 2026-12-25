@@ -10,6 +10,7 @@ const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: T
   { of: (t) => t.pelted, lot: 3, title: 'Bad colleague', why: (t) => `threw things at the others and hit ${times(t.pelted)}` },
   { of: (t) => t.stoked, lot: 45, title: 'Black to the elbows', why: (t) => `shovelled ${t.stoked} loads of coal and touched everything afterwards` },
   { of: (t) => t.stabbed, lot: 4, title: 'Fishmonger', why: (t) => `stabbed ${t.stabbed} ${t.stabbed === 1 ? 'thing' : 'things'} that lived there` },
+  { of: (t) => t.pried, lot: 1, title: 'Good with ticks', why: (t) => `pulled ${t.pried === 1 ? 'a tick' : `${t.pried} ticks`} off the hull and has kept the legs` },
   { of: (t) => t.bailed, lot: 15, title: 'Smells of bucket', why: (t) => `threw ${t.bailed} ${t.bailed === 1 ? 'bucket' : 'buckets'} of sea back where it came from` },
   { of: (t) => t.doused, lot: 4, title: 'Slightly smoked', why: (t) => `put out ${t.doused} ${t.doused === 1 ? 'fire' : 'fires'}, and swears they did not start any` },
   { of: (t) => t.rewired, lot: 3, title: 'Does not need gloves', why: (t) => `mended ${t.rewired} ${t.rewired === 1 ? 'box' : 'boxes'} of live wires and now hums a little` },

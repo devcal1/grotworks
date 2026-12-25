@@ -40,12 +40,14 @@ export interface Grid {
   made: number;
   drawn: number;
   boxes: Junction[];
+  /** What something outside is helping itself to. It is in `drawn` too. */
+  leech: number;
   /** Counts up each time the main falls. */
   trips: number;
 }
 
 export const freshGrid = (): Grid => ({
-  main: true, on: [true, true, true, false], charge: 1, made: 0, drawn: 0, trips: 0,
+  main: true, on: [true, true, true, false], charge: 1, made: 0, drawn: 0, leech: 0, trips: 0,
   boxes: CIRCUITS.map(() => ({ broken: false, fixed: 0, wired: false, damp: 0, frayed: false, sparks: 0 })),
 });
 
@@ -60,10 +62,11 @@ function trip(g: Grid): void {
   g.trips++;
 }
 
-/** One step of making, using and keeping current. */
-export function stepPower(g: Grid, craft: Pick<Craft, 'fire' | 'running' | 'throttle'>): void {
+/** One step of making, using and keeping current. `leech` is what is stolen while the main is up. */
+export function stepPower(g: Grid, craft: Pick<Craft, 'fire' | 'running' | 'throttle'>, leech = 0): void {
   g.made = madeBy(craft);
-  g.drawn = P.loads.reduce((sum, load, i) => sum + (live(g, i) ? load : 0), 0);
+  g.leech = g.main ? leech : 0;
+  g.drawn = P.loads.reduce((sum, load, i) => sum + (live(g, i) ? load : 0), g.leech);
   g.charge = Math.max(0, Math.min(1, g.charge + ((g.made - g.drawn) * STEP) / P.jars));
   if (g.charge <= 0 && g.drawn > g.made) trip(g);
 }

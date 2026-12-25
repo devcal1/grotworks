@@ -398,6 +398,14 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
       const was = a.sharks.find((w) => w.id === s.id);
       return was ? { ...s, x: mix(was.x, s.x), y: mix(was.y, s.y), z: mix(was.z, s.z), heading: mix(was.heading, s.heading), pitch: mix(was.pitch, s.pitch) } : s;
     }),
+    pack: { ...b.pack, fish: b.pack.fish.map((f) => {
+      const was = a.pack.fish.find((w) => w.id === f.id);
+      return was ? { ...f, x: mix(was.x, f.x), y: mix(was.y, f.y), z: mix(was.z, f.z), heading: mix(was.heading, f.heading), pitch: mix(was.pitch, f.pitch) } : f;
+    }) },
+    ticks: b.ticks.map((o) => {
+      const was = a.ticks.find((w) => w.id === o.id);
+      return was ? { ...o, far: mix(was.far, o.far), fat: mix(was.fat, o.fat), loose: mix(was.loose, o.loose) } : o;
+    }),
     trip: blendTrip(a, b, t),
     ship: blendShip(a, b, t),
     loose: b.loose.map((item, i) => {

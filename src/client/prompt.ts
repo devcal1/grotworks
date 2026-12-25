@@ -298,6 +298,10 @@ export class Prompt {
       use = !!me?.armed;
       words = use ? `Stab the octopus, ${TUNING.octopus.stabs - hurt} more` : 'You need a harpoon. They are on the wall of the diving lock';
       done = hurt / TUNING.octopus.stabs;
+    } else if (target?.kind === 'tick') {
+      const t = sub!.ticks.find((k) => k.id === target.id);
+      words = (t?.fat ?? 0) > 0.7 ? 'Hold to pull off the tick. It is fat, and two would be quicker' : 'Hold to pull off the tick';
+      done = t?.loose ?? 0;
     } else if (target?.kind === 'harpoon') {
       use = !!me?.armed || TUNING.harpoon.count - [...taken.armed].length > 0;
       words = me?.armed ? 'Put the harpoon back' : use ? 'Take a harpoon' : 'Both harpoons are taken';

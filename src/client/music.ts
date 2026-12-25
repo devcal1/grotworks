@@ -65,6 +65,7 @@ export function danger(level: Level, sub: Sub, self: Player): number {
     Math.min(0.8, wet * 1.7),
     menace(sub.hunter, sub.craft) * 0.85,
     over(sub.air, 0.35, 0.05) * 0.8,
+    sub.pack.mood === 'hunting' ? 0.35 : 0,
     self.dead ? 0 : over(self.breath, 0.8, 0.15) * 0.85,
     sub.craft.strain * 0.4,
     Math.min(0.75, sub.fires.reduce((sum, f) => sum + 0.12 + f.size * 0.2, 0)),
@@ -95,7 +96,8 @@ export function moodOf(level: Level, sub: Sub, self: Player): Mood {
   const near = about ? 0.12 + 0.88 * over(far, TUNING.hunter.arriveFrom * 0.8, 14) : 0;
   // The small ones count too, for whoever is out there with them.
   const small = self.out && !self.dead ? sub.sharks.reduce((most, s) => (s.mood === 'leaving' ? most : Math.max(most, 0.25 + 0.65 * over(awayFrom(s, self), 24, 4))), 0) : 0;
-  return { peril: danger(level, sub, self), shark: Math.max(small, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea, sails: trip.mission === 'race', storm: sea ? sub.ship?.storm ?? 0 : 0 };
+  const pack = self.out && !self.dead && (sub.pack.mood === 'curious' || sub.pack.mood === 'hunting') ? sub.pack.fish.reduce((most, f) => Math.max(most, 0.2 + 0.6 * over(awayFrom(f, self), 24, 4)), 0) : 0;
+  return { peril: danger(level, sub, self), shark: Math.max(small, pack, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea, sails: trip.mission === 'race', storm: sea ? sub.ship?.storm ?? 0 : 0 };
 }
 
 export type Tune = 'funk' | 'shanty' | 'rest' | 'shark' | 'boss';

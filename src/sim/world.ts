@@ -11,6 +11,8 @@ import type { Hunter } from './hunter.ts';
 import type { Creature, Wildlife } from './wildlife.ts';
 import type { Octopus, Octopuses } from './octopus.ts';
 import type { Shark, Sharks } from './sharks.ts';
+import type { Pack } from './pack.ts';
+import type { Tick, Ticks } from './ticks.ts';
 import { type Level, SUB } from './level.ts';
 import { LEVELS } from './levels.ts';
 import { BURNT, canCarry, hurl, laid, type Loose, SHAPE, stepLoose } from './loose.ts';
@@ -70,8 +72,8 @@ export interface Player extends Body {
 /** What a goblin can say with its hands. Each has a key, 1 to 5, and a movement called `sign-` and its name. */
 export const SIGNS = ['wave', 'point', 'cheer', 'hush', 'taunt'] as const;
 
-/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, or the gnomes. */
-export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes';
+/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, the gnomes, lampjaws or a tick. */
+export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes' | 'pack' | 'tick';
 
 /** A harpoon on its way through the water, in the world. */
 export interface Dart { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Seconds it has been going. */ age: number }
@@ -145,6 +147,8 @@ export interface Sub extends Flooding {
   wild: Creature[];
   octopuses: Octopus[];
   sharks: Shark[];
+  pack: Pack;
+  ticks: Tick[];
   /** Harpoons thrown and still going. */
   darts: Dart[];
   /** Air in each diving suit, 0 to 1. */
@@ -323,6 +327,7 @@ export class World {
   get wildlife(): Wildlife { return this.undersea.wildlife; }
   get octopuses(): Octopuses { return this.undersea.octopuses; }
   get sharks(): Sharks { return this.undersea.sharks; }
+  get ticks(): Ticks { return this.undersea.ticks; }
   get director(): Director { return this.undersea.director; }
   ping(): boolean { return this.undersea.ping(); }
 
@@ -355,6 +360,8 @@ export class World {
       wild: this.wildlife.all.map((w) => ({ ...w, x: round(w.x, 100), y: round(w.y, 100), z: round(w.z, 100), heading: round(w.heading), pitch: round(w.pitch, 100), size: round(w.size, 100) })),
       octopuses: this.octopuses.all.map((o) => ({ ...o, far: round(o.far, 100) })),
       sharks: this.sharks.all.map((s) => ({ ...s, x: round(s.x, 100), y: round(s.y, 100), z: round(s.z, 100), heading: round(s.heading), pitch: round(s.pitch) })),
+      pack: this.undersea.packSent(),
+      ticks: this.ticks.all.map((t) => ({ ...t, far: round(t.far, 100), fat: round(t.fat, 100), loose: round(t.loose) })),
       darts: this.undersea.darts.map(({ by: _, ...d }) => ({ ...d, x: round(d.x, 100), y: round(d.y, 100), z: round(d.z, 100), vx: round(d.vx, 100), vy: round(d.vy, 100), vz: round(d.vz, 100), age: round(d.age, 100) })),
       suits: this.suits.map((s) => round(s)),
       trip: this.tripSent(),
@@ -546,7 +553,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.trip.mission === 'dive' ? this.undersea.fires.all : [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, ticks: this.ticks.all, lampjaws: this.undersea.lampjaws.is.fish, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.trip.mission === 'dive' ? this.undersea.fires.all : [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -998,7 +1005,7 @@ export class World {
       this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
     if (raking && target?.kind !== 'fire' && !(target?.kind === 'engine' && this.can(player, 'stoker')) && target?.kind !== 'anchor' && target?.kind !== 'gun' && target?.kind !== 'bowgun') return this.rest(player);
-    if (!target || (player.out && target.kind !== 'pot')) {
+    if (!target || (player.out && target.kind !== 'pot' && target.kind !== 'tick')) {
       this.rest(player);
       if (player.load) player.task = 'carry';
       return;

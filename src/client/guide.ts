@@ -1,7 +1,7 @@
 import { canLeave } from '../sim/diving.ts';
 import { PARTS } from '../sim/parts.ts';
 import { priceOf, WARES } from '../sim/yard.ts';
-import { live } from '../sim/power.ts';
+import { LAMPS, live } from '../sim/power.ts';
 import { JOBS } from '../sim/salvage.ts';
 import { WRECK } from '../sim/shallows.ts';
 import type { Player, Sub } from '../sim/world.ts';
@@ -14,6 +14,10 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'dump', words: 'The hold is empty and the sub is going up by itself. Hang on.', when: ({ craft }) => craft.blown },
   { key: 'quiet', words: 'Something heard you. Stop the engine, stop hammering, and wait for it to leave.', when: ({ hunter }) => hunter.mood === 'curious' || hunter.mood === 'hunting' },
   { key: 'shark', words: 'Sharks. When one stops and faces you it is about to charge. Meet it with the harpoon, or get out of its way.', when: ({ sharks }, me) => me.out && sharks.length > 0 },
+  { key: 'lantern', words: 'Lampjaws! They come to light. Put yours out with F and stay in the dark until they go, or get back inside.', when: ({ pack }, me) => me.out && me.lamp && (pack.mood === 'curious' || pack.mood === 'hunting') },
+  { key: 'pack', words: 'Lampjaws are circling. They come to light. Switch the lamps off at the board over the engine, and wait in the dark until they lose interest.', when: ({ pack, grid }, me) => !me.out && (pack.mood === 'curious' || pack.mood === 'hunting') && live(grid, LAMPS) },
+  { key: 'pull', words: 'The tick is on the outside of the hull. Harpoons slide off it. Swim up to it and hold E to pull it off.', when: ({ ticks }, me) => me.out && ticks.some((t) => t.mood === 'feeding') },
+  { key: 'tick', words: 'Something outside is drinking the current. Listen for the thumping to find where it sits. Then somebody has to go out and pull it off by hand.', when: ({ ticks }, me) => !me.out && ticks.some((t) => t.mood === 'feeding' && t.fat > 0.12) },
   { key: 'octopus', words: 'An octopus has hold of the hull. It slows the sub and squeezes until she leaks. Somebody has to take a harpoon from the lock, go out, and stab it off.', when: ({ octopuses }, me) => !me.out && octopuses.some((o) => o.mood === 'clinging') },
   { key: 'stab', words: 'The octopus is on one of the windows. Swim up to it and click to stab.', when: ({ octopuses }, me) => me.out && me.armed && octopuses.some((o) => o.mood === 'clinging') },
   { key: 'fire', words: 'Fire! Hold E at it to beat it out, or throw a bucket of water on it. Left alone it spreads, and eats the air.', when: ({ fires }, me) => !me.out && fires.length > 0 },

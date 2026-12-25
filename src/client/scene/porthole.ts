@@ -5,6 +5,7 @@ import {
 import { GIANT, GRID, tops } from '../../sim/seafloor.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
 import type { Mount } from '../../sim/hull.ts';
+import type { Lampjaw } from '../../sim/pack.ts';
 import type { Hunter } from '../../sim/hunter.ts';
 import type { Creature, Species } from '../../sim/wildlife.ts';
 import { bearing, type Bearing } from './beast.ts';
@@ -81,28 +82,48 @@ const NOTHING: Blob = { at: [0, -900, 0], r: [0.01, 0.01, 0.01], tint: '#000000'
 /** The two nearest are drawn. */
 const guests = Array.from({ length: 2 }, () => ({
   at: uniform(new THREE.Vector3(0, -900, 0)), way: uniform(new THREE.Vector2(1, 0)), here: uniform(0),
+  /** What it is standing in for, which only changes while it is out of sight. */
+  as: '' as string,
   parts: Array.from({ length: PARTS }, () => ({ at: uniform(new THREE.Vector3()), r: uniform(new THREE.Vector3(0.01, 0.01, 0.01)), tint: uniform(new THREE.Color()), glow: uniform(0), halo: uniform(0), arms: uniform(0) })),
 }));
 /** Shoals of small fish going by: how many, which comes and goes. */
 const shoaling = uniform(0);
 
-function setGuests(c: Craft, wild: Creature[], hunted: boolean, now: number): void {
-  const near = wild.map((w) => ({ w, far: Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z) })).sort((a, b) => a.far - b.far);
+/** A lampjaw: pale body, eyes, mouth and a red tail. */
+const jaws = (keen: boolean, t: number): Blob[] => [
+  { at: [-0.05, 0.04, 0], r: [0.62, 0.21, 0.16], tint: '#a9ac98', glow: 0.02 },
+  { at: [-0.78, 0.04, Math.sin(t * 9) * 0.1], r: [0.2, 0.24, 0.04], tint: '#d9694a', glow: 0.05 },
+  { at: [0.44, keen ? -0.12 : -0.06, 0], r: [0.24, keen ? 0.15 : 0.07, 0.15], tint: '#4a0a12', glow: 0.05 },
+  ...[-1, 1].map((s): Blob => ({ at: [0.27, 0.16, s * 0.14], r: [0.07, 0.07, 0.06], tint: keen ? '#ff7a30' : '#ffcf6a', glow: 1.3, halo: 0.2 })),
+];
+
+function setGuests(c: Craft, wild: Creature[], pack: Lampjaw[], hunted: boolean, now: number, dt: number): void {
+  const far = (w: Lampjaw | Creature) => Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
+  const near = [...wild].sort((a, b) => far(a) - far(b));
+  // Whichever is on its way to a window comes first, and one already seen is kept if it can be.
+  const first = (f: Lampjaw) => (f.mood === 'darting' || f.mood === 'turning' ? 20 : 0) + (guests.some((g) => g.as === `jaw${f.id}`) ? 4 : 0) - far(f);
+  const pick = [...pack].sort((a, b) => first(b) - first(a)).slice(0, guests.length);
   for (const [i, g] of guests.entries()) {
-    const w = near[i]?.w;
-    g.here.value = w ? 1 : 0;
-    if (!w) continue;
+    // Each keeps to the window it is already in, so that neither jumps.
+    const jaw = pick.find((f) => g.as === `jaw${f.id}`) ?? pick.find((f) => !guests.some((o) => o.as === `jaw${f.id}`));
+    const w = pack.length ? jaw : near[i];
+    const as = !w ? '' : jaw ? `jaw${w.id}` : String(w.id);
+    // Whatever was there has faded from sight before a lampjaw takes its place, or it one of theirs.
+    if (as !== g.as && g.here.value > 0.02 && (as + g.as).includes('jaw')) g.here.value = ease(g.here.value, 0, 9, dt);
+    else [g.as, g.here.value] = [as, as.startsWith('jaw') || g.here.value < 0.99 ? ease(g.here.value, as ? 1 : 0, 6, dt) : 1];
+    if (!w || g.as !== as) continue;
     g.at.value.set(w.x, w.y, w.z);
     // A squid leaves tail first.
-    const turn = w.species === 'squid' && w.afraid ? -1 : 1;
+    const turn = 'species' in w && w.species === 'squid' && w.afraid ? -1 : 1;
     g.way.value.set(Math.cos(w.heading) * turn, Math.sin(w.heading) * turn);
-    const blobs = SHAPES[w.species](now);
+    const blobs = 'species' in w ? SHAPES[w.species](now) : jaws(w.mood === 'darting' || w.mood === 'turning', now + w.id);
+    const size = 'species' in w ? w.size : 1;
     for (const [k, p] of g.parts.entries()) {
       // Not all of them have so many parts.
       const b = blobs[k] ?? NOTHING;
-      p.at.value.set(...b.at).multiplyScalar(w.size);
+      p.at.value.set(...b.at).multiplyScalar(size);
       p.at.value.y += p.at.value.x * Math.sin(w.pitch);
-      p.r.value.set(...b.r).multiplyScalar(w.size);
+      p.r.value.set(...b.r).multiplyScalar(size);
       p.tint.value.set(b.tint);
       p.glow.value = b.glow ?? 0;
       p.halo.value = b.halo ?? 0;
@@ -115,8 +136,8 @@ function setGuests(c: Craft, wild: Creature[], hunted: boolean, now: number): vo
 
 let last: { x: number; y: number; z: number; heading: number } | null = null;
 /** Move the sea past every window. */
-export function setSea(c: Craft, h: Hunter, wild: Creature[], now: number): void {
-  setGuests(c, wild, h.mood !== 'away', now);
+export function setSea(c: Craft, h: Hunter, wild: Creature[], pack: Lampjaw[], now: number, dt: number): void {
+  setGuests(c, wild, pack, h.mood !== 'away', now, dt);
   time.value = now;
   where.value.set(c.x, c.y, c.z);
   const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];

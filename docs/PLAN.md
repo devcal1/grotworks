@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 21: pack hunters and hull parasite**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 20 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 22: more dive sites and jobs**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 21 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,10 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **The pack is called lampjaws and the parasite a hull tick.** Added at stage 21, with the next three.
+- **Lampjaws keep to shallow water** and never come with the great hunter, so that the two rules, dark and quiet, are met one at a time.
+- **Nobody is told that a tick has come.** The dipping lamps, the falling charge and the thumping are the news. A hint explains after about 20 seconds.
+- **Harpoons do nothing to a tick.** It has to be hands, and going out has to cost something.
 - **A goblin can learn every trade**, in any order, and never loses one. Nobody chooses a class. Added at stage 20, with the next four.
 - **A trade takes about two or three dives** of mostly doing that job. What it brings is one new thing to do, always with a price.
 - **The browser remembers** what its goblin has learned, and is believed. Another computer starts afresh. It is a game among friends.
@@ -582,8 +586,8 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [x] **18. Fetched parts.** Detailed plan below.
 - [x] **19. Crew codes, earnings and the sub's upgrades.** Detailed plan below.
 - [x] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers. Detailed plan below.
-- [ ] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
-  by hand, outside.
+- [x] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
+  by hand, outside. Detailed plan below.
 - [ ] **22. More dive sites and jobs.**
 - [ ] **23. The giant.** It cannot be hurt.
 - [ ] **24. Decoys, flares and the hull pulse.**
@@ -710,6 +714,37 @@ a new thing to do rather than a better number, so that a friend who joins late i
 
 **Done when** each trade can be earned and outlives a restart and a change of crew; each ability does what it says; and simulated
 careful crews come home about as often as before.
+
+`/clear`
+
+#### [x] Stage 21: Pack hunters and hull parasite
+
+Two creatures that are each beaten by something the crew already has, and that make trouble for each other: getting rid
+of one takes a diver, and a diver's lantern brings the other.
+
+**Lampjaws** live between 16 and 115 metres, so they meet the sub on the way out and on the way home, not at the wreck.
+- Light draws them: the lamps aboard, which show at every window, and any diver's lantern. A crew that runs dark never meets them.
+- They have three moods, each with its own signs. *Curious*: a few circle well off, teeth chattering, eyes shining. *Hunting*: they close
+  in, and one at a time turns, stares and throws itself at a light. *Losing interest*: with no light for a while, they go.
+- At a window they jolt the sub and make noise, and every fifth blow starts a small leak. A lantern gets its diver bitten, which lets out
+  some of the suit's air, or kills if there is hardly any left.
+- The answer is the lamp switch, and F for a lantern. The price is working in the dark. A diver in the dark beside a lit sub is left alone.
+  A harpoon sees off one at a time.
+- They never come while the great hunter is about.
+
+**Hull ticks** come below 30 metres, and nobody is told.
+- One bites through to the wiring and drinks current. The lamps dip with each swallow, the jars run down, and the planks thump where it sits,
+  so it can be found by ear from inside.
+- It fattens as it drinks, and when full it bites holes, and drops off after four. With the main off it gets nothing and does not grow.
+- Harpoons slide off its shell. A diver holds E beside it for 4 seconds, or 9 when it is fat. Two are twice as quick, and it digs back in if let go.
+
+**How it is built**
+1. Simulation: `pack.ts` and `ticks.ts`; what they do to the sub, the current and the divers; targets; tests; simulated crews who go dark and go out.
+2. Browser: both creatures outside, the pack through the windows, windows that really go dark, the pose for pulling, prompts, hints, sonar and sounds.
+3. Balance by simulated dives, pictures and sound recordings.
+
+**Done when** going dark sends the pack away and staying lit costs something; every place a tick can sit can be reached and cleared by one
+diver; both can be found by their signs alone; and simulated careful crews come home about as often as before.
 
 `/clear`
 

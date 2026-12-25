@@ -60,7 +60,7 @@ export interface Craft {
   ping: Ping | null;
   jolt: Jolt;
   /** What passive listening makes of the sea: bearings from the bow, clockwise, and loudness. */
-  heard: { kind: 'bell' | 'vent' | 'song' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
+  heard: { kind: 'bell' | 'vent' | 'song' | 'pack' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
   /** Has the sub reached the bell? */
   through: boolean;
   /** Its ballast blown for good: it is going up, whatever anyone does. */
@@ -243,11 +243,12 @@ export function sendPing(craft: Craft, hunter?: Hunter, wild: Creature[] = []): 
 }
 
 /** What can be heard without a ping. The sub's own racket drowns out the sea. */
-export function listen(craft: Craft, hunter?: Hunter, wild: Creature[] = []): Craft['heard'] {
+export function listen(craft: Craft, hunter?: Hunter, wild: Creature[] = [], pack: { x: number; z: number } | null = null): Craft['heard'] {
   const clear = Math.max(0, 1 - craft.noise / S.deafAt);
   const voices: { kind: Craft['heard'][number]['kind']; x: number; z: number; loud: number }[] = [...VOICES];
   if (hunter && hunter.mood !== 'away') voices.push({ kind: hunter.mood, x: hunter.x, z: hunter.z, loud: S.hunter[hunter.mood] });
   for (const w of wild) if (w.species === 'whale') voices.push({ kind: 'song', x: w.x, z: w.z, loud: S.song });
+  if (pack) voices.push({ kind: 'pack', ...pack, loud: S.pack });
   return voices.flatMap((v) => {
     const away = Math.hypot(v.x - craft.x, v.z - craft.z);
     const loud = v.loud * clear / (1 + (away / S.hearing) ** 2);

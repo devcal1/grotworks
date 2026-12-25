@@ -10,11 +10,13 @@ import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
 import { isPart, PARTS } from './parts.ts';
+import type { Lampjaw } from './pack.ts';
 import type { Shark } from './sharks.ts';
 import { knows, type Practice, willDo } from './trades.ts';
 import { LOOT } from './salvage.ts';
 import type { Craft } from './craft.ts';
 import { type Octopus, octopusAt } from './octopus.ts';
+import { type Tick, tickAt } from './ticks.ts';
 import type { Trip } from './voyage.ts';
 import { fitted } from './yard.ts';
 
@@ -53,8 +55,10 @@ export type Target =
   /** Take the end of the rope, or let go of it. */
   | { kind: 'rope' | 'slack' }
   | { kind: 'octopus'; id: number }
+  /** What drinks the current, to be pulled off by hand. */
+  | { kind: 'tick'; id: number }
   /** Something out of reach of a stab, for whoever can throw. */
-  | { kind: 'throw'; at: 'octopus' | 'shark'; id: number }
+  | { kind: 'throw'; at: 'octopus' | 'shark' | 'lampjaw'; id: number }
   /** Ashore. */
   | { kind: 'note'; index: number; mission: MissionKind }
   | { kind: 'plank'; mission: MissionKind }
@@ -78,7 +82,7 @@ export type Target =
   | { kind: 'feed'; index: number };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard the sub, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; ticks?: Tick[]; lampjaws?: Lampjaw[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard the sub, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -210,7 +214,7 @@ function clear(boxes: Box[], a: Place, b: Place): boolean {
 }
 
 /** What a harpoon thrown now would be thrown at, if this goblin has one and knows how. */
-function aimed(body: Body & { armed?: boolean; jab?: number }, eye: number, { practice, pose, octopuses, sharks }: Outlook): Target | null {
+function aimed(body: Body & { armed?: boolean; jab?: number }, eye: number, { practice, pose, octopuses, sharks, lampjaws }: Outlook): Target | null {
   if (!body.armed || body.jab || !knows(practice, 'frogman')) return null;
   const D = TUNING.trades.dart;
   const flat = Math.cos(body.pitch);
@@ -226,6 +230,7 @@ function aimed(body: Body & { armed?: boolean; jab?: number }, eye: number, { pr
   };
   for (const o of octopuses) if (o.mood === 'clinging') consider({ kind: 'throw', at: 'octopus', id: o.id }, octopusAt(o));
   for (const s of sharks ?? []) if (s.mood !== 'leaving') consider({ kind: 'throw', at: 'shark', id: s.id }, toLocal(pose, s));
+  for (const f of lampjaws ?? []) if (f.mood !== 'leaving') consider({ kind: 'throw', at: 'lampjaw', id: f.id }, toLocal(pose, f));
   return best;
 }
 
@@ -257,6 +262,7 @@ function outside(body: Body & { armed?: boolean; jab?: number }, eye: number, on
   if (roped) return best ?? { kind: 'slack' };
   if (loose) consider({ kind: 'rope' }, away(toLocal(pose, rope)), reach);
   for (const o of on.octopuses) if (o.mood === 'clinging') consider({ kind: 'octopus', id: o.id }, away(octopusAt(o)), TUNING.harpoon.reach);
+  for (const t of on.ticks ?? []) if (t.mood === 'feeding') consider({ kind: 'tick', id: t.id }, away(tickAt(t)), TUNING.tick.reach);
   if (near) consider({ kind: 'pot' }, home, Infinity);
   return best ?? aimed(body, eye, on);
 }

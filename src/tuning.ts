@@ -305,6 +305,8 @@ export const TUNING = {
     hunter: { curious: 0.6, hunting: 0.95, losing: 0.5, stalking: 0.7 },
     /** And a whale. */
     song: 0.32,
+    /** And a pack of lampjaws, chattering. */
+    pack: 0.8,
   },
   /** How loud each thing is. The sea hears the sum. */
   noise: {
@@ -534,6 +536,71 @@ export const TUNING = {
     rips: 0.5,
     /** Seconds until one that is leaving is forgotten. */
     gone: 6,
+  },
+  /** Lampjaws, which come to light. The lists of four are for one to four aboard. See pack.ts. */
+  pack: {
+    /** Seconds with lights showing until the first visit, and between the rest. */
+    first: 95,
+    every: [210, 320],
+    /** The depths they live at, and how much further down they will follow. */
+    depth: [16, 115],
+    follows: 15,
+    many: [3, 3, 4, 5],
+    from: 38,
+    girth: 0.5,
+    /** How much of the sub's lamps one diver's lantern is worth. */
+    lantern: 0.7,
+    /** Seconds of light until they are sure of it, and of dark until they have forgotten. */
+    rouse: 20,
+    forget: 11,
+    /** How far off they circle the sub, and a diver in the dark, from doubtful to sure. */
+    circle: [22, 13],
+    close: [11, 6],
+    /** Seconds from making up their minds to the first dart, and between darts. */
+    eager: 1.5,
+    darts: [2.6, 5],
+    /** How often they would sooner have a lantern than a window. */
+    fancies: 0.7,
+    /** Seconds one turns and stares first, how long it keeps coming, and how sharply it can steer, in radians a second. */
+    warnSeconds: 1.2,
+    dartSeconds: 3.6,
+    steer: 0.7,
+    speed: { circle: 4, dart: 8.5, flee: 8 },
+    /** How near its mouth must come, and the share of a full suit's air one bite lets out. With less than that left, it is fatal. */
+    bite: 0.95,
+    rips: 0.2,
+    downSeconds: 0.4,
+    /** Every so many blows on the windows something gives: a leak this big. */
+    cracks: 5,
+    leak: 0.1,
+    noise: 0.07,
+    /** Seconds until they give up whatever happens, and that they take to go. */
+    bored: 100,
+    gone: 6,
+  },
+  /** What drinks the sub's current. See ticks.ts. */
+  tick: {
+    /** Seconds until the first and between the rest, how quickly those pass, and how deep the sub must be. */
+    first: 230,
+    every: [280, 400],
+    pace: [0.4, 0.6, 0.85, 1],
+    depth: 30,
+    /** How far off it comes from, how fast, and how fast it falls away. */
+    from: 20,
+    speed: 3,
+    flee: 5,
+    /** What it takes, lean and fat: as much as a circuit or more. */
+    drinks: [0.5, 1.6],
+    /** Seconds of drinking until it is as fat as it gets, between the holes it then bites, and how many of those until it has had its fill and drops off. */
+    fattens: 170,
+    bites: [45, 70],
+    holes: 4,
+    leak: 0.12,
+    noise: 0.06,
+    /** Seconds for one goblin to pull off a lean one and a fat one, how near it must be, and seconds until one let go has dug itself back in. */
+    pry: [4, 9],
+    reach: 2.4,
+    regrips: 5,
   },
   /** From the dock and back to it. */
   voyage: {

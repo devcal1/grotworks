@@ -245,6 +245,7 @@ export class SubShell {
   update(turns: number, wheel: number, flames: number): void {
     this.screw.rotation.x = turns * Math.PI * 2;
     this.rudder.rotation.y = -wheel * 0.5;
-    this.warm.value = 0.35 + 0.65 * flames;
+    // Dark means dark: there are things that come to a light.
+    this.warm.value = 0.008 + 0.992 * Math.max(0, (flames - 0.06) / 0.94);
   }
 }

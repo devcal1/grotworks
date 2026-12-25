@@ -74,7 +74,7 @@ const FAR = { in: 60, out: 250, aloft: 900 };
 const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: SubLevel): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], darts: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], dials: { ...DIALS }, ship: null,
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], pack: { mood: 'away', interest: 0, fish: [], blows: 0, struck: 0 }, ticks: [], darts: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], dials: { ...DIALS }, ship: null,
 });
 
 /** How far through heaving a hatch anybody is. */
@@ -353,7 +353,8 @@ export class View {
     const hands = new Hands(CLASSIC[0]!, this.assets, this.flesh, this.painted);
     goblin.update(diver, 0, 0.01);
     const wild = (['whale', 'ray', 'eel', 'squid', 'angler'] as const).map((species, i) => ({ id: i + 1, species, x: 0, y: -20, z: 0, heading: 0, pitch: 0, size: 1, cries: 0, afraid: false }));
-    const raid = { octopuses: [{ id: 1, seat: 0, far: 0, mood: 'clinging', hurt: 0 }], sharks: [{ id: 1, x: 0, y: -20, z: 0, heading: 0, pitch: 0, mood: 'circling', prey: 0 }] } satisfies Partial<Sub>;
+    const raid = { octopuses: [{ id: 1, seat: 0, far: 0, mood: 'clinging', hurt: 0 }], sharks: [{ id: 1, x: 0, y: -20, z: 0, heading: 0, pitch: 0, mood: 'circling', prey: 0 }],
+      pack: { ...sub.pack, mood: 'curious', fish: [{ id: 1, x: 0, y: -20, z: 0, heading: 0, pitch: 0, mood: 'circling' }] }, ticks: [{ id: 1, spot: 0, far: 0, mood: 'feeding', fat: 0.5, loose: 0 }] } satisfies Partial<Sub>;
     const race = { ...sub, trip: { ...sub.trip, ...RACING.trip, pieces: [] }, ship: { ...CALM, anchor: { is: 'down' as const, x: 6, z: 0, cable: 9 } } };
     const places: [{ scene: THREE.Scene; look: THREE.PassNode; render(): void }, () => void][] = [
       // Only the first of the crew to be seen is new here, and an octopus at the windows.
@@ -467,7 +468,7 @@ export class View {
     for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt, racing ? 0 : heaveOn(i, [...others, self]));
     for (const [i, crank] of this.cranks.entries()) crank.rotation.z = sub.cranks[i]! * Math.PI * 2;
     this.leaks.update(sub.leaks, racing ? [] : patches, surface, time, dt);
-    setSea(sub.craft, sub.hunter, sub.wild, time);
+    setSea(sub.craft, sub.hunter, sub.wild, sub.pack.fish, time, dt);
     this.hold.update(sub, this.wet[1]!, dt);
     this.graspers.update(sub.octopuses, dt);
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
@@ -703,7 +704,7 @@ export class View {
 
   /** What a goblin looks like it is doing and feeling, from what the simulation says of it. */
   private moodOf(p: Player, sub: Sub): Mood {
-    if (p.out) return { down: p.down > 0, dead: !!p.dead, afloat: true, fear: Math.max(1 - p.breath, this.dread) };
+    if (p.out) return { act: this.doings.of(p), down: p.down > 0, dead: !!p.dead, afloat: true, fear: Math.max(1 - p.breath, this.dread) };
     if (p.adrift) return { down: false, dead: !!p.dead, afloat: true, fear: 1 };
     const depth = waterAt(this.vessel, sub, p.x, p.y, p.z) - p.y;
     const gasping = !p.dead && p.breath < 0.6;

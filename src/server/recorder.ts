@@ -100,6 +100,8 @@ export class Recorder {
     if (now.running !== was.running) say(now.running ? 'engine on' : 'engine off');
     if (now.octopuses !== was.octopuses) say('octopuses', { clinging: now.octopuses });
     if (now.sharks !== was.sharks) say('sharks', { near: now.sharks });
+    if (now.pack !== was.pack) say('lampjaws', { mood: now.pack });
+    if (now.ticks !== was.ticks) say('ticks', { feeding: now.ticks });
     if (now.mood !== was.mood) say('hunter', { mood: now.mood });
     if (was.act === 'charge' && now.act === 'recover') say('rammed');
     if (now.loss && !was.loss) say('lost', { loss: world.loss });
@@ -122,7 +124,7 @@ function glance(world: World) {
     broken: world.undersea.grid.boxes.map((b) => (b.broken ? '1' : '0')).join(''), on: world.undersea.grid.on.map((o) => (o ? '1' : '0')).join(''),
     owned: is.owned, bank: is.bank,
     rack: [...world.undersea.rack], fitted: sum('fitted'), wrecked: sum('wrecked'),
-    octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
+    octopuses: world.octopuses.clinging, sharks: world.sharks.all.length, pack: world.undersea.lampjaws.is.mood as string, ticks: world.ticks.feeding,
     running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, shots: world.racing.armoury.shots, tow: !!world.racing.is.tow, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {
       const t = world.tally.get(p.id);

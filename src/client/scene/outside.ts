@@ -25,6 +25,7 @@ export class Outside extends Depths {
   private readonly creatures = new Creatures();
   private readonly raiders = new Raiders();
   private readonly painted: THREE.Material;
+  private readonly spills: { light: THREE.PointLight; power: number }[] = [];
   private readonly shell: SubShell;
   private readonly hulk: Hulk;
   private readonly treasures: Treasures;
@@ -42,6 +43,7 @@ export class Outside extends Depths {
       const spill = new THREE.PointLight('#ffa04e', power, 13, 1.8);
       spill.position.set(x, y, 0);
       this.scene.add(spill);
+      this.spills.push({ light: spill, power });
     }
     this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.giant.group, this.hulk.group, this.raiders.sharks);
     this.scene.add(this.treasures.group, this.raiders.clingers, outerNotices(painted), this.shell.group);
@@ -63,6 +65,8 @@ export class Outside extends Depths {
     this.shoals.update(this.eye, craft, sub.hunter.mood !== 'away', dt);
     this.creatures.update(sub.wild, dt);
     this.raiders.update(sub.octopuses, sub.sharks, dt);
+    this.raiders.swarm(sub.pack.fish, sub.ticks, time, dt);
+    for (const { light, power } of this.spills) light.intensity = power * (0.03 + 0.97 * flames);
     this.raiders.fly(sub.darts, this.painted);
     this.shell.update(craft.turns, craft.wheel, flames);
     fitOut(this.shell.group, sub.trip.owned);

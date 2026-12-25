@@ -308,10 +308,15 @@ export class Board {
 }
 const FULL = new THREE.Color('#5fd68a');
 
+/** A tick's swallow, 0 to 1: two close together, and a rest. The sound goes by it too. */
+export const swallow = (time: number): number => { const t = time % 1.9; return Math.max(0, 1 - Math.abs(t - 0.12) / 0.12, 0.7 * (1 - Math.abs(t - 0.5) / 0.12)); };
+
 /** How brightly the lanterns burn for what current there is, 0 to 1. They sag as the jars empty, and stutter when their box is wet. */
 export function lampsAt(grid: Grid, time: number): number {
   if (!live(grid, LAMPS)) return 0;
   const starved = grid.made < grid.drawn ? THREE.MathUtils.smoothstep(grid.charge, 0, 0.14) : 1;
   const stutter = grid.boxes[LAMPS]!.damp > 0.04 && Math.sin(time * 31) * Math.sin(time * 19 + 2) > 0.25 ? 0.35 : 1;
-  return (0.42 + 0.58 * starved) * stutter;
+  // They dip each time a tick swallows.
+  const gulp = grid.leech > 0 ? 1 - swallow(time) * Math.min(0.55, 0.2 + grid.leech * 0.22) : 1;
+  return (0.42 + 0.58 * starved) * stutter * gulp;
 }

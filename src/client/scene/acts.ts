@@ -3,6 +3,7 @@ import { alongBow, bowJob, gunJob } from '../../sim/gunnery.ts';
 import { outOf } from '../../sim/hull.ts';
 import type { Level } from '../../sim/level.ts';
 import { carriedAt, SHAPE } from '../../sim/loose.ts';
+import { SPOTS, tickAt } from '../../sim/ticks.ts';
 import { CLIMB_STEPS } from '../../sim/movement.ts';
 import { RAIL } from '../../sim/ship.ts';
 import type { LooseKind } from '../../sim/level.ts';
@@ -105,6 +106,7 @@ export class Doings {
   }
 
   of(p: Player): Act | null {
+    if (p.out && !p.dead && p.down <= 0 && p.at?.kind === 'tick' && p.task) return this.pry(p.at.index);
     if (p.dead || p.down > 0 || p.out || p.adrift || p.lock) return null;
     if (p.climbing > 0) return this.barrel(p);
     if (p.ladder >= 0) return this.rungs(p);
@@ -405,6 +407,19 @@ export class Doings {
     const head: Grip = { at: at.clone().addScaledVector(out, 0.09).addScaledVector(UP, -0.24), bar: UP, palm: right.clone().negate(), hold: struck ** 2, loose: true };
     const flat: Grip = { at: at.clone().addScaledVector(right, -0.24).addScaledVector(out, 0.05).addScaledVector(UP, -0.03), palm: out.clone().negate(), along: v3(0, 0.8, 0).addScaledVector(right, 0.5) };
     return { move: 'hammer', part: u, at, stand: 0.5, hands: [head, flat] };
+  }
+
+  /** Both arms round a tick, and heave. */
+  private pry(id: number): Act {
+    const t = this.sub.ticks.find((k) => k.id === id);
+    if (!t) return { move: 'station', hands: [undefined, undefined] };
+    const { out } = SPOTS[t.spot]!;
+    const away = v3(out.x, out.y, out.z);
+    const on = tickAt(t);
+    const side = away.clone().cross(UP).normalize();
+    const at = v3(on.x, on.y, on.z).addScaledVector(away, 0.05 + Math.sin(this.time * 5.5) * 0.06);
+    const hand = (s: number): Grip => ({ at: at.clone().addScaledVector(side, s * (0.3 + t.fat * 0.15)), palm: side.clone().multiplyScalar(-s), along: away.clone().negate() });
+    return { move: 'station', part: this.time * 1.75, at, stand: 0.75, hands: [hand(-1), hand(1)] };
   }
 
   /** Shoving rags in with one fist after the other. `part` counts the shoves. */

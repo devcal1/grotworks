@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 20 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 21 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -71,6 +71,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   it to any piece with E. Then somebody holds E at the winch. An empty rope can be wound back too.
 - Now and then below 25 metres an octopus takes hold over a window, its arms spread across the glass. It slows the sub and squeezes leaks open.
   A diver with one of the two harpoons from the lock stabs it three times (click or E). Sharks circle meanwhile, stop, stare with red eyes, and charge.
+- Between 16 and 115 metres lampjaws come to light: pale fish with great underslung jaws and eyes that shine. They circle, chattering, then throw themselves one at a time at lit windows or a diver's lantern.
+  Every fifth blow on the windows starts a leak, and a bite lets out a fifth of a suit's air. With the lamps switched off at the board and lanterns out (F), they lose interest in about ten seconds. They can be seen through the windows and heard on the sonar.
+- Below 30 metres a hull tick may bite into the wiring and drink the current. Nothing says so: the lamps dip with each swallow, the jars run down, and the planks thump where it sits. Fat, it bites holes, four at most before it drops off gorged.
+  Harpoons do nothing to it. A diver holds E beside it for 4 to 9 seconds, or two in half that, and it digs back in if let go.
+- With the lamps off, the sub is dark from outside too.
 - She sounds like a ship: wind, a howl in the rigging, rain, the hull slapping down, timbers, a flapping sail, gusts, thunder that comes after its lightning, great waves heard coming, gulls, buoy bells, and gnomes laughing or complaining. Below deck all of it is dulled.
 - On the ship the band plays a shanty of its own. In a calm it is a squeezebox, a whistle and stamping feet; with the storm it speeds up and the fiddle, voices, kick drum and squelch pile in. Trouble aboard does the same.
 - Painted boards beside everything that is used say which keys do what, by the names of the player's own keys.
@@ -161,8 +166,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Sounds are all made in the browser: boards, iron, glass, coal, steam, water and creaking timber, four takes of each. Every room has an echo of its own, from the snug helm to the ringing engine room, the boathouse and the open sea.
   Walls, decks and shut hatches dull what is behind them, so shutting a hatch on a leak or the engine can be heard. The hunter, whales and pings echo away through the sea. Deep down, bolts let go and the hull hums.
 - Goblins talk gibberish, each in its own voice: they mutter, grunt at pumps and winches, yelp, panic, snore, complain on waking, and put a noise to each gesture. In a helmet it is tinny and under water it bubbles. Near the hunter they fall silent, but for their teeth.
-- In simulated dives by crews of two, three and four, careful ones got home 9 times in 9, in 13 to 19 minutes, fitting 10 to 18 parts. Greedy ones, that go to the bottom of the trench, got home 10 times in 24, and broke up 3 to 8 pieces of their haul for parts.
-  With almost the same numbers, noisy ones got home twice in 9 and careless ones never. Most dives by pairs and threes have a fire or two; careful fours usually prevent them.
+- In 72 simulated dives by crews of two, three and four, careful ones got home 17 times in 18, in 16 to 23 minutes, fitting 14 to 20 parts. Greedy ones, that go to the bottom of the trench, got home 9 times in 18, and broke up 3 to 7 pieces of their haul for parts.
+  Noisy ones got home 3 times in 18 and careless ones never. A dive meets lampjaws once or twice and one or two ticks. Nobody in them was killed by lampjaws, and careful crews of three and four, who go dark, had no leaks from them. Most dives by pairs and threes have a fire or two.
 - The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen, hunter and fire, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Each room has its own character: glowing sonar nook, filthy engine room with turning gears and firelight that follows the fire, cluttered
@@ -197,8 +202,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
 - `power.ts` is the board, jars and boxes, and `fire.ts` the fires and smoke. `dive.ts` joins them to the rest, and `sparking` there switches off trouble. They are sent as `Sub.grid`, `fires` and `smoke`.
   `board.ts` draws the first, `blazes.ts` the second. The rack is `Diving.rack`, sent as `Sub.rack` and drawn by `parts.ts` in `scene/`. Parts in it are loose things that are nowhere, and `make` in `dive.ts` never uses up the ones it has promised. `hearth.ts` is firelight on walls, worked out for each room so that it does not shine through them.
-- `octopus.ts` and `sharks.ts` are those; `stepArms` in `dive.ts` joins them to the sub and the divers, and `clingy` switches both off.
-  `raiders.ts` draws them, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
+- `octopus.ts`, `sharks.ts`, `pack.ts` (lampjaws) and `ticks.ts` are those; `stepArms`, `stepPack` and `stepTicks` in `dive.ts` join them to the sub and the divers. `clingy` switches off octopuses, sharks and ticks, and `teeming` lampjaws with the other wildlife.
+  `Lampjaws.step` is told what is alight and nothing else. A tick's spots are `SPOTS`, worked out from the hull. What it drinks is `Grid.leech`, and `swallow` in `board.ts` is the beat that the lamps, the tick and its sound all keep. In `porthole.ts` lampjaws take the place of other creatures at the windows.
+  `raiders.ts` draws them all, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
 - `voyage.ts` is the trip: dock, dive, result, bank, and who holds which piece. `salvage.ts` lists the pieces and jobs, and
   `wreck.ts` is the wreck's solid shape. Goblins ashore are in the sub's coordinates too, far off at x past `ASHORE`.
 - `divers.ts` is suits, air, carrying and the winch's rope for both missions. `Waters` in `diving.ts` is what a sea is like to a diver: `DEEP` is the sub's, and `shallows.ts` has the race's, with the wreck's solid shape.
@@ -209,7 +215,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `session.reckon()` is where the sub is at the moment our own diver is drawn; outside, use that and not the smoothed sub.
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
 - `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
-  It also goes out to stab octopuses. `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
+  It also goes out to stab octopuses and pull off ticks, and careful ones go dark for lampjaws. `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
 - `trades.ts` in `src/sim` is the six trades, `practise`, and `readings`, which is what trained ears are told; numbers are `trades` in `tuning.ts`. `Player.practice` is six shares from 0 to 1, and learned at 1. `World.practise` adds to one and `World.can` asks for one, and both only in the sub.
   The browser keeps its goblin's in `grotworks:trades` (`learned.ts`), sends it in `hello`, and the server takes the greater of each. `medals.ts` draws the medals and the board. `Craft.leapt` and `Craft.steam` time the leap and the steam, and `Sub.darts` are harpoons in flight.
 - `yard.ts` in `src/sim` is Mungo's six wares, the bill, and the `Ledger` that is kept; prices and effects are `yard` in `tuning.ts`. `fitted(trip, ware)` says whether the crew has one. What is owned is in `Trip.owned`, so every client sees it. `stall.ts` in `scene/` draws the wall, and `fitted.ts` what is on the sub; pieces on the hull are found by name, so the copy of her at the dock shows them too. `ledgers.ts` in `src/server` keeps the files: `saves/`, or `SAVES`.
@@ -290,7 +296,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
 - The hunter in the portholes is a flat outline worked out in the shader, not the model, so it only looks right from the side. If its pose or shape changes, change both.
 - A crew's giants shut their eyes together only as far as their computers' clocks agree.
-- From inside, sharks, divers and their lanterns cannot be seen through the windows.
+- From inside, sharks, ticks, divers and their lanterns cannot be seen through the windows, and only the two nearest lampjaws can.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The salvage and the dock are shapes made in code.
 - Simulated crews hardly ever get to fire the harpoon gun, so what it is worth in a race is not known.
@@ -310,9 +316,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 21 in `PLAN.md`: pack hunters, drawn by lights, and a parasite on the hull that must be pried off by hand from outside. It needs a detailed plan when it starts.
+Stage 22 in `PLAN.md`: more dive sites and jobs. It needs a detailed plan when it starts.
 
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall and the trades are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws and ticks are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

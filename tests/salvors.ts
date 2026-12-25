@@ -133,7 +133,11 @@ export class Salvors extends Crew {
     const { world, trip } = this;
     if (trip.phase === 'dock') return this.onDock(p);
     if (p.lock || p.dead) return { buttons: 0, yaw: p.yaw, pitch: 0 };
-    if (p.out) return p.id === this.fender || !world.craft.through ? this.fight(p) : this.swim(p);
+    if (p.out) {
+      const act = p.id === this.fender || !world.craft.through ? this.fight(p) : this.swim(p);
+      this.douse(p, act);
+      return act;
+    }
     if (world.craft.through && p.post === 0 && this.jobs.get(p.id)?.post === 0) return { buttons: this.hold(), yaw: p.yaw, pitch: 0 };
     return super.act(p);
   }

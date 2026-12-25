@@ -2,6 +2,7 @@
 import { aboard, canLeave, MOUTH, type Place, toLocal, WAIST } from '../src/sim/diving.ts';
 import { HULL } from '../src/sim/hull.ts';
 import { octopusAt } from '../src/sim/octopus.ts';
+import { tickAt } from '../src/sim/ticks.ts';
 import { LOW, MID, POT, SUB, TOP } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
@@ -47,6 +48,9 @@ export class Crew {
   readonly fires = new Set<number>();
   dark = 0;
   shorts = 0;
+  /** Times the lampjaws have come, and every tick seen. */
+  packs = 0;
+  readonly ticks = new Set<number>();
   /** Times the hunter has come. */
   visits = 0;
   protected helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
@@ -85,10 +89,13 @@ export class Crew {
       this.seq++;
       for (const [id, act] of this.think()) this.world.queueInput(id, { seq: this.seq, ...act });
       const { act: was, mood } = this.world.hunter;
-      const { grid, fires } = this.world.undersea;
+      const { grid, fires, lampjaws } = this.world.undersea;
+      const quiet = lampjaws.is.mood === 'away';
       const broken = grid.boxes.filter((b) => b.broken).length;
       this.world.step();
       this.shorts += Math.max(0, grid.boxes.filter((b) => b.broken).length - broken);
+      if (quiet && lampjaws.is.mood !== 'away') this.packs++;
+      for (const t of this.world.ticks.all) this.ticks.add(t.id);
       if (!grid.main) this.dark += STEP;
       for (const f of fires.all) this.fires.add(f.id);
       if (mood === 'away' && this.world.hunter.mood !== 'away') this.visits++;
@@ -112,7 +119,10 @@ export class Crew {
   /** Send someone to deal with what has hold of the hull. Returns who it is, already given its job. */
   protected fend(pilot: Player | undefined): Player | null {
     const { world } = this;
-    const clinging = world.octopuses.clinging > 0;
+    const held = world.octopuses.clinging > 0;
+    // Nobody knows of a tick until the lamps have been dipping for a while.
+    const ticks = world.ticks.all.some((t) => t.mood === 'feeding' && t.fat > 0.15);
+    const clinging = held || ticks;
     let who = world.players.get(this.fender);
     const wet = world.volumes.reduce((a, b) => a + b, 0) > 20 || world.leaks.some((l) => l.size > 0.4);
     if (!who || who.dead) {
@@ -135,7 +145,7 @@ export class Crew {
     } else if (!clinging || world.suits[who.suit]! < 0.5) {
       const { x, z } = SUB.pegs[who.suit]!;
       this.jobs.set(who.id, { key: 'undress', x: x + 0.6, y: LOW, z, look: SUB.pegs[who.suit]! });
-    } else if (!who.armed) this.jobs.set(who.id, { key: 'harpoon', x: SUB.harpoons.x - 0.7, y: LOW, z: SUB.harpoons.z, look: SUB.harpoons });
+    } else if (held && !who.armed) this.jobs.set(who.id, { key: 'harpoon', x: SUB.harpoons.x - 0.7, y: LOW, z: SUB.harpoons.z, look: SUB.harpoons });
     else this.jobs.set(who.id, { key: 'pot', x: POT.x + 0.15, y: LOW, z: -1.15, look: { ...POT, y: LOW + 1 } });
     return who;
   }
@@ -156,10 +166,12 @@ export class Crew {
       return toward(toLocal(c, shark), near && on ? BUTTON.throw : 0);
     }
     const away = (o: Place) => Math.hypot(o.x - at.x, o.y - at.y - WAIST, o.z - at.z);
-    const goal = p.armed && world.suits[p.suit]! > 0.3 ? world.octopuses.all.filter((o) => o.mood === 'clinging').map(octopusAt).sort((a, b) => away(a) - away(b))[0] : undefined;
+    const tick = world.suits[p.suit]! > 0.3 ? world.ticks.all.find((t) => t.mood === 'feeding') : undefined;
+    const goal = p.armed && world.suits[p.suit]! > 0.3 ? world.octopuses.all.filter((o) => o.mood === 'clinging').map(octopusAt).sort((a, b) => away(a) - away(b))[0] ?? (tick && tickAt(tick)) : tick && tickAt(tick);
     const side = Math.sign(goal?.z ?? at.z) || 1;
     const abeam = at.z * side > HULL.radius + 0.8;
     if (goal) {
+      if (tick && away(tickAt(tick)) < TUNING.tick.reach - 0.2) return toward(tickAt(tick), BUTTON.use);
       if (away(goal) < TUNING.harpoon.reach - 0.3) return toward(goal, on ? BUTTON.throw : 0);
       // Out from under, up beside it, and only then in.
       if (at.y < -1.5 && !abeam && goal.y > -2) return toward({ x: goal.x, y: -5, z: side * 6.5 }, BUTTON.forward);
@@ -263,7 +275,9 @@ export class Crew {
     const low = Math.max(this.world.volumes[3]!, this.world.volumes[4]!);
     const box = SUB.junctions[PUMP]!;
     const safe = !drowned(PUMP, this.world.flooding().levels[3]! + 0.15) && !grid.boxes[PUMP]!.broken && box.y > LOW;
-    return [!resting && enough(0, 0.25, 0.5), !resting && enough(1, 0.05, 0.12), enough(2, 0.04, 0.1), !resting && safe && low > (on[PUMP] ? 0.5 : 3) && enough(3, 0.2, 0.45)].map((want, i) => want && grid.boxes[i]!.damp < 0.05);
+    // Dark while there is anything about that comes to light.
+    const { mood } = this.world.undersea.lampjaws.is;
+    return [!resting && mood === 'away' && enough(0, 0.25, 0.5), !resting && enough(1, 0.05, 0.12), enough(2, 0.04, 0.1), !resting && safe && low > (on[PUMP] ? 0.5 : 3) && enough(3, 0.2, 0.45)].map((want, i) => want && grid.boxes[i]!.damp < 0.05);
   }
 
   /** Somebody to the board, if it wants anything: the main first, then whatever stands wrong. */
@@ -398,9 +412,17 @@ export class Crew {
   /** Coughing goblins get down under it. */
   protected act(p: Player): { buttons: number; yaw: number; pitch: number } {
     const act = this.does(p);
+    this.douse(p, act);
     const { fires } = this.world.undersea;
     if (p.breath < 0.75 && p.post < 0 && !p.out && inSmoke(SUB, fires.smoke, { ...p, crouched: false })) act.buttons |= BUTTON.crouch;
     return act;
+  }
+
+  /** Lanterns out while there are lampjaws about, by crews that take care; and lit again after. */
+  protected douse(p: Player, act: { buttons: number }): void {
+    const { mood } = this.world.undersea.lampjaws.is;
+    const want = mood === 'away' || this.shrugs > 0;
+    if (p.out && !p.dead && p.lamp !== want && this.world.tick % 12 < 3) act.buttons |= BUTTON.lamp;
   }
 
   private does(p: Player): { buttons: number; yaw: number; pitch: number } {

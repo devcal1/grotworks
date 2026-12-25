@@ -13,7 +13,9 @@ import { DOCK, STALL } from '../sim/dock.ts';
 import { WARES } from '../sim/yard.ts';
 import { BLOCK, HAWSE, SHIP } from '../sim/ship.ts';
 import { MOUTH, toLocal } from '../sim/diving.ts';
-import { octopusAt } from '../sim/octopus.ts';
+import { octopusAt, SEATS } from '../sim/octopus.ts';
+import { SPOTS } from '../sim/ticks.ts';
+import { swallow } from './scene/board.ts';
 import type { Trip } from '../sim/voyage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import type { Ship } from '../sim/race.ts';
@@ -122,6 +124,8 @@ export class Sound {
   private abyss!: GainNode;
   /** While set, sounds are made out there. */
   private seaward = false;
+  /** Is a tick in the middle of a swallow? */
+  private gulping = false;
   private readonly stock = new Map<Stuff, AudioBuffer[]>();
   private readonly lastTake = new Map<Stuff, number>();
   /** Short sounds now playing. */
@@ -1215,10 +1219,10 @@ export class Sound {
     this.cranks = [...sub.cranks];
   }
 
-  /** Octopuses taking hold and letting go, sharks making up their minds, and the harpoons. */
+  /** Octopuses taking hold and letting go, lampjaws at the glass, ticks swallowing, sharks making up their minds, and the harpoons. */
   private raiders(self: Player, others: Player[], sub: Sub): void {
     const was = this.raid;
-    this.raid = { octopuses: sub.octopuses, sharks: sub.sharks, jabs: new Set([self, ...others].filter((p) => p.jab > 0).map((p) => p.id)), down: self.out && self.down > 0, dive: sub.dive };
+    this.raid = { octopuses: sub.octopuses, sharks: sub.sharks, pack: sub.pack, ticks: sub.ticks, jabs: new Set([self, ...others].filter((p) => p.jab > 0).map((p) => p.id)), down: self.out && self.down > 0, dive: sub.dive };
     if (!was || was.dive !== sub.dive) return;
     for (const o of sub.octopuses) {
       const before = was.octopuses.find((k) => k.id === o.id);
@@ -1248,6 +1252,50 @@ export class Sound {
       else if (s.mood === 'lunging') this.puff(at, { pitch: 160, to: 900, loud: 2.4, long: 1, q: 0.6 });
       else if (s.mood === 'leaving') this.puff(at, { pitch: 800, to: 120, loud: 1.4, long: 0.6 });
     }
+    const { pack } = sub;
+    // They come from beyond the hull, but teeth carry.
+    this.seaward = true;
+    for (const f of pack.fish) {
+      const at = toLocal(sub.craft, f);
+      const before = was.pack.fish.find((k) => k.id === f.id);
+      if (f.mood !== 'leaving' && Math.random() < (pack.mood === 'hunting' ? 0.016 : 0.009)) {
+        const quick = 0.034 + Math.random() * 0.02;
+        for (let i = 0; i < 5 + Math.random() * 6; i++) this.puff(at, { pitch: 2300 + Math.random() * 900, to: 1500, q: 5, loud: 1.1, long: 0.028, after: i * quick });
+      }
+      if (!before || before.mood === f.mood) continue;
+      if (f.mood === 'turning') for (const [k, pitch] of [880, 1180].entries()) this.ring(at, { pitch, to: pitch * 1.5, loud: 0.3, long: 0.3, type: 'sawtooth', attack: 0.05, after: k * 0.32 }, 6);
+      else if (f.mood === 'darting') this.puff(at, { pitch: 300, to: 1700, loud: 1.9, long: 0.75, q: 0.7 });
+      else if (f.mood === 'leaving') this.ring(at, { pitch: 1300, to: 420, loud: 0.22, long: 0.4, type: 'sawtooth', attack: 0.02 }, 5);
+    }
+    this.seaward = false;
+    if (pack.blows > was.pack.blows) {
+      // A skull against thick glass.
+      const at = SEATS[pack.struck]!;
+      this.cast(at, 'thump', 1.1, { rate: 1.25, reach: 5 });
+      this.cast(at, 'glass', 0.35, { rate: 0.55, reach: 4 });
+      this.puff(at, { pitch: 210, to: 60, loud: 1.7, long: 0.3, type: 'lowpass' });
+    }
+    // A tick's heart, in the planks just where it sits: loudest in that room, and the only way to find it from inside.
+    const beat = swallow(performance.now() / 1000) > 0.5;
+    for (const t of sub.ticks) {
+      const { x, y, z, out } = SPOTS[t.spot]!;
+      const at = { x: x - out.x * 0.5, y: y - out.y * 0.5, z: z - out.z * 0.5 };
+      const before = was.ticks.find((k) => k.id === t.id);
+      if (t.mood === 'feeding' && beat && !this.gulping) {
+        this.ring(at, { pitch: 78 - t.fat * 20, to: 40, loud: 0.75 + t.fat * 0.6, long: 0.24, type: 'triangle' }, 5);
+        this.cast(at, 'gulp', 0.2 + t.fat * 0.3, { rate: 0.75 - t.fat * 0.2, reach: 4 });
+      }
+      if (t.mood === 'feeding' && before?.mood === 'coming') this.cast(at, 'knock', 0.4, { rate: 0.6 });
+      if (t.mood === 'feeding' && t.loose > (before?.loose ?? 0) && Math.random() < 0.05) this.creak(at, 0.35);
+      if (t.mood === 'leaving' && before?.mood === 'feeding') {
+        this.cast(at, 'crack', 0.9, { reach: 5 });
+        this.cast(at, 'sucker', 0.9, { rate: 0.5, reach: 5 });
+        this.puff(at, { pitch: 240, to: 1400, loud: 1.6, long: 0.9, q: 0.7 });
+        this.ring(at, { pitch: 950, to: 260, loud: 0.3, long: 0.7, type: 'sawtooth', attack: 0.03 }, 6);
+        for (let i = 0; i < 12; i++) this.blip(at, i * 0.05 + Math.random() * 0.04, 0.35);
+      }
+    }
+    this.gulping = beat;
     for (const p of [self, ...others]) if (p.jab > 0 && !was.jabs.has(p.id)) this.puff({ x: p.x, y: p.y + 0.6, z: p.z }, { pitch: 500, to: 1700, loud: 0.5, long: 0.16 });
     // Teeth on brass.
     if (self.out && self.down > 0 && !was.down) {
@@ -1297,7 +1345,7 @@ export class Sound {
   private skilled: { leapt: number; steam: number; darts: Set<number>; known: Map<number, number>; dive: number } | null = null;
   private gasp = 0;
 
-  private raid: { octopuses: Sub['octopuses']; sharks: Sub['sharks']; jabs: Set<number>; down: boolean; dive: number } | null = null;
+  private raid: { octopuses: Sub['octopuses']; sharks: Sub['sharks']; pack: Sub['pack']; ticks: Sub['ticks']; jabs: Set<number>; down: boolean; dive: number } | null = null;
 
   /** One bubble. */
   private blip(spot: Spot, after: number, loud: number): void {

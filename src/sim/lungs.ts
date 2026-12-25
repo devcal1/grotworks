@@ -3,7 +3,7 @@ import { type Body, eyeHeight } from './movement.ts';
 
 const A = TUNING.air;
 
-export type Cause = 'drowned' | 'choked' | 'smoked' | 'taken' | 'eaten' | 'swept' | 'sunk' | 'left';
+export type Cause = 'drowned' | 'choked' | 'smoked' | 'taken' | 'eaten' | 'torn' | 'swept' | 'sunk' | 'left';
 
 /** Is there water over this goblin's nose? */
 export const headUnder = (body: Body, water: number) => water > body.y + (body.down > 0 ? 0.3 : eyeHeight(body.crouched));

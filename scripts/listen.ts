@@ -67,6 +67,14 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     switches: (t) => { Object.assign(self, { x: -3.2, y: 0, z: -1.7 }); sub.grid.on[3] = Math.floor(t / 0.8) % 2 === 1; seen.beats = beat(t, 0.8, { what: 'flip', at: SUB.board.switches[3], hard: 1, who: 0, index: 3, open: !sub.grid.on[3] }); },
     'main-falls': (t) => { sub.grid.main = t < 1 || t > 4; seen.beats = [...beat(t, 9, { what: 'main', at: SUB.board.main, hard: 1, who: 0, open: true }, 1), ...beat(t, 9, { what: 'main', at: SUB.board.main, hard: 1, who: a.id, open: false }, 4)]; },
     crackling: (t) => { sub.grid.boxes[0].damp = Math.min(1, 0.1 + t / 6); },
+    lampjaws: (t) => {
+      const mood = t < 2 ? 'curious' : 'hunting';
+      const fish = [0, 1, 2].map((i) => ({ id: i + 1, x: sub.craft.x + Math.cos(t * 0.4 + i) * 13, y: sub.craft.y, z: sub.craft.z + Math.sin(t * 0.4 + i) * 13, heading: 0, pitch: 0, mood: i === 0 && t > 2 ? (t % 2 < 1 ? 'turning' : 'darting') : 'circling' }));
+      Object.assign(sub.pack, { mood, interest: 1, fish, blows: Math.max(0, Math.floor((t - 1.5) / 2)), struck: 1 });
+    },
+    'tick-beside': () => { stand(self, 'engine', 0); sub.ticks = [{ id: 1, spot: 14, far: 0, mood: 'feeding', fat: 0.6, loose: 0 }]; },
+    'tick-from-helm': () => { sub.ticks = [{ id: 1, spot: 14, far: 0, mood: 'feeding', fat: 0.6, loose: 0 }]; },
+    'tick-off': (t) => { Object.assign(self, { x: -1.6, y: -0.9, z: 6.2, out: true, suit: 0 }); seen.abroad = true; sub.ticks = [{ id: 1, spot: 14, far: t > 3 ? t - 3 : 0, mood: t > 3 ? 'leaving' : 'feeding', fat: 0.8, loose: Math.min(1, t / 3) }]; },
     shorting: (t) => { const gone = t > 1.5; Object.assign(sub.grid.boxes[0], { damp: gone ? 0 : 0.8, broken: gone, sparks: gone ? Math.max(0, 4 - t) : 0 }); sub.grid.main = !gone; seen.beats = beat(t, 9, { what: 'zap', at: SUB.junctions[0], hard: 1, who: 0, index: 0 }, 1.5); },
     fan: () => { stand(self, 'stores'); Object.assign(self, { x: 4, z: -1 }); },
     'fire-small': () => { sub.fires = [blaze(1, 'helm', 0.2)]; },

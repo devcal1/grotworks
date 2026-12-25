@@ -19,6 +19,7 @@ import { spotOn } from '../src/sim/damage.ts';
 import { type Hunter, Prowler } from '../src/sim/hunter.ts';
 import { groundAt, MARKS, VOICES } from '../src/sim/seafloor.ts';
 import type { Shark } from '../src/sim/sharks.ts';
+import type { Lampjaw } from '../src/sim/pack.ts';
 import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
 import { LOW, POT, SUB, TOP } from '../src/sim/level.ts';
@@ -161,6 +162,9 @@ interface Tour extends Spot {
   dart?: [number, number, number, number];
   clinging?: [seat: number, far: number, hurt?: number][];
   sharks?: [ahead: number, up: number, aside: number, heading: number, mood: Shark['mood']][];
+  /** Lampjaws, in the same way, and ticks: which spot, how fat, and how loose. */
+  jaws?: [ahead: number, up: number, aside: number, heading: number, mood: Lampjaw['mood']][];
+  ticks?: [spot: number, fat: number, loose?: number][];
   /** Seen from out in the sea. Crew marked `out` are in it. All places are still the sub's. */
   out?: boolean;
   wait?: number;
@@ -193,7 +197,7 @@ const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wi
   craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 /** Making for a mark, this many metres short of it, with the sail set as it should be. */
 const sailing = (mark: number, short: number, storm: number, more: Partial<Ship> = {}): Pick<Tour, 'trip' | 'sea' | 'ship'> => {
@@ -495,6 +499,15 @@ const TOURS: Record<string, Tour> = {
   'own-ears': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station', practice: [1, 0, 0, 0, 0, 0] }, wait: 15500, craft: { x: 95, y: -38, z: -14, heading: -0.4, moored: false }, hunter: { x: 128, y: -40, z: 12, heading: 3.6, mood: 'hunting', act: 'circle' } },
   'own-pilot': { at: [0, 0, 0], yaw: -WEST, pitch: 0.05, own: [7.9, 0, 0], me: { post: 0, task: 'station', practice: [0, 1, 0, 0, 0, 0] }, wait: 1500, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6 } },
   'own-stoker': { at: [0, 0, 0], yaw: WEST, pitch: -0.1, own: [SUB.flywheel.x + 0.75, LOW, SUB.flywheel.z], me: { practice: [0, 0, 1, 0, 0, 0] }, wait: 1500, craft: { x: 64, y: -36, z: 0, fire: 0.7, running: true } },
+  'jaws-close': { at: [-3, 0.6, 10.4], yaw: Math.PI, pitch: 0, out: true, craft: course(0.22, 45), jaws: [[-3.3, 0.5, 13.0, -Math.PI / 2 + 0.9, 'circling'], [-1.2, 1.2, 15, -Math.PI / 2 - 0.5, 'turning'], [-5.6, 0, 16, 0.4, 'circling']], wait: 1500 },
+  'jaws-dart': { at: [0, 0, 0], yaw: Math.PI, pitch: 0, out: true, own: [-4.6, 0, 8], me: { ...swimmer }, craft: course(0.22, 62), jaws: [[-4.2, 0.9, 10.9, -Math.PI / 2 - 0.12, 'darting'], [-1.5, 2, 15, 2.8, 'circling'], [-8, 1, 16, 0.3, 'turning']], wait: 1500 },
+  'jaws-lit': { at: [-2, 3, 21], yaw: 0.1, pitch: -0.08, out: true, craft: course(0.22, 80), jaws: [[-5, 1.6, 8.5, -Math.PI / 2, 'darting'], [2, 3, 11, 2.8, 'circling'], [6, 0, 9.5, -0.4, 'circling'], [-1, -1, 13, 0.4, 'turning']], wait: 1500 },
+  'jaws-dark': { at: [-2, 3, 21], yaw: 0.1, pitch: -0.08, out: true, craft: course(0.22, 80), grid: { on: [false, true, true, true] }, jaws: [[2, 3, 11, 2.8, 'circling'], [6, 0, 9.5, -0.4, 'circling'], [-1, -1, 13, 0.4, 'circling']], wait: 2500 },
+  'jaws-window': { at: [2.3, 1.35, -2.3], yaw: 0, pitch: 0, craft: course(0.22, 60), jaws: [[2.0, 1.3, -7.5, Math.PI / 2, 'darting'], [4.5, 2, -10, 2.5, 'circling'], [-0.6, 0.8, -11, 0.4, 'circling']], wait: 2500 },
+  'tick-lean': { at: [-1.2, 1.2, 7.4], yaw: 0.15, pitch: -0.12, out: true, craft: course(0.22, 62), ticks: [[14, 0.05]], wait: 2500 },
+  'tick-fat': { at: [-3.2, 1.2, 6.6], yaw: -0.65, pitch: -0.2, out: true, craft: course(0.6, 132), ticks: [[14, 1]], wait: 2500 },
+  'tick-pried': { at: [-3.9, 0.6, 6.9], yaw: -0.85, pitch: -0.12, out: true, craft: course(0.22, 62), ticks: [[14, 0.7, 0.5]], wait: 2500, crew: [{ x: -1.6, y: -0.8, z: 5.9, yaw: 0, pitch: 0, out: true, buttons: BUTTON.use, hold: { suit: 1, lamp: true } }] },
+  'own-tick': { at: [0, 0, 0], yaw: 0, pitch: 0, out: true, own: [-1.5, -0.9, 5.9], me: { ...swimmer }, use: true, craft: course(0.22, 62), ticks: [[14, 0.7, 0.4]], wait: 2500 },
   'own-dart': { at: [0, 0, 0], yaw: 0.0, pitch: 0.05, out: true, own: [-4.6, 0.2, 10.5], me: { ...swimmer, armed: true, practice: [0, 0, 0, 0, 0, 1] }, craft: course(0.22, 62), clinging: [[3, 0]], dart: [-5.6, 1.6, 6.6, -WEST + 0.3], wait: 2500 },
   'dock-stall': { at: [0, 0, 0], yaw: WEST, pitch: -0.05, own: [195.7, 0, -1.13], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 } },
   'dock-stall-room': { at: [0, 0, 0], yaw: WEST - 0.35, pitch: 0, own: [200.4, 0, 0.9], trip: { phase: 'dock', job: 1, bank: 145, trips: 2 }, crew: [{ x: 197.0, y: 0, z: -1.9, yaw: WEST }] },
@@ -722,6 +735,9 @@ try {
     let sharks: Shark[] = [];
     Object.defineProperty(world.sharks, 'all', { get: () => sharks });
     world.sharks.step = () => null;
+    const { lampjaws } = world.undersea;
+    lampjaws.step = () => ({ bitten: null, window: null });
+    world.ticks.step = () => [];
     let wild: Creature[] = [];
     Object.defineProperty(world.wildlife, 'all', { get: () => wild });
     let held: [object, object][] = [];
@@ -800,6 +816,8 @@ try {
       }
       world.octopuses.all.splice(0, Infinity, ...(tour.clinging ?? []).map(([seat, far, hurt], i) => ({ id: performance.now() * 10 + i, seat, far, hurt: hurt ?? 0, mood: far ? 'coming' as const : 'clinging' as const })));
       sharks = (tour.sharks ?? []).map(([ahead, up, aside, heading, mood], i) => ({ id: performance.now() * 10 + i, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), heading: heading + world.craft.heading, pitch: 0, mood, prey: 0 }));
+      Object.assign(lampjaws.is, { mood: tour.jaws ? 'hunting' : 'away', interest: 1, fish: (tour.jaws ?? []).map(([ahead, up, aside, heading, mood], i) => ({ id: performance.now() * 10 + i, ...toWorld(world.craft, { x: ahead, y: up, z: aside }), heading: heading + world.craft.heading, pitch: 0, mood })) });
+      world.ticks.all.splice(0, Infinity, ...(tour.ticks ?? []).map(([spot, fat, loose], i) => ({ id: 9000 + i, spot, fat, loose: loose ?? 0, far: 0, mood: 'feeding' as const })));
       world.open.fill(true);
       for (const i of tour.shut ?? []) world.open[i] = false;
       for (const [i, room] of level.rooms.entries()) world.volumes[i] = volumeAt(room, room.floor + (tour.wet?.[room.name] ?? 0));

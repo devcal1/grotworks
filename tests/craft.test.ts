@@ -174,8 +174,8 @@ test('the engine stops at a pull on its flywheel, and then nothing drives the su
 
 test('a strained hull leaks more often, and always creaks first', () => {
   const leaks = (y: number) => {
-    // An octopus squeezes leaks open too, without a creak.
-    const w = Object.assign(new World({ random: seeded(5) }), { mortal: false, clingy: false });
+    // An octopus or a lampjaw opens leaks too, without a creak.
+    const w = Object.assign(new World({ random: seeded(5) }), { mortal: false, clingy: false, teeming: false });
     w.addPlayer();
     w.craft.y = y;
     let count = 0;

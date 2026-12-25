@@ -5,6 +5,7 @@
 import { TUNING } from '../tuning.ts';
 import type { Craft } from './craft.ts';
 import type { LooseKind } from './level.ts';
+import { middleOf } from './pack.ts';
 import { type Part, isPart } from './parts.ts';
 import { VOICES } from './seafloor.ts';
 import type { Sub } from './world.ts';
@@ -18,7 +19,7 @@ export const TRADES = [
   { key: 'stoker', title: 'Stoker', by: 'shovelling coal', does: 'Can open the valve for a burst of speed', how: 'Hold F at the flywheel and she runs flat out for a while. It burns a third of the fire, and is loud.' },
   { key: 'carpenter', title: 'Carpenter', by: 'fitting parts to leaks', does: 'Can mend with whatever is lying about', how: 'A barrel, crate, keg or box will now do for a plank, and a pan or bucket for an iron plate.' },
   { key: 'sparks', title: 'Sparks', by: 'mending or saving wiring boxes', does: 'Can take the wire out of one box to mend another', how: 'Switch a circuit off, hold E at its box, and you have its coil of wire to put in another.' },
-  { key: 'frogman', title: 'Frogman', by: 'being out in the sea', does: 'Can throw a harpoon', how: 'Outside, look at an octopus or a shark that is out of reach and press E to throw your harpoon. One is enough.' },
+  { key: 'frogman', title: 'Frogman', by: 'being out in the sea', does: 'Can throw a harpoon', how: 'Outside, look at an octopus, a shark or a lampjaw that is out of reach and press E to throw your harpoon. One is enough.' },
 ] as const;
 export type Trade = (typeof TRADES)[number]['key'];
 const INDEX = Object.fromEntries(TRADES.map((t, i) => [t.key, i])) as Record<Trade, number>;
@@ -66,7 +67,7 @@ function going(c: Craft, at: { x: number; z: number }, way: number): string {
 }
 
 /** What trained ears make of what the sonar hears, most pressing first. Nothing that it does not hear at all. */
-export function readings({ craft: c, hunter: h, wild }: Pick<Sub, 'craft' | 'hunter' | 'wild'>): string[] {
+export function readings({ craft: c, hunter: h, wild, pack }: Pick<Sub, 'craft' | 'hunter' | 'wild' | 'pack'>): string[] {
   const said: { first: number; words: string }[] = [];
   const from = (at: { x: number; z: number }) => ({ far: Math.hypot(at.x - c.x, at.z - c.z), bearing: turn(Math.atan2(at.z - c.z, at.x - c.x) - c.heading) });
   const singers = wild.filter((w) => w.species === 'whale');
@@ -79,6 +80,9 @@ export function readings({ craft: c, hunter: h, wild }: Pick<Sub, 'craft' | 'hun
     } else if (v.kind === 'song') {
       const w = closest(singers);
       if (w) said.push({ first: 2, words: `A whale, ${off(from(w).bearing)}, ${near(from(w).far)}, ${going(c, w, w.heading)}` });
+    } else if (v.kind === 'pack') {
+      const at = middleOf(pack);
+      if (at) said.push({ first: 1, words: `${pack.fish.length} lampjaws, ${off(from(at).bearing)}, ${near(from(at).far)}, ${pack.mood === 'losing' ? 'going away' : pack.mood === 'hunting' ? 'throwing themselves at our lights' : 'looking at our lights'}` });
     } else if (h.mood !== 'away') {
       const { far, bearing } = from(h);
       const doing = h.act === 'charge' ? 'IT IS CHARGING' : h.act === 'windup' ? 'drawing back to charge' : h.mood === 'stalking' ? 'after a diver' : h.mood === 'losing' ? `losing interest, ${going(c, h, h.heading)}` : `${h.mood === 'hunting' ? 'hunting us' : 'listening for us'}, ${going(c, h, h.heading)}`;
