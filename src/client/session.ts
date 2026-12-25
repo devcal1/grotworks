@@ -378,6 +378,8 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     slope: { x: mix(a.slope.x, b.slope.x), z: mix(a.slope.z, b.slope.z) },
     cranks: b.cranks.map((c, i) => mix(a.cranks[i]!, c)),
     craft: blendCraft(a, b, t),
+    fires: b.fires.map((f) => ({ ...f, size: mix(a.fires.find((w) => w.id === f.id)?.size ?? f.size, f.size) })),
+    smoke: b.smoke.map((s, i) => mix(a.smoke[i]!, s)),
     hunter: blendHunter(a, b, t),
     wild: b.wild.map((w) => {
       const was = a.wild.find((o) => o.id === w.id);

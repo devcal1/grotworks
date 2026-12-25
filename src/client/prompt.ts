@@ -12,6 +12,8 @@ import { JOBS, LOOT } from '../sim/salvage.ts';
 import type { Player, Pumping, Sub } from '../sim/world.ts';
 
 const key = (k: string, what: string) => `<kbd>${k}</kbd> ${what}`;
+/** What each switch feeds, in order. */
+const FEEDS = ['the lamps', 'the sonar', 'the fan that cleans the air', 'the motor on the pumps'];
 const HELP: Record<string, string> = {
   helm: [key('A', '') + key('D', 'steer'), key('W', '') + key('S', 'throttle'), key('E', 'let go')].join(' &ensp; '),
   ballast: [key('W', 'rise'), key('S', 'sink'), key('E', 'let go'), 'It drifts level when nobody holds it.'].join(' &ensp; '),
@@ -121,7 +123,7 @@ export class Prompt {
       return;
     }
     if (now < this.keysUntil) news = '';
-    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : sub?.ship && sub.loose.some((l) => l.by === me.id && l.kind === 'bucket') ? 'bucket' : me.suit >= 0 ? (sub?.ship ? 'rail' : 'suit') : '';
+    const what = news ? `news ${news}` : !me ? '' : me.out ? (me.armed ? 'hunt' : 'out') : me.lock ? (me.lock > 0 ? 'pot' : 'drain') : me.post >= 0 ? (sub && vesselOf(sub).posts[me.post]?.kind) ?? '' : me.ladder >= 0 ? 'ladder' : sub?.loose.some((l) => l.by === me.id && l.kind === 'bucket') ? 'bucket' : me.suit >= 0 ? (sub?.ship ? 'rail' : 'suit') : '';
     if (what !== this.helpFor) {
       this.helpFor = what;
       this.helpUntil = news ? Infinity : now + 12_000;
@@ -149,6 +151,21 @@ export class Prompt {
       const { hatches } = vesselOf(sub!);
       words = sub!.open[hatches.length + target.index] ? 'Cover the hole' : 'Take the cover off';
       done = work;
+    } else if (target?.kind === 'main') {
+      const { main, charge, made } = sub!.grid;
+      words = main ? 'The main. Everything runs through it' : charge < 0.02 && made < 0.5 ? 'Hold to push the main up. The jars are flat, so it will not stay long' : 'Hold to push the main back up';
+      use = !main;
+      done = main ? 0 : work;
+    } else if (target?.kind === 'switch') {
+      const { on, boxes } = sub!.grid;
+      const box = boxes[target.index]!;
+      words = `${on[target.index] ? 'Switch off' : 'Switch on'} ${FEEDS[target.index]}${box.broken ? '. Its box has burnt out' : on[target.index] && box.damp > 0.04 ? '. Its box is crackling' : ''}`;
+    } else if (target?.kind === 'box') {
+      words = `Hold to mend the box for ${FEEDS[target.index]}`;
+      done = sub!.grid.boxes[target.index]!.fixed;
+    } else if (target?.kind === 'blaze') {
+      words = 'Hold to beat out the fire';
+      done = 1 - (sub!.fires.find((f) => f.id === target.id)?.size ?? 1);
     } else if (target?.kind === 'engine') {
       words = sub?.craft.running ? 'Stop engine' : 'Start engine';
       done = work;
@@ -160,8 +177,8 @@ export class Prompt {
     else if (target?.kind === 'burn') words = `Burn the ${NAMES[sub!.loose[target.index]!.kind]}`;
     else if (target?.kind === 'put') {
       const item = sub!.loose[target.index]!;
-      words = item.kind === 'charge' && item.full ? 'The powder is wet, and no use. Change it where you got it' : item.kind === 'match' ? 'Put it out' : item.kind !== 'bucket' || !sub!.ship ? 'Put it down. Click to throw it' : item.full ? 'Click to throw the water. Over the rail is best' : 'Put it down. Click in water to fill it';
-      use = !(sub!.ship && item.full && item.kind === 'bucket');
+      words = item.kind === 'charge' && item.full ? 'The powder is wet, and no use. Change it where you got it' : item.kind === 'match' ? 'Put it out' : item.kind !== 'bucket' ? 'Put it down. Click to throw it' : item.full ? `Click to throw the water.${sub!.ship ? ' Over the rail is best' : ''}` : 'Put it down. Click in water to fill it';
+      use = !(item.full && item.kind === 'bucket');
     } else if (target?.kind === 'pass') words = `Hand over the ${NAMES[sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'bucket']}`;
     else if (target?.kind === 'hold') words = 'Hold on';
     else if (target?.kind === 'sew') {

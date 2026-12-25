@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 17: power and fire**, the first of Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 16 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 18: fetched parts**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 17 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,11 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **Power and fire belong to the sub only**, not to the race. Added at stage 17, with the next three.
+- **Wiring wears out by itself**, now and then while all is calm: a box crackles for 16 seconds and then shorts.
+  Switching its circuit off settles it. Without this most dives never saw a fire.
+- **Recharging at the wreck means running the engine**, which makes noise. The jars last about six minutes of one circuit.
+- **Fires are gentler on small crews**, as leaks are, and leaks come a little slower than before fire was added.
 - **After a wipe** the crew can retry the same mission, with its salvage reset.
 - **A respawn** takes 20 seconds and uses 6% of the shared oxygen. The dead player waits inside the
   spare-crew barrel, looking out through its bunghole. With the tank empty nobody comes back.
@@ -557,8 +562,7 @@ Second half, built:
 Each is its own stage, built with finished art and checked by simulated dives. The order will
 be revisited after the playtest; each gets a detailed plan when it starts.
 
-- [ ] **17. Power and fire.** A power board that cannot run everything; flooding shorts it,
-  shorts start fires, fires eat oxygen.
+- [x] **17. Power and fire.** Detailed plan below.
 - [ ] **18. Fetched parts.** Find the damage, fetch the right part, fit it. Parts are finite.
 - [ ] **19. Crew codes, earnings and the sub's upgrades.** A small repair bill after a wipe.
 - [ ] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers.
@@ -567,6 +571,38 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [ ] **22. More dive sites and jobs.**
 - [ ] **23. The giant.** It cannot be hurt.
 - [ ] **24. Decoys, flares and the hull pulse.**
+
+#### [x] Stage 17: Power and fire
+
+One goblin too few, and one switch too many. The crew has to choose what runs, and live with it.
+
+**Power**
+- A dynamo on the engine makes current and jars store it. The harder the engine pulls, the less is left
+  for the dynamo; with the engine stopped, or the fire out, there is only what is in the jars.
+- Four circuits on a board by the gallery in the engine room, each with a knife switch: lamps, sonar,
+  scrubber and pump motor. Together they always want more than is made.
+- Empty jars trip the main, and everything goes dark until somebody holds the main lever.
+- Without lamps the lanterns only glimmer. Without the sonar nobody hears or pings. Without the scrubber
+  air goes faster and smoke stays. The motor works the hold pump, slower than a goblin and not silently.
+- Each circuit has a box somewhere: pump in the lock, scrubber in the stores, sonar in the nest, lamps in
+  the helm. Water, spray, fire or a hard knock shorts a live one after it has crackled a while. Switched off, it is safe.
+- A short trips the main, breaks the box until it is mended dry, and usually starts a fire.
+
+**Fire**
+- Fires grow, spread, burn loose things, eat the shared air and fill rooms with smoke from the ceiling down.
+- They are beaten out by hand, doused with a bucket, or drowned by letting water rise.
+- Too near is a scorching and a fall. In the smoke breath runs out; crouching gets under it, and suits do not care.
+- An overfed firebox spits embers.
+
+**How it is built**
+1. Simulation: `power.ts`, `fire.ts`, the board and boxes in `level.ts`, targets, tests.
+2. Simulated crews run the board, mend boxes and beat fires; balance with `npm run dives`.
+3. Board, boxes, flames, smoke, lamps by circuit, sounds, prompts, hints and notices; pictures and recordings to check them.
+
+**Done when** simulated careful crews still come home, careless ones lose dives to fire as well as water, and
+the board, a short, a fire and a smoky room all look and sound right in pictures and recordings.
+
+`/clear`
 
 ## Main risks
 

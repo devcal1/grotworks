@@ -89,6 +89,8 @@ export const TUNING = {
   },
   /** By how many are aboard, one to four: how often leaks come, how fast they pour, and what a ram does. */
   crewed: {
+    /** How eagerly fire grows and spreads, and worn wiring gives way. */
+    fire: [0.4, 0.5, 0.8, 1],
     pace: [0.4, 0.55, 1, 1.3],
     pour: [0.8, 1, 1.1, 1.2],
     /** Leaks the hunter's ram opens. */
@@ -754,6 +756,88 @@ export const TUNING = {
     /** How far a goblin can hand something on, which is far enough up a ladder's hole. */
     passes: 2.6,
   },
+  /** The sub's dynamo, jars and circuits. See power.ts. */
+  power: {
+    /** What the dynamo makes with the engine idling over a good fire, and how much of that full throttle takes. */
+    /** How often leaks open on a dive, now that they are not the only trouble. */
+    leaks: 0.85,
+    idle: 3.7,
+    pull: 1.3,
+    /** What each circuit takes: lamps, sonar, scrubber, pump motor. Never let them all fit in `idle`. */
+    loads: [1, 1, 1, 1.5],
+    /** How much the jars hold: this many seconds of one lamp circuit. */
+    jars: 360,
+    /** Seconds to throw the main back up. */
+    resetSeconds: 1.4,
+    /** How much of a goblin the pump's motor is worth, and what it can be heard as. */
+    motor: 0.4,
+    hum: 0.05,
+    /** How much faster the air goes with the scrubber off. */
+    stale: 1.3,
+    /** Seconds a live box crackles in the wet before it shorts, and that it takes to dry. */
+    warning: 5,
+    dries: 8,
+    /** Seconds between bits of worn wiring giving way by themselves, and that one crackles before it shorts. */
+    frays: [130, 260],
+    fraying: 16,
+    /** How far under its middle a box reaches down. */
+    hangs: 0.25,
+    /** How big a leak throws spray, and how far. */
+    sprayAt: 0.55,
+    sprayReach: 2.5,
+    scorch: 0.8,
+    /** How long a short sparks, what share of the jars goes with it, and how often it starts a fire. */
+    sparks: 2.6,
+    spills: 0.2,
+    burns: 0.8,
+    /** How likely a blow that knocks goblins down is to pop a live box. */
+    pops: 0.35,
+    mendSeconds: 6,
+  },
+  /** Fires aboard, and their smoke. See fire.ts. */
+  fire: {
+    /** How big one is when it starts, how big before it spreads, and how small it goes out. */
+    starts: 0.12,
+    spreadsAt: 0.65,
+    dies: 0.04,
+    most: 7,
+    growSeconds: 42,
+    spreadSeconds: 16,
+    /** Loose things this near catch, in about this long. */
+    catches: 0.9,
+    fuelSeconds: 9,
+    /** Seconds in which one full fire would eat a full tank. */
+    airSeconds: 540,
+    /** How fast water puts one out, and seconds to go out for want of air. */
+    drowns: 1.5,
+    starves: 6,
+    /** How much one goblin beats out of one in a second, and a bucket all at once. */
+    beaten: 0.17,
+    /** Beaten at arm's length, and a jacket's. */
+    reach: 1.9,
+    bucket: 0.65,
+    /** Tonnes in a bucket aboard the sub, where water should not be so easy to move. */
+    bucketful: 0.4,
+    /** How near a full one scorches, how long that floors a goblin, and the breath it costs. */
+    scorches: 0.62,
+    downSeconds: 0.8,
+    push: 2.6,
+    gasp: 0.18,
+    /** Cubic metres of smoke a second from a full one, the most a room fills, and how little does no harm. */
+    smokes: 0.75,
+    thickest: 0.72,
+    thin: 0.12,
+    /** How fast it goes up a ladder's hole and under a lintel, and seconds to clear with the scrubber on and off. */
+    rises: 1.1,
+    rolls: 0.6,
+    clears: 45,
+    lingers: 260,
+    /** Seconds a goblin can hold its breath in it. */
+    chokeSeconds: 15,
+    /** A firebox filled past this spits embers, about this often. */
+    embersAt: 0.93,
+    emberSeconds: 45,
+  },
   /** The open sea, for ships. See ocean.ts. */
   ocean: {
     /**
@@ -786,9 +870,11 @@ export const TUNING = {
   director: {
     firstVisit: 70,
     betweenVisits: [80, 150],
-    /** What adds to tension: each leak, each tonne aboard, and the hunter. */
+    /** What adds to tension: each leak, each tonne aboard, fires, and the hunter. */
     perLeak: 0.22,
     perTonne: 0.003,
+    /** Each full fire. */
+    perFire: 0.3,
     hunter: { away: 0, curious: 0.25, hunting: 0.6, losing: 0.3, stalking: 0.35 },
     /** Seconds for tension to rise and to settle most of the way. */
     tighten: 3,

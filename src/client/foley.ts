@@ -233,6 +233,46 @@ const RECIPES = {
     hiss(s, r, { long: 0.025, high: 7000, low: 1500, loud: 1 });
     return finish(s);
   },
+  /** An arc across a wet box: a bang, a tearing buzz, and a rain of small ones. */
+  zap: (r: Random) => {
+    const s = blank(1.1);
+    hiss(s, r, { long: 0.09, high: 9000, highTo: 1200, low: 60, loud: 2.6 });
+    ring(s, [[near(r, 88, 0.1), 1.4, 0.16], [near(r, 1480, 0.1), 0.5, 0.05]]);
+    for (let t = 0.03; t < 0.5; t += near(r, 0.01, 0.12)) hiss(s, r, { at: t, long: 0.006, high: 7500, low: 1300, loud: 1.5 * (1 - t / 0.55) * (r() < 0.2 ? 0.1 : 1) });
+    for (let i = 0; i < 16; i++) hiss(s, r, { at: 0.3 + r() ** 1.4 * 0.7, long: 0.008, high: 8000, low: 2200, loud: 0.3 + r() * 0.6 });
+    return finish(s);
+  },
+  /** One small arc, or a few on top of each other. */
+  snap: (r: Random) => {
+    const s = blank(0.16);
+    for (let i = 0, t = 0; i < 1 + Math.floor(r() * 5); i++, t += 0.008 + r() * 0.03) {
+      hiss(s, r, { at: t, long: 0.01, high: 8500, low: 1700, loud: 1.2 * near(r, 1, 0.4) });
+      ring(s, [[near(r, 2900, 0.3), 0.4, 0.008]], t);
+    }
+    return finish(s);
+  },
+  /** A great copper blade going home between its jaws, and the whole board ringing with it. */
+  breaker: (r: Random) => {
+    const s = iron(r, near(r, 205, 0.04), 0.7, 0.8);
+    ring(s, [[near(r, 74, 0.05), 1.7, 0.16], [near(r, 151, 0.05), 0.9, 0.1]]);
+    hiss(s, r, { long: 0.03, high: 4200, low: 300, loud: 2 });
+    hiss(s, r, { at: 0.035, long: 0.02, high: 5200, low: 800, loud: 0.9 });
+    return finish(s);
+  },
+  /** A tongue of flame: a soft flap of air. */
+  lick: (r: Random) => {
+    const s = blank(0.4);
+    hiss(s, r, { long: 0.36, high: near(r, 420, 0.3), highTo: near(r, 760, 0.3), low: 60, loud: 1.4, shape: (t) => Math.sin(Math.PI * t) ** 2 * (0.7 + 0.3 * Math.sin(t * 40)) });
+    return finish(s);
+  },
+  /** Water on hot boards. */
+  quench: (r: Random) => {
+    const s = blank(1.7);
+    hiss(s, r, { long: 1.6, high: 9000, highTo: 3200, low: 1500, loud: 1.1, shape: (t) => Math.min(1, t * 30) * (1 - t) ** 2.2 });
+    hiss(s, r, { long: 0.4, high: 1200, highTo: 400, low: 120, loud: 0.9 });
+    for (let i = 0; i < 14; i++) bubble(s, 0.05 + r() * 0.8, near(r, 900, 0.5), 0.03, 0.15, 1.7);
+    return finish(s);
+  },
   /** Cloth, rope or a wet fish. */
   flop: (r: Random) => {
     const s = blank(0.22);

@@ -28,6 +28,8 @@ export interface Outcome {
   deaths: number; causes: string[]; rams: number; visits: number; mended: number; dumped: number;
   /** The most water aboard at once, in tonnes. */
   wettest: number;
+  /** Fires that started, seconds the main was down, and boxes that shorted. */
+  fires: number; dark: number; shorts: number;
   log: Record<string, number>;
 }
 
@@ -48,6 +50,6 @@ export function play(temper: Temper, size: number, seed: number, minutes = 60): 
     brass: is.result ? is.result.worth + is.result.pay : 0, pieces: is.stowed.length,
     deaths: tally.reduce((sum, t) => sum + t.deaths, 0), causes: loss?.deaths.map((d) => d.cause) ?? [],
     rams: crew.rams.length, visits: crew.visits, mended: world.patches.length, dumped: is.result?.dumped ?? 0,
-    wettest, log: crew.log,
+    wettest, fires: crew.fires.size, dark: Math.round(crew.dark), shorts: crew.shorts, log: crew.log,
   };
 }

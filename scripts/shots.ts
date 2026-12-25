@@ -35,6 +35,7 @@ import { volumeAt } from '../src/sim/water.ts';
 import { heldAt, type Trip } from '../src/sim/voyage.ts';
 import { CLASSIC, type Guise } from '../src/sim/guise.ts';
 import type { Expression } from '../src/client/scene/face.ts';
+import { freshGrid, type Grid, type Junction } from '../src/sim/power.ts';
 import { LOOT } from '../src/sim/salvage.ts';
 import { WRECK } from '../src/sim/shallows.ts';
 
@@ -102,6 +103,11 @@ type Spot = { at: [number, number, number]; yaw: number; pitch: number };
 interface Tour extends Spot {
   /** Water standing in rooms, by name: depth over the floor in metres. */
   wet?: Record<string, number>;
+  /** The board, held so; the boxes that are not as they should be; what burns, where and how much; and how full of smoke rooms are. */
+  grid?: Partial<Grid>;
+  boxes?: Record<number, Partial<Junction>>;
+  fires?: [x: number, y: number, z: number, size: number][];
+  smoke?: Record<string, number>;
   /** How the sub leans, held there. */
   slope?: { x: number; z: number };
   shut?: number[];
@@ -173,7 +179,7 @@ const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wi
   craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0, fired: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 /** Making for a mark, this many metres short of it, with the sail set as it should be. */
 const sailing = (mark: number, short: number, storm: number, more: Partial<Ship> = {}): Pick<Tour, 'trip' | 'sea' | 'ship'> => {
@@ -334,6 +340,33 @@ const TOURS: Record<string, Tour> = {
   'wild-window': { at: [2.3, 1.35, -2.9], yaw: 0, pitch: -0.05, craft: { x: 200, y: -45, z: -50 }, wild: [['eel', 2, 0.5, -9, 0.1]], wait: 1500 },
   'wild-sonar': { at: [-5.7, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 2600, craft: { x: 70, y: -40, z: 0, heading: -0.2, running: false }, wild: [['whale', 38, 0, -22, 1], ['ray', 12, 0, 20, 2]] },
   helm: { at: [4.6, 1.5, 0.9], yaw: -WEST + 0.1, pitch: -0.15 },
+  // The power board, its boxes, and what comes of neglecting them.
+  board: { at: [-3.75, 1.25, -1.72], yaw: -WEST, pitch: -0.12, craft: { fire: 0.7, throttle: 0.5 } },
+  'board-tripped': { at: [-3.85, 1.35, -1.0], yaw: -WEST + 0.35, pitch: -0.15, grid: { main: false, charge: 0.03, on: [true, true, false, true] }, boxes: { 1: { broken: true } }, wait: 1500 },
+  'own-main': { at: [0, 0, 0], yaw: -WEST, pitch: -0.5, own: [-3.2, 0, -2.3], use: true, grid: { main: false, charge: 0.6 }, wait: 800 },
+  'gallery-board': { at: [-8.0, -0.6, 1.5], yaw: -WEST - 0.3, pitch: 0.12, crew: [{ x: -3.2, y: 0, z: -1.5, yaw: -WEST }] },
+  'box-lamps': { at: [6.0, 1.2, -0.9], yaw: WEST - 0.45, pitch: -0.02 },
+  'box-sonar': { at: [-4.0, 3.6, -0.6], yaw: -WEST + 0.35, pitch: -0.02, boxes: { 1: { damp: 0.7 } } },
+  'box-scrubber': { at: [4.6, -1.4, -0.7], yaw: WEST - 0.35, pitch: 0.0 },
+  'box-pump': { at: [0.9, -1.4, -1.0], yaw: -WEST + 0.4, pitch: 0.0 },
+  'board-notice': { at: [-3.9, 1.35, 0.9], yaw: -WEST - 0.35, pitch: 0 },
+  'own-board': { at: [0, 0, 0], yaw: -WEST, pitch: -0.05, own: [-3.45, 0, -1.7] },
+  motor: { at: [-0.4, 1.2, 0.8], yaw: Math.PI - 0.55, pitch: -0.3, grid: { on: [true, false, true, true] } },
+  zap: { at: [5.8, 1.2, -0.4], yaw: WEST - 0.6, pitch: -0.05, boxes: { 0: { broken: true, sparks: 2 } }, grid: { main: false }, wait: 1200 },
+  'dark-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, grid: { main: false, charge: 0 }, crew: [{ x: -0.9, z: -1.4, yaw: -1.2 }, { x: 0.2, z: 1.7, yaw: -1 }], wait: 1500 },
+  'dark-engine': { at: [-2.9, 1.15, -1.5], yaw: WEST + 0.35, pitch: -0.32, grid: { main: false, charge: 0 }, wait: 1500 },
+  'dark-sonar': { at: [-5.6, 3.65, 0], yaw: WEST, pitch: 0.05, grid: { on: [true, false, true, false] }, wait: 1500 },
+  'fire-none': { at: [3.4, 1.0, 1.0], yaw: WEST - 0.2, pitch: -0.05, crew: [{ x: 1.5, z: 1.4, yaw: 1.2 }], wait: 2200 },
+  'fire-small': { at: [2.6, 1.2, 0.8], yaw: WEST - 0.2, pitch: -0.25, fires: [[0.0, 0.01, -0.6, 0.25]], smoke: { hold: 0.05 }, wait: 1800 },
+  'fire-hold': { at: [3.4, 1.0, 1.0], yaw: WEST - 0.2, pitch: -0.05, fires: [[0.0, 0.01, -1.0, 1], [-1.0, 0.01, 0.2, 0.7], [0.9, 0.01, -2.0, 0.5]], smoke: { hold: 0.35 }, crew: [{ x: 1.5, z: 1.4, yaw: 1.2 }], wait: 2200 },
+  'fire-beaten': { at: [6.2, 1.1, 1.0], yaw: WEST - 0.75, pitch: -0.12, fires: [[4.9, 0.01, -1.2, 0.7]], smoke: { helm: 0.12 }, crew: [{ x: 5.9, z: -0.9, yaw: 1.25, pitch: -0.5, buttons: BUTTON.use }, { x: 4.9, z: 0.0, yaw: 0, pitch: -0.5, buttons: BUTTON.use }], wait: 1600 },
+  'own-blaze': { at: [0, 0, 0], yaw: 0, pitch: -0.45, own: [5.2, 0, 0.3], use: true, fires: [[5.2, 0.01, -1.0, 0.6]], smoke: { helm: 0.1 }, wait: 1500 },
+  // Just after one is put out.
+  steam: { at: [6.2, 1.1, 1.0], yaw: WEST - 0.75, pitch: -0.12, wait: 350 },
+  smoky: { at: [3.4, 0.75, 1.0], yaw: WEST - 0.2, pitch: 0.05, smoke: { hold: 0.45 }, fires: [[-0.6, 0.01, -1.4, 0.6]], crew: [{ x: 0.6, z: 0.6, yaw: -1.2 }], wait: 2500 },
+  'smoky-in': { at: [3.4, 1.5, 1.0], yaw: WEST - 0.2, pitch: -0.1, smoke: { hold: 0.55 }, fires: [[-0.6, 0.01, -1.4, 0.6]], crew: [{ x: 1.4, z: 0.6, yaw: -1.2 }], wait: 2500 },
+  'smoky-door': { at: [7.4, 1.2, 0.5], yaw: WEST - 0.05, pitch: 0.0, smoke: { hold: 0.55, helm: 0.12 }, fires: [[1.4, 0.01, 0.2, 0.9]], wait: 2500 },
+  'smoky-dark': { at: [3.4, 0.85, 1.0], yaw: WEST - 0.2, pitch: 0.0, smoke: { hold: 0.4 }, fires: [[-0.3, 0.01, -1.2, 0.8]], grid: { main: false, charge: 0 }, crew: [{ x: 1.2, z: 0.9, yaw: -1.2 }], wait: 2500 },
   'lean-bow': { at: [4.6, 1.3, 0.9], yaw: -WEST + 0.1, pitch: -0.1, wait: 2500, wet: { helm: 0.45, hold: 0.1 }, slope: { x: 0.15, z: 0.06 }, craft: { x: 64, y: -36, z: 0, heading: -0.45 } },
   'lean-hold': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, wait: 2500, wet: { hold: 0.3, lock: 1.2, engine: 1.8 }, slope: { x: -0.14, z: -0.1 }, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
   'lean-engine': { at: [-2.9, 1.15, -1.5], yaw: WEST + 0.35, pitch: -0.36, wet: { engine: 1.2 }, slope: { x: -0.15, z: 0.1 }, wait: 3000 },
@@ -625,7 +658,7 @@ try {
     await page.evaluate('document.getElementById("menu").style.display = "none"');
     const { world } = server.crews.get(crew)!;
     world.leaking = world.mortal = world.prowling = world.teeming = false;
-    world.clingy = false;
+    world.clingy = world.undersea.sparking = false;
     let sharks: Shark[] = [];
     Object.defineProperty(world.sharks, 'all', { get: () => sharks });
     world.sharks.step = () => null;
@@ -673,6 +706,14 @@ try {
       wild = (tour.wild ?? []).map(([species, ahead, up, aside, heading], i) => ({
         id: performance.now() * 10 + i, species, x: world.craft.x + ahead * cos - aside * sin, y: world.craft.y + up, z: world.craft.z + ahead * sin + aside * cos, heading: heading + world.craft.heading, pitch: 0, size: 1, cries: 0, afraid: false,
       }));
+      const { grid, fires } = world.undersea;
+      Object.assign(grid, freshGrid(), tour.grid);
+      if (tour.grid) held.push([grid, tour.grid]);
+      for (const [i, box] of Object.entries(tour.boxes ?? {})) held.push([grid.boxes[Number(i)]!, box]);
+      fires.all.length = 0;
+      fires.smoke.fill(0);
+      for (const [x, y, z, size] of tour.fires ?? []) held.push([fires.light(x, y, z, size)!, { size }]);
+      for (const [name, much] of Object.entries(tour.smoke ?? {})) held.push([fires.smoke, { [SUB.rooms.findIndex((r) => r.name === name)]: much }]);
       if (tour.ping) world.ping();
       world.racing.hold();
       world.racing.reset();

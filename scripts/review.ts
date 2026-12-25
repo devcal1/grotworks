@@ -12,7 +12,7 @@ import { JOBS, LOOT } from '../src/sim/salvage.ts';
 
 const FOLDER = fileURLToPath(new URL('../recordings/', import.meta.url));
 const NAMES = ['green', 'teal', 'yellow', 'purple'];
-const SMALL = new Set(['pinged', 'floored', 'engine on', 'engine off', 'mended', 'leak']);
+const SMALL = new Set(['pinged', 'floored', 'engine on', 'engine off', 'mended', 'leak', 'fire out', 'switched', 'rewired']);
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** Recordings from before there was a ship do not say which mission it was. */
@@ -41,7 +41,10 @@ function words(e: Event, mission: MissionKind): string {
   if (e.what === 'dumped') return `dropped ${e.pieces} pieces`;
   if (e.what === 'hunter') return `hunter: ${e.mood}`;
   if (e.what === 'took job') return `took "${(missionOf(e) === 'race' ? RACES : JOBS)[e.job as number]?.title}"`;
-  if (e.what === 'dials') return `TUNING leaks ${e.leaks}, water ${e.water}, air ${e.air}, hunter ${e.hunter}`;
+  if (e.what === 'dials') return `TUNING leaks ${e.leaks}, water ${e.water}, air ${e.air}, hunter ${e.hunter}, fire ${e.fire}`;
+  if (e.what === 'fire') return `fire in ${place(mission, e.room as number)}`;
+  if (e.what === 'short' || e.what === 'rewired') return `${e.what}: ${e.circuit}`;
+  if (e.what === 'switched') return `switched ${e.on ? 'on' : 'off'} ${e.circuit}`;
   if (e.what === 'dive') return `CAST OFF with ${e.crew}`;
   if (e.what === 'dock') return 'at the dock';
   if (e.what === 'home') return 'HOME';
@@ -70,7 +73,7 @@ export function review(entries: Entry[], all = false): string {
     for (const e of part) if (e.t === 'event' && (all || !SMALL.has(e.what))) lines.push(`  ${clock(e.at - first.at).padStart(6)}  ${words(e, missionOf(first))}`);
     const count = (what: string) => under.filter((e) => e.t === 'event' && e.what === what).length;
     const calm = longest(moments, (m) => m.leaks === 0 && !m.hunter);
-    lines.push(`  leaks ${count('leak')}, mended ${count('mended')}, deaths ${count('died')}, rammed ${count('rammed')}, pings ${count('pinged')}, knocked over ${count('floored')}`);
+    lines.push(`  leaks ${count('leak')}, mended ${count('mended')}, fires ${count('fire')}, shorts ${count('short')}, main fell ${count('main fell')}, deaths ${count('died')}, rammed ${count('rammed')}, pings ${count('pinged')}, knocked over ${count('floored')}`);
     lines.push(`  noise ${mean(moments.map((m) => m.noise)).toFixed(2)} on average; most water ${Math.max(0, ...moments.map((m) => m.water))} tonnes; air left ${moments.at(-1)?.air ?? 1}`);
     lines.push(`  nothing wrong for ${share(moments.filter((m) => m.leaks === 0 && !m.hunter), moments)} of it; longest calm ${clock(calm.long)} from ${clock(calm.from - first.at)}`);
     for (const look of NAMES.keys()) {

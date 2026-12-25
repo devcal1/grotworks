@@ -27,6 +27,7 @@ export class Salvors extends Crew {
   private readonly panicAt: number;
   private stop = 0;
   private hanging = false;
+  private charging = false;
   /** Seconds at which each part of the dive was reached. */
   readonly log: Record<string, number> = {};
 
@@ -87,11 +88,16 @@ export class Salvors extends Crew {
 
     const fender = this.fend(pilot);
     // Silence while hiding, and while hanging still with people out: an idling engine and one hammer are enough to call it.
-    const quiet = !loud && (this.hush || this.hanging || (done && outside));
+    // Unless the jars are going: then it is a little noise, or the dark.
+    const { charge } = world.undersea.grid;
+    this.charging = !this.hush && charge < (this.charging ? 0.5 : 0.12);
+    const quiet = !loud && (this.hush || ((this.hanging || (done && outside)) && !this.charging));
     const stoker = world.craft.running === quiet ? hands.filter((p) => p.suit < 0 && p !== fender).at(-1) ?? hands.at(-1) : undefined;
     // With nobody else aboard, the pilot leaves the wheel to see to the lever.
     const below = hands.filter((p) => p !== pilot && p !== stoker && p !== fender && p.suit < 0);
     const dry = below.filter((p) => !divers.includes(p));
+    const spare = dry.length ? dry : below;
+    const wirer = this.electrician(spare.length ? spare : this.hanging ? hands.filter((p) => p === pilot && p !== stoker) : [], quiet && !this.leaving);
     const engineer = this.engineer(dry.length ? dry : this.hanging || !below.length ? hands.filter((p) => p === pilot && p !== stoker) : below, !quiet && !this.leaving);
     const taken = new Map<string, number>();
     const spot = (key: string, x: number, y: number, z: number, look: Place, post?: number): Job => ({ key, x, y, z, look, post });
@@ -101,6 +107,7 @@ export class Salvors extends Crew {
       const leaking = world.leaks.some((l) => l.size > 0.3) || world.volumes.reduce((a, b) => a + b, 0) > 20;
       const steering = (!this.hanging && !(done && outside)) || (done && !outside);
       let job: Job | null = null;
+      if (p === wirer?.who && !(p === engineer?.who && c.fire < 0.1)) { this.jobs.set(p.id, wirer.job); continue; }
       if (p === engineer?.who) { this.jobs.set(p.id, engineer.job); continue; }
       if (p === stoker) { this.jobs.set(p.id, { key: 'engine', x: SUB.flywheel.x + 0.9, y: LOW, z: SUB.flywheel.z, look: SUB.flywheel }); continue; }
       if (trip.stowed.length >= this.panicAt && p === hands.at(-1) && !c.blown) job = spot('dump', 3.0, MID, 0.95, SUB.dump);

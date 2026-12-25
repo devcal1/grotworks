@@ -79,8 +79,8 @@ export class Lantern {
   private readonly flameShape: THREE.Mesh;
   private readonly phase: number;
 
-  /** `air` is 1 while flames have plenty to burn, and 0 when the tank is empty. */
-  update(time: number, air = 1, swing = { x: 0, z: 0 }): void {
+  /** `air` is 1 while flames have plenty to burn, and 0 when the tank is empty. `current` is how well they are fed otherwise: without it they only glimmer. */
+  update(time: number, air = 1, swing = { x: 0, z: 0 }, current = 1): void {
     const t = time + this.phase;
     const sway = this.live ? 1 : 0.35;
     this.group.rotation.x = (Math.sin(t * 1.1) * 0.05 + Math.sin(t * 0.37) * 0.03) * sway + swing.x * 1.6;
@@ -91,9 +91,10 @@ export class Lantern {
       const gutter = Math.max(0, Math.sin(t * 5.3) * Math.sin(t * 1.9 + 1)) * (1 - air) * 0.35;
       this.flicker *= 0.3 + 0.7 * air - gutter * (0.4 + 0.6 * air);
     }
+    this.flicker *= 0.07 + 0.93 * current;
     this.light.intensity = this.power * this.flicker;
     this.glow.value = this.flicker;
-    this.flameShape.scale.set(1, Math.max(0.35, 1 + (this.flicker - 1) * (air < 1 ? 0.9 : 3)), 1);
+    this.flameShape.scale.set(1, Math.max(0.35, 1 + (this.flicker - 1) * (air < 1 || current < 1 ? 0.9 : 3)), 1);
     this.flameShape.rotation.z = -this.group.rotation.z * 1.5;
     this.flame.set(0, -this.rope, 0).applyEuler(this.group.rotation).add(this.group.position);
   }

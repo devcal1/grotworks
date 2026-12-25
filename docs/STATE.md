@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 16 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 17 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -14,7 +14,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about two minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers |
-| `npm run listen` | Records 34 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
+| `npm run listen` | Records 45 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run soak` | A simulated dive by a crew of four, seen through one goblin's eyes in a real Chrome window, sampled in about a minute: frame rate, slow pictures, memory and browser errors. `-- --whole` plays all of it in real time. `--race`, `--webgl`, `--load`, `--profile` for where the time goes, `--memory` for what is never let go. With `--whole --profile --looks=1` it says what each stutter was spent on; the top of the script lists the rest |
@@ -94,6 +94,13 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - At the sonar: a chart with the bell, the track so far and inked echoes, and a compass. Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
   smears round the rim are sounds. The gold one is the bell at the wreck. Our own noise hides them.
 - E at the flywheel stops or starts the engine.
+- The engine also makes current, and a row of glass jars on the gallery stores it. The board above them has a big red main lever, a dial for the jars, one for current in or out, and a switch and lamp
+  each for the lamps, the sonar, the fan that cleans the air, and a motor on the pumps. All four want more than is made. Flat jars drop the main, and holding E at the lever puts it back.
+- Without lamps the lanterns only glimmer, and candles, fires and hand lanterns are what is left. Without the sonar its glass and tubes go dark. Without the fan the air goes faster and smoke stays.
+- Each circuit has a box on a wall: lamps in the helm, sonar in the nest, fan in the stores, pump in the lock. A live one that is wet, sprayed, scorched, knocked or simply worn crackles and spits, then burns out with a bang,
+  drops the main and often starts a fire. Switched off in time, it settles. E mends a burnt one.
+- Fires grow, spread, burn loose things, eat the shared air, scorch whoever is close and leave black marks. Smoke fills a room from the ceiling down and rolls through doorways: crouch to breathe under it, or wear a suit.
+  Hold E to beat a fire with a wet sack, throw a bucket of water on it, or let the water rise. An overfed firebox spits embers.
 - The hunter comes to steady noise. Curious: a rising call, asked twice, and slow violet on the sonar's rim. Hunting:
   clicks closing into a growl, stuttering red. Losing interest: a long falling moan, fading blue. It circles,
   scrapes along the hull, passes the windows as a dark shape, then roars and rams seven seconds or more later.
@@ -146,10 +153,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Sounds are all made in the browser: boards, iron, glass, coal, steam, water and creaking timber, four takes of each. Every room has an echo of its own, from the snug helm to the ringing engine room, the boathouse and the open sea.
   Walls, decks and shut hatches dull what is behind them, so shutting a hatch on a leak or the engine can be heard. The hunter, whales and pings echo away through the sea. Deep down, bolts let go and the hull hums.
 - Goblins talk gibberish, each in its own voice: they mutter, grunt at pumps and winches, yelp, panic, snore, complain on waking, and put a noise to each gesture. In a helmet it is tinny and under water it bubbles. Near the hunter they fall silent, but for their teeth.
-- Of three simulated dives for each crew size (two, three, four), careful crews always got home; careless ones 2, 0 and 1 times;
-  greedy ones that go to the bottom of the trench 1, 1 and 3; and ones that ignore the hunter 2, 0 and 1. They took 7 to 25 minutes.
-  Octopuses made dives harder for all but the careful: before them, careless crews got home 9 times in 12.
-- The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen and hunter, live.
+- Of four simulated dives for each crew size (two, three, four), careful crews always got home, in 13 to 20 minutes. Careless ones never did, and got home 4 times in 12 when fires could not grow.
+  Greedy ones, that go to the bottom of the trench, got home 0, 3 and 4 times. Most dives by pairs and threes have a fire or two; careful fours usually prevent them.
+- The tuning panel is in the Esc menu of whoever opens the link the server prints: leaks, water, oxygen, hunter and fire, live.
 - `npm start` and `npm run playtest` record every crew in `recordings/`, which stays out of git.
 - Each room has its own character: glowing sonar nook, filthy engine room with turning gears and firelight that follows the fire, cluttered
   hold, wet lock, larder and crew loft. Outside, the sub has painted planks, a toothed bow, a shed for a tower, a mast with bunting, and lamps.
@@ -181,6 +187,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `craft.ts` moves the sub, and makes pings. World +X is the way the sub first points; `heading` is clockwise.
 - `hunter.ts` is the hunter: moods come from `interest`, and acts are the steps of each mood. `director.ts` paces leaks
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
+- `power.ts` is the board, jars and boxes, and `fire.ts` the fires and smoke. `dive.ts` joins them to the rest, and `sparking` there switches off trouble. They are sent as `Sub.grid`, `fires` and `smoke`.
+  `board.ts` draws the first, `blazes.ts` the second. `hearth.ts` is firelight on walls, worked out for each room so that it does not shine through them.
 - `octopus.ts` and `sharks.ts` are those; `stepArms` in `dive.ts` joins them to the sub and the divers, and `clingy` switches both off.
   `raiders.ts` draws them, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
 - `voyage.ts` is the trip: dock, dive, result, bank, and who holds which piece. `salvage.ts` lists the pieces and jobs, and

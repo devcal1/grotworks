@@ -1,7 +1,7 @@
 import { DIAL_RANGE, DIALS, type Dials } from '../sim/world.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
-const NAMES: Record<keyof Dials, string> = { leaks: 'New leaks', water: 'Water through leaks', air: 'Oxygen lasts', hunter: 'Hunter' };
+const NAMES: Record<keyof Dials, string> = { leaks: 'New leaks', water: 'Water through leaks', air: 'Oxygen lasts', hunter: 'Hunter', fire: 'Fire' };
 const KEY = 'grotworks:host';
 
 /**

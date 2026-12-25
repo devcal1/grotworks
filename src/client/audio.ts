@@ -2,6 +2,7 @@ import { ASHORE, outOf } from '../sim/hull.ts';
 import type { Beat } from './scene/beats.ts';
 import { type Call, fromSub, menace } from '../sim/hunter.ts';
 import { type Level, type LooseKind, SUB } from '../sim/level.ts';
+import { LAMPS, live, SCRUBBER } from '../sim/power.ts';
 import { canWake, vesselOf } from '../sim/levels.ts';
 import { potWater } from '../sim/diving.ts';
 import { headUnder } from '../sim/lungs.ts';
@@ -82,6 +83,13 @@ export class Sound {
   private engine!: GainNode;
   private engineTone!: BiquadFilterNode;
   private fire!: Stream;
+  /** The nearest blaze, whatever hums while there is current, and the fan. */
+  private blaze!: Stream;
+  private fan!: Stream;
+  private mains!: { gain: GainNode; pitch: OscillatorNode[]; veil: BiquadFilterNode };
+  private arcs = 0;
+  private licks = 0;
+  private lit: boolean | null = null;
   private music!: Music;
   private sea!: SeaSounds;
   /** How loud the player wants the music, 0 to 1. */
@@ -135,7 +143,9 @@ export class Sound {
     const now = this.context!.currentTime;
     // Not every opening has ever had water through it, so there are gaps in this list, which `forEach` skips.
     this.falls.forEach(({ gain }) => gain.gain.setTargetAtTime(0, now, 0.1));
-    this.fire.gain.gain.setTargetAtTime(0, now, 0.1);
+    for (const s of [this.fire, this.blaze, this.fan]) s.gain.gain.setTargetAtTime(0, now, 0.1);
+    this.mains.gain.gain.setTargetAtTime(0, now, 0.1);
+    this.lit = null;
     this.engine.gain.setTargetAtTime(0, now, 0.1);
     this.phones.gain.gain.setTargetAtTime(0, now, 0.1);
     this.coal = this.jolted = this.called = null;
@@ -193,6 +203,9 @@ export class Sound {
     this.slosh = this.hum(420, 0);
     this.phones = this.murmur();
     this.fire = this.torrent(SUB.firebox);
+    this.blaze = this.torrent(SUB.firebox, 2, 0.5);
+    this.fan = this.torrent(SUB.junctions[SCRUBBER]!, 1, 1.4);
+    this.mains = this.dynamo();
     this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
 
     this.music = new Music(c, this.noise, this.band);
@@ -231,6 +244,22 @@ export class Sound {
     source.connect(tone).connect(gain).connect(this.out);
     source.start();
     return gain;
+  }
+
+  /** The power board's hum: two notes not quite in tune. */
+  private dynamo(): { gain: GainNode; pitch: OscillatorNode[]; veil: BiquadFilterNode } {
+    const c = this.context!;
+    const tone = new BiquadFilterNode(c, { type: 'lowpass', frequency: 420, Q: 2 });
+    const gain = new GainNode(c, { gain: 0 });
+    const veil = new BiquadFilterNode(c, { type: 'lowpass' });
+    const pitch = [100, 150.7].map((frequency) => {
+      const o = new OscillatorNode(c, { type: 'sawtooth', frequency });
+      o.connect(tone);
+      o.start();
+      return o;
+    });
+    tone.connect(gain).connect(veil).connect(this.stand(SUB.board.switches[1]!, 1.2));
+    return { gain, pitch, veil };
   }
 
   /** The sea through the sonar's horns: a thin band of it that wanders about. */
@@ -442,6 +471,8 @@ export class Sound {
 
     if (level.kind === 'sub') {
       this.craft(self, sub, dt);
+      this.current(sub, dt);
+      this.burning(sub, dt);
       this.hunter(self, sub);
       this.wild(self, sub);
       this.raiders(self, others, sub);
@@ -587,7 +618,7 @@ export class Sound {
 
   /** What the view saw happen this frame: hammers coming down, and loose things picked up, thrown and landing, each with the sound of what it is made of. */
   private clatter(sub: Sub, beats: Beat[], self: Player): void {
-    for (const { what, at, who, hard, index } of beats) {
+    for (const { what, at, who, hard, index, open } of beats) {
       const doer = this.crew.find((p) => p.id === who);
       if (what === 'blow') {
         this.cast(at, 'nail', 0.95);
@@ -596,7 +627,22 @@ export class Sound {
       else if (what === 'let') {
         this.puff(at, { pitch: 500, to: 1500, loud: 0.35, long: 0.16, q: 0.8 });
         if (doer && hard > 3) this.say(doer, 'throw', 0.3);
-      } else if (what === 'thud') this.thud(sub.loose[index!]!, hard, sub.loose[index!]!.afloat);
+      } else if (what === 'zap') {
+        this.cast(at, 'zap', 1.15, { reach: 4 });
+        this.puff(at, { pitch: 240, to: 60, loud: 0.9, long: 0.4, type: 'lowpass' });
+      } else if (what === 'main') {
+        this.cast(at, 'breaker', open ? 0.8 : 1, { rate: open ? 0.86 : 1, reach: 5 });
+        if (!open && doer) this.say(doer, 'heave', doer === self ? 0.2 : 0.3);
+      } else if (what === 'flip') this.cast(at, 'breaker', 0.42, { rate: open ? 1.6 : 1.85 });
+      else if (what === 'flare') this.puff(at, { pitch: 190, to: 720, loud: 0.75, long: 0.5, type: 'lowpass' });
+      else if (what === 'beat') {
+        this.cast(at, 'flop', 0.75, { rate: 0.75 });
+        this.cast(at, 'lick', 0.3, { after: 0.05, rate: 1.4 });
+        if (doer && Math.random() < 0.15) this.say(doer, 'heave', doer === self ? 0.16 : 0.26);
+      } else if (what === 'out') this.cast(at, 'quench', 0.3 + 0.35 * Math.min(1, hard));
+      else if (what === 'fill') this.cast(at, 'splash', 0.45, { rate: 1.25 });
+      else if (what === 'douse') this.cast(at, 'splash', 0.75, { after: 0.12 });
+      else if (what === 'thud') this.thud(sub.loose[index!]!, hard, sub.loose[index!]!.afloat);
     }
   }
 
@@ -609,6 +655,50 @@ export class Sound {
     }
     const [stuff, rate, much] = LANDS[kind] ?? ['knock', 1, 1];
     this.cast(l, stuff, 0.75 * much * loud, { rate });
+  }
+
+  /** The board's hum, which sags as the jars run down; the fan; and boxes that are going, or have gone. */
+  private current({ grid }: Sub, dt: number): void {
+    const now = this.context!.currentTime;
+    const { board, junctions } = SUB;
+    const load = grid.main ? grid.drawn / 4.5 : 0;
+    const starved = grid.main && grid.made < grid.drawn ? Math.max(0, 1 - grid.charge / 0.14) : 0;
+    this.mains.gain.gain.setTargetAtTime(grid.main ? 0.012 + load * 0.05 : 0, now, grid.main ? 0.25 : 0.06);
+    for (const [i, o] of this.mains.pitch.entries()) o.frequency.setTargetAtTime((i ? 150.7 : 100) * (grid.main ? 1 - starved * 0.28 : 0.35), now, 0.2);
+    this.dull(this.mains.veil, this.clearAt(board.main));
+    const fan = live(grid, SCRUBBER);
+    this.fan.gain.gain.setTargetAtTime(fan ? 0.13 : 0, now, fan ? 0.6 : 0.9);
+    this.fan.tone.frequency.setTargetAtTime((fan ? 430 : 130) + Math.sin(now * 31) * 25, now, fan ? 0.7 : 0.6);
+    this.dull(this.fan.veil, this.clearAt(junctions[SCRUBBER]!));
+    // Lamps going out are a sigh all through the boat, and coming back a rise.
+    const lit = live(grid, LAMPS);
+    if (this.lit !== null && lit !== this.lit) this.ring({ x: this.ears.x, y: this.ears.y + 1, z: this.ears.z }, lit ? { pitch: 62, to: 118, loud: 0.2, long: 0.7, attack: 0.1, type: 'triangle' } : { pitch: 124, to: 34, loud: 0.34, long: 1.3, type: 'triangle' });
+    this.lit = lit;
+    if ((this.arcs -= dt) > 0) return;
+    this.arcs = 0.05 + Math.random() * 0.12;
+    for (const [i, box] of grid.boxes.entries()) {
+      // Loud enough to be hunted for, and quicker as it gets worse.
+      const wild = box.sparks > 0 ? 0.9 : live(grid, i) && box.damp > 0.04 ? 0.3 + box.damp * 0.6 : box.broken ? 0.015 : 0;
+      if (Math.random() < wild) this.cast(junctions[i]!, 'snap', 0.3 + wild * 0.4, { reach: 3.4 });
+    }
+  }
+
+  /** All the fires as one roar, from the one that is loudest here, with each spitting for itself. */
+  private burning({ fires }: Sub, dt: number): void {
+    const now = this.context!.currentTime;
+    const loud = (f: Sub['fires'][number]) => f.size / (1 + Math.hypot(f.x - this.ears.x, f.y - this.ears.y, f.z - this.ears.z));
+    const [first] = [...fires].sort((a, b) => loud(b) - loud(a));
+    const all = Math.min(1.6, fires.reduce((sum, f) => sum + f.size, 0));
+    this.blaze.gain.gain.setTargetAtTime(first ? 0.12 + all * 0.55 : 0, now, 0.25);
+    this.blaze.tone.frequency.setTargetAtTime(150 + all * 170 + Math.sin(now * 7.3) * 30, now, 0.1);
+    if (!first) return;
+    const { panner, veil } = this.blaze;
+    for (const [axis, to] of [[panner.positionX, first.x], [panner.positionY, first.y + 0.4], [panner.positionZ, first.z]] as const) axis.setTargetAtTime(to, now, 0.3);
+    this.dull(veil, this.clearAt(first));
+    if ((this.licks -= dt) > 0) return;
+    this.licks = (0.03 + Math.random() * 0.16) / (0.5 + all * 0.6);
+    const f = fires[Math.floor(Math.random() * fires.length)]!;
+    this.cast(f, Math.random() < 0.72 ? 'spit' : 'lick', (0.12 + Math.random() * 0.3) * (0.4 + f.size * 0.7), { rate: Math.random() < 0.2 ? 0.55 : 1 });
   }
 
   /** Engine, sonar, knocks, and the hull about to give. */

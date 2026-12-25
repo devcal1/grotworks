@@ -9,6 +9,7 @@ import type { LooseKind } from '../../sim/level.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Grip, Grips } from './reach.ts';
+import { BEATS, beating, mainGrip } from './levers.ts';
 
 /**
  * What each of the crew is really doing with its hands: which movement, and where on the wheel, crank, rope or
@@ -290,6 +291,28 @@ export class Doings {
       return { move: 'brace', part: time * 1.3, at, stand: 0.44, hands: [hand(1), hand(-1)] };
     }
     if (level.kind === 'sub') {
+      if (kind === 'main') {
+        // Both hands on the bar, coming up with it.
+        const at = mainGrip(level, p.work * 0.9);
+        const { right } = this.toward(p, v3(level.board.main.x, at.y, at.z));
+        return { move: 'brace', part: p.work * 2, at: v3(level.board.main.x, at.y, at.z), stand: 0.62, hands: this.both(at, right, 0.085) };
+      }
+      if (kind === 'box') {
+        const { x, y, z, yaw } = level.junctions[index]!;
+        return this.nail(p, v3(x + Math.sin(yaw) * 0.06, y, z + Math.cos(yaw) * 0.06), yaw);
+      }
+      if (kind === 'blaze') {
+        const f = sub.fires.find((o) => o.id === index);
+        if (!f) return { move: 'station', hands: none };
+        const at = v3(f.x, f.y, f.z);
+        const { ahead, right } = this.toward(p, at);
+        // Up over the head, then down flat with both arms.
+        const u = beating(this.time, p.id);
+        const high = u < BEATS.lands ? THREE.MathUtils.smoothstep(u, 0.02, 0.36) * (1 - THREE.MathUtils.smoothstep(u, 0.44, BEATS.lands)) : 0;
+        const grip = here.clone().addScaledVector(ahead, 0.4 - high * 0.14).addScaledVector(UP, 0.42 + high * 0.72);
+        const hand = (s: number): Grip => ({ at: grip.clone().addScaledVector(right, s * 0.16), bar: right, palm: ahead.clone().multiplyScalar(1 - high).addScaledVector(DOWN, 0.4) });
+        return { move: 'brace', part: u, at, stand: 0.75, hands: [hand(1), hand(-1)] };
+      }
       if (kind === 'engine') {
         const { x, y, z } = level.flywheel;
         const hub = v3(x - 0.04, y - 0.14, z);

@@ -7,6 +7,8 @@ import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
 import { type Craft, type Hands } from '../src/sim/craft.ts';
 import type { Leak } from '../src/sim/damage.ts';
+import { inSmoke } from '../src/sim/fire.ts';
+import { drowned, PUMP, SCRUBBER, SONAR } from '../src/sim/power.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { CELL, facing, Paths, type Spot } from './paths.ts';
 
@@ -20,7 +22,7 @@ export const canReach = (from: Spot, to: Spot) => paths.steps(from, to) >= 0;
 export const besides = (leak: Leak) => paths.besides(leak);
 
 /** A place to stand, and what to look at from there. */
-export interface Job { key: string; x: number; y: number; z: number; look: { x: number; y: number; z: number }; post?: number }
+export interface Job { key: string; x: number; y: number; z: number; look: { x: number; y: number; z: number }; post?: number; /** For a switch: how it should stand. */ want?: boolean }
 
 /**
  * Sailing crews mend leaks like careful ones, work the helm and the sonar, and go silent when they
@@ -39,6 +41,10 @@ export class Crew {
   protected call = { id: 0, at: 0 };
   /** Blows from the hunter, by time in seconds. */
   readonly rams: number[] = [];
+  /** Every fire seen, seconds in the dark, and boxes gone. */
+  readonly fires = new Set<number>();
+  dark = 0;
+  shorts = 0;
   /** Times the hunter has come. */
   visits = 0;
   protected helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
@@ -75,7 +81,12 @@ export class Crew {
       this.seq++;
       for (const [id, act] of this.think()) this.world.queueInput(id, { seq: this.seq, ...act });
       const { act: was, mood } = this.world.hunter;
+      const { grid, fires } = this.world.undersea;
+      const broken = grid.boxes.filter((b) => b.broken).length;
       this.world.step();
+      this.shorts += Math.max(0, grid.boxes.filter((b) => b.broken).length - broken);
+      if (!grid.main) this.dark += STEP;
+      for (const f of fires.all) this.fires.add(f.id);
       if (mood === 'away' && this.world.hunter.mood !== 'away') this.visits++;
       if (was === 'charge' && this.world.hunter.act === 'recover') this.rams.push(this.world.tick * STEP);
     }
@@ -166,7 +177,7 @@ export class Crew {
     this.hush = this.habit === 'sailing' && this.call.id > 0 && world.tick * STEP - this.call.at < 14;
     // A pair in real trouble stops the engine's pull, lets the sub hang there, and both go mending.
     const wet = world.volumes.reduce((a, b) => a + b, 0);
-    this.stopping = hands.length < 3 && (world.leaks.some((l) => l.size > 0.45) || world.leaks.length > 1 || wet > (this.stopping ? 8 : 25)) || this.waiting;
+    this.stopping = hands.length < 3 && (world.leaks.some((l) => l.size > 0.45) || world.leaks.length > 1 || wet > (this.stopping ? 8 : 25)) || (hands.length < 4 && (world.undersea.fires.heat > 0.25 || wet > (this.stopping ? 15 : 45))) || this.waiting;
     const still = this.stopping && !this.waiting && Math.abs(c.throttle) < 0.08 && Math.hypot(c.vx, c.vz) < 0.9;
     const pilot = sails && !still ? hands[0] : undefined;
     const busy = world.leaks.some((l) => l.size > 0.15) || world.volumes.reduce((a, b) => a + b, 0) > 12;
@@ -176,9 +187,16 @@ export class Crew {
     // One goes below to stop the engine, and later to start it again.
     const stoker = sails && c.running === this.hush ? hands.at(-1) : undefined;
     const ears = pilot && !this.hush && (hands.length > 3 || !busy || blind) ? hands[1] : undefined;
-    const engineer = sails ? this.engineer(hands.filter((p) => p !== pilot && p !== stoker && (hands.length < 4 || p !== ears)), !this.hush && !still) : null;
+    // Blind and in the dark, nobody listens.
+    const dark = !world.undersea.grid.main || !world.undersea.grid.on[SONAR];
+    const wirer = sails ? this.electrician(hands.filter((p) => p !== pilot && p !== stoker && (p !== ears || dark)), this.hush || (still && !c.running)) : null;
+    const engineer = sails ? this.engineer(hands.filter((p) => p !== pilot && p !== stoker && p !== wirer?.who && (hands.length < 4 || p !== ears)), !this.hush && !still) : null;
     for (const p of world.players.values()) {
       if (p === fender) continue;
+      if (wirer && p === wirer.who) {
+        this.jobs.set(p.id, wirer.job);
+        continue;
+      }
       if (engineer && p === engineer.who) {
         this.jobs.set(p.id, engineer.job);
         continue;
@@ -209,15 +227,45 @@ export class Crew {
     if (!who) return null;
     // A jet comes before anything when there is nobody else to see to it, but a dying fire that is still wanted.
     if (free.length < 2 && this.world.leaks.some((l) => l.size > 0.4) && (c.fire > 0.1 || !going)) return null;
+    // Nobody shovels coal into water, or pulls a lever they have to swim to.
+    const deep = this.world.flooding().levels[2]! - LOW;
+    if (deep > TUNING.goblin.swimDepth * 0.9) return null;
     // Once at it, fill the firebox properly, but not so that it roars.
     const stoking = this.jobs.get(who.id)?.key === 'fire';
-    if (going && c.fire < (stoking ? 0.75 : 0.3)) return { who, job: { key: 'fire', x: SUB.firebox.x + 0.75, y: LOW, z: SUB.firebox.z, look: SUB.firebox } };
+    if (going && deep < TUNING.craft.douse && c.fire < (stoking ? 0.75 : 0.3)) return { who, job: { key: 'fire', x: SUB.firebox.x + 0.75, y: LOW, z: SUB.firebox.z, look: SUB.firebox } };
     const off = Math.abs(this.trim - c.ballast);
     // The lever does not stay where it is put, so a climb or a dive means staying with it.
     this.trimming = off > 0.28 || Math.abs(this.trim) > (this.trimming ? 0.1 : 0.28);
     if (!this.trimming) return null;
     const { x, y, z, at: look } = SUB.posts[2]!;
     return { who, job: { key: 'post 2', x, y, z, look, post: 2 } };
+  }
+
+  /** What ought to be switched on, for a crew that can count. `resting` is hanging still with the engine stopped. */
+  protected wants(resting: boolean): boolean[] {
+    const { grid } = this.world.undersea;
+    const { charge, on } = grid;
+    const enough = (i: number, keep: number, begin: number) => charge > (on[i] ? keep : begin);
+    const low = Math.max(this.world.volumes[3]!, this.world.volumes[4]!);
+    const box = SUB.junctions[PUMP]!;
+    const safe = !drowned(PUMP, this.world.flooding().levels[3]! + 0.15) && !grid.boxes[PUMP]!.broken && box.y > LOW;
+    return [!resting && enough(0, 0.25, 0.5), !resting && enough(1, 0.05, 0.12), enough(2, 0.04, 0.1), !resting && safe && low > (on[PUMP] ? 0.5 : 3) && enough(3, 0.2, 0.45)].map((want, i) => want && grid.boxes[i]!.damp < 0.05);
+  }
+
+  /** Somebody to the board, if it wants anything: the main first, then whatever stands wrong. */
+  protected electrician(free: Player[], resting: boolean): { who: Player; job: Job } | null {
+    const { grid } = this.world.undersea;
+    const who = free.find((p) => this.jobs.get(p.id)?.key.startsWith('board')) ?? free.at(-1);
+    if (!who) return null;
+    // A jet comes first when there is nobody else to see to it.
+    if (free.length < 2 && this.world.leaks.some((l) => l.size > 0.4)) return null;
+    const at = (key: string, look: Job['look'], want?: boolean) => ({ who, job: { key: `board ${key}`, x: -3.2, y: MID, z: look.z, look, want } });
+    if (!grid.main && this.shrugs && grid.charge < 0.3) return null;
+    const wrong = this.shrugs ? -1 : this.wants(resting).findIndex((want, i) => want !== grid.on[i]);
+    // Nothing goes back up on empty jars.
+    if (!grid.main && grid.charge > 0.08) return at('main', SUB.board.main);
+    if (wrong < 0 || (!grid.main && !resting) || (wrong !== SONAR && wrong !== SCRUBBER && this.world.leaks.some((l) => l.size > 0.4) && !grid.boxes[wrong]!.frayed)) return null;
+    return at(`${wrong}`, SUB.board.switches[wrong]!, !grid.on[wrong]);
   }
 
   /** The most pressing leak this goblin could see to, or the pump. */
@@ -240,13 +288,30 @@ export class Crew {
           if (cost < bestCost) [best, bestCost] = [{ key, ...spot, look: leak }, cost];
         }
       }
+      for (const f of world.undersea.fires.all) {
+        if (f.size < this.shrugs) continue;
+        const key = `blaze ${f.id}`;
+        for (const spot of paths.round(f)) {
+          const far = paths.steps(p, spot);
+          if (far < 0) continue;
+          const cost = far * CELL - 4 - f.size * 10 + (taken.get(key) ?? 0) * 6 - (this.jobs.get(p.id)?.key === key ? 5 : 0);
+          if (cost < bestCost) [best, bestCost] = [{ key, ...spot, look: { ...f, y: f.y + 0.2 + f.size * 0.4 } }, cost];
+        }
+      }
+      for (const [i, b] of world.undersea.grid.boxes.entries()) {
+        const { x, y, z, yaw } = SUB.junctions[i]!;
+        if (!b.broken || b.sparks || taken.has(`box ${i}`) || drowned(i, world.waterAt(x, y, z))) continue;
+        const spot = { x: x + Math.sin(yaw) * 0.75, y: SUB.rooms[SUB.junctions[i]!.room]!.floor, z };
+        const cost = paths.steps(p, spot) * CELL + 4;
+        if (cost >= 4 && cost < bestCost) [best, bestCost] = [{ key: `box ${i}`, ...spot, look: { x, y, z } }, cost];
+      }
       // The engine room has a pump of its own; the one in the hold sees to the rest, or helps.
       const wet = SUB.rooms.map((r, i) => (r.floor === LOW ? world.volumes[i]! : 0));
       const [hold, engine] = [SUB.pumps[0]!, SUB.pumps[1]!];
       const own = wet[engine.room]!;
       const rest = Math.max(...wet.filter((_, i) => i !== engine.room));
       const choice = own > 1.5 && own >= rest && !taken.has('pump 1') ? 1 : Math.max(own, rest) > 1.5 && !taken.has('pump 0') ? 0 : own > 1.5 && !taken.has('pump 1') ? 1 : -1;
-      if (choice >= 0 && bestCost > 6) best = choice ? { key: 'pump 1', x: engine.x - 0.7, y: LOW, z: engine.z, look: engine } : { key: 'pump 0', x: hold.x, y: MID, z: hold.z - 0.7, look: hold };
+      if (choice >= 0 && bestCost > 6 && !best?.key.startsWith('blaze')) best = choice ? { key: 'pump 1', x: engine.x - 0.7, y: LOW, z: engine.z, look: engine } : { key: 'pump 0', x: hold.x, y: MID, z: hold.z - 0.7, look: hold };
     }
     if (best) taken.set(best.key, (taken.get(best.key) ?? 0) + 1);
     return best;
@@ -260,7 +325,15 @@ export class Crew {
     return now - this.since.get(p.id)!.at < this.dither;
   }
 
+  /** Coughing goblins get down under it. */
   protected act(p: Player): { buttons: number; yaw: number; pitch: number } {
+    const act = this.does(p);
+    const { fires } = this.world.undersea;
+    if (p.breath < 0.75 && p.post < 0 && !p.out && inSmoke(SUB, fires.smoke, { ...p, crouched: false })) act.buttons |= BUTTON.crouch;
+    return act;
+  }
+
+  private does(p: Player): { buttons: number; yaw: number; pitch: number } {
     const job = this.jobs.get(p.id);
     const still = { buttons: 0, yaw: p.yaw, pitch: 0 };
     if (p.out && !p.dead) return this.fight(p);
@@ -282,6 +355,7 @@ export class Crew {
       const buttons = (wheel > 0 ? BUTTON.right : wheel < 0 ? BUTTON.left : 0) | (throttle > 0 ? BUTTON.forward : throttle < 0 ? BUTTON.back : 0);
       return { ...still, buttons };
     }
+    if (job.want !== undefined && (job.want === this.world.undersea.grid.on[Number(job.key.slice(6))] || (paths.arrived(p, job) && this.world.tick % 6 > 2))) return paths.arrived(p, job) ? facing(p, job.look, 0) : still;
     if (paths.arrived(p, job)) return facing(p, job.look, job.post !== undefined && this.world.tick % 6 < 3 ? 0 : BUTTON.use);
     return paths.toward(p, job, this.world.flooding());
   }

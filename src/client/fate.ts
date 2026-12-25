@@ -13,7 +13,7 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
 const OUTSIDE = -2;
-const ENDS = { drowned: 'drowned', choked: 'ran out of air', taken: 'was taken', eaten: 'was eaten by a shark', swept: 'was carried off by the sea', sunk: 'went down with the ship', left: 'was left behind' };
+const ENDS = { drowned: 'drowned', choked: 'ran out of air', smoked: 'was overcome by smoke', taken: 'was taken', eaten: 'was eaten by a shark', swept: 'was carried off by the sea', sunk: 'went down with the ship', left: 'was left behind' };
 
 export function lasted(seconds: number): string {
   const [m, s] = [Math.floor(seconds / 60), seconds % 60];
@@ -27,6 +27,7 @@ export function verdict(loss: Loss, level: Level = SUB): { title: string; why: s
   if (level.kind === 'ship') return wrecked(loss, level);
   if (last?.cause === 'taken') return { title: 'It took the last of you', why: 'Nobody was left aboard to wake another goblin.' };
   if (last?.room === OUTSIDE) return { title: 'Nobody came back in', why: 'The last goblin died outside, and nobody was left aboard to wake another.' };
+  if (last?.cause === 'smoked') return { title: 'The sub burned', why: 'The smoke got the last of you. It is thinnest near the floor.' };
   const drowned = last?.cause !== 'choked';
   const { worst } = loss;
   if (!drowned) {
@@ -80,7 +81,7 @@ export class Fate {
     $('waiting').hidden = !dead || !!loss || gone < 1;
     if (dead && !loss) {
       const left = Math.ceil(me.back);
-      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : 'You ran out of air.';
+      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : me.dead === 'smoked' ? 'The smoke got you. It was lower to the floor than you were.' : 'You ran out of air.';
       const next = !canWake(sub) ? (sub.ship ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }

@@ -18,8 +18,10 @@ import { aboard, type Pose, type Waters } from './diving.ts';
 import { type Cause, headUnder } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, signOf, STEP, stepBody, type Surroundings } from './movement.ts';
+import type { Fire } from './fire.ts';
 import { gnomesSent } from './gnomes.ts';
 import { armsSent } from './gunnery.ts';
+import type { Grid } from './power.ts';
 import { Racing, type Ship } from './race.ts';
 import { holdToRepair, type Repair } from './repair.ts';
 import { MAIN as OPEN_DECK, DECKS, GUNS, SHEER } from './ship.ts';
@@ -88,10 +90,12 @@ export interface Dials {
   air: number;
   /** How often the hunter comes and how quickly noise rouses it. 0 sends it away. */
   hunter: number;
+  /** How readily shorts catch fire, and how fast it grows and spreads. */
+  fire: number;
 }
-export const DIALS: Dials = { leaks: 1, water: 1, air: 1, hunter: 1 };
+export const DIALS: Dials = { leaks: 1, water: 1, air: 1, hunter: 1, fire: 1 };
 /** The least and most each may be. */
-export const DIAL_RANGE: Record<keyof Dials, [number, number]> = { leaks: [0, 3], water: [0.25, 3], air: [0.25, 4], hunter: [0, 3] };
+export const DIAL_RANGE: Record<keyof Dials, [number, number]> = { leaks: [0, 3], water: [0.25, 3], air: [0.25, 4], hunter: [0, 3], fire: [0, 3] };
 
 /** How a dive ended, for the crew to argue over. */
 export interface Loss {
@@ -136,6 +140,10 @@ export interface Sub extends Flooding {
   /** Air in each diving suit, 0 to 1. */
   suits: number[];
   trip: Trip;
+  /** Her current, what burns, and how much of each room is smoke. */
+  grid: Grid;
+  fires: Fire[];
+  smoke: number[];
   dials: Dials;
   /** The ship's own state, on a race. The sub's is then at rest. */
   ship: Ship | null;
@@ -329,6 +337,7 @@ export class World {
       sharks: this.sharks.all.map((s) => ({ ...s, x: round(s.x, 100), y: round(s.y, 100), z: round(s.z, 100), heading: round(s.heading), pitch: round(s.pitch) })),
       suits: this.suits.map((s) => round(s)),
       trip: this.tripSent(),
+      ...this.undersea.powerSent(),
       dials: this.dials,
       ship: this.trip.mission === 'race' ? this.shipSent() : null,
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed) })),
@@ -468,7 +477,7 @@ export class World {
     player.task = 'carry';
     player.load = SHAPE[item.kind].heavy || (item.kind === 'bucket' && item.full) ? 4 : 0;
     if (buttons & BUTTON.throw) {
-      if (item.kind === 'bucket' && this.level.kind === 'ship' && this.bail(player, item)) return;
+      if (item.kind === 'bucket' && this.bail(player, item)) return;
       hurl(item, player);
       player.load = 0;
       return this.rest(player);
@@ -495,7 +504,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, ...(this.trip.mission === 'dive' && { fires: this.undersea.fires.all, boxes: this.undersea.grid.boxes }) };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -506,8 +515,9 @@ export class World {
     if ((this.tick - (this.dipped.get(p.id) ?? -Infinity)) * STEP < B.seconds) return true;
     const room = roomAt(this.level, p.x, p.y, p.z);
     if (!item.full) {
-      if (room < 0 || this.volumes[room]! < B.holds || this.around.waterAt(p.x, p.y, p.z) - p.y < B.dips) return false;
-      this.volumes[room]! -= B.holds;
+      const holds = this.bucketful;
+      if (room < 0 || this.volumes[room]! < holds || this.around.waterAt(p.x, p.y, p.z) - p.y < B.dips) return false;
+      this.volumes[room]! -= holds;
     }
     this.dipped.set(p.id, this.tick);
     item.full = !item.full;
@@ -521,11 +531,17 @@ export class World {
       if (q === p || q.dead || q.adrift || q.out || far > B.flies + 0.3 || Math.abs(q.y - p.y) > 1.2 || dx * sin + dz * cos < far * 0.85) continue;
       if (this.floor(q, B.downSeconds, sin * B.push, cos * B.push)) this.did(p).pelted++;
     }
+    if (this.trip.mission === 'dive') this.undersea.splash(p, sin, cos);
     const lands = { x: p.x + sin * B.flies, y: p.y, z: p.z + cos * B.flies };
-    const aloft = p.y > DECKS.top - 0.1 && (room < 0 || room === OPEN_DECK);
+    const aloft = this.level.kind === 'ship' && p.y > DECKS.top - 0.1 && (room < 0 || room === OPEN_DECK);
     if (aloft && Math.abs(lands.z) > SHEER.halfAt(lands.x, DECKS.top)) this.did(p).bailed++;
     else this.spill({ full: false }, aloft ? lands : p);
     return true;
+  }
+
+  /** Tonnes in a bucket. */
+  private get bucketful(): number {
+    return this.level.kind === 'ship' ? TUNING.bucket.holds : TUNING.fire.bucketful;
   }
 
   /** A bucketful let go aboard. On deck it runs straight back below. */
@@ -533,6 +549,11 @@ export class World {
     bucket.full = false;
     const { level } = this;
     let room = roomAt(level, at.x, at.y, at.z);
+    if (level.kind === 'sub') {
+      // In a doorway it runs whichever way it likes.
+      if (room >= 0) this.volumes[room]! += this.bucketful;
+      return;
+    }
     if (room < 0) room = OPEN_DECK;
     if (room === OPEN_DECK && level.covers.some((c) => !covered(level, this.open, level.openings[c.opening]!))) room = GUNS;
     this.volumes[room]! += TUNING.bucket.holds;
@@ -828,6 +849,15 @@ export class World {
     this.volumes[room] = Math.max(0, this.volumes[room]! - rate * STEP);
   }
 
+  /** Turn a pump for one step, as hard as this many goblins. */
+  crank(pump: number, hands: number): void {
+    this.cranks[pump]! += STEP * 0.8 * hands;
+    const from = this.pumped(pump);
+    const before = this.volumes[from]!;
+    this.drain(from, TUNING.water.pump * hands);
+    this.lifted[pump] = (this.lifted[pump] ?? 0) + before - this.volumes[from]!;
+  }
+
   /** The hold pump's pipes run down to every room on the lowest deck, and draw from the fullest. The engine room's has only its own. */
   private pumped(pump: number): number {
     const { room } = this.level.pumps[pump]!;
@@ -859,6 +889,10 @@ export class World {
       this.mercy.set(player.id, player.down + Math.round(L.mercySeconds / STEP));
       this.rest(player);
     }
+  }
+
+  waterAt(x: number, y: number, z: number): number {
+    return this.around.waterAt(x, y, z);
   }
 
   rest(player: Player): void {
@@ -959,12 +993,7 @@ export class World {
       this.bustle += TUNING.noise.pump;
       this.did(player).pumped += STEP;
       player.work = 0;
-      this.cranks[target.index]! += STEP * 0.8;
-      const from = this.pumped(target.index);
-      const before = this.volumes[from]!;
-      this.drain(from, TUNING.water.pump);
-      this.lifted[target.index] = (this.lifted[target.index] ?? 0) + before - this.volumes[from]!;
-      return;
+      return this.crank(target.index, 1);
     }
     const { hatches } = this.level;
     const index = target.kind === 'cover' ? hatches.length + target.index : target.index;

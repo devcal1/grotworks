@@ -122,6 +122,13 @@ export class Paths {
     return [];
   }
 
+  /** Places to stand at arm's length from something burning. */
+  round(f: { x: number; y: number; z: number }): Spot[] {
+    const floor = this.decks[this.deckOf(f.y)]!;
+    return Array.from({ length: 8 }, (_, i) => ({ x: f.x + Math.cos(i * Math.PI / 4) * 1.15, y: floor, z: f.z + Math.sin(i * Math.PI / 4) * 1.15 }))
+      .filter((s) => hasRoom(this.level.boxes, s.x, floor, s.z, TUNING.goblin.height, this.level.hull));
+  }
+
   /** Has it got there? */
   arrived(p: Spot, to: Spot, near = 0.3): boolean {
     return Math.hypot(to.x - p.x, to.z - p.z) < near && this.deckOf(to.y) === this.deckOf(p.y);

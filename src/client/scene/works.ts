@@ -5,6 +5,7 @@ import { depthOf, powerOf } from '../../sim/craft.ts';
 import { HULL, inwardAt, mountAt } from '../../sim/hull.ts';
 import { fromSub } from '../../sim/hunter.ts';
 import { BINNACLE, type SubLevel, LOW } from '../../sim/level.ts';
+import { live, SONAR } from '../../sim/power.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
@@ -190,6 +191,11 @@ export class Works {
     this.group.add(mesh(stands), desk, this.depth.group, this.scope.mesh, this.keel.group, this.noise.group, this.below.group, this.bottom.group, this.steam.group, ...this.compasses.map((c) => c.group));
   }
 
+  /** How brightly the sonar's glass shines, 0 to 1. */
+  get glass(): number {
+    return this.scope.lit;
+  }
+
   /** `eye` is where the camera is; the sonar is only drawn for someone near it, and with its nest in sight. */
   update(sub: Sub, eye: THREE.Vector3, sonar: boolean, time: number, dt: number): void {
     const c = sub.craft;
@@ -207,7 +213,9 @@ export class Works {
     for (const d of [this.keel, this.bottom]) d.point(c.ping ? Math.min(1.03, c.ping.under / 40) : 0, dt);
     this.below.point(depthOf(c) / 200 + shiver * 0.3, dt);
     this.steam.point(c.fire + shiver * powerOf(c), dt);
-    this.noise.point(Math.min(1.03, c.noise) + shiver * 2, dt);
+    const hears = live(sub.grid, SONAR);
+    this.noise.point(hears ? Math.min(1.03, c.noise) + shiver * 2 : 0, dt);
+    this.scope.warm(hears, dt);
     for (const [i, { flow, lamp }] of this.pumps.entries()) {
       const p = sub.pumps[i]!;
       const wet = p.flow > DRY_AT;
@@ -363,6 +371,8 @@ class Scope {
   private readonly canvas = document.createElement('canvas');
   private readonly map: THREE.CanvasTexture;
   private next = 0;
+  /** 0 while there is no current, and 1 once it has warmed up. */
+  private readonly power = uniform(1);
 
   constructor() {
     this.canvas.width = this.canvas.height = SIZE;
@@ -372,8 +382,16 @@ class Scope {
     this.map.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshBasicNodeMaterial();
     const away = positionLocal.xy.length().div(0.34);
-    material.colorNode = texture(this.map).rgb.mul(1.15).mul(smoothstep(1.12, 0.7, away));
+    material.colorNode = texture(this.map).rgb.mul(1.15).mul(smoothstep(1.12, 0.7, away)).mul(this.power).mul(smoothstep(this.power.mul(1.7), this.power.mul(1.7).sub(0.35), away));
     this.mesh = new THREE.Mesh(new THREE.CircleGeometry(0.34, 48), material);
+  }
+
+  /** The picture shrinks to a spot and is gone when the current goes, and opens again slowly. */
+  warm(on: boolean, dt: number): void {
+    this.power.value = ease(this.power.value, on ? 1 : 0, on ? 1.6 : 7, dt);
+  }
+  get lit(): number {
+    return this.power.value;
   }
 
   update(craft: Craft, time: number): void {

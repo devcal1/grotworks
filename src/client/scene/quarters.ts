@@ -53,13 +53,15 @@ export function buildQuarters(level: Level, index: number, assets: Assets, live:
   return group;
 }
 
+/** How well what glows is fed with current, in `userData.fed` of whatever needs it. */
+const current = uniform(1).onObjectUpdate(({ object }) => (object?.userData.fed as number | undefined) ?? 1);
 /** Candles, bulbs and tubes: their own colour, brighter than anything lit by them, and never quite steady. */
 export function glowMaterial(): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial({ fog: false });
   const tint = attribute<'vec4'>('_tint', 'vec4').xyz;
   const own = positionWorld.x.mul(3.1).add(positionWorld.z.mul(5.3)).floor();
   const waver = sin(time.mul(8.3).add(own.mul(1.7))).mul(0.06).add(sin(time.mul(3.1).add(own.mul(2.9))).mul(0.08)).add(1);
-  material.colorNode = tint.mul(tint).mul(5.5).mul(waver).mul(fed.mul(0.8).add(0.2));
+  material.colorNode = tint.mul(tint).mul(5.5).mul(waver).mul(fed.mul(0.8).add(0.2)).mul(current.pow(3).mul(0.996).add(0.004));
   return material;
 }
 

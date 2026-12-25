@@ -26,7 +26,7 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
   const stand = (p: typeof self, of: string, dx = 0, z = 0) => Object.assign(p, { x: (room(of).x0 + room(of).x1) / 2 + dx, y: room(of).floor, z, vx: 0, vy: 0, vz: 0 });
   stand(self, 'helm');
   for (const [i, p] of [a, b, c].entries()) stand(p, 'loft', i);
-  const seen = { under: false, abroad: false, breaths: [] as object[] };
+  const seen = { under: false, abroad: false, breaths: [] as object[], beats: [] as object[] };
   let others = [a, b, c];
   const sound = new Sound();
   sound.tunes = 0;
@@ -41,6 +41,15 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     for (const [i, p] of [a, b, c].entries()) Object.assign(stand(p, 'helm', 0.5 + i * 0.4, 0.6), turn === i ? { sign, signing: 60 } : { sign: 0, signing: 0 });
   };
   const leak = (id: number, of: string, size: number) => ({ id, room: SUB.rooms.indexOf(room(of)), size, fixed: 0, x: room(of).x0 + 1.5, y: room(of).floor + 1.2, z: 2, yaw: 0, tilt: 0 });
+  const blaze = (id: number, of: string, size: number) => ({ id, room: SUB.rooms.indexOf(room(of)), size, x: room(of).x0 + 1.5, y: room(of).floor, z: 1 });
+  // One beat every so often, on the frame it falls due.
+  const beat = (t: number, every: number, b: object, from = 0): object[] => {
+    const turn = t < from ? -1 : Math.floor((t - from) / every) + from * 1000;
+    if (turn < 0 || done.has(turn)) return [];
+    done.add(turn);
+    return [b];
+  };
+  const done = new Set<number>();
   const scenes: Record<string, (t: number) => void> = {
     still: () => {},
     'engine-beside': (t) => { stand(self, 'engine', 1); steam(t); },
@@ -53,6 +62,18 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     'pump-dry': (t) => { stand(self, 'hold'); Object.assign(sub.pumps[0], { on: true, flow: 0 }); sub.cranks[0] = t * 0.9; },
     dripping: () => { depth('helm', 0.1); sub.leaks = [leak(1, 'helm', 0.08)]; },
     jet: () => { sub.leaks = [leak(1, 'helm', 0.9)]; },
+    // Power and fire.
+    humming: () => { stand(self, 'engine'); Object.assign(self, { x: -3.2, y: 0, z: -1.7 }); },
+    switches: (t) => { Object.assign(self, { x: -3.2, y: 0, z: -1.7 }); sub.grid.on[3] = Math.floor(t / 0.8) % 2 === 1; seen.beats = beat(t, 0.8, { what: 'flip', at: SUB.board.switches[3], hard: 1, who: 0, index: 3, open: !sub.grid.on[3] }); },
+    'main-falls': (t) => { sub.grid.main = t < 1 || t > 4; seen.beats = [...beat(t, 9, { what: 'main', at: SUB.board.main, hard: 1, who: 0, open: true }, 1), ...beat(t, 9, { what: 'main', at: SUB.board.main, hard: 1, who: a.id, open: false }, 4)]; },
+    crackling: (t) => { sub.grid.boxes[0].damp = Math.min(1, 0.1 + t / 6); },
+    shorting: (t) => { const gone = t > 1.5; Object.assign(sub.grid.boxes[0], { damp: gone ? 0 : 0.8, broken: gone, sparks: gone ? Math.max(0, 4 - t) : 0 }); sub.grid.main = !gone; seen.beats = beat(t, 9, { what: 'zap', at: SUB.junctions[0], hard: 1, who: 0, index: 0 }, 1.5); },
+    fan: () => { stand(self, 'stores'); Object.assign(self, { x: 4, z: -1 }); },
+    'fire-small': () => { sub.fires = [blaze(1, 'helm', 0.2)]; },
+    'fire-big': () => { sub.fires = [blaze(1, 'helm', 1), blaze(2, 'helm', 0.8)]; },
+    'fire-next-door': () => { sub.fires = [blaze(1, 'hold', 1)]; },
+    beating: (t) => { sub.fires = [blaze(1, 'helm', 0.6)]; seen.beats = beat(t, 0.62, { what: 'beat', at: sub.fires[0], hard: 1, who: a.id }); },
+    dousing: (t) => { sub.fires = t < 2 ? [blaze(1, 'helm', 0.6)] : []; const at = blaze(1, 'helm', 0.6); seen.beats = [...beat(t, 9, { what: 'douse', at, hard: 1, who: a.id }, 1.9), ...beat(t, 9, { what: 'out', at, hard: 0.7, who: a.id }, 2)]; },
     hatches: (t) => { stand(self, 'hold', 1); sub.open = sub.open.map((_: boolean, i: number) => i > 0 || Math.floor(t / 1.5) % 2 === 0); },
     waving: signs(1), pointing: signs(2), cheering: signs(3), hushing: signs(4), taunting: signs(5),
     dying: (t) => { for (const [i, p] of [a, b, c].entries()) Object.assign(stand(p, 'helm', 0.6), { dead: t > 0.5 + i * 1.5 ? 'choked' : null }); },

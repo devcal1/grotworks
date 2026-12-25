@@ -31,7 +31,7 @@ test('only the host changes the tuning, and everyone is told', async () => {
     guest.tune('not the key', { ...DIALS, leaks: 3 });
     host.tune(server.hostKey, { ...DIALS, air: 2, hunter: 99 });
     await until(() => guest.latest!.dials.air === 2);
-    assert.deepEqual(guest.latest!.dials, { leaks: 1, water: 1, air: 2, hunter: 3 }, 'the guest was ignored, and too much was cut back');
+    assert.deepEqual(guest.latest!.dials, { leaks: 1, water: 1, air: 2, hunter: 3, fire: 1 }, 'the guest was ignored, and too much was cut back');
   } finally {
     host.leave();
     guest.leave();

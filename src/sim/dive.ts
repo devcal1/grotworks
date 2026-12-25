@@ -3,6 +3,7 @@ import { TUNING } from '../tuning.ts';
 import { burn, type Craft, type Hands, handle, launch, listen, MIDDLE, powerOf, sendPing, stepCraft, type Strike } from './craft.ts';
 import { Director } from './director.ts';
 import { aboard, canLeave, DEEP, LOCK_STEPS, splash, WAIST } from './diving.ts';
+import { Fires, inSmoke } from './fire.ts';
 import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
 import { ASHORE } from './hull.ts';
 import { LOW, POT, SUB } from './level.ts';
@@ -10,6 +11,7 @@ import { breathe, type Cause, used } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { BUTTON, STEP } from './movement.ts';
 import { type Octopus, octopusAt, Octopuses } from './octopus.ts';
+import { drowned, freshGrid, type Grid, live, mend, PUMP, SCRUBBER, short, SONAR, stepBoxes, stepPower } from './power.ts';
 import { SALVAGE } from './salvage.ts';
 import { Sharks } from './sharks.ts';
 import type { Target } from './use.ts';
@@ -38,10 +40,16 @@ export class Diving implements Mission {
   octopuses!: Octopuses;
   sharks!: Sharks;
   director!: Director;
+  grid!: Grid;
+  fires!: Fires;
+  /** Turn off to keep her circuits from shorting. For tests and pictures. */
+  sparking = true;
   private prowler!: Prowler;
   /** How deep this dive has been. */
   private deepest = 0;
   private knockRest = 0;
+  /** Seconds until the next bit of worn wiring goes. */
+  private nextFray = 0;
   /** What the pilot's and the engineer's hands did this step. */
   private hands: Hands | null = null;
 
@@ -59,7 +67,10 @@ export class Diving implements Mission {
     this.octopuses = new Octopuses(this.random);
     this.sharks = new Sharks(this.random);
     this.director = new Director();
+    this.grid = freshGrid();
+    this.fires = new Fires(SUB, this.random);
     this.deepest = this.knockRest = 0;
+    this.nextFray = TUNING.power.frays[1]!;
     this.hands = null;
   }
 
@@ -73,6 +84,8 @@ export class Diving implements Mission {
   }
 
   step(): void {
+    this.stepCurrent();
+    this.stepFires();
     this.stepSub();
     this.stepSalvage();
     this.stepHunter();
@@ -82,22 +95,23 @@ export class Diving implements Mission {
 
   wear(): { strain: number; pace: number; by: Harm } {
     const { strain } = this.craft;
-    return { strain, pace: this.director.pace, by: strain > 0.25 ? 'depth' : 'wear' };
+    return { strain, pace: this.director.pace * TUNING.power.leaks, by: strain > 0.25 ? 'depth' : 'wear' };
   }
 
   air(everyone: Player[]): void {
     // Divers bring their own.
     const living = everyone.filter((p) => !p.dead && !p.out);
     if (this.tank > 0) this.tank = Math.max(0, this.tank - this.world.divers.fill(everyone) * TUNING.diver.fillAir);
-    if (!this.world.loss) this.tank = Math.max(0, this.tank - used(living.length, living.filter((p) => p.task && p.post < 0).length, everyone.length, STEP / this.world.dials.air));
+    if (!this.world.loss) this.tank = Math.max(0, this.tank - used(living.length, living.filter((p) => p.task && p.post < 0).length, everyone.length, STEP / this.world.dials.air) * (live(this.grid, SCRUBBER) ? 1 : TUNING.power.stale));
   }
 
   breathe(p: Player, drowning: boolean): Cause | null {
     const under = p.out || p.lock !== 0 || drowning;
+    const smoky = !under && inSmoke(SUB, this.fires.smoke, p);
     // The helmet takes over wherever the sub's air will not do.
-    if ((under || this.tank <= 0) && this.world.divers.helmet(p)) return null;
-    p.breath = breathe(p.breath, under, p.out ? 1 : this.tank, STEP);
-    return p.breath > 0 ? null : under ? 'drowned' : 'choked';
+    if ((under || smoky || this.tank <= 0) && this.world.divers.helmet(p)) return null;
+    p.breath = breathe(p.breath, under, p.out ? 1 : this.tank, STEP, smoky);
+    return p.breath > 0 ? null : under ? 'drowned' : smoky ? 'smoked' : 'choked';
   }
 
   /** Nobody at all wakes without air. */
@@ -158,12 +172,100 @@ export class Diving implements Mission {
     const engine = power * (N.idle + N.engine * Math.abs(c.throttle)) + (c.running ? N.roar * Math.max(0, (c.fire - TUNING.craft.roarAt) / (1 - TUNING.craft.roarAt)) : 0);
     const now = engine + this.world.bustle + this.world.racket;
     c.noise += (now - c.noise) * (1 - Math.exp(-4 * STEP));
-    if (this.world.tick % 10 === 0) c.heard = listen(c, this.hunter, this.wildlife.all);
+    if (this.world.tick % 10 === 0) c.heard = live(this.grid, SONAR) ? listen(c, this.hunter, this.wildlife.all) : [];
+  }
+
+  /** What the dynamo makes and the circuits use, and water in the wrong places. */
+  private stepCurrent(): void {
+    const { grid, world } = this;
+    if (world.loss) return;
+    stepPower(grid, this.craft);
+    if (live(grid, PUMP)) {
+      world.crank(0, TUNING.power.motor);
+      world.bustle += TUNING.power.hum;
+    }
+    if (!this.sparking) return;
+    // Not on top of everything else.
+    if (this.director.tension < 0.35) this.nextFray -= STEP * this.eager;
+    if (this.nextFray <= 0) {
+      const [least, most] = TUNING.power.frays as [number, number];
+      this.nextFray = least + this.random() * (most - least);
+      const sound = grid.boxes.filter((_, i) => live(grid, i));
+      if (sound.length) sound[Math.floor(this.random() * sound.length)]!.frayed = true;
+    }
+    for (const i of stepBoxes(grid, { waterAt: this.waterAt, leaks: world.leaks, fires: this.fires.all })) this.catch(i);
+  }
+
+  /** How readily things catch, for this many goblins. */
+  private get eager(): number {
+    return this.world.dials.fire * TUNING.crewed.fire[this.world.crew() - 1]!;
+  }
+
+  private readonly waterAt = (x: number, y: number, z: number): number => this.world.waterAt(x, y, z);
+
+  /** A box goes, all at once. */
+  private burst(circuit: number): void {
+    short(this.grid, circuit);
+    this.catch(circuit);
+  }
+
+  /** The wall over a box that has just shorted, if it is still dry there. */
+  private catch(circuit: number): void {
+    const F = TUNING.fire;
+    const { x, y, z, yaw } = SUB.junctions[circuit]!;
+    this.world.racket += TUNING.noise.thump;
+    if (this.random() >= TUNING.power.burns * this.world.dials.fire) return;
+    const at = { x: x + Math.sin(yaw) * 0.12, y: y + 0.1, z };
+    if (this.waterAt(at.x, at.y, at.z) < at.y) this.fires.light(at.x, at.y, at.z, F.starts * 1.5);
+  }
+
+  /** Everything that burns, what it does to the air, and whoever stands too near. */
+  private stepFires(): void {
+    const F = TUNING.fire;
+    const { fires, world, craft } = this;
+    const { eager } = this;
+    if (craft.running && craft.fire > F.embersAt && this.sparking && this.random() < (eager * STEP) / F.emberSeconds) {
+      const { x, y, z } = SUB.firebox;
+      fires.light(x + 0.7, y - 0.61, z + (this.random() - 0.5) * 0.5);
+    }
+    const burnt = fires.step({ air: this.tank, eager, loose: world.loose, open: world.open, clearing: live(this.grid, SCRUBBER), waterAt: this.waterAt });
+    if (!world.loss) this.tank = Math.max(0, this.tank - burnt / world.dials.air);
+    for (const p of world.players.values()) {
+      if (p.dead || p.out || p.lock || p.climbing > 0 || p.down) continue;
+      for (const f of fires.all) {
+        const [dx, dz] = [p.x - f.x, p.z - f.z];
+        const far = Math.hypot(dx, dz);
+        if (f.size < 0.25 || far > 0.2 + f.size * F.scorches || p.y > f.y + 0.4 + f.size || p.y + 1 < f.y) continue;
+        const [nx, nz] = far > 0.02 ? [dx / far, dz / far] : [1, 0];
+        if (world.floor(p, F.downSeconds, nx * F.push, nz * F.push) && world.mortal) p.breath = Math.max(0.02, p.breath - F.gasp);
+        break;
+      }
+    }
+  }
+
+  /** A bucket of water goes over whatever burns in front of its thrower. */
+  splash(p: Player, sin: number, cos: number): void {
+    for (const f of [...this.fires.all]) {
+      const [dx, dz] = [f.x - p.x, f.z - p.z];
+      const far = Math.hypot(dx, dz);
+      if (far > TUNING.bucket.flies + 0.6 || Math.abs(f.y - p.y) > 1.8 || dx * sin + dz * cos < far * 0.75) continue;
+      if (this.fires.quench(f, TUNING.fire.bucket)) this.world.did(p).doused++;
+    }
+  }
+
+  /** What browsers are told of it all. */
+  powerSent(): { grid: Grid; fires: Fires['all']; smoke: number[] } {
+    const g = this.grid;
+    return {
+      grid: { ...g, on: [...g.on], charge: round(g.charge), made: round(g.made, 100), drawn: round(g.drawn, 100), boxes: g.boxes.map((b) => ({ ...b, fixed: round(b.fixed), damp: round(b.damp, 100), sparks: round(b.sparks, 100) })) },
+      fires: this.fires.all.map((f) => ({ ...f, x: round(f.x, 100), y: round(f.y, 100), z: round(f.z, 100), size: round(f.size) })),
+      smoke: this.fires.smoke.map((s) => round(s)),
+    };
   }
 
   /** The hunter, and the pacing of trouble as a whole. */
   private stepHunter(): void {
-    this.director.step(this.world.leaks, this.world.volumes.reduce((sum, v) => sum + v, 0), this.hunter.mood, this.random, this.world.dials.hunter);
+    this.director.step(this.world.leaks, this.world.volumes.reduce((sum, v) => sum + v, 0), this.hunter.mood, this.random, this.world.dials.hunter, this.fires.heat);
     if (this.teeming) this.wildlife.step(this.craft, this.hunter, [...this.world.players.values()].filter((p) => p.out && !p.dead).map((p) => ({ id: p.id, x: p.x, y: p.y + WAIST, z: p.z })));
     if (!this.prowling) return;
     const { craft, hunter } = this;
@@ -259,6 +361,7 @@ export class Diving implements Mission {
       this.world.spring({ x, y, z }, hard > C.floorAt ? (by === 'beast' ? TUNING.crewed.rammed[this.world.crew() - 1]! : 2) : 1, Math.min(0.6, 0.12 + hard * 0.16), by);
     }
     if (hard < C.floorAt) return;
+    for (const i of this.grid.boxes.keys()) if (this.sparking && live(this.grid, i) && this.random() < TUNING.power.pops) this.burst(i);
     for (const p of this.world.players.values()) {
       if (p.dead || p.climbing > 0 || p.out || p.lock) continue;
       this.world.did(p).floored++;
@@ -291,6 +394,7 @@ export class Diving implements Mission {
   /** Send a ping, if the last has had time to come home. */
   ping(): boolean {
     const { craft } = this;
+    if (!live(this.grid, SONAR)) return false;
     if (craft.ping && craft.ping.age < TUNING.sonar.restSeconds) return false;
     craft.ping = sendPing(craft, this.hunter, this.wildlife.all);
     this.world.racket += TUNING.noise.ping;
@@ -315,7 +419,38 @@ export class Diving implements Mission {
       else player.armed = [...this.world.players.values()].filter((p) => p.armed).length < TUNING.harpoon.count;
       return this.world.rest(player);
     }
+    if (target.kind === 'switch') {
+      this.grid.on[target.index] = !this.grid.on[target.index];
+      this.world.spent.add(player.id);
+      return this.world.rest(player);
+    }
     player.task = 'station';
+    if (target.kind === 'main') {
+      // It drops at a touch, and has to be heaved back up.
+      player.work += this.grid.main ? 1 : STEP / TUNING.power.resetSeconds;
+      if (player.work < 1) return;
+      this.grid.main = !this.grid.main;
+      this.world.spent.add(player.id);
+      return this.world.rest(player);
+    }
+    if (target.kind === 'box') {
+      const box = this.grid.boxes[target.index]!;
+      const { x, y, z } = SUB.junctions[target.index]!;
+      if (box.sparks > 0 || drowned(target.index, this.waterAt(x, y, z))) return this.world.rest(player);
+      player.task = 'hammer';
+      player.work = 0;
+      if (mend(box, STEP)) {
+        this.world.did(player).rewired++;
+        this.world.spent.add(player.id);
+      }
+      return;
+    }
+    if (target.kind === 'blaze') {
+      const fire = this.fires.all.find((f) => f.id === target.id);
+      if (fire && this.fires.quench(fire, TUNING.fire.beaten * STEP)) this.world.did(player).doused++;
+      player.work = 0;
+      return;
+    }
     if (target.kind === 'fire') {
       const C = TUNING.craft;
       const { craft } = this;

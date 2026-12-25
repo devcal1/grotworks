@@ -16,7 +16,7 @@ export class Kick {
   private readonly hands = new Spring();
 
   feel(beats: Beat[], me: { id: number; x: number; y: number; z: number }): void {
-    for (const { what, at, who, hard } of beats) {
+    for (const { what, at, who, hard, open } of beats) {
       const own = who === me.id;
       const near = Math.max(0, 1 - Math.hypot(at.x - me.x, at.y - me.y - 0.8, at.z - me.z) / FELT);
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -31,6 +31,11 @@ export class Kick {
         case 'slam': this.push({ nod: -0.5, lean: side * 0.3, shove: 0.35 }); break;
         case 'coal': case 'burn': this.push({ nod: -0.4, shove: 0.3, dip: -0.2 }); break;
         case 'jab': this.push({ nod: -0.35, shove: 0.9 }); break;
+        case 'main': this.push({ nod: open ? -0.3 : 0.4, shove: 0.3, dip: -0.2 }); break;
+        case 'flip': this.push({ nod: -0.12, shove: 0.12 }); break;
+        case 'beat': this.push({ nod: -0.4, lean: side * 0.1, dip: -0.16, hands: -0.2 }); break;
+        case 'douse': this.push({ nod: -0.5, shove: 0.55, hands: -0.6 }); break;
+        case 'fill': this.push({ nod: -0.25, dip: -0.3 }); break;
         case 'crank': this.push({ nod: -0.09, lean: hard * 0.11, dip: -0.11 }); break;
         case 'rung': this.push({ lean: hard * 0.13, dip: -0.16, hands: -0.2 }); break;
       }
@@ -39,6 +44,7 @@ export class Kick {
         case 'land': this.push({ dip: 0.05 * near * Math.min(hard, 6) }); break;
         case 'thud': this.push({ dip: 0.12 * near * hard }); break;
         case 'slam': this.push({ nod: 0.3 * near * hard, lean: side * 0.2 * near }); break;
+        case 'zap': this.push({ nod: 1.1 * near, lean: side * 0.6 * near, dip: 0.2 * near }); break;
         case 'crack': this.push({ nod: 0.9 * near, lean: side * 0.7 * near, dip: 0.3 * near }); break;
       }
     }

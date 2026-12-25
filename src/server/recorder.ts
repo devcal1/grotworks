@@ -6,6 +6,7 @@
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
 import { join } from 'node:path';
 import { STEP } from '../sim/movement.ts';
+import { CIRCUITS } from '../sim/power.ts';
 import { roomAt } from '../sim/water.ts';
 import type { World } from '../sim/world.ts';
 
@@ -82,6 +83,13 @@ export class Recorder {
     if (now.dive === was.dive && now.gnomes !== was.gnomes) say('gnomes', { doing: now.gnomes, loot: world.racing.is.gnomes?.loot });
     if (now.dive === was.dive && now.shots > was.shots) for (const s of world.racing.is.shots) if (s.id > was.shots) say('fired', { by: s.by, kind: s.kind });
     if (now.dive === was.dive && now.tow !== was.tow) say(now.tow ? 'harpooned' : 'rope gone');
+    if (now.dive === was.dive) {
+      for (const id of now.fires) if (!was.fires.has(id)) say('fire', { id, room: world.undersea.fires.all.find((f) => f.id === id)?.room });
+      for (const id of was.fires) if (!now.fires.has(id)) say('fire out', { id });
+      if (now.main !== was.main) say(now.main ? 'main shut' : 'main fell');
+      for (const [i, broken] of [...now.broken].entries()) if (broken !== was.broken[i]) say(broken === '1' ? 'short' : 'rewired', { circuit: CIRCUITS[i] });
+      for (const [i, on] of [...now.on].entries()) if (on !== was.on[i]) say('switched', { circuit: CIRCUITS[i], on: on === '1' });
+    }
     if (now.running !== was.running) say(now.running ? 'engine on' : 'engine off');
     if (now.octopuses !== was.octopuses) say('octopuses', { clinging: now.octopuses });
     if (now.sharks !== was.sharks) say('sharks', { near: now.sharks });
@@ -102,6 +110,8 @@ function glance(world: World) {
   const { voyage: { is }, hunter } = world;
   return {
     phase: is.phase as string, job: is.job, mission: is.mission as string, dive: world.dive, stowed: is.stowed.length, loss: !!world.loss, dials: world.dials,
+    fires: new Set(world.undersea.fires.all.map((f) => f.id)), main: world.undersea.grid.main,
+    broken: world.undersea.grid.boxes.map((b) => (b.broken ? '1' : '0')).join(''), on: world.undersea.grid.on.map((o) => (o ? '1' : '0')).join(''),
     octopuses: world.octopuses.clinging, sharks: world.sharks.all.length,
     running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, shots: world.racing.armoury.shots, tow: !!world.racing.is.tow, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {

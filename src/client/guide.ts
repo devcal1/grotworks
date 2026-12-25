@@ -1,4 +1,5 @@
 import { canLeave } from '../sim/diving.ts';
+import { live } from '../sim/power.ts';
 import { JOBS } from '../sim/salvage.ts';
 import { WRECK } from '../sim/shallows.ts';
 import type { Player, Sub } from '../sim/world.ts';
@@ -13,6 +14,12 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'shark', words: 'Sharks. When one stops and faces you it is about to charge. Meet it with the harpoon, or get out of its way.', when: ({ sharks }, me) => me.out && sharks.length > 0 },
   { key: 'octopus', words: 'An octopus has hold of the hull. It slows the sub and squeezes until she leaks. Somebody has to take a harpoon from the lock, go out, and stab it off.', when: ({ octopuses }, me) => !me.out && octopuses.some((o) => o.mood === 'clinging') },
   { key: 'stab', words: 'The octopus is on one of the windows. Swim up to it and click to stab.', when: ({ octopuses }, me) => me.out && me.armed && octopuses.some((o) => o.mood === 'clinging') },
+  { key: 'fire', words: 'Fire! Hold E at it to beat it out, or throw a bucket of water on it. Left alone it spreads, and eats the air.', when: ({ fires }, me) => !me.out && fires.length > 0 },
+  { key: 'smoke', words: 'Smoke hangs under the ceiling. Get down below it to breathe.', when: ({ smoke }, me) => !me.out && smoke.some((s) => s > 0.35) },
+  { key: 'main', words: 'The main has fallen, and nothing has any current. The big red lever is on the gallery over the engine. Hold E to push it back up.', when: ({ grid }, me) => !me.out && !grid.main },
+  { key: 'crackle', words: 'Something is crackling. One of the four wiring boxes is about to burn out. Switch it off at the board over the engine and it will settle.', when: ({ grid }, me) => !me.out && grid.boxes.some((b, i) => b.damp > 0.05 && live(grid, i)) },
+  { key: 'burnt box', words: 'A wiring box has burnt out, and what it feeds is dead. Find the box and hold E to mend it.', when: ({ grid }, me) => !me.out && grid.boxes.some((b) => b.broken) },
+  { key: 'jars', words: 'The jars are nearly flat. Run the engine to fill them, or switch something off at the board.', when: ({ grid }, me) => !me.out && grid.main && grid.charge < 0.2 && grid.made < grid.drawn },
   { key: 'leak', words: 'Water is coming in. Find the leak and hammer it shut.', when: ({ leaks }) => leaks.length > 0 },
   { key: 'pump', words: 'Water runs down to the lowest deck. The pumps in the hold and the engine room throw it back out.', when: ({ leaks, levels }, me) => !leaks.length && levels[3]! > -2.45 && !me.out },
   { key: 'job done', words: 'You have what you came for. Go up to the surface to get paid, or stay and get rich.', when: ({ trip }, me) => !me.out && !!JOBS[trip.job]?.done(trip.stowed) },
@@ -27,6 +34,7 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'steer', words: 'One of you takes the wheel, in the bow. Another works the sonar, at the very top of the ladder aft.', when: (_, me) => me.post < 0 && !me.out },
   { key: 'ballast', words: 'The lever beside the engine takes the sub up and down. Somebody has to hold it there.', when: ({ craft }) => craft.fire > 0.2 && !craft.moored },
   { key: 'throw', words: 'Anything lying about can be picked up with E and thrown with a click. Wood also burns.', when: ({ craft }, me) => craft.fire > 0.2 && me.post < 0 && !me.out },
+  { key: 'board', words: 'The board on the gallery over the engine feeds the lamps, the sonar, the fan that cleans the air, and a motor on the pumps. There is never enough for all four.', when: ({ craft }, me) => craft.fire > 0.2 && me.post < 0 && !me.out && craft.running },
   { key: 'alone', words: 'You are not alone down here. Most of them mean no harm.', when: ({ wild, craft }) => wild.some((w) => Math.hypot(w.x - craft.x, w.y - craft.y, w.z - craft.z) < 20) },
   { key: 'bell', words: 'Follow the bell on the sonar across the open sea. Silent water means nothing has heard you yet.', when: ({ craft }) => !!craft.ping },
 ];

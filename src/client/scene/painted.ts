@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, bumpMap, float, lights, cameraPosition, mix, normalGeometry, normalWorld, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import type { Assets, Cabin } from './assets.ts';
+import { hearthLight } from './hearth.ts';
 
 /**
  * Height below which a thing is dark and shiny with water: the `y` of its `userData.wet`, which
@@ -17,6 +18,8 @@ const wetLine = wetPlane.x.add(positionWorld.x.mul(wetPlane.y)).add(positionWorl
 export const flameAt = uniform(new THREE.Vector3());
 /** Brightness of the baked light, so it can breathe with the lanterns. */
 export const bakedLevel = uniform(1);
+/** And for rooms with more light in them than lanterns, how much of it there is: `userData.fed`. */
+const fedLevel = uniform(1).onObjectUpdate(({ object }) => (object?.userData.fed as number | undefined) ?? 1);
 /** Brightness of the fire under the boiler, flickering. */
 export const fireLevel = uniform(1);
 
@@ -71,7 +74,7 @@ export function paintedMaterial(assets: Assets, { baked, only, rain }: { baked?:
   if (only) material.lightsNode = lights(only);
   if (baked) {
     const stored = texture(baked.light, uv(1)).rgb;
-    let light: THREE.Node<'vec3'> = stored.mul(stored).mul(2).mul(bakedLevel);
+    let light: THREE.Node<'vec3'> = stored.mul(stored).mul(2).mul(bakedLevel).mul(fedLevel);
     if (baked.fire) {
       const cast = texture(baked.fire, uv(1)).r;
       light = light.add(vec3(1, 0.42, 0.13).mul(cast.mul(cast).mul(2)).mul(fireLevel));
@@ -80,6 +83,7 @@ export function paintedMaterial(assets: Assets, { baked, only, rain }: { baked?:
       const cast = texture(baked.day.map, uv(1)).r;
       light = light.add(baked.day.level.mul(cast.mul(cast).mul(2)));
     }
+    light = light.add(hearthLight());
     // Strokes facing up catch a little more of the soft light, which keeps shadows painterly.
     const lift = stroke.mul(0.5).add(normalWorld.y.mul(0.06)).add(1);
     material.lightMapNode = light.mul(lift).mul(Math.PI);

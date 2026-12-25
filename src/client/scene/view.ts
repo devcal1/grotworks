@@ -20,6 +20,8 @@ import { Afloat } from './afloat.ts';
 import { Aloft, CALM } from './aloft.ts';
 import { type Assets, loadAssets } from './assets.ts';
 import { type Beat, Beats } from './beats.ts';
+import { Blazes } from './blazes.ts';
+import { Board, lampsAt } from './board.ts';
 import { Grit } from './grit.ts';
 import { Kick } from './kick.ts';
 import { Bubbles } from './bubbles.ts';
@@ -52,6 +54,7 @@ import { Seabed } from './seabed.ts';
 import { BRASS, Timber } from './timber.ts';
 import { Works } from './works.ts';
 import { headUnder } from '../../sim/lungs.ts';
+import { live, freshGrid } from '../../sim/power.ts';
 import { Voyage } from '../../sim/voyage.ts';
 import { CLASSIC, type Guise } from '../../sim/guise.ts';
 import { MIRROR } from '../../sim/dock.ts';
@@ -66,7 +69,7 @@ const FAR = { in: 60, out: 250, aloft: 900 };
 const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: SubLevel): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, dials: { ...DIALS }, ship: null,
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], octopuses: [], sharks: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), dials: { ...DIALS }, ship: null,
 });
 
 /** How far through heaving a hatch anybody is. */
@@ -106,6 +109,15 @@ export class View {
   private readonly cranks: THREE.Mesh[];
   private readonly spares: Spares;
   private readonly works: Works;
+  private readonly board: Board;
+  readonly blazes: Blazes;
+  /** The light of the sonar's glass, and the soft light that fills the rooms for whatever moves. */
+  private readonly screen: THREE.PointLight;
+  private readonly air: THREE.HemisphereLight;
+  /** How well the lanterns burn for want of current, 0 to 1. */
+  private lit = 1;
+  /** The sonar's room, which most of the light in comes from its glass and tubes. */
+  private den?: THREE.Object3D;
   private readonly motion = new Motion();
   private readonly outside: Outside;
   /** The sea under the ship. */
@@ -175,7 +187,7 @@ export class View {
     this.scene.background = GLOOM.clone();
     this.scene.fogNode = fog(this.fogColour, densityFogFactor(this.fogDensity));
     // For goblins and moving props. The room has its soft light baked in and ignores this.
-    const air = new THREE.HemisphereLight('#7d74b8', '#4a3440', 0.9);
+    const air = this.air = new THREE.HemisphereLight('#7d74b8', '#4a3440', 0.9);
     this.scene.add(air);
     this.assets = assets;
     this.flesh = fleshMaterial(assets);
@@ -198,18 +210,23 @@ export class View {
     this.furnace.position.set(level.firebox.x + 0.25, level.firebox.y + 0.1, level.firebox.z);
     const sonar = level.posts.find((p) => p.kind === 'sonar')!;
     this.nest = inside(sonar.at);
-    const screen = new THREE.PointLight('#3df5c0', 1.6, 3.5, 2);
+    const screen = this.screen = new THREE.PointLight('#3df5c0', 1.6, 3.5, 2);
     screen.position.set(sonar.at.x + 0.45, sonar.at.y + 0.1, sonar.at.z);
     this.scene.add(this.furnace, screen);
 
+    this.blazes = new Blazes(level);
+    const burns = (o: THREE.Object3D, room: number) => o.traverse((c) => { c.userData.hearth = this.blazes.hearths[room]; });
     const room = buildHelm(HELM, assets, inRoom(0).filter((l) => l.light.castShadow).map((l) => l.light));
     soak(room.group, 0);
+    burns(room.group, 0);
     this.scene.add(room.group);
     this.wheel = room.wheel;
     for (let i = 1; i < level.rooms.length; i++) {
       const lights = inRoom(i).map((l) => l.light);
       const quarters = buildQuarters(level, i, assets, lights.filter((l) => l.castShadow), [...lights, air]);
+      if (level.rooms[i]!.name === 'sonar') this.den = quarters;
       soak(quarters, i);
+      burns(quarters, i);
       this.scene.add(quarters);
     }
     this.hatches = level.hatches.map((h, i) => {
@@ -229,6 +246,7 @@ export class View {
     const ladders = buildLadders(level, painted);
     this.afloat = new Afloat(assets, painted);
     this.works = new Works(level, assets, painted);
+    this.board = new Board(level, assets, painted);
     this.pot = new Pot(painted);
     this.pegs = new Pegs(level, assets, painted);
     for (const o of [this.pot.group, this.pegs.group]) soak(o, inside(level.pegs[0]!));
@@ -256,8 +274,8 @@ export class View {
     const portholes = level.fittings.portholes.map((p) => new Porthole(p, giantOutline));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust();
-    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
-    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
+    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.board.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -410,11 +428,18 @@ export class View {
     setTilt(tipped.roll, tipped.pitch);
     // Flames sink and gutter when it is close, much as they do for want of air.
     this.dread = ease(this.dread, menace(sub.hunter, sub.craft), 1.5, dt);
-    const flames = THREE.MathUtils.smoothstep(sub.air, 0, 0.22) * (1 - this.dread * 0.62);
+    const aired = THREE.MathUtils.smoothstep(sub.air, 0, 0.22) * (1 - this.dread * 0.62);
+    // They go out at once, and come back with a rush.
+    const current = lampsAt(sub.grid, time);
+    this.lit = ease(this.lit, current, current < this.lit ? 16 : 5, dt);
+    const flames = aired * (0.06 + 0.94 * this.lit);
     this.prick(sub);
-    for (const lantern of this.lanterns) lantern.update(time, flames, this.motion.swing);
+    for (const lantern of this.lanterns) lantern.update(time, aired, this.motion.swing, this.lit);
     const main = this.lanterns[0]!;
-    bakedLevel.value = 1 + (main.flicker - 1) * 0.6;
+    bakedLevel.value = (1 + (main.flicker / (0.07 + 0.93 * this.lit) - 1) * 0.6) * (0.075 + 0.925 * this.lit);
+    this.air.intensity = 0.9 * (0.2 + 0.8 * this.lit);
+    this.screen.intensity = 1.6 * this.works.glass;
+    this.den?.traverse((o) => { o.userData.fed = 0.12 + 0.88 * this.works.glass; });
     flameAt.value.copy(main.flame);
     setGlowTime(time, flames);
     const roar = THREE.MathUtils.smoothstep(sub.craft.fire, 0, 0.8) * (1 + Math.sin(time * 7.3) * 0.07 + Math.sin(time * 12.1 + 1) * 0.06 + Math.sin(time * 3.1) * 0.05);
@@ -435,6 +460,7 @@ export class View {
     for (const [i, m] of this.rack.entries()) m.visible = i >= gone;
     this.dock.update(sub.trip, this.camera.position, time, this.primping);
     this.works.update(sub, this.camera.position, this.sight.sees(this.nest), time, dt);
+    this.board.update(sub, [...others, ...(self ? [self] : [])], time, dt);
     // Three quarters of a turn each way, and it never quite rests.
     this.wheel.rotation.x = sub.craft.wheel * 4.7 + Math.sin(time * 0.83) * 0.02;
 
@@ -463,6 +489,7 @@ export class View {
     if (self && !this.watching && !this.primping) this.kick.feel(this.beats, self);
     this.kick.step(dt);
     this.fly(given, dt);
+    this.board.sacks(sub.fires.length ? everyone : [], (p) => this.doings.of(p));
     for (const player of others) {
       let goblin = this.goblins.get(player.id);
       const guise = player.guise ?? CLASSIC[player.look % CLASSIC.length]!;
@@ -519,6 +546,9 @@ export class View {
       const here = Math.max(0, roomAt(this.level, x, y, z));
       this.dust.object.visible = x < ASHORE;
       this.dust.update(time, this.level.rooms[here]!, this.haunts[here]!);
+      if (sub.dive !== this.dived) this.blazes.clear();
+      this.dived = sub.dive;
+      this.blazes.update(sub, this.camera.position, here, (room) => this.sight.sees(room), this.lit, time, dt);
       this.plunge(self, sub, time);
       this.pipeline.render();
       return;
@@ -533,10 +563,13 @@ export class View {
     this.sea(given).render();
   }
 
+  private dived = 0;
+
   /** Dust and splinters from whatever has just been struck. */
   private fly(sub: Sub, dt: number): void {
     const { vessel } = this;
     const ship = sub.trip.mission === 'race';
+    if (!ship) this.beats.push(...this.smoulder(sub, dt));
     const lamps = ship ? null : this.haunts;
     const lit = ({ x, y, z }: { x: number; y: number; z: number }) => {
       // Above deck the sky lights them, and below, whichever lantern is near.
@@ -547,6 +580,18 @@ export class View {
     const grit = ship ? this.grit.aloft : this.grit.in;
     grit.strew(this.beats, vessel, sub.loose, this.camera.position, lit, (x, y, z) => Math.max(waterAt(vessel, sub, x, y, z), groundBelow(vessel.boxes, x, z, y)));
     grit.update(dt);
+  }
+
+  /** Sparks from boxes that are going or gone, and embers off whatever burns. They are only for show, so they come after what really happened. */
+  private smoulder(sub: Sub, dt: number): Beat[] {
+    const made: Beat[] = [];
+    const often = (perSecond: number) => Math.random() < perSecond * dt;
+    for (const [i, box] of sub.grid.boxes.entries()) {
+      const { x, y, z, yaw } = this.level.junctions[i]!;
+      if (often(box.sparks > 0 ? 16 : box.damp > 0.04 && live(sub.grid, i) ? 3 + box.damp * 7 : box.broken ? 0.25 : 0)) made.push({ what: 'spark', at: { x: x + Math.sin(yaw) * 0.12, y: y + (Math.random() - 0.5) * 0.2, z: z + Math.cos(yaw) * 0.12 }, yaw, hard: box.sparks > 0 ? 1 : 0.4, who: 0, index: i });
+    }
+    for (const f of sub.fires) if (often(3 + f.size * 13)) made.push({ what: 'ember', at: { x: f.x + (Math.random() - 0.5) * f.size * 0.6, y: f.y + 0.1 + Math.random() * f.size * 0.6, z: f.z + (Math.random() - 0.5) * f.size * 0.6 }, hard: f.size, who: 0 });
+    return made;
   }
 
   /** The sea that whoever leaves this vessel swims in. */
@@ -715,7 +760,7 @@ export class View {
     this.under = depth > 0.01;
     submerged.value = this.under ? 1 : 0;
     this.fogColour.value.copy(this.under ? MURK : GLOOM);
-    this.fogDensity.value = this.under ? 0.34 : 0.025;
+    this.fogDensity.value = this.under ? 0.34 : 0.025 + this.blazes.choking * 0.16;
     (this.scene.background as THREE.Color).copy(this.fogColour.value);
     this.flood.update(time, sub, this.under ? this.camera.position : null, this.motion.slosh);
     this.shade(time);

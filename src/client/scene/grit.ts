@@ -118,6 +118,28 @@ export class Grit {
           add('ember', b.open === false ? 5 : 26, { size: [0.006, 0.016], life: [0.7, 2.2], tint: [8, 2.6, 0.5], up: [0.2, 1.7], wide: 0.75, near: 0.13, from: level.kind === 'sub' ? { ...level.firebox, x: level.firebox.x + 0.2 } : undefined });
           break;
         case 'crack': chips(22, 3.2); drops(26, [-0.4, 1.4], 1.2); puff(5); break;
+        case 'spark':
+          for (let i = 0; i < 1 + 5 * b.hard; i++) add('spark', 1, { size: [0.004, 0.012], life: [0.25, 0.9], tint: Math.random() < 0.4 ? [5, 7, 12] : [12, 6.5, 2], up: [-0.4, 2.2], wide: 1.1, push: 1.4 });
+          break;
+        case 'zap':
+          add('spark', 70, { size: [0.005, 0.016], life: [0.35, 1.3], tint: [13, 8, 3.5], up: [-0.2, 3.4], wide: 2.2, push: 2.6 });
+          add('spark', 24, { size: [0.006, 0.014], life: [0.2, 0.6], tint: [6, 9, 16], up: [-1, 2], wide: 2.8, push: 2 });
+          add('dust', 12, { size: [0.12, 0.34], life: [0.9, 2.4], tint: [0.05, 0.045, 0.05], thick: 0.6, up: [0.3, 1.1], wide: 0.6, near: 0.12 });
+          break;
+        case 'main': add('spark', b.open ? 14 : 26, { size: [0.004, 0.011], life: [0.15, 0.5], tint: [6, 8, 13], up: [-0.5, 1.4], wide: 1.1 }); break;
+        case 'flip': add('spark', 6, { size: [0.004, 0.009], life: [0.1, 0.3], tint: [6, 8, 13], up: [-0.3, 0.9], wide: 0.7 }); break;
+        case 'ember': add('ember', 1, { size: [0.005, 0.015], life: [0.8, 2.6], tint: [9, 2.9, 0.5], up: [0.5, 1.6], wide: 0.35, near: 0.12 }); break;
+        case 'flare': add('ember', 22, { size: [0.006, 0.017], life: [0.6, 1.9], tint: [9, 3, 0.6], up: [0.5, 2.1], wide: 0.7, near: 0.16 }); break;
+        case 'beat':
+          add('ember', 16, { size: [0.006, 0.015], life: [0.4, 1.4], tint: [9, 3, 0.6], up: [0.4, 1.8], wide: 1.5, near: 0.16 });
+          add('dust', 3, { size: [0.1, 0.26], life: [0.7, 1.6], tint: [0.09, 0.08, 0.08], thick: 0.45, up: [0.2, 0.8], wide: 0.7, near: 0.2 });
+          break;
+        case 'out':
+          // Steam, or the last of the smoke.
+          add('dust', 30, { size: [0.1, 0.3], life: [1, 2.8], tint: [0.5, 0.48, 0.47], thick: 0.36, up: [0.6, 1.8], wide: 0.32, near: 0.14 });
+          break;
+        case 'fill': drops(18, [0.6, 1.6], 0.7); break;
+        case 'douse': add('drop', 90, { size: [0.012, 0.045], life: [0.5, 1.1], tint: [0.24, 0.36, 0.35], thick: 0.55, up: [0.2, 2.1], wide: 0.75, near: 0.12, push: 5.2 }); break;
         case 'jolt':
           // It comes down from between the boards overhead, along the whole length of whatever room was hit.
           for (let i = 0; i < Math.min(30, 10 * b.hard); i++) {
