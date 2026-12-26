@@ -382,6 +382,10 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
       const was = a.darts.find((o) => o.id === d.id);
       return was ? { ...d, x: mix(was.x, d.x), y: mix(was.y, d.y), z: mix(was.z, d.z) } : d;
     }),
+    lures: b.lures.map((l) => {
+      const was = a.lures.find((o) => o.id === l.id);
+      return was ? { ...l, x: mix(was.x, l.x), y: mix(was.y, l.y), z: mix(was.z, l.z), age: mix(was.age, l.age), left: mix(was.left, l.left) } : l;
+    }),
     levels: b.levels.map((level, i) => mix(a.levels[i]!, level)),
     slope: { x: mix(a.slope.x, b.slope.x), z: mix(a.slope.z, b.slope.z) },
     cranks: b.cranks.map((c, i) => mix(a.cranks[i]!, c)),

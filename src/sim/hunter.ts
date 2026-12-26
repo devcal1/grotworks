@@ -12,10 +12,11 @@ import { STEP } from './movement.ts';
 
 const H = TUNING.hunter;
 const S = TUNING.stalker;
+const D = TUNING.lures.drummer;
 
-export type Temper = 'away' | 'curious' | 'hunting' | 'losing' | 'stalking';
-export type Call = Exclude<Temper, 'away'> | 'charge' | 'scrape' | 'lunge';
-type Act = 'come' | 'circle' | 'pass' | 'brush' | 'windup' | 'charge' | 'recover' | 'leave' | 'stalk' | 'poise' | 'lunge';
+export type Temper = 'away' | 'curious' | 'hunting' | 'losing' | 'stalking' | 'fooled';
+export type Call = Exclude<Temper, 'away'> | 'charge' | 'scrape' | 'lunge' | 'stung';
+type Act = 'come' | 'circle' | 'pass' | 'brush' | 'windup' | 'charge' | 'recover' | 'leave' | 'stalk' | 'poise' | 'lunge' | 'worry';
 
 /** Plain data, sent to browsers as it is. */
 export interface Hunter {
@@ -57,7 +58,7 @@ export const awayFrom = (h: Place, c: Place) => Math.hypot(h.x - c.x, h.y - c.y,
 export function menace(h: Hunter, c: Craft): number {
   if (h.mood === 'away') return 0;
   const t = Math.max(0, Math.min(1, (H.feltFrom - awayFrom(h, c)) / (H.feltFrom - H.feltFully)));
-  return t * t * (3 - 2 * t) * { curious: 0.55, hunting: 1, losing: 0.4, stalking: 0.75 }[h.mood];
+  return t * t * (3 - 2 * t) * { curious: 0.55, hunting: 1, losing: 0.4, stalking: 0.75, fooled: 0.5 }[h.mood];
 }
 
 /** Is there only water between two places? */
@@ -87,6 +88,8 @@ const CURIOUS: Act[] = ['circle', 'pass'];
 
 export class Prowler {
   readonly is: Hunter = { x: 0, y: -500, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, mood: 'away', act: 'leave', interest: 0, call: { id: 0, kind: 'losing' }, prey: -1 };
+  /** The drummer it has its teeth in, for this step only. */
+  mauling: number | null = null;
   /** Who it has just caught, for this step only. */
   caught: number | null = null;
   /** How sure it is of each diver, 0 to 1. */
@@ -116,12 +119,12 @@ export class Prowler {
 
   /** How quickly noise rouses it, as a multiple of the usual. */
   private eager = 1;
-  /** One step. `welcome` is whether the director will have it now. Returns the blow if it rams. */
-  step(c: Craft, noise: number, welcome: boolean, divers: Quarry[] = [], eager = 1): Strike | null {
+  /** One step. `welcome` is whether the director will have it now. `drum` is something louder than any sub. Returns the blow if it rams. */
+  step(c: Craft, noise: number, welcome: boolean, divers: Quarry[] = [], eager = 1, drum: (Place & { id: number }) | null = null): Strike | null {
     this.eager = eager;
     const h = this.is;
-    this.caught = null;
-    this.listen(c, noise + divers.reduce((sum, d) => sum + d.noise, 0) * S.draw);
+    this.caught = this.mauling = null;
+    this.listen(c, noise + (h.mood === 'away' && drum ? D.noise : 0) + divers.reduce((sum, d) => sum + d.noise, 0) * S.draw);
     if (h.mood === 'away') {
       if (!welcome) h.interest = Math.min(h.interest, H.comeAt * 0.8);
       else if (h.interest >= H.comeAt) this.arrive(c);
@@ -129,6 +132,9 @@ export class Prowler {
     }
     this.spent += STEP;
     const far = awayFrom(h, c);
+    // Once it has begun to charge, nothing will turn it aside.
+    if (drum && h.act !== 'charge' && h.act !== 'recover' && awayFrom(h, drum) < D.hearing) return this.worry(c, drum);
+    if (h.mood === 'fooled') this.forget(D.leaves);
     this.sniff(divers);
     const prey = divers.find((d) => d.id === h.prey);
     if (h.mood === 'stalking') {
@@ -182,6 +188,46 @@ export class Prowler {
     h.prey = best.id;
     this.feel('stalking');
     this.begin('stalk');
+  }
+
+  /** Straight at the thing that drums, and then all over it. */
+  private worry(c: Craft, drum: Place & { id: number }): null {
+    const h = this.is;
+    if (h.mood !== 'fooled') {
+      h.prey = -1;
+      this.scent.clear();
+      this.feel('fooled');
+      this.begin('worry');
+    }
+    const far = awayFrom(h, drum);
+    if (far < D.bite) this.mauling = drum.id;
+    if ((this.callIn -= STEP) <= 0) this.call('fooled');
+    // Shaking it from side to side, as a dog does a slipper.
+    const shake = far < D.bite * 2 ? Math.sin(this.spent * 5) * 1.5 : 0;
+    this.swim({ x: drum.x - Math.sin(h.heading) * shake, y: drum.y, z: drum.z + Math.cos(h.heading) * shake }, D.speed, 1.8, c, 'lunge');
+    return null;
+  }
+
+  /** Off it goes, as good as having never been sure. */
+  private forget(sure: number): void {
+    const h = this.is;
+    h.interest = Math.min(h.interest, sure);
+    h.prey = -1;
+    this.scent.clear();
+    this.feel('losing');
+  }
+
+  /** The hull has bitten back. True if it was there to feel it. */
+  sting(): boolean {
+    const h = this.is;
+    if (h.mood === 'away') return false;
+    this.forget(TUNING.pulse.leaves);
+    this.call('stung');
+    h.vx *= -0.6;
+    h.vz *= -0.6;
+    // Off at once, without casting about.
+    this.spent = H.lingerSeconds;
+    return true;
   }
 
   private giveUp(): void {

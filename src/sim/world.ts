@@ -12,6 +12,7 @@ import type { Hunter } from './hunter.ts';
 import type { Creature, Wildlife } from './wildlife.ts';
 import type { Octopus, Octopuses } from './octopus.ts';
 import type { Shark, Sharks } from './sharks.ts';
+import type { Lure } from './lures.ts';
 import type { Pack } from './pack.ts';
 import type { Tick, Ticks } from './ticks.ts';
 import { type Level, SUB } from './level.ts';
@@ -163,6 +164,10 @@ export interface Sub extends Flooding {
   smoke: number[];
   /** What is left in the rack of each kind of part. */
   rack: number[];
+  /** Drummers and flares left on their hooks, seconds until the tube can be used again, and what has gone out by it. */
+  hooks: number[];
+  tube: number;
+  lures: Lure[];
   dials: Dials;
   /** The ship's own state, on a race. The sub's is then at rest. */
   ship: Ship | null;
@@ -547,7 +552,7 @@ export class World {
       item.by = target.id;
       // Whatever E was doing for its new owner, it is not putting this down.
       this.spent.add(target.id);
-    } else if (target?.kind === 'fit' || target?.kind === 'rack') {
+    } else if (target?.kind === 'fit' || target?.kind === 'rack' || target?.kind === 'hook' || target?.kind === 'tube') {
       this.mission.fit?.(player, item, target);
       // Keep holding, and the hammering begins.
       if (target.kind === 'fit') this.spent.delete(player.id);
@@ -1008,7 +1013,7 @@ export class World {
     if (player.out) {
       this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
-    if (raking && target?.kind !== 'fire' && !(target?.kind === 'engine' && this.can(player, 'stoker')) && target?.kind !== 'anchor' && target?.kind !== 'gun' && target?.kind !== 'bowgun') return this.rest(player);
+    if (raking && target?.kind !== 'fire' && target?.kind !== 'main' && !(target?.kind === 'engine' && this.can(player, 'stoker')) && target?.kind !== 'anchor' && target?.kind !== 'gun' && target?.kind !== 'bowgun') return this.rest(player);
     if (!target || (player.out && target.kind !== 'pot' && target.kind !== 'tick' && target.kind !== 'chore')) {
       this.rest(player);
       if (player.load) player.task = 'carry';

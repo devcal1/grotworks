@@ -1,6 +1,7 @@
 import { BEATS } from './levers.ts';
 import type { Level } from '../../sim/level.ts';
 import { BURNT, type Loose } from '../../sim/loose.ts';
+import { isLure } from '../../sim/lures.ts';
 import { isPart } from '../../sim/parts.ts';
 import { waterAt } from '../../sim/water.ts';
 import type { Player, Sub } from '../../sim/world.ts';
@@ -27,6 +28,8 @@ export interface Beat {
     | 'crack' | 'jolt'
     /** A circuit's box burning out, the main lever falling or being shut, a switch thrown. */
     | 'zap' | 'main' | 'flip'
+    /** Something sent out through the tube, and the jars let go through the hull. */
+    | 'launch' | 'pulse'
     /** A fire taking hold, one going out, a sack brought down on one, a bucket filled, and one thrown. */
     | 'flare' | 'out' | 'beat' | 'fill' | 'douse'
     /** A part put where it was wanted (open if it is iron), a fistful of rags shoved in, something hung in the rack or taken from it, and salvage broken up. */
@@ -62,14 +65,14 @@ const nearest = (crew: Player[], at: Spot) => {
 export class Beats {
   private readonly goers = new Map<number, Goer>();
   private things: Thing[] = [];
-  private was: { of: string; open: boolean[]; fire: number; leaks: Map<number, boolean>; rack: number[]; wired: boolean[]; stowed: number; jolt: number; cranks: number[]; wound: number; main: boolean; on: boolean[]; broken: boolean[]; fires: Map<number, Spot & { size: number }> } | null = null;
+  private was: { of: string; open: boolean[]; fire: number; leaks: Map<number, boolean>; rack: number[]; hooks: number[]; sent: number; pulses: number; wired: boolean[]; stowed: number; jolt: number; cranks: number[]; wound: number; main: boolean; on: boolean[]; broken: boolean[]; fires: Map<number, Spot & { size: number }> } | null = null;
 
   step(sub: Sub, level: Level, crew: Player[], doing: (p: Player) => Act | null, dt: number): Beat[] {
     const beats: Beat[] = [];
     if (dt <= 0) return beats;
     const of = `${sub.dive} ${level.kind} ${sub.trip.phase === 'dock'}`;
     const jolt = sub.ship?.jolt ?? sub.craft.jolt;
-    const now = { of, open: [...sub.open], fire: sub.craft.fire, leaks: new Map(sub.leaks.map((l) => [l.id, !!l.needs])), rack: [...sub.rack], wired: sub.grid.boxes.map((b) => b.wired), stowed: sub.trip.stowed.length, jolt: jolt.id, cranks: sub.cranks.map((c) => Math.floor(c * 2)), wound: Math.floor(sub.trip.wound * 4), main: sub.grid.main, on: [...sub.grid.on], broken: sub.grid.boxes.map((b) => b.broken), fires: new Map(sub.fires.map((f) => [f.id, f])) };
+    const now = { of, open: [...sub.open], fire: sub.craft.fire, leaks: new Map(sub.leaks.map((l) => [l.id, !!l.needs])), rack: [...sub.rack], hooks: [...sub.hooks], sent: Math.max(0, ...sub.lures.map((l) => l.id)), pulses: sub.grid.pulses, wired: sub.grid.boxes.map((b) => b.wired), stowed: sub.trip.stowed.length, jolt: jolt.id, cranks: sub.cranks.map((c) => Math.floor(c * 2)), wound: Math.floor(sub.trip.wound * 4), main: sub.grid.main, on: [...sub.grid.on], broken: sub.grid.boxes.map((b) => b.broken), fires: new Map(sub.fires.map((f) => [f.id, f])) };
     const { was } = this;
     this.was = now;
     // Another dive, or the other vessel: everything has moved, and nothing has happened.
@@ -97,6 +100,9 @@ export class Beats {
         for (const [i, broken] of now.broken.entries()) if (broken && !was.broken[i]) beats.push({ what: 'zap', at: junctions[i]!, yaw: junctions[i]!.yaw, hard: 1, who: 0, index: i });
         for (const [i, wired] of now.wired.entries()) if (wired && !was.wired[i]) beats.push({ what: 'fit', at: junctions[i]!, yaw: junctions[i]!.yaw, hard: 1, who: nearest(crew, junctions[i]!), open: true });
         for (const [i, many] of now.rack.entries()) if (many !== was.rack[i]) beats.push({ what: 'hang', at: level.racks[i]!, hard: 1, who: nearest(crew, level.racks[i]!), index: i, open: many < was.rack[i]! });
+        for (const [i, many] of now.hooks.entries()) if (many !== was.hooks[i]) beats.push({ what: 'hang', at: level.hooks[i]!, hard: 1, who: nearest(crew, level.hooks[i]!), index: was.rack.length + i, open: many < was.hooks[i]! });
+        if (now.sent > was.sent) beats.push({ what: 'launch', at: level.tube, hard: 1, who: nearest(crew, level.tube) });
+        if (now.pulses > was.pulses) beats.push({ what: 'pulse', at: board.main, yaw: Math.PI / 2, hard: 1, who: worker('main', 0) });
         // Going up in a hurry empties the hold too, but not like this.
         if (now.stowed < was.stowed && !sub.craft.blown) beats.push({ what: 'smash', at: { x: level.pen.x0 + 0.1, y: level.pen.y1 + 0.1, z: (level.pen.z0 + level.pen.z1) / 2 }, hard: 1, who: worker('wreck', 0) });
         if (now.main !== was.main) beats.push({ what: 'main', at: board.main, hard: 1, who: worker('main', 0), open: !now.main });
@@ -164,8 +170,8 @@ export class Beats {
     if (by !== was.by) {
       if (by > 0) beats.push({ what: 'take', at: l, hard: 1, who: by, index: i });
       else if (by === 0) beats.push({ what: 'let', at: l, hard: Math.hypot(vx, vy, vz), who: Math.max(0, was.by), index: i });
-      // A part that is gone may only have been fitted, or hung up again.
-      else if (by === BURNT && (stoked || !isPart(l.kind))) beats.push({ what: 'burn', at: { x: was.x, y: was.y, z: was.z }, hard: 1, who: Math.max(0, was.by), index: i });
+      // A part that is gone may only have been fitted, or hung up again, and a flare sent off.
+      else if (by === BURNT && (stoked || !(isPart(l.kind) || isLure(l.kind)))) beats.push({ what: 'burn', at: { x: was.x, y: was.y, z: was.z }, hard: 1, who: Math.max(0, was.by), index: i });
       was.rest = 0.12;
     } else if (!by && was.rest <= 0 && before > 2 && before < 20 && struck > 2.2) {
       was.rest = 0.13;

@@ -25,6 +25,7 @@ import { type Beat, Beats } from './beats.ts';
 import { Blazes } from './blazes.ts';
 import { Board, lampsAt } from './board.ts';
 import { Rack } from './parts.ts';
+import { Locker, shock } from './lures.ts';
 import { Fitted } from './fitted.ts';
 import { fitted } from '../../sim/yard.ts';
 import { Grit } from './grit.ts';
@@ -75,7 +76,7 @@ const FAR = { in: 60, out: 250, aloft: 900 };
 const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: SubLevel): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], giant: new Watcher().is, octopuses: [], sharks: [], pack: { mood: 'away', interest: 0, fish: [], blows: 0, struck: 0 }, ticks: [], darts: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], dials: { ...DIALS }, ship: null,
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], giant: new Watcher().is, octopuses: [], sharks: [], pack: { mood: 'away', interest: 0, fish: [], blows: 0, struck: 0 }, ticks: [], darts: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], hooks: [...TUNING.lures.many], tube: 0, lures: [], dials: { ...DIALS }, ship: null,
 });
 
 /** How far through heaving a hatch anybody is. */
@@ -118,6 +119,10 @@ export class View {
   private readonly board: Board;
   private readonly parts: Rack;
   private readonly bought: Fitted;
+  private readonly locker: Locker;
+  /** How strongly the hull is still sparking, 0 to 1. `sparks` holds it so, for pictures. */
+  private charged = 0;
+  sparks = 0;
   /** The crew's code, for whatever has it written on. */
   code = '';
   readonly blazes: Blazes;
@@ -262,6 +267,8 @@ export class View {
     this.bought = new Fitted(level, painted, [...inRoom(0).map((l) => l.light), air]);
     for (const { mesh, room } of this.bought.ribs) soak(mesh, room);
     soak(this.bought.slam, 0);
+    this.locker = new Locker(level, this.afloat.shapes, painted, [...inRoom(level.rooms.findIndex((r) => r.name === 'loft')).map((l) => l.light), air]);
+    soak(this.locker.group, level.rooms.findIndex((r) => r.name === 'loft'));
     this.pot = new Pot(painted);
     this.pegs = new Pegs(level, assets, painted);
     for (const o of [this.pot.group, this.pegs.group]) soak(o, inside(level.pegs[0]!));
@@ -289,8 +296,8 @@ export class View {
     const portholes = level.fittings.portholes.map((p) => new Porthole(p, giantOutline));
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust();
-    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.parts.group, this.bought.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
-    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.board.group, this.parts.group, this.bought.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
+    this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.parts.group, this.bought.group, this.locker.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));
+    settle(level, ...this.lanterns.map((l) => l.group), room.wheel, ...this.hatches.map((h) => h.group), ladders, ...this.cranks, this.spares.group, this.works.group, this.board.group, this.parts.group, this.bought.group, this.locker.group, this.pot.group, this.pegs.group, this.hold.group, holders, ...this.rack, ...notices.map((n) => n.group), ...portholes.map((p) => p.group));
     this.camera.rotation.order = 'YXZ';
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -470,7 +477,7 @@ export class View {
     for (const [i, crank] of this.cranks.entries()) crank.rotation.z = sub.cranks[i]! * Math.PI * 2;
     this.leaks.update(sub.leaks, racing ? [] : patches, surface, time, dt);
     setSea(sub.craft, sub.hunter, sub.giant, sub.wild, sub.pack.fish, time, dt);
-    setFires(sub.craft, sub.trip.chores);
+    setFires(sub.craft, sub.trip.chores, sub.lures);
     this.hold.update(sub, this.wet[1]!, dt);
     this.graspers.update(sub.octopuses, dt);
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;
@@ -506,6 +513,9 @@ export class View {
     this.doings.update(given, this.vessel, (i, from) => (racing ? this.aloft.doors : this.hatches)[i]!.handle(from), time);
     this.beats = this.happened.step(given, this.vessel, everyone, (p) => this.doings.of(p), dt);
     this.parts.update(sub, this.beats, time, dt);
+    this.locker.update(sub, this.beats, time, dt);
+    this.charged = this.beats.some((b) => b.what === 'pulse') ? 1 : this.charged * Math.exp(-3.2 * dt);
+    shock.value = racing ? 0 : Math.max(this.sparks, this.charged) * (0.72 + 0.28 * Math.sin(time * 61) * Math.sin(time * 37));
     if (self && !this.watching && !this.primping) this.kick.feel(this.beats, self);
     this.kick.step(dt);
     this.fly(given, dt);

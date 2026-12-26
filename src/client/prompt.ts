@@ -14,7 +14,8 @@ import { canLeave } from '../sim/diving.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
 import { CHORES, choresOf, doneOf, PLACES } from '../sim/sites.ts';
 import { knows, readings } from '../sim/trades.ts';
-import { live } from '../sim/power.ts';
+import { canPulse, live } from '../sim/power.ts';
+import { LURES } from '../sim/lures.ts';
 import { hasSteam } from '../sim/craft.ts';
 import { isPart } from '../sim/parts.ts';
 import type { Player, Pumping, Sub } from '../sim/world.ts';
@@ -40,7 +41,7 @@ const HELP: Record<string, string> = {
 };
 
 const NAMES: Record<LooseKind, string> = {
-  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', match: 'match', harpoon: 'harpoon', plate: 'iron plate', coil: 'coil of wire',
+  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', match: 'match', harpoon: 'harpoon', plate: 'iron plate', coil: 'coil of wire', drummer: 'tin drummer', flare: 'flare',
 };
 const a = (kind: LooseKind) => `${/^[aeiou]/.test(NAMES[kind]) ? 'an' : 'a'} ${NAMES[kind]}`;
 
@@ -189,6 +190,17 @@ export class Prompt {
       const back = sub!.loose.some((l) => l.by === me?.id);
       use = back || left > 0;
       words = back ? `Put the ${NAMES[kind]} back` : left ? `Take ${a(kind)}, ${left} left` : `No ${NAMES[kind].replace('coil', 'coils').replace(/(plank|plate)$/, '$1s')} left. Break up some of the haul, at the pen in the hold`;
+    } else if (target?.kind === 'hook') {
+      const kind = LURES[target.index]!;
+      const left = sub!.hooks[target.index]!;
+      const back = sub!.loose.some((l) => l.by === me?.id);
+      use = back || left > 0;
+      words = back ? `Hang the ${NAMES[kind]} up again` : left ? `Take ${a(kind)}, ${left} left. ${kind === 'drummer' ? 'It draws off what listens' : 'It draws off what comes to light'}` : `No ${NAMES[kind]}s left`;
+    } else if (target?.kind === 'tube') {
+      const kind = sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'flare';
+      use = !sub!.tube;
+      words = use ? `Send the ${NAMES[kind]} out through the roof` : 'The tube is still filling';
+      done = use ? 0 : 1 - sub!.tube / TUNING.lures.reload;
     } else if (target?.kind === 'wreck') {
       const { stowed } = sub!.trip;
       const kind = kinds[cheapest(stowed)];
@@ -205,9 +217,9 @@ export class Prompt {
       done = work;
     } else if (target?.kind === 'main') {
       const { main, charge, made } = sub!.grid;
-      words = main ? 'The main. Everything runs through it' : charge < 0.02 && made < 0.5 ? 'Hold to push the main up. The jars are flat, so it will not stay long' : 'Hold to push the main back up';
+      words = main ? canPulse(sub!.grid) ? 'The main. Hold F to let the jars go through the hull, and shock whatever is near her' : 'The main. The jars are too low to shock anything' : charge < 0.02 && made < 0.5 ? 'Hold to push the main up. The jars are flat, so it will not stay long' : 'Hold to push the main back up';
       use = !main;
-      done = main ? 0 : work;
+      done = work;
     } else if (target?.kind === 'switch') {
       const { on, boxes } = sub!.grid;
       const box = boxes[target.index]!;

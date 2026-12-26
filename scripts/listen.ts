@@ -103,6 +103,13 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     sleeping: () => { Object.assign(stand(a, 'helm', 0.6), { awake: false }); },
     'call-curious': call('curious', 'curious'), 'call-hunting': call('hunting', 'hunting'), 'call-losing': call('losing', 'losing'),
     'call-charge': call('charge', 'hunting'), 'call-stalking': call('stalking', 'stalking'), 'call-lunge': call('lunge', 'stalking'),
+    'call-fooled': call('fooled', 'fooled'), 'call-stung': call('stung', 'losing'),
+    // What is sent off to draw things away, and the pulse.
+    'tube-fired': (t) => { stand(self, 'loft', 2); if (t > 0.6) sub.lures = [{ id: 1, kind: 'flare', x: sub.craft.x + 9, y: sub.craft.y + 3 - t * 0.5, z: sub.craft.z + 5, heading: 0, age: t - 0.6, left: 34 - t }]; seen.beats = beat(t, 99, { what: 'launch', at: SUB.tube, hard: 1, who: 0 }, 0.6); },
+    drumming: (t) => { sub.lures = [{ id: 1, kind: 'drummer', x: sub.craft.x + 6 + t * 1.5, y: sub.craft.y + 2, z: sub.craft.z + 6 + t, heading: 0, age: 1 + t, left: 31 - t }]; },
+    'drummer-bitten': (t) => { sub.lures = t < 5 ? [{ id: 1, kind: 'drummer', x: sub.craft.x + 14, y: sub.craft.y + 2, z: sub.craft.z + 12, heading: 0, age: 9 + t, left: t < 1.5 ? 23 - t : 6 - t }] : []; if (t > 1.2) call('fooled', 'fooled')(t); },
+    pulse: (t) => { stand(self, 'engine', 0); seen.beats = beat(t, 99, { what: 'pulse', at: SUB.board.main, hard: 1, who: 0 }, 0.6); sub.grid.main = t < 0.6; },
+    'pulse-from-helm': (t) => { seen.beats = beat(t, 99, { what: 'pulse', at: SUB.board.main, hard: 1, who: 0 }, 0.6); sub.grid.main = t < 0.6; },
     // Trades.
     leap: (t) => { sub.craft.leapt = t > 0.6 ? t - 0.6 : 25; sub.craft.jolt = { id: t > 0.6 ? 1 : 0, x: 0, y: -2.6, z: 0, hard: 0.8 }; },
     'flat-out': (t) => { stand(self, 'engine', 1); steam(t); sub.craft.steam = t > 0.6 ? Math.max(0, 5 - t) : 0; },

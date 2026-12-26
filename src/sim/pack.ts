@@ -11,6 +11,7 @@ import { SEATS } from './octopus.ts';
 import { openTo, type Swimmer, swimTo } from './sharks.ts';
 
 const P = TUNING.pack;
+const F = TUNING.lures.flare;
 
 /** Plain data, sent to browsers as it is. */
 export interface Lampjaw extends Place {
@@ -69,18 +70,19 @@ export class Lampjaws {
     }
   }
 
-  /** `lit` is whether the sub's lamps are burning, and `lanterns` the divers with a light. `street` is light that nobody carries: it keeps them about, but there is nothing in it to bite. Returns the diver bitten and the window hit, if any. */
-  step(c: Craft, lit: boolean, lanterns: Diver[], crew: number, may: boolean, street = 0): { bitten: number | null; window: number | null } {
+  /** `lit` is whether the sub's lamps are burning, and `lanterns` the divers with a light. `street` is light that nobody carries: it keeps them about, but there is nothing in it to bite. `flares` are better than any of it. Returns the diver bitten and the window hit, if any. */
+  step(c: Craft, lit: boolean, lanterns: Diver[], crew: number, may: boolean, street = 0, flares: Diver[] = []): { bitten: number | null; window: number | null } {
     const { is } = this;
     const none = { bitten: null, window: null };
-    const light = (lit ? 1 : 0) + lanterns.length * P.lantern + street;
+    const flare = flares.filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < F.seen).at(-1);
+    const light = (lit ? 1 : 0) + lanterns.length * P.lantern + street + (flare ? 1 : 0);
     const depth = -c.y;
     if (is.mood === 'away') {
       // They do not come at all to those who go dark, nor into the deep.
-      if (may && light > 0 && depth > P.depth[0]! && depth < P.depth[1]! && (this.rest -= STEP) <= 0) this.come(c, P.many[crew - 1]!);
+      if (may && light > 0 && depth > P.depth[0]! && depth < P.depth[1]! && (this.rest -= STEP * (flare ? F.calls : 1)) <= 0) this.come(c, P.many[crew - 1]!);
       return none;
     }
-    is.interest = Math.max(0, Math.min(1, is.interest + (light > 0 ? (Math.min(light, 1.5) * STEP) / P.rouse : -STEP / P.forget)));
+    is.interest = Math.max(0, Math.min(1, is.interest + (flare ? -STEP / F.forget : light > 0 ? (Math.min(light, 1.5) * STEP) / P.rouse : -STEP / P.forget)));
     this.spent += STEP;
     const staying = is.fish.some((f) => f.mood !== 'leaving');
     if (is.mood !== 'losing') {
@@ -102,7 +104,7 @@ export class Lampjaws {
       return none;
     }
 
-    if (is.mood === 'hunting' && (this.nextDart -= STEP) <= 0) {
+    if (is.mood === 'hunting' && !flare && (this.nextDart -= STEP) <= 0) {
       this.nextDart = this.between(P.darts);
       const free = is.fish.filter((f) => f.mood === 'circling');
       const f = free[Math.floor(this.random() * free.length)];
@@ -137,16 +139,16 @@ export class Lampjaws {
         continue;
       }
       const diver = mind.after > 0 ? lanterns.find((d) => d.id === mind.after) : undefined;
-      const goal = f.mood === 'circling' ? null : mind.after > 0 ? diver : lit ? toWorld(c, PANES[-1 - mind.after]!) : null;
+      const goal = f.mood === 'circling' || flare ? null : mind.after > 0 ? diver : lit ? toWorld(c, PANES[-1 - mind.after]!) : null;
       if (!goal) {
         // The light it was after has gone out, if it was after one at all.
         f.mood = 'circling';
-        const about = !lit && lanterns.length ? lanterns[f.id % lanterns.length]! : c;
+        const about = flare ?? (!lit && lanterns.length ? lanterns[f.id % lanterns.length]! : c);
         const a = Math.atan2(f.z - about.z, f.x - about.x) + mind.round * 0.4;
-        const near = about === c ? P.circle : P.close;
+        const near = flare ? F.circle : about === c ? P.circle : P.close;
         // Closer the surer they are; and wandering, with nothing to see by.
         const wide = (near[0]! + (near[1]! - near[0]!) * is.interest) * mind.wide;
-        swimTo(c, f, mind, { x: about.x + Math.cos(a) * wide, y: about.y + Math.sin(mind.phase * 0.6) * 2.4, z: about.z + Math.sin(a) * wide }, P.speed.circle, 2.2, P.girth);
+        swimTo(c, f, mind, { x: about.x + Math.cos(a) * wide, y: about.y + Math.sin(mind.phase * 0.6) * 2.4, z: about.z + Math.sin(a) * wide }, P.speed.circle * (flare ? 1.4 : 1), 2.2, P.girth);
         continue;
       }
       if (f.mood === 'turning') {

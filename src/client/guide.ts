@@ -1,7 +1,7 @@
 import { canLeave } from '../sim/diving.ts';
 import { PARTS } from '../sim/parts.ts';
 import { priceOf, WARES } from '../sim/yard.ts';
-import { LAMPS, live } from '../sim/power.ts';
+import { canPulse, LAMPS, live } from '../sim/power.ts';
 import { JOBS } from '../sim/salvage.ts';
 import { type Chore, choresOf, doneOf, GEYSERS, type Site } from '../sim/sites.ts';
 import { calmed, doing } from '../sim/geysers.ts';
@@ -20,6 +20,7 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'ship plank', words: 'Now over the gangplank in the sailing wing. The ship leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' },
   { key: 'dump', words: 'The hold is empty and the sub is going up by itself. Hang on.', when: ({ craft }) => craft.blown },
   { key: 'quiet', words: 'Something heard you. Stop the engine, stop hammering, and wait for it to leave.', when: ({ hunter }) => hunter.mood === 'curious' || hunter.mood === 'hunting' },
+  { key: 'drummer', words: 'It is after the sub. Tin drummers hang on the wall at the front of the loft, where the spare goblins are. Put one in the brass tube beside them, and the beast will chase that instead.', when: ({ hunter, hooks, lures }, me) => !me.out && hunter.mood === 'hunting' && hooks[0]! > 0 && !lures.some((l) => l.kind === 'drummer') },
   { key: 'giant holds', words: 'It has hold of the sub. Everybody stand still, and leave the engine alone. It sees you walk by the light of the lamps, so in the dark you may. Keep still long enough and it puts her down.', when: ({ giant }, me) => !me.out && giant.mood === 'holding' },
   { key: 'giant reaches diver', words: 'An arm is coming. It goes for whatever moves, and nothing hurts it. Hang quite still until it has gone.', when: ({ giant }, me) => me.out && giant.mood === 'hunting' },
   { key: 'giant reaches', words: 'An arm is coming up out of the gulf. It goes for whatever moves, and nothing hurts it. Bring the sub to a stop and let her lie.', when: ({ giant }, me) => !me.out && giant.mood === 'hunting' },
@@ -27,9 +28,11 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'shark', words: 'Sharks. When one stops and faces you it is about to charge. Meet it with the harpoon, or get out of its way.', when: ({ sharks }, me) => me.out && sharks.length > 0 },
   { key: 'lantern', words: 'Lampjaws! They come to light. Put yours out with F and stay in the dark until they go, or get back inside.', when: ({ pack }, me) => me.out && me.lamp && (pack.mood === 'curious' || pack.mood === 'hunting') },
   { key: 'pack', words: 'Lampjaws are circling. They come to light. Switch the lamps off at the board over the engine, and wait in the dark until they lose interest.', when: ({ pack, grid }, me) => !me.out && (pack.mood === 'curious' || pack.mood === 'hunting') && live(grid, LAMPS) },
+  { key: 'flare', words: 'There are flares on the wall at the front of the loft. Send one out through the tube, and lampjaws follow it down and forget the sub.', when: ({ pack, hooks, lures }, me) => !me.out && pack.mood === 'hunting' && hooks[1]! > 0 && !lures.some((l) => l.kind === 'flare') },
   { key: 'pull', words: 'The tick is on the outside of the hull. Harpoons slide off it. Swim up to it and hold E to pull it off.', when: ({ ticks }, me) => me.out && ticks.some((t) => t.mood === 'feeding') },
   { key: 'tick', words: 'Something outside is drinking the current. Listen for the thumping to find where it sits. Then somebody has to go out and pull it off by hand.', when: ({ ticks }, me) => !me.out && ticks.some((t) => t.mood === 'feeding' && t.fat > 0.12) },
   { key: 'octopus', words: 'An octopus has hold of the hull. It slows the sub and squeezes until she leaks. Somebody has to take a harpoon from the lock, go out, and stab it off.', when: ({ octopuses }, me) => !me.out && octopuses.some((o) => o.mood === 'clinging') },
+  { key: 'pulse', words: 'Or shock it off from inside. Hold F at the big red lever on the gallery over the engine. It takes half the jars and leaves her dark, and nobody should be standing in water, or swimming beside her.', when: ({ octopuses, grid }, me) => !me.out && canPulse(grid) && octopuses.some((o) => o.mood === 'clinging') },
   { key: 'stab', words: 'The octopus is on one of the windows. Swim up to it and click to stab.', when: ({ octopuses }, me) => me.out && me.armed && octopuses.some((o) => o.mood === 'clinging') },
   { key: 'fire', words: 'Fire! Hold E at it to beat it out, or throw a bucket of water on it. Left alone it spreads, and eats the air.', when: ({ fires }, me) => !me.out && fires.length > 0 },
   { key: 'smoke', words: 'Smoke hangs under the ceiling. Get down below it to breathe.', when: ({ smoke }, me) => !me.out && smoke.some((s) => s > 0.35) },

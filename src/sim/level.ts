@@ -70,7 +70,7 @@ export interface Ladder {
 /** A stretch of outer hull that can spring a leak. `side` is -1 for port, 1 for starboard. */
 export interface Panel { room: number; side: -1 | 1; x0: number; x1: number; y0: number; y1: number }
 
-export type LooseKind = 'cask' | 'crate' | 'keg' | 'box' | 'bucket' | 'bottle' | 'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match' | 'harpoon' | 'plate' | 'coil';
+export type LooseKind = 'cask' | 'crate' | 'keg' | 'box' | 'bucket' | 'bottle' | 'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match' | 'harpoon' | 'plate' | 'coil' | 'drummer' | 'flare';
 
 /** What every vessel has, whichever mission it is for. */
 interface Vessel {
@@ -128,6 +128,9 @@ export interface SubLevel extends Vessel {
   junctions: { x: number; y: number; z: number; yaw: number; room: number }[];
   /** Where each kind of part hangs in the stores, in the order of PARTS, on a wall that faces the bow. */
   racks: { x: number; y: number; z: number }[];
+  /** Where drummers and flares hang in the loft, in the order of LURES, and the mouth of the tube they go out by. Both on its forward wall. */
+  hooks: { x: number; y: number; z: number }[];
+  tube: { x: number; y: number; z: number };
   /** Lamps hung outside, on the mast and over the screw. */
   riding: { x: number; y: number; z: number }[];
 }
@@ -377,6 +380,8 @@ export const SUB: SubLevel = {
     { x: 2.6, y: LOW + 0.85, z: -2.15, yaw: -WEST, room: 3 },
   ],
   racks: [1.06, 1.66, 2.16].map((z) => ({ x: 2.98, y: LOW + 1.0, z })),
+  hooks: [-1.3, -1.95].map((z) => ({ x: 7.32, y: TOP + 0.85, z })),
+  tube: { x: 7.1, y: TOP + 0.95, z: 1.4 },
   aboard: [0, 1, 2, 3].map((i) => ({ x: 1.9 + (i % 2) * 0.7, y: TOP, z: -0.4 + Math.floor(i / 2) * 0.9, yaw: WEST })),
   dock: { ...BERTHS.dive, spawns: GATHER },
   loose: [
@@ -387,9 +392,10 @@ export const SUB: SubLevel = {
     { kind: 'keg', x: -1.2, y: LOW, z: 1.2 }, { kind: 'bottle', x: 1.9, y: LOW, z: -1.3 }, { kind: 'buoy', x: 0.9, y: LOW, z: 1.5 }, { kind: 'fish', x: 0.3, y: LOW, z: -1.5 }, { kind: 'plank', x: 1.7, y: LOW, z: 0.8 },
     { kind: 'keg', x: 4.6, y: LOW, z: 1.2 }, { kind: 'bucket', x: 3.4, y: LOW, z: -1.2 }, { kind: 'cask', x: 6.9, y: LOW, z: 1.15 }, { kind: 'cask', x: 7.2, y: LOW, z: -1.15 }, { kind: 'crate', x: 7.0, y: LOW, z: 0.3 }, { kind: 'crate', x: 7.0, y: LOW, z: -0.5 }, { kind: 'box', x: 7.6, y: LOW, z: 0.8 }, { kind: 'fish', x: 6.3, y: LOW, z: 0.9 }, { kind: 'fish', x: 6.2, y: LOW, z: -0.9 }, { kind: 'pan', x: 4.3, y: LOW, z: -1.2 }, { kind: 'duck', x: 7.8, y: LOW, z: -0.4 },
     { kind: 'bottle', x: -4.2, y: TOP, z: 1.6 }, { kind: 'boot', x: -3.4, y: TOP, z: -1.9 }, { kind: 'skull', x: -5.1, y: TOP, z: -2.2 }, { kind: 'duck', x: -4.8, y: TOP, z: 2.0 },
-    { kind: 'bucket', x: 2.6, y: TOP, z: 1.9 }, { kind: 'crate', x: 6.6, y: TOP, z: -1.3 }, { kind: 'cask', x: -1.7, y: TOP, z: -2.1 }, { kind: 'keg', x: 1.6, y: TOP, z: -2.2 }, { kind: 'boot', x: 4.4, y: TOP, z: 1.2 }, { kind: 'boot', x: 4.7, y: TOP, z: 1.0 }, { kind: 'buoy', x: 0.6, y: TOP, z: 2.0 }, { kind: 'pan', x: 3.0, y: TOP, z: -2.3 }, { kind: 'fish', x: 5.6, y: TOP, z: -1.6 }, { kind: 'plank', x: 2.2, y: TOP, z: -1.9 },
+    { kind: 'bucket', x: 2.6, y: TOP, z: 1.9 }, { kind: 'crate', x: 7.05, y: TOP, z: 2.4 }, { kind: 'cask', x: -1.7, y: TOP, z: -2.1 }, { kind: 'keg', x: 1.6, y: TOP, z: -2.2 }, { kind: 'boot', x: 4.4, y: TOP, z: 1.2 }, { kind: 'boot', x: 4.7, y: TOP, z: 1.0 }, { kind: 'buoy', x: 0.6, y: TOP, z: 2.0 }, { kind: 'pan', x: 3.0, y: TOP, z: -2.3 }, { kind: 'fish', x: 5.6, y: TOP, z: -1.6 }, { kind: 'plank', x: 2.2, y: TOP, z: -1.9 },
     // Hanging in the rack, or waiting to be made.
     ...(['plank', 'plate', 'coil'] as const).flatMap((kind, i) => Array.from({ length: TUNING.parts.racks[i]! + TUNING.parts.spare[i]! }, () => ({ kind, x: 0, y: 0, z: 0, stored: true }))),
+    ...(['drummer', 'flare'] as const).flatMap((kind, i) => Array.from({ length: TUNING.lures.many[i]! }, () => ({ kind, x: 0, y: 0, z: 0, stored: true }))),
   ],
   fittings: {
     portholes: [

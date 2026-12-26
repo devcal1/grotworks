@@ -24,7 +24,7 @@ import { type Colossus, Watcher } from '../src/sim/giant.ts';
 import type { Lampjaw } from '../src/sim/pack.ts';
 import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
-import { LOW, POT, SUB, TOP } from '../src/sim/level.ts';
+import { type LooseKind, LOW, POT, SUB, TOP } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
 import type { Gnomes } from '../src/sim/gnomes.ts';
 import type { Ship } from '../src/sim/race.ts';
@@ -136,6 +136,12 @@ interface Tour extends Spot {
   leaks?: { panel: number; along: number; up: number; size: number; fixed?: number; iron?: boolean; rags?: number; fitted?: boolean }[];
   /** What is left in the parts rack. */
   rack?: number[];
+  /** What is left on the hooks, seconds until the tube is ready, and what is out in the sea: ahead, up, aside, how old, and whether bitten. */
+  hooks?: number[];
+  tube?: number;
+  lures?: [kind: 'drummer' | 'flare', ahead: number, up: number, aside: number, age: number, bitten?: boolean][];
+  /** How strongly the hull sparks. */
+  sparks?: number;
   /** Leaks already mended: which panel and what with. */
   mended?: { panel: number; along: number; up: number; iron: boolean }[];
   /** Goblins standing somewhere, looking somewhere, holding buttons. */
@@ -151,7 +157,7 @@ interface Tour extends Spot {
   full?: boolean;
   /** Parts in the arms of the crew, and of the player. */
   carries?: Part[];
-  mine?: Part;
+  mine?: LooseKind;
   /** The weather on a race, 0 to 1, how long the sea has been going, and the ship's heading. `stopped` holds the sea at that moment. */
   sea?: { storm: number; clock?: number; heading?: number; stopped?: boolean };
   /** Where the sub is and what it is doing, and whether it has just pinged. */
@@ -215,7 +221,7 @@ const hung = (site: typeof SUMP, eye: [number, number, number]) => { const [e, c
 /** A moment when a geyser has been blowing for this long. */
 const blowing = (i: number, into: number) => GEYSERS[i]!.start + GEYSERS[i]!.every * 3 + into;
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 /** Making for a mark, this many metres short of it, with the sail set as it should be. */
 const sailing = (mark: number, short: number, storm: number, more: Partial<Ship> = {}): Pick<Tour, 'trip' | 'sea' | 'ship'> => {
@@ -285,6 +291,18 @@ const TOURS: Record<string, Tour> = {
   'dry-stores': { at: [3.3, -1.3, -0.3], yaw: -WEST - 0.1, pitch: -0.08 },
   'dry-sonar': { at: [-3.0, 3.7, 0.9], yaw: WEST - 0.2, pitch: -0.12 },
   'dry-loft': { at: [-1.6, 3.8, -0.6], yaw: -WEST - 0.1, pitch: -0.12, crew: [{ x: 2.6, y: 2.5, z: 0.7, yaw: 1.2 }] },
+  'loft-hooks': { at: [5.35, 3.65, -0.9], ...toward([5.35, 3.65, -0.9], [7.4, 3.45, -1.62]) },
+  'loft-tube': { at: [5.5, 3.75, 0.6], ...toward([5.5, 3.75, 0.6], [7.1, 3.5, 1.4]) },
+  'loft-front': { at: [3.4, 3.8, -0.2], ...toward([3.4, 3.8, -0.2], [7.4, 3.5, 0]), hooks: [1, 2], tube: 2 },
+  'own-drummer': { at: [0, 0, 0], own: [6, 2.5, 0.7], ...toward([6, 3.45, 0.7], [7.1, 3.45, 1.4]), mine: 'drummer' },
+  'own-flare': { at: [0, 0, 0], own: [6, 2.5, -1.2], ...toward([6, 3.45, -1.2], [7.4, 3.4, -1.8]), mine: 'flare' },
+  'own-pulse': { at: [0, 0, 0], own: [-3.4, 0, SUB.board.main.z + 0.1], ...toward([-3.4, 0.95, SUB.board.main.z + 0.1], [SUB.board.main.x, SUB.board.main.y, SUB.board.main.z]) },
+  'lure-drummer': { at: [9, 4.6, 8.4], ...toward([9, 4.6, 8.4], [7.4, 4.3, 5.9]), out: true, craft: course(0.22, 45), lures: [['drummer', 7.4, 4, 5.9, 4]], wait: 1500 },
+  'lure-bitten': { at: [2, 3, 21], yaw: 0.1, pitch: 0, out: true, craft: course(0.22, 62), lures: [['drummer', 0, 3, 12, 14, true]], wait: 1500 },
+  'lure-flare': { at: [-2, 3, 24], yaw: -0.1, pitch: -0.05, out: true, craft: course(0.22, 80), lures: [['flare', 5, 2, 9, 5]], jaws: [[3, 3, 12, 2.8, 'circling'], [8, 1, 10.5, -0.4, 'circling'], [5, 0, 13, 0.4, 'circling']], wait: 2500 },
+  'lure-flare-window': { at: [2.3, 1.35, -2.3], yaw: 0, pitch: 0, craft: course(0.22, 80), lures: [['flare', 2.6, 1.0, -13, 5]], jaws: [[3, 2.6, -9, 2.5, 'circling'], [-0.6, 1.4, -10, 0.4, 'circling']], wait: 2500 },
+  'pulse-outside': { at: [-4, 4, 15], ...toward([-4, 4, 15], [2, 1.5, 0]), out: true, craft: course(0.22, 80), sparks: 1, grid: { main: false }, wait: 1500 },
+  'pulse-window': { at: [2.3, 1.35, -1.6], yaw: 0, pitch: 0, craft: course(0.22, 80), sparks: 1, wait: 1500 },
   'dry-loft-aft': { at: [6.9, 3.7, 0.3], yaw: WEST + 0.05, pitch: -0.12 },
   'dry-pump-engine': { at: [-3.95, -1.05, -1.3], yaw: -WEST - 0.6, pitch: -0.3, crew: [{ x: -3.75, y: LOW, z: 0, yaw: -WEST, buttons: BUTTON.use }], wet: { engine: 0.3 } },
   'dry-pump': { at: [0.4, 1.2, 0.5], yaw: WEST + 1.0, pitch: -0.12, crew: [{ x: -1.3, y: 0, z: 1.4, yaw: Math.PI, buttons: BUTTON.use }] },
@@ -768,7 +786,7 @@ try {
   };
 
   await page.goto(`http://127.0.0.1:${server.port}/?debug${webgl ? '&webgl' : ''}`);
-  await page.waitForFunction('window.grotworks?.frames() > 30', { timeout: 40_000 }).catch((error) => {
+  await page.waitForFunction('window.grotworks?.frames() > 30', { timeout: 100_000 }).catch((error) => {
     throw new Error(`The game never started drawing. ${problems.join('\n')}`, { cause: error });
   });
   if (process.argv.includes('--room')) {
@@ -904,6 +922,17 @@ try {
         const item = kind && world.loose.find((l) => l.kind === kind && l.by <= 0);
         if (item) item.by = who;
       }
+      const { lures } = world.undersea;
+      lures.left.splice(0, Infinity, ...tour.hooks ?? TUNING.lures.many);
+      lures.all.length = 0;
+      held.push([lures, { rest: tour.tube ?? 0 }]);
+      for (const [kind, ahead, up, aside, age, bitten] of tour.lures ?? []) {
+        lures.rest = 0;
+        lures.launch(world.craft, kind);
+        const spot = toWorld(world.craft, { x: ahead, y: up, z: aside });
+        const from = Date.now();
+        held.push([lures.all.at(-1)!, { ...spot, heading: world.craft.heading + 0.6, get age() { return age + (Date.now() - from) / 1000; }, get left() { return bitten ? 5 : 20; } }]);
+      }
       world.undersea.rack = [...tour.rack ?? TUNING.parts.racks];
       if (tour.world) held.push([world, tour.world]);
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
@@ -930,6 +959,7 @@ try {
         const { view, controls, mirror } = window.grotworks;
         mirror.open = ${!!tour.mirror};
         view.still = ${JSON.stringify(still)};
+        view.sparks = ${tour.sparks ?? 0};
         Object.defineProperty(controls, 'captured', { value: ${!!tour.own}, configurable: true });
         Object.assign(controls, { yaw: ${tour.yaw - swing}, pitch: ${tour.pitch}, take: () => ${tour.use || name === 'own-hammer' ? BUTTON.use : 0} });
       }`);

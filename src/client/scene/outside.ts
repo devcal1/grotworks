@@ -10,10 +10,11 @@ import { Depths } from './depths.ts';
 import { Floaters, Jellies, Shoals } from './drifters.ts';
 import { Giant } from './giant.ts';
 import { Hulk } from './hulk.ts';
+import { lightning, Sent } from './lures.ts';
 import { outerNotices } from './notices.ts';
 import { Raiders } from './raiders.ts';
 import type { Seabed } from './seabed.ts';
-import { SubShell } from './subshell.ts';
+import { SKIN, SubShell } from './subshell.ts';
 import { fitOut } from './fitted.ts';
 import { Sunk } from './sunk.ts';
 import { Treasures } from './treasure.ts';
@@ -31,6 +32,8 @@ export class Outside extends Depths {
   private readonly hulk: Hulk;
   private readonly sunk: Sunk;
   private readonly treasures: Treasures;
+  private readonly sent: Sent;
+  private readonly bolts = lightning(SKIN);
 
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: SubLevel, assets: Assets, painted: THREE.Material, seabed: Seabed) {
     super(renderer, camera, seabed, level.pegs.length);
@@ -40,6 +43,7 @@ export class Outside extends Depths {
     this.sunk = new Sunk(assets, painted);
     this.beast = new Beast(assets);
     this.giant = new Giant(assets);
+    this.sent = new Sent(painted);
     this.treasures = new Treasures(painted, SALVAGE);
     // A little of the lamplight that spills from the hatch and the bow, and from the lamps she carries.
     for (const [x, y, power] of [[-0.75, -4.1, 14], [12.6, 1, 22], ...level.riding.map((p) => [p.x, p.y, 16] as const)] as const) {
@@ -48,8 +52,8 @@ export class Outside extends Depths {
       this.scene.add(spill);
       this.spills.push({ light: spill, power });
     }
-    this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.giant.group, this.giant.reach, this.hulk.group, this.sunk.group, this.raiders.sharks);
-    this.scene.add(this.treasures.group, this.raiders.clingers, outerNotices(painted), this.shell.group);
+    this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.giant.group, this.giant.reach, this.hulk.group, this.sunk.group, this.raiders.sharks, this.sent.group);
+    this.scene.add(this.treasures.group, this.raiders.clingers, outerNotices(painted), this.shell.group, this.bolts.group);
   }
 
   /** Another of the sub from outside, sharing everything but its place. */
@@ -72,6 +76,8 @@ export class Outside extends Depths {
     this.raiders.swarm(sub.pack.fish, sub.ticks, time, dt);
     for (const { light, power } of this.spills) light.intensity = power * (0.03 + 0.97 * flames);
     this.raiders.fly(sub.darts, this.painted);
+    this.sent.update(sub, craft, this.bubbles, time, dt);
+    this.bolts.update();
     this.shell.update(craft.turns, craft.wheel, flames);
     fitOut(this.shell.group, sub.trip.owned);
   }

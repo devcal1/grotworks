@@ -16,8 +16,10 @@ import { WARES } from '../sim/yard.ts';
 import { BLOCK, HAWSE, SHIP } from '../sim/ship.ts';
 import { MOUTH, toLocal } from '../sim/diving.ts';
 import { octopusAt, SEATS } from '../sim/octopus.ts';
+import type { Lure } from '../sim/lures.ts';
 import { SPOTS } from '../sim/ticks.ts';
 import { swallow } from './scene/board.ts';
+import { worried } from './scene/lures.ts';
 import type { Trip } from '../sim/voyage.ts';
 import type { Player, Sub } from '../sim/world.ts';
 import type { Ship } from '../sim/race.ts';
@@ -52,8 +54,10 @@ const SAID: Saying[] = ['hail', 'look', 'cheer', 'hush', 'taunt'];
 /** What each loose thing sounds like when it lands: the stuff, how small, and how loud. */
 const LANDS: Partial<Record<LooseKind, readonly [Stuff, number, number]>> = {
   cask: ['thump', 0.85, 1.4], crate: ['thump', 1.1, 1.3], keg: ['thump', 1.5, 1.1], box: ['knock', 1, 1], plank: ['knock', 1.3, 1], bucket: ['knock', 0.9, 0.9], buoy: ['thump', 1.8, 0.8],
-  bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], match: ['knock', 2.4, 0.3], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
+  bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], match: ['knock', 2.4, 0.3], drummer: ['clang', 1.9, 0.6], flare: ['knock', 1.7, 0.6], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
 };
+/** What a tin goblin plays, over and over: which of eight steps have a stroke in them. */
+const MARCH = [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1];
 /** Short sounds at once, past which only the loud ones are let through. */
 const CROWD = 70;
 
@@ -493,6 +497,7 @@ export class Sound {
       this.places(self, sub);
       this.raiders(self, others, sub);
       this.trades(self, others, sub, dt);
+      this.lures(sub, dt);
       this.pot([self, ...others], now);
     }
     if (sub.trip.phase === 'dock') this.sea.dock(ears, dt);
@@ -648,7 +653,9 @@ export class Sound {
       } else if (what === 'rag') {
         this.cast(at, 'flop', 0.42, { rate: 0.85 + Math.random() * 0.35 });
         if (Math.random() < 0.35) this.cast(at, 'splash', 0.18, { after: 0.04, rate: 1.6 });
-      } else if (what === 'hang') this.cast(at, index === 0 ? 'knock' : 'clink', 0.5, { rate: index === 1 ? 0.62 : 1.05 });
+      } else if (what === 'hang') this.cast(at, index === 0 || index === 4 ? 'knock' : 'clink', 0.5, { rate: index === 1 ? 0.62 : index! > 2 ? 1.5 : 1.05 });
+      else if (what === 'launch') this.shoot(at, doer, self);
+      else if (what === 'pulse') this.discharge(at);
       else if (what === 'smash') {
         this.cast(at, 'crack', 0.95, { reach: 4 });
         this.cast(at, 'thump', 0.8, { after: 0.05 });
@@ -676,6 +683,82 @@ export class Sound {
       else if (what === 'thud') this.thud(sub.loose[index!]!, hard, sub.loose[index!]!.afloat);
     }
   }
+
+  /** The tube: a slam of brass, a great belch of air, and the pipe ringing after it. */
+  private shoot(at: Spot, doer: Player | undefined, self: Player): void {
+    this.cast(at, 'clang', 0.7, { rate: 0.8, reach: 4 });
+    this.puff(at, { pitch: 95, to: 420, loud: 2.6, long: 0.42, type: 'lowpass', after: 0.05 });
+    this.puff(at, { pitch: 700, to: 2600, loud: 0.8, long: 0.7, q: 0.7, after: 0.1 });
+    this.ring(at, { pitch: 150, to: 52, loud: 0.8, long: 0.5, after: 0.05 }, 5);
+    this.ring(at, { pitch: 392, to: 388, loud: 0.16, long: 1.8, type: 'triangle', after: 0.1 }, 5);
+    for (let i = 0; i < 14; i++) this.blip(at, 0.35 + i * 0.06 + Math.random() * 0.05, 0.3);
+    if (doer) this.say(doer, 'throw', doer === self ? 0.2 : 0.3);
+  }
+
+  /** The jars going through the hull: a crack at the board, and then every hoop of her in turn, from one end to the other. */
+  private discharge(at: Spot): void {
+    this.cast(at, 'zap', 1.3, { reach: 12, rate: 0.75 });
+    for (const [i, x] of [-8, -5, 1, 4, 7, 10].entries()) for (const z of [-2.4, 2.4]) this.cast({ x, y: 1.5, z }, 'zap', 0.55, { after: 0.03 + i * 0.035, rate: 0.9 + i * 0.09, reach: 5 });
+    const here = { x: this.ears.x, y: this.ears.y + 1, z: this.ears.z };
+    this.puff(here, { pitch: 900, to: 45, loud: 1.7, long: 0.9, type: 'lowpass' });
+    this.ring(here, { pitch: 100, to: 31, loud: 0.55, long: 1.5, type: 'sawtooth' }, 6);
+    this.ring(here, { pitch: 48, to: 30, loud: 0.9, long: 1.8, attack: 0.02 }, 6);
+    for (let i = 0; i < 9; i++) this.cast({ x: Math.random() * 18 - 8, y: 1, z: Math.random() < 0.5 ? -2 : 2 }, 'snap', 0.35, { after: 0.25 + Math.random() * 1.1, reach: 4 });
+  }
+
+  /** A tin drum getting further away, whatever finds it, and flares spitting as they sink. */
+  private lures({ lures, craft, dive }: Sub, dt: number): void {
+    const was = this.sent;
+    this.sent = { dive, all: new Map(lures.map((l) => [l.id, { ...l, bitten: worried(l) }])) };
+    if (!was || was.dive !== dive) return;
+    this.seaward = true;
+    /** Brought near enough to make out, from the side it is on. */
+    const spotOf = (l: Lure) => {
+      const at = toLocal(craft, l);
+      const off = { x: at.x - this.ears.x, y: at.y - this.ears.y, z: at.z - this.ears.z };
+      const far = Math.max(1, Math.hypot(off.x, off.y, off.z));
+      const near = Math.min(1, 7 / far);
+      return { spot: { x: this.ears.x + off.x * near, y: this.ears.y + off.y * near, z: this.ears.z + off.z * near }, much: 1 / (1 + (far / 26) ** 1.5) };
+    };
+    for (const l of lures) {
+      const old = was.all.get(l.id);
+      const { spot, much } = spotOf(l);
+      if (l.kind === 'flare') {
+        if (!old) {
+          this.cast(spot, 'snap', 0.8, { rate: 0.6, reach: 6 });
+          this.puff(spot, { pitch: 700, to: 3200, loud: 1.8, long: 1.6, q: 0.6 });
+        } else if (Math.random() < dt * 9) {
+          this.puff(spot, { pitch: 2300 + Math.random() * 1400, to: 1700, loud: 0.8 * much, long: 0.3, q: 0.8 });
+          if (Math.random() < 0.4) this.cast(spot, 'spit', 0.5 * much, { reach: 6 });
+        }
+        continue;
+      }
+      const bitten = worried(l);
+      if (bitten && old && !old.bitten) {
+        // Teeth through tin.
+        this.cast(spot, 'crack', 1 * much + 0.2, { reach: 8, rate: 1.2 });
+        this.cast(spot, 'clang', 1.1 * much + 0.2, { reach: 8, rate: 1.7, after: 0.06 });
+        this.ring(spot, { pitch: 1900, to: 700, loud: 0.3 * much, long: 0.5, type: 'sawtooth', after: 0.1 }, 8);
+      }
+      // A march, until something shakes it out of time.
+      const step = Math.floor(l.age / 0.155);
+      if (!old || Math.floor(old.age / 0.155) === step) continue;
+      if (bitten ? Math.random() < 0.45 : MARCH[step % MARCH.length]) {
+        const strong = step % 8 === 0;
+        this.cast(spot, 'knock', (strong ? 1 : 0.62) * much, { rate: strong ? 1.45 : 1.75, reach: 8 });
+        this.cast(spot, 'clink', 0.3 * much, { rate: 1.7, reach: 8 });
+      }
+      if (bitten && Math.random() < 0.2) this.cast(spot, 'clang', 0.75 * much, { rate: 1.4 + Math.random() * 0.6, reach: 8 });
+    }
+    for (const [id, l] of was.all) if (!lures.some((o) => o.id === id)) {
+      const { spot, much } = spotOf(l);
+      if (l.kind === 'flare') this.cast(spot, 'quench', 0.5 * much, { reach: 6 });
+      // The spring lets go.
+      else this.ring(spot, { pitch: 900, to: 160, loud: 0.25 * much, long: 0.8, type: 'triangle' }, 8);
+    }
+    this.seaward = false;
+  }
+  private sent: { dive: number; all: Map<number, Lure & { bitten: boolean }> } | null = null;
 
   private thud(l: Sub['loose'][number], loud: number, wet: boolean): void {
     if (wet) return this.cast(l, 'splash', 0.6 * loud, { rate: 1.35 });
@@ -1050,6 +1133,19 @@ export class Sound {
       this.growl(spot, 150, 480, 1.1 * loud, 0.9);
       this.growl(spot, 92, 34, 1.3 * loud, 1.6, 0.7);
       this.puff(spot, { pitch: 300, to: 2200, q: 1.1, loud: 1.8 * loud, long: 1.1 });
+    } else if (kind === 'fooled') {
+      // Two barks of delight, and a mouthful.
+      for (const [k, after] of [0, 0.5].entries()) {
+        say(120 + k * 30, 260 + k * 60, 0.55, 0.36, after, 'sawtooth');
+        this.growl(spot, 120 + k * 25, 210, 0.9 * loud, 0.4, after, 34);
+      }
+      this.growl(spot, 96, 62, 0.8 * loud, 1.7, 1.05, 19);
+    } else if (kind === 'stung') {
+      // It did not know that anything could hurt.
+      say(760, 130, 0.7, 1.1, 0, 'sawtooth');
+      say(1130, 210, 0.3, 0.9, 0.04);
+      this.growl(spot, 210, 48, 1.2 * loud, 1.9, 0.15, 41);
+      this.puff(spot, { pitch: 1700, to: 240, q: 1, loud: 1.5 * loud, long: 1.6, after: 0.2 });
     } else {
       // Its side dragging down the planks.
       for (let i = 0; i < 9; i++) this.puff(spot, { pitch: 240 + Math.random() * 260, to: 130, q: 5, loud: 1.1, long: 0.35, after: i * 0.24 + Math.random() * 0.1 });

@@ -1,6 +1,7 @@
 /** Simulated goblins that walk, swim, hammer and pump through the same buttons as people. */
 import { aboard, canLeave, MOUTH, type Place, toLocal, WAIST } from '../src/sim/diving.ts';
 import { HULL } from '../src/sim/hull.ts';
+import { isLure, LURES } from '../src/sim/lures.ts';
 import { octopusAt } from '../src/sim/octopus.ts';
 import { tickAt } from '../src/sim/ticks.ts';
 import { LOW, MID, POT, SUB, TOP } from '../src/sim/level.ts';
@@ -86,8 +87,62 @@ export class Crew {
   think(): Map<number, { buttons: number; yaw: number; pitch: number }> {
     const { players, tick } = this.world;
     // People take a moment to notice things.
-    if (this.habit !== 'idle' && tick % 20 === 0) this.share();
+    if (this.habit !== 'idle' && tick % 20 === 0) {
+      this.share();
+      if (this.deters) this.sendOff();
+    }
     return new Map([...players.values()].map((p) => [p.id, this.act(p)]));
+  }
+
+  /** Do they use the tube and the jars? Only crews that take care do. */
+  deters = true;
+  private pulsed = 0;
+  /** Drummers and flares sent off, and pulses. */
+  get deterred(): number {
+    return [...this.world.tally.values()].reduce((sum, t) => sum + t.launched + t.pulsed, 0);
+  }
+
+  /** What would send off whatever is about: a place on the rack, the pulse, or nothing. */
+  private answer(): number | 'pulse' | null {
+    const { hunter, undersea: { lures, lampjaws, watcher, grid }, octopuses, players } = this.world;
+    const about = [...lures.all];
+    if ((hunter.mood === 'hunting' || hunter.mood === 'stalking') && !about.some((l) => l.kind === 'drummer')) return 0;
+    if ((lampjaws.is.mood === 'hunting' || (watcher.is.mood === 'hunting' && watcher.is.sees)) && !about.some((l) => l.kind === 'flare')) return 1;
+    // One that nobody has gone out to yet, and current to spare.
+    if (octopuses.clinging && grid.main && grid.charge > 0.8 && hunter.mood === 'away' && ![...players.values()].some((p) => p.out || p.lock)) return 'pulse';
+    return null;
+  }
+
+  /** Somebody who is not steering takes something from the loft to the tube, or a hand to the main. */
+  protected sendOff(): void {
+    if (this.habit !== 'sailing' || this.world.trip.phase === 'dock') return;
+    const { world } = this;
+    const { left } = world.undersea.lures;
+    const answer = this.answer();
+    const inside = [...world.players.values()].filter((p) => !p.dead && !p.out && !p.lock && p.suit < 0 && !p.down);
+    const holder = inside.find((p) => world.loose.some((l) => l.by === p.id && isLure(l.kind)));
+    if (holder) {
+      const { kind } = world.loose.find((l) => l.by === holder.id)!;
+      const index = LURES.indexOf(kind as 'flare');
+      const { tube, hooks } = SUB;
+      // Hung up again if it is not wanted after all: a drummer with nothing about only calls the beast back.
+      this.jobs.set(holder.id, answer === index ? { key: 'tube', x: 6.75, y: TOP, z: 1.1, look: tube } : { key: 'hang', x: 6.7, y: TOP, z: hooks[index]!.z, look: hooks[index]! });
+      return;
+    }
+    // Whoever let the jars go pushes the main back up.
+    const { grid } = world.undersea;
+    if (grid.pulses > this.pulsed) {
+      if (grid.main || grid.charge < 0.08) this.pulsed = grid.pulses;
+      else {
+        const back = inside.find((p) => p.post < 0 && !this.bearing(p));
+        if (back) this.jobs.set(back.id, { key: 'board main', x: -3.2, y: MID, z: SUB.board.main.z, look: SUB.board.main });
+        return;
+      }
+    }
+    if (answer === null || (answer !== 'pulse' && !left[answer])) return;
+    const who = inside.filter((p) => p.post < 0 && !this.bearing(p)).at(-1) ?? inside.find((p) => p.post > 0);
+    if (!who || world.leaks.some((l) => l.size > 0.5)) return;
+    this.jobs.set(who.id, answer === 'pulse' ? { key: 'pulse', x: -3.2, y: MID, z: SUB.board.main.z, look: SUB.board.main } : { key: `hook ${answer}`, x: 6.7, y: TOP, z: SUB.hooks[answer]!.z, look: SUB.hooks[answer]! });
   }
 
   /** Play until the crew is lost, or through, or the time is up. */
@@ -445,6 +500,7 @@ export class Crew {
     if (!job || p.dead || p.lock) return still;
     // Something picked up by mistake goes straight down again: nobody hammers with a duck in their arms. Looking up, so that it goes nowhere else.
     const held = this.world.loose.some((l) => l.by === p.id);
+    if (held && (job.key === 'tube' || job.key === 'hang')) return paths.arrived(p, job) ? facing(p, job.look, this.world.spent.has(p.id) ? 0 : BUTTON.use) : paths.toward(p, job, this.world.flooding());
     if (held && (!this.bearing(p) || !/^(leak|box|fetch)/.test(job.key))) return { ...still, pitch: 1.3, buttons: this.world.tick % 6 < 3 ? BUTTON.use : 0 };
     // Got it. The next look round says where it goes.
     if (held && !/^(leak|box)/.test(job.key)) return still;
@@ -469,6 +525,7 @@ export class Crew {
       const l = this.world.loose[Number(piece)]!;
       if (!l.by) this.missed.set(Number(piece), this.world.tick + 900);
     }
+    if (job.key === 'pulse' && paths.arrived(p, job)) return facing(p, job.look, BUTTON.lamp);
     if (paths.arrived(p, job)) return facing(p, job.look, (job.post !== undefined && this.world.tick % 6 < 3) || this.world.spent.has(p.id) ? 0 : BUTTON.use);
     return paths.toward(p, job, this.world.flooding());
   }

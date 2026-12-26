@@ -45,6 +45,8 @@ function aboard(level: SubLevel): (Notice & { room: number })[] {
     { room: 2, title: 'CURRENT', lines: ['Engine fills the jars', 'Not enough for all', 'Crackling? Switch it off'], x: -2.44, y: 1.5, z: 1.2, yaw: -EAST, wide: 0.52 },
     { room: 3, title: 'HARPOONS', lines: ['For things with teeth', ['E', 'take one'], ['click', 'stab, outside']], x: 2.55, y: LOW + 1.7, z: harpoons.z + 0.5, yaw: -EAST, wide: 0.52 },
     { room: 5, title: 'SONAR', lines: [['E', 'take a seat'], ['Space', 'ping'], 'Pings are loud'], x: -6.01, y: TOP + 0.5, z: 0, yaw: EAST },
+    { room: 6, title: 'SEND SOMEBODY ELSE', lines: ['The drummer: for what listens', 'The flare: for what likes light', ['E', 'take one, put it in the tube']], x: 7.375, y: TOP + 0.2, z: -1.5, yaw: -EAST, wide: 0.8, high: 0.3 },
+    { room: 2, title: 'THE MAIN', lines: [['F', 'hold: shock the hull'], 'Whatever holds her lets go', 'Half the jars, and the dark'], x: -2.44, y: 1.5, z: -3.06, yaw: -EAST, wide: 0.48 },
     { room: 6, title: 'SPARE GOBLINS', lines: ['Die, and you wake here', `${TUNING.spares.seconds} seconds later`], x: spares.x, y: TOP + 1.42, z: spares.z - 0.42, yaw: 0, wide: 0.56, high: 0.28, post: 0.5 },
     // Over every doorway, on both sides.
     ...level.hatches.flatMap((h) => [-1, 1].map((side) => ({

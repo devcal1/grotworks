@@ -9,6 +9,7 @@ import { type Arms, takes } from './gunnery.ts';
 import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
 import { type Body, eyeHeight } from './movement.ts';
+import { isLure, LURES } from './lures.ts';
 import { isPart, PARTS } from './parts.ts';
 import type { Lampjaw } from './pack.ts';
 import type { Shark } from './sharks.ts';
@@ -39,6 +40,9 @@ export type Target =
   /** One of the bins in the parts rack, to take from or put back in; and the haul, to be broken up. */
   | { kind: 'rack'; index: number }
   | { kind: 'wreck' }
+  /** A hook in the loft, to take a drummer or a flare from or hang one back on; and the tube, with one of them in one's arms. */
+  | { kind: 'hook'; index: number }
+  | { kind: 'tube' }
   /** Flames where they should not be. */
   | { kind: 'blaze'; id: number }
   /** Something lying about; and with something in one's arms, putting it down or in the fire. */
@@ -144,6 +148,12 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
         const r = level.racks[index]!;
         if (body.x > r.x) consider({ kind: 'rack', index }, r.x, r.y, r.z, 1, 0.8);
       }
+      if (isLure(kind)) {
+        const index = LURES.indexOf(kind);
+        const h = level.hooks[index]!;
+        consider({ kind: 'hook', index }, h.x, h.y, h.z, 0.95, 0.8);
+        consider({ kind: 'tube' }, level.tube.x, level.tube.y, level.tube.z, 1.1, 0.7);
+      }
     }
     if (level.kind === 'ship') for (const p of on!.crew ?? []) {
       if (p.id === on!.id || !canCarry(p) || on!.loose.some((l) => l.by === p.id)) continue;
@@ -193,6 +203,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     consider({ kind: 'fire' }, level.firebox.x, level.firebox.y, level.firebox.z, 1.02, 0.75);
     // It hangs on a wall with the harpoons on the other side.
     for (const [index, r] of level.racks.entries()) if (body.x > r.x) consider({ kind: 'rack', index }, r.x, r.y, r.z, 1, 0.8);
+    for (const [index, h] of level.hooks.entries()) consider({ kind: 'hook', index }, h.x, h.y, h.z, 1, 0.85);
     if (on?.trip.stowed.length) consider({ kind: 'wreck' }, level.pen.x0 + 0.15, level.pen.y1, (level.pen.z0 + level.pen.z1) / 2, 0.98, 0.75);
     consider({ kind: 'harpoon' }, level.harpoons.x, level.harpoons.y, level.harpoons.z, 1, 0.75);
     consider({ kind: 'dump' }, level.dump.x, level.dump.y, level.dump.z, 1, 0.9);

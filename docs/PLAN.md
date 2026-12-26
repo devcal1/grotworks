@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 24: decoys, flares and the hull pulse**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 23 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 25: names through walls**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 24 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,10 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **Drummers, flares and the pulse are there from the first dive**, two drummers and three flares each time, and Mungo sells none. Added at stage 24, with the next three.
+- **A drummer cannot call off a charge** that has begun. Only the pulse can, and only within 13 metres of the hull.
+- **A pulse takes 45% of the jars** and drops the main. It knocks down divers within 3.5 metres and goblins standing in water, and burns out wet boxes.
+- **Nothing makes the giant let go.** A flare only blinds it for ten seconds, and an engine it can feel through its hand still counts.
 - **The pack is called lampjaws and the parasite a hull tick.** Added at stage 21, with the next three.
 - **Lampjaws keep to shallow water** and never come with the great hunter, so that the two rules, dark and quiet, are met one at a time.
 - **Nobody is told that a tick has come.** The dipping lamps, the falling charge and the thumping are the news. A hint explains after about 20 seconds.
@@ -603,7 +607,7 @@ be revisited after the playtest; each gets a detailed plan when it starts.
   by hand, outside. Detailed plan below.
 - [x] **22. More dive sites and jobs.** Detailed plan below.
 - [x] **23. The giant.** It cannot be hurt. Detailed plan below.
-- [ ] **24. Decoys, flares and the hull pulse.**
+- [x] **24. Decoys, flares and the hull pulse.** Three ways to send a creature off, each at a price. Detailed plan below.
 - [ ] **25. Names through walls.** Asked for by Todd on 2026-12-26. A player's name shows even when their goblin is hidden behind a wall,
   smaller and fainter the further off they are. It also shows where somebody outside is to those inside the sub.
   This replaces the present rule in `src/client/names.ts`, where `inSight` hides names behind walls and `place` hides anyone who is not on the same side of the hull.
@@ -825,6 +829,34 @@ dark and quiet, is to **hold still**.
 
 **Done when** crews that hold still are always let alone or let go, crews that do not are caught, it never catches without warning, crews on
 the shelf get home as often as before, and it can be read from inside the sub as well as outside.
+
+`/clear`
+
+#### [x] Stage 24: Decoys, flares and the hull pulse
+
+So far the only answer to a creature is to hide from it: go quiet, go dark, hold still. This stage adds three things to send a creature
+away with, one for each sense. None of them kills anything, there are only a few of each, and every one has a price.
+
+| Thing | Answers | What it does | Price |
+|---|---|---|---|
+| **The drummer**, a wind-up tin goblin | Noise | Swims off banging a drum. The great hunter leaves the sub, or a diver, and goes to maul it. It cannot call off a charge that has begun | Two a dive. Sent off with nothing about, it brings the hunter |
+| **A flare** | Light | Burns and sinks for half a minute. Lampjaws leave windows and lanterns for it, and forget the sub. The giant is dazzled for some seconds, and sees nobody move | Three a dive. It lights up the sea for whatever else comes to light |
+| **The hull pulse** | Whatever touches her | F held at the main lever puts the jars through her iron hoops. Octopuses let go, sharks and lampjaws near her flee, and the hunter turns tail if it is close, even in the middle of a charge | Nearly half the jars, and the main falls, so she is dark until somebody heaves it up. It is loud. Divers beside her, and goblins standing in water, are knocked flat. Wet boxes burn out |
+
+- The drummers and flares hang on a rack at the forward end of the loft, which had nothing to do in it. Across from it is the launching
+  tube: carry one over, press E, and it goes out through the roof. The tube needs three seconds between shots.
+- A hull tick drinks a pulse and gets fatter. It still has to be hands.
+- Nothing moves the giant's hand. A flare only blinds it.
+- Everybody has all this from the first dive. Mungo sells none of it.
+
+**How it is built**
+1. Simulation: `lures.ts`; what each creature makes of them; the pulse; targets; tests; simulated crews who use them.
+2. Browser: rack, tube, the drummer and the flare in the hand and in the sea, the flare through the windows, the flash along the hull,
+   prompts, hints, notices, sonar and sounds.
+3. Balance by simulated dives, pictures and sound recordings.
+
+**Done when** each of the three turns what it is meant for and nothing else, each costs something that can be felt, careful crews come home
+at least as often as before without the sea becoming safe, and all three can be read by eye and by ear.
 
 `/clear`
 

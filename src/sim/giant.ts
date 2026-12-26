@@ -29,6 +29,8 @@ export interface Colossus {
   prey: number;
   /** While it holds her: how near she is to being put down, 0 to 1. */
   calm: number;
+  /** Seconds until it can see again, after a flare. */
+  dazzled: number;
   /** The last sound it made. `id` counts up. */
   call: { id: number; kind: Notice };
 }
@@ -39,6 +41,8 @@ export type Swimmer = Place & { id: number; vx: number; vy: number; vz: number }
 /** Its eyes, and its shoulder, in the world. */
 export const EYES = { x: GIANT.x + 2, y: GIANT.y - 2, z: GIANT.z - 32 };
 export const SHOULDER = { x: GIANT.x + 6, y: GIANT.y - 22, z: GIANT.z - 22 };
+/** Seconds a flare takes to come to its full brightness. */
+const DAWNS = 0.8;
 const REST = { y: GIANT.y - 100, z: GULF.z0 + 44 };
 
 /** Seconds into one round of its eyes opening and shutting. They go by the dive's own clock. */
@@ -67,7 +71,7 @@ export function breathOf(g: Colossus, c: Craft): { x: number; z: number; loud: n
 }
 
 export class Watcher {
-  readonly is: Colossus = { mood: 'away', interest: 0, hand: { x: GIANT.x, ...REST }, grip: 0, sees: false, prey: -1, calm: 0, call: { id: 0, kind: 'sigh' } };
+  readonly is: Colossus = { mood: 'away', interest: 0, hand: { x: GIANT.x, ...REST }, grip: 0, sees: false, prey: -1, calm: 0, dazzled: 0, call: { id: 0, kind: 'sigh' } };
   /** Seconds before anything can rouse it again. */
   private sated = 0;
   /** Seconds in this mood. */
@@ -109,12 +113,13 @@ export class Watcher {
 
   /**
    * One step. `stirring` is whether it sees anybody move aboard while it holds her, and `may` whether it can be roused
-   * at all. Returns the diver it has caught, and whether it has just squeezed.
+   * at all. A flare going off before its eyes blinds it for a while. Returns the diver it has caught, and whether it has just squeezed.
    */
-  step(c: Craft, divers: Swimmer[], stirring: boolean, may: boolean): { caught: number | null; squeeze: boolean } {
+  step(c: Craft, divers: Swimmer[], stirring: boolean, may: boolean, flares: (Place & { age: number })[] = []): { caught: number | null; squeeze: boolean } {
     const { is } = this;
     const none = { caught: null, squeeze: false };
     this.spent += STEP;
+    is.dazzled = Math.max(0, ...flares.filter((f) => f.age > DAWNS && away(f, EYES) < G.sight && openWater(EYES, f)).map((f) => DAWNS + TUNING.lures.flare.dazzles - f.age));
     if (!may && (is.mood === 'curious' || is.mood === 'hunting' || is.mood === 'holding')) this.lose(G.sated);
     if (is.mood === 'losing' || is.mood === 'away') {
       this.sated = Math.max(0, this.sated - STEP);
@@ -130,7 +135,7 @@ export class Watcher {
     let much = 0;
     for (const id of this.still.keys()) if (id && !divers.some((d) => d.id === id)) this.still.delete(id);
     const see = (id: number, p: Place & { vx: number; vy: number; vz: number }, least: number, most: number, weight: number) => {
-      const moves = open && may ? Math.min(1, (Math.hypot(p.vx, p.vy, p.vz) - least) / (most - least)) : 0;
+      const moves = open && may && !is.dazzled ? Math.min(1, (Math.hypot(p.vx, p.vy, p.vz) - least) / (most - least)) : 0;
       const seen = moves > 0 && inView(p);
       this.still.set(id, seen ? 0 : (this.still.get(id) ?? 99) + STEP);
       if (seen) much += moves / weight;

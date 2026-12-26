@@ -36,6 +36,8 @@ export class Kick {
         case 'coal': case 'burn': this.push({ nod: -0.4, shove: 0.3, dip: -0.2 }); break;
         case 'jab': this.push({ nod: -0.35, shove: 0.9 }); break;
         case 'main': this.push({ nod: open ? -0.3 : 0.4, shove: 0.3, dip: -0.2 }); break;
+        case 'launch': this.push({ nod: 0.7, shove: -0.4, dip: -0.3, hands: 0.5 }); break;
+        case 'pulse': this.push({ nod: 1.5, lean: side * 0.7, shove: -0.8, dip: 0.3, hands: 0.8 }); break;
         case 'flip': this.push({ nod: -0.12, shove: 0.12 }); break;
         case 'beat': this.push({ nod: -0.4, lean: side * 0.1, dip: -0.16, hands: -0.2 }); break;
         case 'douse': this.push({ nod: -0.5, shove: 0.55, hands: -0.6 }); break;
@@ -43,11 +45,14 @@ export class Kick {
         case 'crank': this.push({ nod: -0.09, lean: hard * 0.11, dip: -0.11 }); break;
         case 'rung': this.push({ lean: hard * 0.13, dip: -0.16, hands: -0.2 }); break;
       }
+      // Everybody aboard feels that one, through whatever they are standing on.
+      else if (what === 'pulse') this.push({ nod: 0.8, lean: side * 0.5, dip: 0.25 });
       else if (near > 0) switch (what) {
         case 'blow': this.push({ nod: -0.05 * near, dip: 0.05 * near }); break;
         case 'land': this.push({ dip: 0.05 * near * Math.min(hard, 6) }); break;
         case 'thud': this.push({ dip: 0.12 * near * hard }); break;
         case 'slam': this.push({ nod: 0.3 * near * hard, lean: side * 0.2 * near }); break;
+        case 'launch': this.push({ nod: 0.35 * near, dip: -0.2 * near }); break;
         case 'zap': this.push({ nod: 1.1 * near, lean: side * 0.6 * near, dip: 0.2 * near }); break;
         case 'crack': this.push({ nod: 0.9 * near, lean: side * 0.7 * near, dip: 0.3 * near }); break;
       }

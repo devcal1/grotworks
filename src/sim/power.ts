@@ -44,10 +44,12 @@ export interface Grid {
   leech: number;
   /** Counts up each time the main falls. */
   trips: number;
+  /** Counts up each time the jars are let go through the hull. */
+  pulses: number;
 }
 
 export const freshGrid = (): Grid => ({
-  main: true, on: [true, true, true, false], charge: 1, made: 0, drawn: 0, leech: 0, trips: 0,
+  main: true, on: [true, true, true, false], charge: 1, made: 0, drawn: 0, leech: 0, trips: 0, pulses: 0,
   boxes: CIRCUITS.map(() => ({ broken: false, fixed: 0, wired: false, damp: 0, frayed: false, sparks: 0 })),
 });
 
@@ -69,6 +71,16 @@ export function stepPower(g: Grid, craft: Pick<Craft, 'fire' | 'running' | 'thro
   g.drawn = P.loads.reduce((sum, load, i) => sum + (live(g, i) ? load : 0), g.leech);
   g.charge = Math.max(0, Math.min(1, g.charge + ((g.made - g.drawn) * STEP) / P.jars));
   if (g.charge <= 0 && g.drawn > g.made) trip(g);
+}
+
+/** Is there enough in the jars to let go through the hull? */
+export const canPulse = (g: Pick<Grid, 'main' | 'charge'>) => g.main && g.charge >= TUNING.pulse.takes;
+
+/** All at once, and the main with it. */
+export function discharge(g: Grid): void {
+  g.charge = Math.max(0, g.charge - TUNING.pulse.takes);
+  g.pulses++;
+  trip(g);
 }
 
 /** What might get into the boxes: water in each room, spray, and whatever else is wrong nearby. */

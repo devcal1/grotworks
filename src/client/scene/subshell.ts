@@ -7,13 +7,14 @@ import type { Assets } from './assets.ts';
 import { hullFittings } from './fitted.ts';
 import { noiseTexture } from './noise.ts';
 import { seaTime, through } from './sea.ts';
+import { muzzle } from './lures.ts';
 import { BRASS, IRON, type Skin, Timber } from './timber.ts';
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 /** Thickness of the hull's timbers, as in diving.ts. */
-const SKIN = 0.3;
+export const SKIN = 0.3;
 const ENDS = 11.25;
 /** Bare boards above, and whatever paint was going cheap: patches of it above the line, tar red below. */
 const PLANKS = ['#7a5e45', '#6a5340', '#8a6a4a', '#5f5048', '#94754e', '#6b5a4c'];
@@ -68,6 +69,7 @@ export class SubShell {
         t.shape(new THREE.SphereGeometry(0.05, 6, 4), place(x, HULL.axis + Math.cos(a) * (r + 0.05), Math.sin(a) * (r + 0.05)), '#4a4850', IRON, 0.8);
       }
     }
+    muzzle(t);
     // Keel, in two lengths with the hatch between, and a skid down either side.
     const beams = (from: number, to: number, down: number, turn: number, tall: number, wide: number, colour: string) => {
       const steps = Math.max(1, Math.round((to - from) / 1.3));

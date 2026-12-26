@@ -302,7 +302,7 @@ export const TUNING = {
     deafAt: 0.75,
     faintest: 0.02,
     /** How loud the hunter is in each mood, where the bell is 1. */
-    hunter: { curious: 0.6, hunting: 0.95, losing: 0.5, stalking: 0.7 },
+    hunter: { curious: 0.6, hunting: 0.95, losing: 0.5, stalking: 0.7, fooled: 0.7 },
     /** And a whale. */
     song: 0.32,
     /** And a pack of lampjaws, chattering. */
@@ -360,7 +360,7 @@ export const TUNING = {
     recoverSeconds: 14,
     lingerSeconds: 6,
     /** Seconds between calls in each mood. */
-    calls: { curious: 9, hunting: 6.5, losing: 8, stalking: 5 },
+    calls: { curious: 9, hunting: 6.5, losing: 8, stalking: 5, fooled: 6 },
     /** Seconds from the call before a charge to the charge itself. */
     warnSeconds: 7,
     /** Longest run it takes at the sub, and the shortest worth taking. */
@@ -635,6 +635,66 @@ export const TUNING = {
     pry: [4, 9],
     reach: 2.4,
     regrips: 5,
+  },
+  /** What is sent off to draw creatures away. See lures.ts. */
+  lures: {
+    /** How many drummers and flares there are aboard on each dive. */
+    many: [2, 3],
+    /** How fast one leaves the tube, how soon the water slows it, and seconds before the tube will take another. */
+    speed: 15,
+    drag: 0.6,
+    reload: 3,
+    /** How loud the tube is. */
+    noise: 0.12,
+    drummer: {
+      /** Seconds its spring lasts, and how many of those are left once something has hold of it. */
+      seconds: 32,
+      mauled: 7,
+      swims: 1.5,
+      sinks: 0.15,
+      /** What it adds to the noise in the sea when nothing is about yet; and how far off the hunter will turn aside for it. */
+      noise: 0.9,
+      hearing: 110,
+      /** How sure of the sub the hunter still is when it has done. */
+      leaves: 0.22,
+      /** How fast it comes, and how near it has to be to bite. */
+      speed: 8,
+      bite: 2.2,
+    },
+    flare: {
+      seconds: 34,
+      swims: 0,
+      sinks: 0.5,
+      /** How far off lampjaws and the giant see it, how long the giant is dazzled, and how soon lampjaws staring at it forget the sub. */
+      seen: 70,
+      dazzles: 10,
+      forget: 24,
+      /** How close they gather round it. */
+      circle: [6, 3.5],
+      /** How much sooner lampjaws come while one burns and there are none about. */
+      calls: 5,
+    },
+  },
+  /** The jars let go through the hull's iron hoops. */
+  pulse: {
+    /** Seconds of holding the lever, and the share of the jars it takes. */
+    seconds: 1.1,
+    takes: 0.45,
+    /** Metres from the hull that it reaches the hunter, smaller things with teeth, and divers. */
+    hunter: 13,
+    fish: 13,
+    divers: 3.5,
+    noise: 0.45,
+    /** How sure of the sub the hunter still is. */
+    leaves: 0.25,
+    /** What a tick makes of it. */
+    fattens: 0.4,
+    /** Water this deep over a goblin's feet knocks it down, for so long; and a diver for longer. */
+    wades: 0.2,
+    downSeconds: 0.9,
+    diverSeconds: 2,
+    /** A box this damp burns out. */
+    damp: 0.05,
   },
   /** From the dock and back to it. */
   /** What stands in the gulf. It goes by movement. */
@@ -1076,7 +1136,7 @@ export const TUNING = {
     perTonne: 0.003,
     /** Each full fire. */
     perFire: 0.3,
-    hunter: { away: 0, curious: 0.25, hunting: 0.6, losing: 0.3, stalking: 0.35 },
+    hunter: { away: 0, curious: 0.25, hunting: 0.6, losing: 0.3, stalking: 0.35, fooled: 0.25 },
     /** Seconds for tension to rise and to settle most of the way. */
     tighten: 3,
     settle: 25,

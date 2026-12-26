@@ -107,6 +107,11 @@ export class Ticks {
     return t;
   }
 
+  /** The jars go through the hull, and straight down their throats. */
+  gorge(): void {
+    for (const t of this.all) if (t.mood === 'feeding') t.fat = Math.min(1, t.fat + TUNING.pulse.fattens);
+  }
+
   /** Two hands on it for a step. */
   pry(id: number): Tick | undefined {
     const t = this.all.find((k) => k.id === id && k.mood === 'feeding');

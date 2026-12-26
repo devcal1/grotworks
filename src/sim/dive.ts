@@ -14,8 +14,9 @@ import { breathe, type Cause, used } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { BUTTON, STEP } from './movement.ts';
 import { type Octopus, octopusAt, Octopuses, SEATS } from './octopus.ts';
-import { drowned, freshGrid, type Grid, LAMPS, live, mend, PUMP, SCRUBBER, short, SONAR, stepBoxes, stepPower } from './power.ts';
+import { canPulse, discharge, drowned, freshGrid, type Grid, LAMPS, live, mend, PUMP, SCRUBBER, short, SONAR, stepBoxes, stepPower } from './power.ts';
 import { cheapest, fullRack, makes, type Part, PARTS, scarcest } from './parts.ts';
+import { isLure, LURES, Lures } from './lures.ts';
 import { fetchToRepair } from './repair.ts';
 import { SALVAGE } from './salvage.ts';
 import { Lampjaws, middleOf, type Pack } from './pack.ts';
@@ -25,7 +26,7 @@ import { CHORES, choresOf, GEYSERS, KETTLES, SUMP } from './sites.ts';
 import type { Target } from './use.ts';
 import { Wildlife } from './wildlife.ts';
 import { fitted, type Ware } from './yard.ts';
-import { type Dart, type Harm, type Player, round, type World } from './world.ts';
+import { type Dart, type Harm, type Player, round, type Sub, type World } from './world.ts';
 
 const ENGINE = SUB.rooms.findIndex((r) => r.name === 'engine');
 const LOCK = SUB.rooms.findIndex((r) => r.name === 'lock');
@@ -61,6 +62,8 @@ export class Diving implements Mission {
   readonly repair = fetchToRepair;
   /** Turn off to keep her circuits from shorting. For tests and pictures. */
   sparking = true;
+  /** What has been sent off to draw things away, and what is left to send. */
+  lures!: Lures;
   /** Harpoons thrown, and who by. */
   darts: (Dart & { by: number })[] = [];
   private dartId = 1;
@@ -94,6 +97,7 @@ export class Diving implements Mission {
     this.grid = freshGrid();
     this.fires = new Fires(SUB, this.random);
     this.rack = fullRack();
+    this.lures = new Lures();
     this.deepest = this.knockRest = 0;
     this.nextFray = TUNING.power.frays[1]!;
     this.hands = null;
@@ -133,6 +137,7 @@ export class Diving implements Mission {
     this.stepFires();
     this.stepSub();
     this.stepSalvage();
+    this.lures.step();
     this.stepHunter();
     this.stepGiant();
     this.stepArms();
@@ -364,7 +369,7 @@ export class Diving implements Mission {
   }
 
   /** One of a kind of part out of nowhere, or none if every one there could be is lying about. */
-  private unused(kind: Part): Loose | undefined {
+  private unused(kind: Loose['kind']): Loose | undefined {
     return this.world.loose.find((l) => l.kind === kind && l.by === BURNT);
   }
 
@@ -380,6 +385,12 @@ export class Diving implements Mission {
   fit(player: Player, item: Loose, target: Target): void {
     const { world } = this;
     if (target.kind === 'rack') this.rack[target.index]!++;
+    else if (target.kind === 'hook') this.lures.left[target.index]!++;
+    else if (target.kind === 'tube') {
+      if (!isLure(item.kind) || !this.lures.launch(this.craft, item.kind)) return;
+      world.racket += TUNING.lures.noise;
+      world.did(player).launched++;
+    }
     else if (target.kind === 'fit') {
       if (target.to === 'leak') Object.assign(world.leaks.find((l) => l.id === target.index)!, { needs: null });
       else {
@@ -396,13 +407,16 @@ export class Diving implements Mission {
   }
 
   /** What browsers are told of it all. */
-  powerSent(): { grid: Grid; fires: Fires['all']; smoke: number[]; rack: number[] } {
+  powerSent(): Pick<Sub, 'grid' | 'fires' | 'smoke' | 'rack' | 'hooks' | 'tube' | 'lures'> {
     const g = this.grid;
     return {
       grid: { ...g, on: [...g.on], charge: round(g.charge), leech: round(g.leech, 100), made: round(g.made, 100), drawn: round(g.drawn, 100), boxes: g.boxes.map((b) => ({ ...b, fixed: round(b.fixed), damp: round(b.damp, 100), sparks: round(b.sparks, 100) })) },
       fires: this.fires.all.map((f) => ({ ...f, x: round(f.x, 100), y: round(f.y, 100), z: round(f.z, 100), size: round(f.size) })),
       smoke: this.fires.smoke.map((s) => round(s)),
       rack: [...this.rack],
+      hooks: [...this.lures.left],
+      tube: round(this.lures.rest, 100),
+      lures: this.lures.all.map((l) => ({ ...l, x: round(l.x, 100), y: round(l.y, 100), z: round(l.z, 100), heading: round(l.heading), age: round(l.age, 100), left: round(l.left, 100) })),
     };
   }
 
@@ -415,7 +429,8 @@ export class Diving implements Mission {
     const { id } = hunter.call;
     const divers = [...this.world.players.values()].filter((p) => p.out && !p.dead)
       .map((p): Quarry => ({ id: p.id, x: p.x, y: p.y + WAIST, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, noise: splash(p, craft, this.sea) }));
-    const blow = this.prowler.step(craft, this.world.loss || !this.world.dials.hunter ? 0 : this.heardAs, this.director.welcome && !this.gripped && !this.world.loss && this.world.dials.hunter > 0, this.world.dials.hunter ? divers : [], this.world.dials.hunter);
+    const blow = this.prowler.step(craft, this.world.loss || !this.world.dials.hunter ? 0 : this.heardAs, this.director.welcome && !this.gripped && !this.world.loss && this.world.dials.hunter > 0, this.world.dials.hunter ? divers : [], this.world.dials.hunter, this.lures.drummer);
+    if (this.prowler.mauling !== null) this.lures.maul(this.prowler.mauling);
     if (blow) this.knock(blow, 'beast');
     const caught = this.prowler.caught !== null && this.world.players.get(this.prowler.caught);
     if (caught && this.world.mortal) this.world.kill(caught, 'taken');
@@ -445,9 +460,9 @@ export class Diving implements Mission {
     // In the light of the lamps it can see who walks about, and it can always feel the screw.
     const walking = (p: Player) => !p.lock && !p.climbing && !p.down && p.post < 0 && Math.hypot(p.vx, p.vz) > K.walks;
     const stirring = is.mood === 'holding' && (powerOf(craft) * Math.abs(craft.throttle) > 0.15 || divers.some((d) => Math.hypot(d.vx - craft.vx, d.vy - craft.vy, d.vz - craft.vz) > K.still.diver)
-      || (live(this.grid, LAMPS) && everyone.some((p) => !p.out && walking(p))));
+      || (!is.dazzled && live(this.grid, LAMPS) && everyone.some((p) => !p.out && walking(p))));
     const may = this.prowling && world.dials.hunter > 0 && !world.loss && !craft.blown && this.hunter.mood === 'away';
-    const { caught, squeeze } = watcher.step(craft, divers, stirring, may);
+    const { caught, squeeze } = watcher.step(craft, divers, stirring, may, this.lures.flares);
     const victim = caught === null ? undefined : world.players.get(caught);
     if (victim && world.mortal) world.kill(victim, 'plucked');
     // What it picks up goes down with its hand.
@@ -462,7 +477,7 @@ export class Diving implements Mission {
 
   giantSent(): Colossus {
     const { is } = this.watcher;
-    return { ...is, interest: round(is.interest, 100), grip: round(is.grip, 100), calm: round(is.calm, 100), hand: { x: round(is.hand.x, 100), y: round(is.hand.y, 100), z: round(is.hand.z, 100) } };
+    return { ...is, interest: round(is.interest, 100), grip: round(is.grip, 100), dazzled: round(is.dazzled, 100), calm: round(is.calm, 100), hand: { x: round(is.hand.x, 100), y: round(is.hand.y, 100), z: round(is.hand.z, 100) } };
   }
 
   /** Octopuses on the hull, the sharks that come for whoever goes out to them, and the harpoons. */
@@ -513,7 +528,7 @@ export class Diving implements Mission {
     const may = !world.loss && !craft.blown && this.hunter.mood === 'away' && (coming || this.director.tension < TUNING.director.tooMuch);
     // A lit street draws them too, and there is no switching that off.
     const street = Math.hypot(craft.x - SUMP.x, craft.z - SUMP.z) < TUNING.chores.near ? choresOf('lantern').filter((i) => world.trip.chores[i]! >= 1).length * TUNING.chores.glow : 0;
-    const { bitten, window } = lampjaws.step(craft, live(this.grid, LAMPS), lanterns, world.crew(), may, street);
+    const { bitten, window } = lampjaws.step(craft, live(this.grid, LAMPS), lanterns, world.crew(), may, street, this.lures.flares);
     const victim = bitten === null ? undefined : world.players.get(bitten);
     if (victim && world.mortal) this.bite(victim, K.rips, 'torn', K.downSeconds);
     if (window === null) return;
@@ -562,6 +577,34 @@ export class Diving implements Mission {
     this.world.did(p).pried++;
     this.world.spent.add(p.id);
     this.world.rest(p);
+  }
+
+  /** The jars, all at once, through every hoop of her. Whatever is touching her, or near it, wishes it were not. */
+  private pulse(): void {
+    const { craft, grid, world } = this;
+    const K = TUNING.pulse;
+    const gap = (at: { x: number; y: number; z: number }) => hullGap(toLocal(craft, at)).gap;
+    // Nobody lets it go twice, and what is wet goes with it.
+    const wet = [...grid.boxes.keys()].filter((i) => live(grid, i) && grid.boxes[i]!.damp > K.damp);
+    for (const i of wet) this.burst(i);
+    discharge(grid);
+    world.racket += K.noise;
+    craft.jolt = { id: craft.jolt.id + 1, x: 0, y: MIDDLE.y, z: 0, hard: 0.3 };
+    for (const o of this.octopuses.all) this.octopuses.stab(o.id, TUNING.octopus.stabs);
+    for (const s of this.sharks.all) if (gap(s) < K.fish) this.sharks.stab(s.id);
+    for (const f of this.lampjaws.is.fish) if (gap(f) < K.fish) this.lampjaws.stab(f.id);
+    if (this.hunter.mood !== 'away' && gap(this.hunter) < K.hunter) this.prowler.sting();
+    this.ticks.gorge();
+    for (const p of world.players.values()) {
+      if (p.dead || p.lock) continue;
+      if (p.out) {
+        if (gap({ x: p.x, y: p.y + WAIST, z: p.z }) > K.divers) continue;
+        world.voyage.letGo(p.id);
+        world.did(p).floored++;
+        Object.assign(p, { load: 0, down: Math.round(K.diverSeconds / STEP), jab: 0 });
+        world.rest(p);
+      } else if (this.waterAt(p.x, p.y, p.z) - p.y > K.wades) world.floor(p, K.downSeconds, 0, 0);
+    }
   }
 
   /** Let go of a harpoon, as hard as it will go. Another is on the wall of the lock by the time anybody looks. */
@@ -719,13 +762,14 @@ export class Diving implements Mission {
       this.world.spent.add(player.id);
       return this.world.rest(player);
     }
-    if (target.kind === 'rack') {
-      const kind = PARTS[target.index]!;
-      const item = this.rack[target.index]! > 0 && this.unused(kind);
+    if (target.kind === 'rack' || target.kind === 'hook') {
+      const kind = target.kind === 'rack' ? PARTS[target.index]! : LURES[target.index]!;
+      const kept = target.kind === 'rack' ? this.rack : this.lures.left;
+      const item = kept[target.index]! > 0 && this.unused(kind);
       this.world.rest(player);
       this.world.spent.add(player.id);
       if (!item) return;
-      this.rack[target.index]!--;
+      kept[target.index]!--;
       Object.assign(item, { by: player.id, full: false, still: false }, carriedAt(player, kind));
       player.task = 'carry';
       return;
@@ -765,6 +809,15 @@ export class Diving implements Mission {
       Object.assign(item, { by: player.id }, carriedAt(player, 'coil'));
       player.task = 'carry';
       return;
+    }
+    if (target.kind === 'main' && raking) {
+      if (!canPulse(this.grid)) return this.world.rest(player);
+      player.work += STEP / TUNING.pulse.seconds;
+      if (player.work < 1) return;
+      this.pulse();
+      this.world.did(player).pulsed++;
+      this.world.spent.add(player.id);
+      return this.world.rest(player);
     }
     if (target.kind === 'main') {
       // It drops at a touch, and has to be heaved back up.

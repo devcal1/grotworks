@@ -16,11 +16,12 @@ const G = TUNING.giant;
 const round = uniform(0);
 /** 1 while it is roused and does not shut them at all. */
 const stare = uniform(0);
+const dazed = uniform(0);
 /** How many metres it has leaned out over the gulf, towards whatever it has seen. */
 export const bowed = uniform(0);
 /** Is this eye open? `turn`, from 0 to 1, is when it goes in the row. They look like lit windows, and go out one by one. */
 export const opened = (turn: Scalar): Scalar =>
-  smoothstep(turn.mul(1.6), turn.mul(1.6).add(0.5), round).mul(smoothstep(turn.mul(4).add(G.open - 4.2), turn.mul(4).add(G.open - 4.7), round)).max(stare).mul(stare.mul(0.7).add(1));
+  smoothstep(turn.mul(1.6), turn.mul(1.6).add(0.5), round).mul(smoothstep(turn.mul(4).add(G.open - 4.2), turn.mul(4).add(G.open - 4.7), round)).max(stare).mul(stare.mul(0.7).add(1)).mul(dazed.mul(0.97).oneMinus());
 
 const LEAN: Record<Colossus['mood'], number> = { away: 0, curious: 16, hunting: 32, holding: 52, losing: 8 };
 let reckoned = -1;
@@ -30,6 +31,8 @@ export function reckon(g: Colossus, clock: number, now: number, dt: number): voi
   reckoned = now;
   round.value = roundOf(clock);
   stare.value = ease(stare.value, g.mood === 'hunting' || g.mood === 'holding' ? 1 : 0, 1.2, dt);
+  // Screwed up tight against a flare, and opened again slowly.
+  dazed.value = ease(dazed.value, g.dazzled > 0 ? 1 : 0, g.dazzled > 0 ? 7 : 1.4, dt);
   bowed.value = ease(bowed.value, LEAN[g.mood], 0.35, dt);
 }
 /** The faint light in the water behind it, `at` metres from its middle. */

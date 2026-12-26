@@ -15,6 +15,8 @@ import { ease } from './ease.ts';
 import { calmed, doing } from '../../sim/geysers.ts';
 import { CHORES, choresOf, GEYSERS, KETTLES } from '../../sim/sites.ts';
 import { noiseTexture } from './noise.ts';
+import { burns, FLARE, shock } from './lures.ts';
+import type { Lure } from '../../sim/lures.ts';
 
 type Scalar = THREE.Node<'float'>;
 type Pair = THREE.Node<'vec2'>;
@@ -96,7 +98,7 @@ const guests = Array.from({ length: 2 }, () => ({
   as: '' as string,
   parts: Array.from({ length: PARTS }, () => ({ at: uniform(new THREE.Vector3()), r: uniform(new THREE.Vector3(0.01, 0.01, 0.01)), tint: uniform(new THREE.Color()), glow: uniform(0), halo: uniform(0), arms: uniform(0) })),
 }));
-/** Whatever is alight at the village or the Kettles: where, how bright, and of what colour. There are never more than five about. */
+/** Flares, and whatever is alight at the village or the Kettles: where, how bright, and of what colour. The five that matter most. */
 const fires = Array.from({ length: 5 }, () => ({ at: uniform(new THREE.Vector3(0, -900, 0)), power: uniform(0), tint: uniform(new THREE.Color()) }));
 const alight = uniform(0);
 const [AMBER, EMBER] = [new THREE.Color(1, 0.62, 0.26), new THREE.Color(1, 0.36, 0.1)];
@@ -108,14 +110,22 @@ const HEARTHS = [
     power: (clock: number, chores: number[]) => { const { rumble, blast } = doing(g, clock); return calmed(i, chores) ? 0.12 : 0.4 + rumble * 0.6 + blast * 1.6; },
   })),
 ];
-export function setFires(c: Craft, chores: number[]): void {
+export function setFires(c: Craft, chores: number[], lures: Lure[]): void {
+  const flares = lures.filter((l) => l.kind === 'flare').slice(-3);
   const near = HEARTHS.map((h) => ({ h, far: Math.hypot(h.at.x - c.x, h.at.y - c.y, h.at.z - c.z) })).filter((n) => n.far < 80).sort((a, b) => a.far - b.far);
   for (const [i, f] of fires.entries()) {
-    const n = near[i];
+    const l = flares[i];
+    if (l) {
+      f.power.value = burns(l, time.value + i * 3) * 0.55;
+      f.at.value.set(l.x, l.y + 0.5, l.z);
+      f.tint.value.copy(FLARE);
+      continue;
+    }
+    const n = near[i - flares.length];
     f.power.value = n ? n.h.power(c.clock, chores) * THREE.MathUtils.smoothstep(80 - n.far, 0, 25) : 0;
     if (n) { f.at.value.copy(n.h.at); f.tint.value.copy(n.h.tint); }
   }
-  alight.value = near.length;
+  alight.value = near.length + flares.length;
 }
 
 /** Shoals of small fish going by: how many, which comes and goes. */
@@ -444,6 +454,15 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     const pulse = sin(along0.mul(0.9).add(time.mul(1.7))).mul(0.5).add(0.5).pow(2).mul(0.8).add(0.2);
     const eye = exp(length(vec2(along0.sub(1.55), off.y.sub(0.36))).mul(-17));
     paint = paint.add(color('#8fe0a8').mul(beads.mul(pulse).mul(0.5)).add(color('#d8dcae').mul(eye).mul(0.75)).add(color('#c9b98e').mul(fangs).mul(0.16)).mul(body).mul(exp(away.div(sight).negate()))).toVar();
+
+    // The jars going through the hull: the sea jumps out blue-white, with lightning crawling through it.
+    const jolted = vec3(0).toVar();
+    If(shock.greaterThan(0.003), () => {
+      const jumps = floor(time.mul(22)).mul(0.173);
+      const fork = (metres: number, often: number, thin: number): Scalar => smoothstep(thin, 0, abs(texture(noise, at(metres).mul(often).add(vec2(jumps, jumps.mul(1.7)))).level(float(0)).r.sub(0.5)));
+      jolted.assign(color('#5c93e8').mul(0.45).add(color('#cfe4ff').mul(fork(0.8, 0.3, 0.02).mul(3).add(fork(2.5, 0.12, 0.05).mul(0.8)))).mul(shock));
+    });
+    paint = paint.add(jolted).toVar();
 
     // Drifting specks near and far, and the odd living light.
     const specks = (metres: number, cell: number, size: number, bright: number): Colour => {

@@ -17,14 +17,14 @@ const LAMP = '#ffbe7c';
 const drawn = viewportDepthTexture();
 
 /** A lantern's glow in the water round it, and how strong it is. */
-export function glowing(): { glow: THREE.Sprite; strength: THREE.UniformNode<'float', number> } {
+export function glowing(tint = new THREE.Color(1, 0.62, 0.28), fades = 0.03): { glow: THREE.Sprite; strength: THREE.UniformNode<'float', number> } {
   const strength = uniform(0);
   const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false });
   // The haze is a ball, not the flat card that draws it, so things show through as much of it as they stand in.
   const behind = smoothstep(-0.6, 0.6, positionView.z.sub(perspectiveDepthToViewZ(drawn.sample(screenUV).r, cameraNear, cameraFar)));
   const r = length(positionLocal.xy).mul(2);
   const far = length(positionWorld.sub(cameraPosition));
-  m.colorNode = vec3(1, 0.62, 0.28).mul(exp(r.mul(-5.5)).sub(exp(-5.5)).max(0)).mul(strength).mul(exp(far.mul(-0.03))).mul(smoothstep(0.8, 2.5, far)).mul(behind);
+  m.colorNode = vec3(tint.r, tint.g, tint.b).mul(exp(r.mul(-5.5)).sub(exp(-5.5)).max(0)).mul(strength).mul(exp(far.mul(-fades))).mul(smoothstep(0.8, 2.5, far)).mul(behind);
   const glow = new THREE.Sprite(m as unknown as THREE.SpriteMaterial);
   glow.scale.setScalar(4);
   glow.renderOrder = 7;

@@ -358,6 +358,8 @@ const BEAST: Partial<Record<Craft['heard'][number]['kind'], { tint: string; puls
   hunting: { tint: '255,32,20', pulse: (t) => (Math.sin(t * 19) > -0.2 ? 1 : 0.35) },
   // Off after somebody outside: a sickly green that throbs like a pulse.
   stalking: { tint: '170,255,70', pulse: (t) => Math.max(0.15, Math.sin(t * 7)) * (0.6 + 0.4 * Math.sin(t * 1.7)) },
+  // Shaking a tin goblin: yellow, in time with the drum.
+  fooled: { tint: '255,220,90', pulse: (t) => ([1, 0.2, 0.7, 0.7][Math.floor(t * 6) % 4]!) },
   // Not the hunter at all: a whale, slow and sea-green.
   song: { tint: '90,235,190', pulse: (t) => 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.7)) },
   // Nor this: lampjaws, chattering in bursts.

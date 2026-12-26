@@ -92,7 +92,7 @@ export function readings({ craft: c, hunter: h, wild, pack, giant, trip }: Pick<
       said.push({ first: giant.mood === 'away' ? 2 : 0, words: `Something vast, ${off(from(GIANT).bearing)}, ${near(from(GIANT).far)}, ${doing}` });
     } else if (h.mood !== 'away') {
       const { far, bearing } = from(h);
-      const doing = h.act === 'charge' ? 'IT IS CHARGING' : h.act === 'windup' ? 'drawing back to charge' : h.mood === 'stalking' ? 'after a diver' : h.mood === 'losing' ? `losing interest, ${going(c, h, h.heading)}` : `${h.mood === 'hunting' ? 'hunting us' : 'listening for us'}, ${going(c, h, h.heading)}`;
+      const doing = h.act === 'charge' ? 'IT IS CHARGING' : h.act === 'windup' ? 'drawing back to charge' : h.mood === 'fooled' ? 'after our drummer' : h.mood === 'stalking' ? 'after a diver' : h.mood === 'losing' ? `losing interest, ${going(c, h, h.heading)}` : `${h.mood === 'hunting' ? 'hunting us' : 'listening for us'}, ${going(c, h, h.heading)}`;
       said.push({ first: 0, words: `The beast, ${off(bearing)}, ${near(far)}, ${doing}` });
     }
   }
