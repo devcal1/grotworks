@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas approved by Todd on 2026-12-26. The layout drawing waits for his approval. **Nothing is built.**
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 is built. B2 comes next.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -12,13 +12,14 @@ How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 - The aeroplane is a goblin reinvention of the B-29 Superfortress. The reference is inspiration only, to be changed as needed for four goblins, in looks and in shape.
 - Keep her airborne, fly over an area and drop the bombs, while fighting both her breakdowns and gnomish flying attack vehicles.
 - The explosions should be really fantastic graphics.
+- The city is far, far below. The crew are flying among the clouds.
 
 ## A run, as played
 
 1. **The dock.** Through a second archway is the flying wing: a shed on a cliff, a board of its own, and the *Flying Fortnight* on a wooden runway that stops too soon.
 2. **Take-off.** All four engines have to be stoked and lit. The runway ends at the cliff, and she drops before she flies.
 3. **The way there.** Over cloud and sea, about three minutes. The crew loads the racks and learns the engines. The first gnomes come.
-4. **The city.** Searchlights and flak. Each pass takes about half a minute over the roofs, and about a minute to come round again.
+4. **The city.** Searchlights and flak. Each pass over the city takes about 40 seconds, and about a minute to come round again.
    How many passes to make is the crew's gamble: every target pays, every pass is worse than the last.
 5. **The way home.** Lighter, holed and short of engines, with the *Decorum* waiting.
 6. **Landing.** On the same runway. A rough one costs brass, and a crash costs more. A clean run is about 15 minutes.
@@ -47,7 +48,8 @@ with three she holds, with two she sinks slowly, and with one she is only choosi
 - **Engines** burn fuel bricks carried to them by hand. Fed too much they overheat, then burn. A burning engine left alone falls off, and is gone for that run.
 - **Holes** pull at whoever is near, and at loose things. A big enough one takes a goblin out through it. Holding E keeps hold, as on the ship.
 - **Out of the aeroplane,** a goblin dangles behind on a line and can be hauled in. Left too long, the line parts, and they are had again from the spares barrel. She carries six.
-- **Too high is no refuge:** above the cloud the engines ice up, and nothing below can be aimed at.
+- **She belongs among the clouds,** about 1,500 m up, with towers of cloud on every side and a broken floor of it below. Cloud hides her from the gnomes, and the city from her.
+  Lower, the flak is worse. Higher, the engines ice up.
 
 ## The aeroplane
 
@@ -73,7 +75,7 @@ The layout is drawn, with measurements, in `reference/bomber-layout/bomber-propo
 ## The city
 
 **Grand Pompington**, walled, spired and very pleased with itself. At the first siren everyone in it strolls off to the hills with folding chairs, and holds up score cards.
-Nobody is hurt: the targets are buildings, and there are never people in the streets. It is about 900 m across, with some 300 buildings from about 20 models.
+Nobody is hurt: the targets are buildings, and there are never people in the streets. It is about 2.4 km across, some 1,500 m below, and seen through gaps in the cloud: a glittering toy town, until the bomb sight brings it near.
 
 | Target | When it is hit |
 |---|---|
@@ -85,6 +87,8 @@ Nobody is hurt: the targets are buildings, and there are never people in the str
 | The Guildhall | Needs the Special |
 
 What is knocked down stays down, and smokes, for the rest of the run. Smoke hides targets on the next pass.
+
+**The bomb sight** is a brass telescope looking straight down. It is the only close view of the city, and follows a bomb all the way: about 17 seconds of whistling, and of hoping.
 
 **Bombs**, chosen at the dock by what the job needs: the plain one; the crate of angry chickens, which scatter and each go off; the bouncer, which skips along roofs; and
 the Special, one to a run, so heavy that she hardly climbs with it, and armed by two goblins at once.
@@ -102,9 +106,10 @@ Unlike at sea, they attack without being provoked. It is not our sky. Every atta
 
 ## The explosions
 
-They are the point of the mission, so they come first. One bomb is, in order: a white flash that lights the clouds; a pressure ring that shows in the air and sweeps smoke, trees and roof tiles
-before it; a rolling fireball that cools from white through orange to black; the building coming apart in pieces that bounce and burn; a column of smoke that leans
-with the wind, lit from inside; and embers. **The sound comes late**, by how high she is, and the shock behind it lifts the aeroplane and everyone in her.
+They are the point of the mission, so they come first, and they are far bigger than any real one: from 1,500 m up, a small bang is a spark. One bomb is, in order: a white flash that lights the clouds; a pressure ring that shows in the air and sweeps smoke, trees and roof tiles
+before it; a rolling fireball that cools from white through orange to black; the building coming apart in pieces that bounce and burn; a column of smoke that climbs
+until it stands among the clouds she is flying through, lit from inside; and embers. The clouds overhead light up from below, and a ring opens in the cloud floor.
+**The sound comes late**, some four seconds after the flash, and the shock behind it lifts the aeroplane and everyone in her.
 
 ## Defaults Claude chose
 
@@ -139,26 +144,36 @@ crosshair and `layGun` idea from the ship. Goblins live in the aeroplane's own c
 - **Bombs and shots** are sent as when, where and how fast they left, like the ship's shots, and browsers work out the rest.
 - **The city** is the same for everyone from one seed. Only what has been hit is sent, as a few bits a building.
 - **Explosions** are sent as a kind, a place, a time and a seed. All of the show is made in the browser, so nobody waits on the network for it.
-- **Drawing the city** from 60 to 400 m up, with several explosions and their smoke, at 60 fps, is the largest risk. B1 settles it before anything depends on it.
+- **Drawing the city** from 1,500 m up and close through the telescope, among clouds, with several explosions and their smoke, was the largest risk. B1 settled it: see the numbers there.
 
 ## Stages
 
 Each ends as in `PLAN.md`: check, update, commit, push, `/clear`. Plain shapes until B7, except for what B1 makes.
 
-#### [ ] B0: Drawings
+#### [x] B0: Drawings
 
-- Todd approves the drawing of the aeroplane's layout, as was done for the sub and the ship.
+- Todd approves the drawing of the aeroplane's layout, as was done for the sub and the ship. Approved on 2026-12-26.
 
-#### [ ] B1: The bang
+#### [x] B1: The bang
 
 *Goal: settle the riskiest piece early. One bomb should make somebody say something out loud.*
 
-- A block of the city in near-final looks, a camera flying over it, and the plain bomb: flash, ring, fireball, falling building, smoke, late sound.
-- Then the whole 300 buildings in plain shapes, with eight explosions at once.
+- A block of the city in near-final looks, the clouds she flies among, a camera at her height and another at the telescope, and the plain bomb: flash, ring, fireball, falling building, smoke, late sound.
+- Then the whole city in plain shapes, with eight explosions at once.
 
 *Clear point: one explosion on one block, finished.*
 
 **Done when** it holds 60 fps on this computer at the worst moment, the WebGL fallback shows something fair, and Claude sends Todd pictures and a short film. If it is too slow, the city shrinks before the explosions do.
+
+Built on 2026-12-26, for the dev server only: nothing in the game leads to it.
+
+- **To see it:** `npm run dev`, then http://localhost:5173/bombing.html. Click to drop a bomb there, Space for eight at once, T for the bomb sight, drag to look round, R to mend the city.
+- **To check it:** `node scripts/bang.ts shots/bang`, then `pictures`, `speed` or `film`, and `--webgl` for the fallback.
+- **Speed**, at 2560 × 1440 on this computer's RTX 3080, with nothing of the aeroplane drawn yet: about 290 frames a second over the city, 250 with one explosion, and 111 at the worst moment of eight. The WebGL fallback looks the same, and holds 97. Lesser graphics cards have not been tried.
+- **The city** has some 5,000 houses (`src/sim/city.ts`), more than planned, as there was room for them. Every one is made of pieces that fly off separately, moved by the graphics card.
+- **Clouds and smoke** are true volumes, followed along each line of sight into pictures of at most 620 and 800 rows, whatever the screen (`heights.ts`, `blasts.ts`). So explosions light the clouds, and clouds pass in front of them.
+- **The bomb sight's glass sees through smoke** once the fire has gone out of it, or the wreckage would never be seen.
+- **Left for later:** the bomb falling and its whistle (B4), and each landmark's own explosion (B4). The sound has been measured, not heard.
 
 #### [ ] B2: Room for a third mission
 

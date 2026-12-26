@@ -12,6 +12,7 @@ across a deep, dark, open sea to a wreck, a drowned village or a steam works amo
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
 | `npm run check` | Types, build and all tests at once, about two minutes. Run it alone: some tests measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
+| `node scripts/bang.ts shots/bang` | Pictures of the bomber's city and explosions. `speed` or `film` after the folder for those, `--webgl` for the fallback |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers, `--owned` with everything Mungo sells, `--trained` with every trade learned, and `--meek` for crews who never use the decoys or the pulse. The last columns are how far one dive takes the best goblin in each trade |
 | `npm run listen` | Records 68 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
@@ -350,7 +351,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-No stage is planned after 27. v0.5.0 was released on 2026-12-26 with everything since v0.4.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.
+The third mission, the bombing run: stage B2 of `BOMBER.md`. B1, its city, clouds and explosions, is built and can be seen at `/bombing.html` on the dev server. Nothing in the game leads there yet.
+The ship's clearer view, crosshair cannon, bolt throwers and bigger waves are on `main` but not released.
+
+No stage is planned after 27 of `PLAN.md`. v0.5.0 was released on 2026-12-26 with everything since v0.4.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.
 v0.6.0 followed the same day with bots for short-handed crews, and changed the protocol again.
 
 The lasting server is live and Todd and friends have reached it from their own networks. v0.6.0 runs there once Todd
