@@ -1,4 +1,6 @@
 import type { Refusal } from '../net/protocol.ts';
+import type { Player } from '../sim/world.ts';
+import { TUNING } from '../tuning.ts';
 import type { Status } from './session.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,6 +21,8 @@ export interface MenuActions {
   join(code: string): void;
   play(): void;
   leave(): void;
+  /** Add a bot, or send one away. */
+  bot(dismiss?: number): void;
   rename(name: string): void;
 }
 
@@ -28,7 +32,13 @@ export class Menu {
   /** Showing the settings, or the keys, in place of everything else. */
   private setting: 'settings' | 'keys' | null = null;
 
+  private readonly actions: MenuActions;
+  /** What the list of the crew says now. */
+  private listed = '';
+
   constructor(actions: MenuActions) {
+    this.actions = actions;
+    $('add-bot').onclick = () => actions.bot();
     $('start').onclick = actions.start;
     $('resume').onclick = actions.resume;
     $('play').onclick = actions.play;
@@ -71,6 +81,37 @@ export class Menu {
     $('crew').textContent = crew;
     $('message').textContent = why ? REFUSED[why] : status === 'connecting' ? 'Connecting…' : '';
     this.draw();
+  }
+
+  /** Who is in the crew, and whether there is room for a bot. */
+  setCrew(everyone: Player[], self: number): void {
+    const says = JSON.stringify(everyone.map((p) => [p.id, p.name, p.awake]).concat([[self, '', true]]));
+    if (says === this.listed) return;
+    this.listed = says;
+    const list = $('crew-list');
+    // Whoever is on the list by keyboard stays there.
+    const focused = list.contains(document.activeElement);
+    list.replaceChildren(...everyone.map((p) => {
+      const line = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = p.name || 'Nameless goblin';
+      const kind = document.createElement('i');
+      kind.textContent = p.id === self ? 'you' : p.bot ? 'bot' : p.awake ? '' : 'lost connection';
+      line.append(name, kind);
+      if (p.bot) {
+        const away = document.createElement('button');
+        away.textContent = 'Send away';
+        away.setAttribute('aria-label', `Send ${p.name} away`);
+        away.onclick = () => this.actions.bot(p.id);
+        line.append(away);
+      }
+      return line;
+    }));
+    const full = everyone.length >= TUNING.crew.max;
+    $<HTMLButtonElement>('add-bot').disabled = full || !everyone.length;
+    $('add-bot').textContent = full ? 'Crew is full' : 'Add a bot';
+    $('bots-note').hidden = !everyone.some((p) => p.bot);
+    if (focused) (list.querySelector('button') ?? $('add-bot')).focus();
   }
 
   private settings(on: Menu['setting'], focus: string): void {

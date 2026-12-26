@@ -6,7 +6,7 @@ import { MID, SUB } from '../src/sim/level.ts';
 import { BUTTON, SIGN_SHIFT, STEP } from '../src/sim/movement.ts';
 import { type Player, SIGNS, type Sub, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const sign = (name: (typeof SIGNS)[number]) => (SIGNS.indexOf(name) + 1) << SIGN_SHIFT;
 let seq = 0;

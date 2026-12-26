@@ -8,8 +8,8 @@ import { DECKS, SHIP } from '../src/sim/ship.ts';
 import type { Player } from '../src/sim/world.ts';
 import { progress } from '../src/sim/pilot.ts';
 import { TUNING } from '../src/tuning.ts';
-import { facing, type Keys, type Spot } from './paths.ts';
-import { Wreckers } from './wreckers.ts';
+import { facing, type Keys, type Spot } from '../src/bots/paths.ts';
+import { Wreckers } from '../src/bots/wreckers.ts';
 
 const store = (of: string) => SHIP.stores.find((s) => s.of === of)!;
 const POWDER = { at: { x: -6.95, y: DECKS.gun, z: 0.3 }, look: store('charge') };

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SALVAGE } from '../src/sim/salvage.ts';
-import { Salvors, SHELF, TRENCH } from './salvors.ts';
+import { Salvors, SHELF, TRENCH } from '../src/bots/salvors.ts';
 
 /** Out of the dock, across the sea, a hold full of salvage, and home. */
 export function finishes(size: number): void {

@@ -11,8 +11,8 @@ import { findTarget } from '../src/sim/use.ts';
 import { heldAt } from '../src/sim/voyage.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
-import { facing } from './paths.ts';
+import { seeded } from '../src/bots/crew.ts';
+import { facing } from '../src/bots/paths.ts';
 
 const KINDS = LOOT.race;
 const A = TUNING.anchor;

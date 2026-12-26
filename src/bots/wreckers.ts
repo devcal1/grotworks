@@ -1,12 +1,12 @@
-/** Simulated goblins who stop at the wreck on the way home: anchor, dive, haul, and leave when they said they would, or do not. */
-import { GATES } from '../src/sim/course.ts';
-import { toLocal, toWorld, WAIST } from '../src/sim/diving.ts';
-import { BUTTON, STEP } from '../src/sim/movement.ts';
-import { LOOT } from '../src/sim/salvage.ts';
-import { canAnchor } from '../src/sim/race.ts';
-import { WRECK } from '../src/sim/shallows.ts';
-import { DECKS, HAWSE, LADDER, SHIP } from '../src/sim/ship.ts';
-import type { Player } from '../src/sim/world.ts';
+/** Bots who stop at the wreck on the way home: anchor, dive, haul, and leave when they said they would, or do not. */
+import { GATES } from '../sim/course.ts';
+import { toLocal, toWorld, WAIST } from '../sim/diving.ts';
+import { BUTTON, STEP } from '../sim/movement.ts';
+import { LOOT } from '../sim/salvage.ts';
+import { canAnchor } from '../sim/race.ts';
+import { WRECK } from '../sim/shallows.ts';
+import { DECKS, HAWSE, LADDER, SHIP } from '../sim/ship.ts';
+import type { Player, World } from '../sim/world.ts';
 import { facing, type Keys, type Spot } from './paths.ts';
 import { type Job, Sailors } from './sailors.ts';
 
@@ -25,30 +25,37 @@ export class Wreckers extends Sailors {
   private dropped = 0;
   private near = Infinity;
   private done = false;
+  private recalled = false;
   /** Seconds she truly lay there. */
   lay = 0;
 
-  constructor(size: number, seed: number, stay: number) {
+  constructor(size: number | World, seed: number, stay: number) {
     super(size, 'hands', seed, null, true);
     this.stay = stay;
+    // For a bot that comes late, it has been done.
+    if (this.mixed && this.world.voyage.is.stowed.length && this.world.racing.is.anchor.is !== 'down') this.dropped = 1;
   }
 
   private get stage(): 'sail' | 'stop' | 'dive' | 'leave' {
     const { is } = this.world.racing;
     if (is.anchor.is === 'down') {
       this.dropped ||= this.world.tick;
-      const late = (this.world.tick - this.dropped) * STEP > this.stay || !this.world.voyage.is.pieces.some((p) => p.at === 'sea');
+      // People at the windlass have had enough of it.
+      if (this.attended('anchor') && (this.world.tick - this.dropped) * STEP > 10) this.recalled = true;
+      const late = this.recalled || (this.world.tick - this.dropped) * STEP > this.stay || !this.world.voyage.is.pieces.some((p) => p.at === 'sea');
       return late ? 'leave' : 'dive';
     }
     if (this.dropped && !this.done) {
       this.done = true;
       this.lay = (this.world.tick - this.dropped) * STEP;
     }
+    // Whoever has the wheel may sail past it, and one bot cannot steer and drop the anchor too.
+    if (this.mixed && (is.anchor.is === 'gone' || is.passed > GATES.length + 1 || (this.mine.length < 2 && !this.manned(0)))) return 'sail';
     return this.dropped || is.passed <= GATES.length ? 'sail' : 'stop';
   }
 
   private crewed(): Player[] {
-    return [...this.world.players.values()];
+    return this.mine;
   }
 
   /** Who dives: one of two or three, two of four. They stay divers until the anchor is up. */
@@ -56,12 +63,15 @@ export class Wreckers extends Sailors {
     const { stage } = this;
     if (p.dead || p.adrift || p.climbing) return false;
     if (p.out) return true;
+    // Somebody has to stay, and there are only two suits.
+    const dressed = this.people.filter((q) => q.suit >= 0).length;
+    if (dressed > 1 || (dressed && this.mine.length < 2)) return false;
     // With any sail set she goes round and round her anchor, and nobody could get back aboard.
     if (stage !== 'dive' || this.world.racing.is.sail > 0.05) return false;
     // She is worth more than anything down there, and a dive takes a minute to be worth it.
     if (this.world.volumes.reduce((a, b) => a + b, 0) > 25 || this.world.leaks.length > 2 || (this.world.tick - this.dropped) * STEP > this.stay - 60) return false;
     const able = this.crewed().filter((q) => !q.dead && !q.adrift && !q.climbing);
-    return able.slice(-(able.length > 3 ? 2 : 1)).includes(p) && able.length > 1;
+    return able.slice(-(able.length > 3 ? 2 : 1)).includes(p) && able.length + this.people.length > 1;
   }
 
   protected override away(p: Player): boolean {
@@ -74,7 +84,7 @@ export class Wreckers extends Sailors {
     if (stage === 'stop' && Math.hypot(DROP.x - is.x, DROP.z - is.z) < 60) give(WINDLASS);
     if (stage === 'dive' || stage === 'leave') {
       if (this.world.voyage.is.rope.piece >= 0 && this.world.leaks.length < 2) give(WINCH);
-      if (stage === 'leave' && !this.crewed().some((p) => p.out)) for (let i = this.world.leaks.length; i < 3; i += 2) give(WINDLASS);
+      if (stage === 'leave' && ![...this.world.players.values()].some((p) => p.out && !p.dead)) for (let i = this.world.leaks.length; i < 3; i += 2) give(WINDLASS);
       // With nobody else to spare, the leaks come before the wheel.
       if (free.size > 1) super.sailing(free, give);
       return;
@@ -128,7 +138,7 @@ export class Wreckers extends Sailors {
       // A suit runs low: hang it up, and wait for it to fill.
       const spent = p.suit >= 0 && suits[p.suit]! < 0.75;
       if (p.suit < 0 || spent) {
-        const peg = spent ? p.suit : [0, 1].find((i) => !this.crewed().some((q) => q !== p && (q.suit === i || (this.diver(q) && q.suit < 0 && q.id < p.id && i === 0))))!;
+        const peg = spent ? p.suit : [0, 1].find((i) => ![...this.world.players.values()].some((q) => q !== p && (q.suit === i || (this.plays(q) && this.diver(q) && q.suit < 0 && q.id < p.id && i === 0))))!;
         const at = SHIP.pegs[peg ?? 0]!;
         const by = { x: at.x + 0.75, y: DECKS.top, z: at.z };
         if (!this.paths.arrived(p, by, 0.4)) return this.paths.toward(p, by, world.flooding());

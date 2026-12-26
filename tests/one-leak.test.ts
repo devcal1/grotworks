@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { SUB } from '../src/sim/level.ts';
 import { STEP } from '../src/sim/movement.ts';
 import { World } from '../src/sim/world.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 test('one ignored leak floods the whole sub', () => {
   const w = Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false });

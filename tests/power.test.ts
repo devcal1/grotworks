@@ -8,7 +8,7 @@ import { LAMPS, live, PUMP, SCRUBBER, short, SONAR } from '../src/sim/power.ts';
 import { volumeAt } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const [HOLD, LOCK, STORES] = [1, 3, 4];
 const quiet = (random = seeded(5)) => Object.assign(new World({ random }), { leaking: false, prowling: false, teeming: false, clingy: false });

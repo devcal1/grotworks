@@ -10,7 +10,7 @@ import { holdToRepair } from '../src/sim/repair.ts';
 import { TUNING } from '../src/tuning.ts';
 import { capacity, heightAt, levelOf, surfaceMid, volumeAt } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
-import { besides, seeded } from './crew.ts';
+import { besides, seeded } from '../src/bots/crew.ts';
 
 const at = (name: string) => SUB.rooms.findIndex((r) => r.name === name);
 const [HELM, HOLD, ENGINE, LOCK, STORES, SONAR, LOFT] = ['helm', 'hold', 'engine', 'lock', 'stores', 'sonar', 'loft'].map(at) as [number, number, number, number, number, number, number];

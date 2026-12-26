@@ -1,12 +1,13 @@
-/** Simulated goblins keeping the ship afloat through the same buttons as people. */
-import { ROCKS } from '../src/sim/course.ts';
-import { headFor, makeFor } from '../src/sim/pilot.ts';
-import { bestBrace, gusting, windAt, windFrom } from '../src/sim/sails.ts';
-import { BOTTOM, BULWARK, DECKS, graspable, GUNS, NEST, seaOn, SHEER, SHIP } from '../src/sim/ship.ts';
-import { BUTTON, STEP } from '../src/sim/movement.ts';
-import { type Player, World } from '../src/sim/world.ts';
-import { TUNING } from '../src/tuning.ts';
+/** Bots keeping the ship afloat through the same buttons as people. */
+import { ROCKS } from '../sim/course.ts';
+import { headFor, makeFor } from '../sim/pilot.ts';
+import { bestBrace, gusting, windAt, windFrom } from '../sim/sails.ts';
+import { BOTTOM, BULWARK, DECKS, graspable, GUNS, NEST, seaOn, SHEER, SHIP } from '../sim/ship.ts';
+import { BUTTON, STEP } from '../sim/movement.ts';
+import { type Player, World } from '../sim/world.ts';
+import { TUNING } from '../tuning.ts';
 import { seeded } from './crew.ts';
+import { Company } from './company.ts';
 import { CELL, facing, type Keys, Paths, type Spot } from './paths.ts';
 
 const [clear, shut] = [-1, 2].map((ladder) => new Paths(SHIP, [DECKS.low, DECKS.gun, DECKS.top, DECKS.wheel, NEST], -11.5, 24, ladder)) as [Paths, Paths];
@@ -22,8 +23,7 @@ const middle = (b: { x0: number; x1: number; y0: number; y1: number; z0: number;
  * On the course, `hands` also steer, tend the sail and meet great waves bow on; `reckless` ones do the same work,
  * but with everything set whatever it blows, and great waves met however they come.
  */
-export class Sailors {
-  readonly world: World;
+export class Sailors extends Company {
   readonly habit: 'hands' | 'menders' | 'pumpers' | 'idle' | 'reckless';
   /** Sailing the race, or lying at anchor? */
   readonly course: boolean;
@@ -39,14 +39,16 @@ export class Sailors {
   deepest = 0;
   overboard = 0;
 
-  constructor(size: number, habit: Sailors['habit'], seed: number, storm: number | null = null, course = false) {
-    this.world = new World({ random: seeded(seed), luck: seeded(seed + 500), docked: true });
-    this.world.choose('race');
+  /** `size` goblins in a world of their own, or the bots in one that has people in it. */
+  constructor(size: number | World, habit: Sailors['habit'], seed: number, storm: number | null = null, course = false) {
+    super(typeof size === 'number' ? new World({ random: seeded(seed), luck: seeded(seed + 500), docked: true }) : size, typeof size !== 'number');
     this.habit = habit;
-    for (let i = 0; i < size; i++) Object.assign(this.world.addPlayer(), SHIP.spawns[i]);
-    this.world.voyage.is.phase = 'dive';
     this.course = course;
     this.storm = storm;
+    if (typeof size !== 'number') return;
+    this.world.choose('race');
+    for (let i = 0; i < size; i++) Object.assign(this.world.addPlayer(), SHIP.spawns[i]);
+    this.world.voyage.is.phase = 'dive';
     if (course) Object.assign(this.world.voyage.is, { job: 0 });
     else this.world.racing.hold();
   }
@@ -56,11 +58,12 @@ export class Sailors {
   /** What each of them presses next. */
   think(): Map<number, { buttons: number; yaw: number; pitch: number }> {
     const { world } = this;
+    this.watch();
     // At anchor the storm is on them in a few minutes. On the course it keeps its own time.
     const built = Math.max(0, Math.min(1, (world.tick * STEP - 60) / 240));
-    world.racing.weather = this.storm ?? (this.course ? null : built * built * (3 - 2 * built));
+    if (!this.mixed) world.racing.weather = this.storm ?? (this.course ? null : built * built * (3 - 2 * built));
     if (this.habit !== 'idle' && world.tick % 20 === 0) this.share();
-    return new Map([...world.players.values()].map((p) => [p.id, this.act(p)]));
+    return new Map(this.mine.map((p) => [p.id, this.act(p)]));
   }
 
   play(seconds: number): void {
@@ -83,8 +86,11 @@ export class Sailors {
 
   private share(): void {
     const { world } = this;
-    const free = new Set([...world.players.values()].filter((p) => !p.dead && !p.adrift && !p.climbing && !this.away(p)));
+    const free = new Set(this.mine.filter((p) => !p.dead && !p.adrift && !p.climbing && !this.away(p)));
+    const taken = this.engaged();
     const give = (job: Job, who?: Player) => {
+      // Whatever people have taken on is left to them.
+      if (taken.has(job.key) || (job.post !== undefined && this.manned(job.post)) || (job === ROPES && this.manned(ROPES.post! + 1))) return;
       const far = (p: Player) => {
         const steps = this.paths.steps(p, job.at);
         return steps < 0 ? Infinity : steps * CELL - (this.jobs.get(p.id)?.key === job.key ? 5 : 0);
@@ -129,9 +135,11 @@ export class Sailors {
     const wet = this.world.volumes[BOTTOM]! + this.world.volumes[GUNS]!;
     const next = this.next();
     const near = Math.hypot(next.x - is.x, next.z - is.z) < 70 || ROCKS.some((r) => Math.hypot(r.x - is.x, r.z - is.z) < 60 + r.r);
+    const { set, swing } = this.wants();
+    // One bot by itself runs between the wheel and the ropes.
+    if (this.mixed && free.size === 1 && !this.manned(WHEEL.post!) && !is.torn && Math.abs(this.off()) < 0.4 && Math.abs(set) > ([...free][0]!.post === ROPES.post ? 0.04 : 0.25)) give(ROPES);
     if (free.size > 1 || wet < 25 || near || Math.abs(this.off()) > 0.25) give(WHEEL);
     if (is.torn) return give(SEW);
-    const { set, swing } = this.wants();
     const at = [...free].some((p) => p.post === ROPES.post);
     if (Math.abs(set) > (at ? 0.04 : 0.13) || Math.abs(swing) > (at ? 0.08 : 0.35)) give(ROPES);
   }

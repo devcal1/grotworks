@@ -91,7 +91,7 @@ const RACING = { trip: { mission: 'race' as const } };
 
 const nobody: Omit<Player, 'id'> = {
   look: 0, guise: CLASSIC[0]!, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
-  name: '', task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0, practice: unpractised(),
+  name: '', bot: false, task: null, at: null, work: 0, awake: true, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0, practice: unpractised(),
 };
 
 /** Draws the game. Everyone is given in their vessel's coordinates, in it or not. Reads state, never changes it. */

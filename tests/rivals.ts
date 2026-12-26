@@ -5,7 +5,7 @@ import { ROCKS } from '../src/sim/course.ts';
 import { STEP } from '../src/sim/movement.ts';
 import { SHIP } from '../src/sim/ship.ts';
 import { World } from '../src/sim/world.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 /** One goblin aboard, doing nothing, and gnomes who do not wait for it. */
 export function rivals(seed = 1) {

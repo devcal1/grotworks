@@ -5,7 +5,7 @@ import { LOW, MID, SUB } from '../src/sim/level.ts';
 import { BURNT, packLoose, unpackLoose } from '../src/sim/loose.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { type Player, World } from '../src/sim/world.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const quiet = () => Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false, prowling: false });
 let seq = 0;

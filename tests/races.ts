@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MARKS } from '../src/sim/course.ts';
 import { RACES } from '../src/sim/race.ts';
-import { Sailors } from './sailors.ts';
-import { Wreckers } from './wreckers.ts';
+import { Sailors } from '../src/bots/sailors.ts';
+import { Wreckers } from '../src/bots/wreckers.ts';
 
 const sail = (size: number, habit: 'hands' | 'reckless', seed: number) => {
   const crew = new Sailors(size, habit, seed, null, true);

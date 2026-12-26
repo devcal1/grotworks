@@ -1,14 +1,16 @@
-/** Finding the way about a vessel on foot, for simulated goblins: a grid over each deck, joined by the ladders. */
-import type { Leak } from '../src/sim/damage.ts';
-import { outOf } from '../src/sim/hull.ts';
-import type { Level } from '../src/sim/level.ts';
-import { type Body, BUTTON, eyeHeight, hasRoom, isSwimming } from '../src/sim/movement.ts';
-import { type Flooding, waterAt } from '../src/sim/water.ts';
-import { TUNING } from '../src/tuning.ts';
+/** Finding the way about a vessel on foot, for bots: a grid over each deck, joined by the ladders. */
+import type { Leak } from '../sim/damage.ts';
+import { outOf } from '../sim/hull.ts';
+import type { Level } from '../sim/level.ts';
+import { type Body, BUTTON, eyeHeight, hasRoom, isSwimming } from '../sim/movement.ts';
+import { type Flooding, waterAt } from '../sim/water.ts';
+import { TUNING } from '../tuning.ts';
 
 export type Spot = { x: number; y: number; z: number };
 export type Keys = { buttons: number; yaw: number; pitch: number };
 export const CELL = 0.25;
+/** Maps kept of the way to somewhere, about 30 KB each. */
+const MOST = 300;
 const Z0 = -4;
 const DEEP = Math.round(8 / CELL);
 
@@ -24,6 +26,7 @@ export class Paths {
   /** The squares at each deck a ladder serves, lowest first. */
   private readonly ladders: number[][];
   private readonly shut: number;
+  private readonly ways: { first: Int32Array; next: Int32Array };
   private readonly maps = new Map<number, Int16Array>();
 
   /** `shut` is a ladder with a cover over it, which is only more deck to walk on. */
@@ -46,6 +49,7 @@ export class Paths {
       return Number.isFinite(y) && hasRoom(level.boxes, x, y, z, TUNING.goblin.height, level.hull) ? y : null;
     });
     this.ladders = level.ladders.map((l, i) => i === shut ? [] : [l.y0, ...l.stops].map((y) => this.cellOf(l.x, y + 0.1, l.z)));
+    this.ways = this.links();
   }
 
   private at(i: number) {
@@ -63,32 +67,46 @@ export class Paths {
     return Math.max(0, Math.min(this.wide - 1, Math.floor((x - this.x0) / CELL))) + this.wide * Math.max(0, Math.min(DEEP - 1, Math.floor((z - Z0) / CELL))) + this.deck * deck;
   }
 
-  /** Steps from every square to one of them. */
-  private mapTo(goal: number): Int16Array {
-    let map = this.maps.get(goal);
-    if (map) return map;
+  /** Every square that each can be reached from in one step: those of square `i` are `next[first[i]]` up to `next[first[i + 1]]`. Worked out once, since a server cannot stop to think. */
+  private links(): { first: Int32Array; next: Int32Array } {
     const { floor, wide, ladders } = this;
-    this.maps.set(goal, map = new Int16Array(floor.length).fill(-1));
-    map[goal] = 0;
-    const queue = [goal];
-    const reach = (j: number, from: number) => {
-      if (map[j] !== -1) return;
-      map[j] = map[from]! + 1;
-      queue.push(j);
-    };
-    for (let q = 0; q < queue.length; q++) {
-      const i = queue[q]!;
+    const first = new Int32Array(floor.length + 1);
+    const next: number[] = [];
+    for (let i = 0; i < floor.length; i++) {
       for (const ends of ladders) {
         const n = ends.indexOf(i);
-        if (n >= 0) for (const j of [ends[n - 1], ends[n + 1]]) if (j !== undefined) reach(j, i);
+        if (n >= 0) for (const j of [ends[n - 1], ends[n + 1]]) if (j !== undefined) next.push(j);
       }
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const [cx, cz] = [(i % wide) + dx, Math.floor((i % this.deck) / wide) + dz];
         if (cx < 0 || cz < 0 || cx >= wide || cz >= DEEP) continue;
         const j = i + dx + dz * wide;
         // Walking from j to i: up no more than a step.
-        if (floor[j] === null || (floor[i] ?? floor[j]!) - floor[j]! > TUNING.goblin.stepHeight) continue;
-        reach(j, i);
+        if (floor[j] !== null && (floor[i] ?? floor[j]!) - floor[j]! <= TUNING.goblin.stepHeight) next.push(j);
+      }
+      first[i + 1] = next.length;
+    }
+    return { first, next: Int32Array.from(next) };
+  }
+
+  /** Steps from every square to one of them. */
+  private mapTo(goal: number): Int16Array {
+    let map = this.maps.get(goal);
+    if (map) return map;
+    // Leaks are never twice in one place, and a server runs for months.
+    if (this.maps.size >= MOST) this.maps.delete(this.maps.keys().next().value!);
+    const { first, next } = this.ways;
+    this.maps.set(goal, map = new Int16Array(this.floor.length).fill(-1));
+    map[goal] = 0;
+    const queue = new Int32Array(map.length);
+    queue[0] = goal;
+    for (let q = 0, end = 1; q < end; q++) {
+      const i = queue[q]!;
+      for (let n = first[i]!; n < first[i + 1]!; n++) {
+        const j = next[n]!;
+        if (map[j] !== -1) continue;
+        map[j] = map[i]! + 1;
+        queue[end++] = j;
       }
     }
     return map;

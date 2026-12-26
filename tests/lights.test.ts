@@ -10,7 +10,7 @@ import { SPOTS, tickAt } from '../src/sim/ticks.ts';
 import { readings } from '../src/sim/trades.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const P = TUNING.pack;
 const T = TUNING.tick;

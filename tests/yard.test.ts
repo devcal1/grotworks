@@ -10,7 +10,7 @@ import { BUTTON, eyeHeight, STEP } from '../src/sim/movement.ts';
 import { billFor, cleanLedger, type Ledger, priceOf, WARES } from '../src/sim/yard.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const Y = TUNING.yard;
 const ALL = WARES.map((w) => w.key);

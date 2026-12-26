@@ -59,7 +59,7 @@ export class Recorder {
     for (const [id, p] of now.players) {
       const before = was.players.get(id);
       const { look } = p;
-      if (!before) say('joined', { look });
+      if (!before) say('joined', { look, ...(p.bot && { bot: true }) });
       else if (before.awake !== p.awake) say(p.awake ? 'reconnected' : 'dropped', { look });
       if (before && before.dead !== p.dead) say(p.dead ? 'died' : 'woke', { look, ...(p.dead && { cause: p.dead, room: p.room }) });
       if (before && before.out !== p.out) say(p.out ? 'went out' : 'came in', { look });
@@ -131,7 +131,7 @@ function glance(world: World) {
     running: world.craft.running, rogue: world.racing.is.rogue?.id ?? 0, gust: world.racing.is.gust?.id ?? 0, passed: world.racing.is.passed, torn: world.racing.is.torn > 0, struck: world.racing.is.jolt.id, shots: world.racing.armoury.shots, tow: !!world.racing.is.tow, gnomes: (is.mission === 'race' ? world.racing.is.gnomes?.doing : '') ?? '', mood: hunter.mood, act: hunter.act, leaks: new Set(world.leaks.map((l) => l.id)),
     players: new Map([...world.players.values()].map((p) => {
       const t = world.tally.get(p.id);
-      return [p.id, { look: p.look, awake: p.awake, dead: p.dead, out: p.out, adrift: p.adrift, room: p.out || p.adrift ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0, trades: TRADES.filter((_, i) => p.practice[i]! >= 1).map((t) => t.key as string) }] as const;
+      return [p.id, { look: p.look, bot: p.bot, awake: p.awake, dead: p.dead, out: p.out, adrift: p.adrift, room: p.out || p.adrift ? -2 : roomAt(world.level, p.x, p.y, p.z), floored: t?.floored ?? 0, pings: t?.pings ?? 0, trades: TRADES.filter((_, i) => p.practice[i]! >= 1).map((t) => t.key as string) }] as const;
     })),
   };
 }

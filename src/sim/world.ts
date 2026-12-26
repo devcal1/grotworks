@@ -58,6 +58,8 @@ export interface Player extends Body {
   dead: Cause | null;
   /** Seconds until a dead goblin's player gets another. */
   back: number;
+  /** Is it played by the server? See src/bots. */
+  bot: boolean;
   /** Is its diving lantern lit? */
   lamp: boolean;
   /** Has it one of the harpoons? */
@@ -403,14 +405,14 @@ export class World {
     };
   }
 
-  addPlayer(): Player {
+  addPlayer(bot = false): Player {
     const taken = new Set([...this.players.values()].map((p) => p.look));
     let look = 0;
     while (taken.has(look)) look++;
     const spawns = this.trip.phase === 'dock' ? this.level.dock.spawns : this.level.spawns;
     const spawn = spawns[look % spawns.length]!;
     const player: Player = {
-      id: this.nextId++, look, guise: apart(CLASSIC[look % CLASSIC.length]!, this.guises()), name: '', awake: true, seq: 0,
+      id: this.nextId++, look, guise: apart(CLASSIC[look % CLASSIC.length]!, this.guises()), name: '', bot, awake: true, seq: 0,
       x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0,
       yaw: spawn.yaw, pitch: 0, crouched: false, grounded: true, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
       task: null, at: null, work: 0, breath: 1, dead: null, back: 0, lamp: false, armed: false, jab: 0, sign: 0, signing: 0, practice: unpractised(),
@@ -487,8 +489,8 @@ export class World {
     this.around = surroundings(this.level, this.flooding(), this.pose, this.sea);
     this.bustle = 0;
     for (const player of this.players.values()) this.stepPlayer(player);
-    // With everyone's connection down, the sea waits for them.
-    if (![...this.players.values()].some((p) => p.awake)) return;
+    // With everyone's connection down, the sea waits for them. Bots do not count.
+    if (!this.attended) return;
     if (this.trip.phase === 'dock') return this.stepDock();
     if (this.trip.phase === 'home') return this.stepHome();
     this.mission.step();
@@ -500,6 +502,11 @@ export class World {
     if (this.mortal) this.stepLungs();
     if (this.loss) this.stepLoss();
     this.stepThings();
+  }
+
+  /** Is there a person here to see it? */
+  get attended(): boolean {
+    return [...this.players.values()].some((p) => p.awake && !p.bot);
   }
 
   private get underWay(): boolean {
@@ -1048,7 +1055,13 @@ export class World {
       return;
     }
     if (target.kind === 'post') {
-      if ([...this.players.values()].some((p) => p.post === target.index)) return this.rest(player);
+      const sitter = [...this.players.values()].find((p) => p.post === target.index);
+      // A bot gets up for a person.
+      if (sitter && (!sitter.bot || player.bot)) return this.rest(player);
+      if (sitter) {
+        sitter.post = -1;
+        this.rest(sitter);
+      }
       this.rest(player);
       player.post = target.index;
       player.crouched = false;

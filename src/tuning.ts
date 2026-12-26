@@ -30,6 +30,18 @@ export const TUNING = {
     codeSeconds: 30,
   },
   crew: { max: 4 },
+  /** Bots that make up a crew's numbers. */
+  bots: {
+    /** Seconds a post is kept for a person who has let go of it. */
+    waits: 6,
+    /** Seconds a switch or the engine is left as a person set it, and how near they must have stood. */
+    defers: 60,
+    near: 2.5,
+    /** Seconds one stands about before starting on something new. */
+    dithers: 2,
+    /** Seconds they mean to stay at the race's wreck. */
+    stay: 150,
+  },
   goblin: {
     radius: 0.27,
     height: 1.26,

@@ -60,9 +60,14 @@
     <section id="aboard" hidden>
       <p>Crew code <strong id="crew"></strong></p>
       <p class="note">Your brass and the sub are kept under it. Come back with it any day.</p>
-      <button id="play" class="main" disabled>Go aboard</button>
-      <button id="copy">Copy invite link</button>
-      <button id="leave">Leave crew</button>
+      <ul id="crew-list" aria-label="Your crew"></ul>
+      <button id="add-bot">Add a bot</button>
+      <p id="bots-note" class="note" hidden>Bots board after you do, and see to whatever nobody else is doing. Take the wheel or any other post and they get up. A friend who joins takes a bot's place.</p>
+      <div>
+        <button id="play" class="main" disabled>Go aboard</button>
+        <button id="copy">Copy invite link</button>
+        <button id="leave">Leave crew</button>
+      </div>
       <p class="keys"><b data-keys="forward left back right"></b> walk &ensp; <b data-keys="jump"></b> jump &ensp; <b data-keys="crouch"></b> crouch &ensp; <b data-keys="use"></b> pick up, or hold to work &ensp; <b>Click</b> throw &ensp; <b data-keys="lamp"></b> diver's lantern &ensp; <b data-keys="wave point cheer hush taunt"></b> wave, point, cheer, hush, taunt &ensp; <b data-keys="music"></b> music on or off &ensp; <b>Esc</b> this menu</p>
     </section>
     <p id="loading"><label for="loaded">Getting the sub ready</label> <progress id="loaded" value="0"></progress></p>

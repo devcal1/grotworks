@@ -152,6 +152,7 @@ const menu: Menu = new Menu({
       localStorage.setItem('grotworks:name', name);
     } catch { /* As above. */ }
   },
+  bot: (dismiss) => session.bot(dismiss),
   leave: () => {
     sound.stop();
     session.leave();
@@ -246,7 +247,8 @@ async function run(): Promise<void> {
     const { latest } = session;
     names.update(scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad, elapsed / 1000, view.drawnAt);
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
-    const taken = new Set(scene?.others.map((p) => p.post));
+    // Bots give up their places.
+    const taken = new Set(scene?.others.filter((p) => !p.bot).map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
     const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), practice: latest.trip.mission === 'dive' ? me.practice : undefined, sharks: latest.sharks, ticks: latest.ticks, lampjaws: latest.pack.fish, gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
     atMirror = target?.kind === 'mirror';
@@ -261,6 +263,7 @@ async function run(): Promise<void> {
     prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, mirror.open && !going ? '' : news, now);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
+    if (!controls.captured) menu.setCrew(session.everyone, session.id);
     if (!controls.captured) panel?.update(session.status === 'playing' ? latest?.dials : undefined);
     if (me && scene) sound.update(me, view.watching ? view.ears : me, scene.others, scene.sub, session.patches.length, view, elapsed / 1000);
     frames++;

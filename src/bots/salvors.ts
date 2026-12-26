@@ -1,15 +1,15 @@
-/** A simulated crew that does the whole job: takes a note, sails to the wreck, dives, hauls, and comes home. */
-import { aboard, MOUTH, toLocal, toWorld, WAIST } from '../src/sim/diving.ts';
-import { ASHORE } from '../src/sim/hull.ts';
-import { LOW, MID, POT, SUB } from '../src/sim/level.ts';
-import { inView, watching } from '../src/sim/giant.ts';
-import { LAMPS } from '../src/sim/power.ts';
-import { BUTTON, eyeHeight, STEP } from '../src/sim/movement.ts';
-import { doing } from '../src/sim/geysers.ts';
-import { JOBS, SALVAGE } from '../src/sim/salvage.ts';
-import { CHORES, choresOf, from, GEYSERS, KETTLES, SITES, SUMP } from '../src/sim/sites.ts';
-import { TUNING } from '../src/tuning.ts';
-import type { Player } from '../src/sim/world.ts';
+/** Bots who do the whole job: takes a note, sails to the wreck, dives, hauls, and comes home. */
+import { aboard, MOUTH, toLocal, toWorld, WAIST } from '../sim/diving.ts';
+import { ASHORE } from '../sim/hull.ts';
+import { LOW, MID, POT, SUB } from '../sim/level.ts';
+import { inView, watching } from '../sim/giant.ts';
+import { LAMPS } from '../sim/power.ts';
+import { BUTTON, eyeHeight, STEP } from '../sim/movement.ts';
+import { doing } from '../sim/geysers.ts';
+import { JOBS, SALVAGE } from '../sim/salvage.ts';
+import { CHORES, choresOf, from, GEYSERS, KETTLES, SITES, SUMP } from '../sim/sites.ts';
+import { TUNING } from '../tuning.ts';
+import type { Player, World } from '../sim/world.ts';
 import { Crew, type Habit, type Job } from './crew.ts';
 
 type Act = { buttons: number; yaw: number; pitch: number };
@@ -49,13 +49,13 @@ export class Salvors extends Crew {
   /** Seconds at which each part of the dive was reached. */
   readonly log: Record<string, number> = {};
 
-  constructor(size: number, seed: number, { job = 0, stops = [SHELF], habit = 'sailing' as Habit, panicAt = Infinity, mends = true } = {}) {
+  constructor(size: number | World, seed: number, { job = 0, stops = [SHELF], habit = 'sailing' as Habit, panicAt = Infinity, mends = true } = {}) {
     super(size, habit, seed, true);
     this.job = job;
     this.bound = JOBS[job]!.site;
     // Whatever else the board has on it today.
     const { trip } = this.world;
-    trip.offers = trip.offers.map((o) => (JOBS[o]!.site === this.bound ? job : o));
+    if (!this.mixed) trip.offers = trip.offers.map((o) => (JOBS[o]!.site === this.bound ? job : o));
     this.stops = stops;
     this.panicAt = panicAt;
     this.mends = mends;
@@ -74,7 +74,9 @@ export class Salvors extends Crew {
 
   /** Those who dive: the last of a pair, or the last two of four. The first always stays. */
   private get divers(): Player[] {
-    const all = [...this.world.players.values()];
+    const all = this.mine;
+    // One bot and one person cannot both be out.
+    if (this.mixed && all.length < 2 && this.people.some((q) => q.out || q.lock || q.suit >= 0)) return [];
     return all.slice(all.length > 3 ? -2 : -1);
   }
   /** What is still to be fetched at this stop. */
@@ -111,22 +113,24 @@ export class Salvors extends Crew {
     if (hunter.call.id !== this.call.id) this.call = { id: hunter.call.id, at: tick * STEP };
     // A loud crew never stops its engine, whatever it hears.
     const loud = this.habit === 'loud';
+    this.recall();
     this.hush = !loud && this.call.id > 0 && tick * STEP - this.call.at < 14;
 
     while (this.stop < this.stops.length && !this.wanted.length && !this.undone.length) this.stop++;
     const listening = this.undone.some((i) => CHORES[i]!.kind === 'sounding');
-    const [first, ...rest] = [...world.players.values()];
+    const [first, ...rest] = this.mine;
+    const helm = this.manned(0);
     const { divers } = this;
-    const hands = [...world.players.values()].filter((p) => !p.dead && !p.out && !p.lock);
-    const pilot = first!.dead ? hands[0] : first;
-    const done = this.stop >= this.stops.length;
+    const hands = this.mine.filter((p) => !p.dead && !p.out && !p.lock);
+    const pilot = helm ? undefined : first!.dead ? hands[0] : first;
+    const done = this.stop >= this.stops.length || this.recalled;
     const goal = this.stops[this.stop]?.at;
     const off = goal ? Math.hypot(goal.x - c.x, goal.z - c.z) : 0;
     this.hanging = !!goal && off < (this.hanging ? 14 : 5) && Math.abs(goal.y - c.y) < 4 && Math.hypot(c.vx, c.vy, c.vz) < (this.hanging ? 1 : 0.4);
     if (this.hanging) this.note(`stop ${this.stop}`);
-    const outside = [...world.players.values()].some((p) => p.out || p.lock);
+    const outside = [...world.players.values()].some((p) => !p.dead && (p.out || p.lock));
     if (done && !outside) this.note('homeward');
-    this.leaving = done && !outside;
+    this.leaving = done && !outside && !helm;
     this.trim = this.wish().ballast;
 
     const fender = this.fend(pilot);
@@ -135,14 +139,14 @@ export class Salvors extends Crew {
     const { charge } = world.undersea.grid;
     this.charging = !this.hush && charge < (this.charging ? 0.5 : 0.12);
     const quiet = !loud && (this.hush || ((this.hanging || (done && outside)) && !this.charging));
-    const stoker = world.craft.running === quiet ? hands.filter((p) => p.suit < 0 && p !== fender).at(-1) ?? hands.at(-1) : undefined;
+    const stoker = world.craft.running === quiet && !this.handsOff('engine') ? hands.filter((p) => p.suit < 0 && p !== fender).at(-1) ?? hands.at(-1) : undefined;
     // With nobody else aboard, the pilot leaves the wheel to see to the lever.
     const below = hands.filter((p) => p !== pilot && p !== stoker && p !== fender && p.suit < 0);
     const dry = below.filter((p) => !divers.includes(p));
     const spare = dry.length ? dry : below;
     const wirer = this.electrician(spare.length ? spare : this.hanging ? hands.filter((p) => p === pilot && p !== stoker) : [], quiet && !this.leaving);
     const engineer = this.engineer(dry.length ? dry : this.hanging || !below.length ? hands.filter((p) => p === pilot && p !== stoker) : below, !quiet && !this.leaving);
-    const taken = new Map<string, number>();
+    const taken = this.engaged();
     const spot = (key: string, x: number, y: number, z: number, look: Place, post?: number): Job => ({ key, x, y, z, look, post });
     for (const p of [first!, ...rest]) {
       if (p.dead) { this.jobs.set(p.id, null); continue; }
@@ -155,7 +159,7 @@ export class Salvors extends Crew {
       if (p === stoker) { this.jobs.set(p.id, { key: 'engine', x: SUB.flywheel.x + 0.9, y: LOW, z: SUB.flywheel.z, look: SUB.flywheel }); continue; }
       if (trip.stowed.length >= this.panicAt && p === hands.at(-1) && !c.blown) job = spot('dump', 3.0, MID, 0.95, SUB.dump);
       else if (p === pilot && steering) job = spot('post 0', SUB.posts[0]!.x, MID, 0, SUB.posts[0]!.at, 0);
-      else if (listening && p === (below[0] ?? hands[0]) && off < 20 && world.undersea.grid.on[1]) job = spot('post 1', SUB.posts[1]!.x, SUB.posts[1]!.y, SUB.posts[1]!.z, SUB.posts[1]!.at, 1);
+      else if (listening && !this.manned(1) && p === (below[0] ?? hands[0]) && off < 20 && world.undersea.grid.on[1]) job = spot('post 1', SUB.posts[1]!.x, SUB.posts[1]!.y, SUB.posts[1]!.z, SUB.posts[1]!.at, 1);
       else if (divers.includes(p) && !listening && this.hanging && !this.hush && p.suit < 0) {
         const peg = SUB.pegs.findIndex((_, i) => (world.suits[i]! > 0.9) && ![...world.players.values()].some((q) => q.suit === i || (q !== p && this.jobs.get(q.id)?.key === `peg ${i}`)));
         if (peg >= 0 && !(leaking && hands.length < 3)) job = spot(`peg ${peg}`, SUB.pegs[peg]!.x + 0.6, LOW, SUB.pegs[peg]!.z, SUB.pegs[peg]!);
@@ -165,7 +169,7 @@ export class Salvors extends Crew {
         const peg = SUB.pegs[p.suit]!;
         job = spent ? spot('undress', peg.x + 0.6, LOW, peg.z, peg) : spot('pot', POT.x + 0.15, LOW, -1.15, { ...POT, y: LOW + 1 });
       }
-      if (!job && (trip.rope.piece >= 0) && !taken.has('winch') && !this.hush && !leaking) {
+      if (!job && (trip.rope.piece >= 0) && !taken.has('winch') && !this.attended('winch') && !this.hush && !leaking) {
         taken.set('winch', 1);
         job = spot('winch', SUB.winch.x - 0.75, MID, SUB.winch.z, SUB.winch);
       }
@@ -221,6 +225,8 @@ export class Salvors extends Crew {
     const c = this.world.craft;
     if (!c.through) return super.wish();
     const goal = this.stops[this.stop]?.at;
+    // Somebody else is steering, and not to where a bot would have gone: only keep her off the bottom.
+    if (this.manned(0) && (!goal || Math.hypot(goal.x - c.x, goal.z - c.z) > 30)) return super.wish();
     if (this.frozen) return { wheel: 0, throttle: this.world.undersea.watcher.is.mood === 'holding' ? 0 : -(c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading)) * 0.4, ballast: Math.max(-0.5, Math.min(0.6, -c.vy * 1.5)) };
     if (this.aground) return { wheel: 0, throttle: 0, ballast: 1 };
     if (this.waiting && !this.hanging) return { wheel: 0, throttle: -(c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading)) * 0.4, ballast: Math.max(-0.5, Math.min(0.6, -c.vy * 1.5)) };
@@ -244,6 +250,16 @@ export class Salvors extends Crew {
   }
   /** Finished, and everyone back aboard. */
   private leaving = false;
+  /** Have people decided it is time to go home? They say so by holding the ballast lever up, and take it back by holding it down. */
+  private recalled = false;
+  private pulling = 0;
+  private recall(): void {
+    const { ballast } = this.world.craft;
+    const pulls = this.mixed && this.people.some((p) => p.post === 2) && Math.abs(ballast) > 0.5;
+    this.pulling = pulls ? this.pulling + 1 : 0;
+    // Looked at every 20 steps.
+    if (this.pulling > 4) this.recalled = ballast > 0;
+  }
 
   /** The pilot's own keys. */
   private hold(): number {
@@ -271,7 +287,7 @@ export class Salvors extends Crew {
     const { rope } = trip;
     const roped = rope.by === p.id;
     // The rope does one heavy piece at a time, and one diver at a time sees to it.
-    const next = this.wanted.find((i) => i !== rope.piece && !(SALVAGE[i]!.heavy && (rope.piece >= 0 || (rope.by && !roped))) && !others.includes(i) && !(roped && !SALVAGE[i]!.heavy));
+    const next = this.wanted.find((i) => i !== rope.piece && !(SALVAGE[i]!.heavy && (rope.piece >= 0 || (rope.by && !roped))) && !others.includes(i) && !this.people.some((q) => trip.pieces[i]!.by.includes(q.id)) && !(roped && !SALVAGE[i]!.heavy));
     if (mine < 0) this.after.set(p.id, next);
     const heavy = mine >= 0 && SALVAGE[mine]!.heavy;
     if (heavy) return { buttons: tap, yaw: p.yaw, pitch: 0 };
@@ -298,7 +314,7 @@ export class Salvors extends Crew {
       const close = Math.hypot(far, to.y - at.y - WAIST) < TUNING.chores.reach - 0.3;
       return toward(far > 3 ? { ...to, y: Math.max(to.y + 2.5, Math.min(at.y + WAIST, to.y + 7)) } : to, close ? BUTTON.use : BUTTON.forward);
     }
-    if (mine >= 0 || next === undefined || world.suits[p.suit]! < 0.35 || this.stop >= this.stops.length) {
+    if (mine >= 0 || next === undefined || world.suits[p.suit]! < 0.35 || this.stop >= this.stops.length || this.recalled) {
       const near = Math.hypot(at.x - MOUTH.x, at.y + 1 - MOUTH.y, at.z) < TUNING.diver.reach - 0.2;
       return toward({ ...MOUTH, y: MOUTH.y - 1.2 }, BUTTON.forward | (near ? tap : 0));
     }

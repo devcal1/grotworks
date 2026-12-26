@@ -234,6 +234,7 @@ src/client/    rendering, input, audio, interface
 src/tuning.ts  every balance number
 art/           Blender scripts, the source of all models
 public/        exported models, textures and sounds
+src/bots/      goblins the server plays, for tests and for short-handed crews
 tests/         simulation tests and the two-player check
 docs/          this plan and STATE.md
 ```

@@ -10,7 +10,7 @@ import { mountAt } from '../src/sim/hull.ts';
 import { WRECK } from '../src/sim/shallows.ts';
 import { DECKS, LADDER } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
-import { besides } from './crew.ts';
+import { besides } from '../src/bots/crew.ts';
 
 let server: RunningServer;
 before(async () => { server = await startServer({ port: 0, docked: false }); });

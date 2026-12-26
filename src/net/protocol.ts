@@ -5,7 +5,7 @@ import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 30;
+export const PROTOCOL = 31;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {
@@ -52,7 +52,14 @@ export interface TuneMessage {
   dials: Dials;
 }
 
-export type ClientMessage = Hello | InputMessage | TuneMessage | NameMessage | GuiseMessage;
+/** Anyone in a crew may have a bot join it, or send one away. */
+export interface BotMessage {
+  t: 'bot';
+  /** The one to send away. Absent to add one. */
+  dismiss?: number;
+}
+
+export type ClientMessage = Hello | BotMessage | InputMessage | TuneMessage | NameMessage | GuiseMessage;
 
 export type Refusal = 'no-crew' | 'full' | 'replaced' | 'version' | 'busy' | 'guesses';
 
@@ -113,6 +120,10 @@ export function readClientMessage(text: string): ClientMessage | null {
   if (m.t === 'guise') {
     const guise = cleanGuise(m.guise);
     return guise ? { t: 'guise', guise } : null;
+  }
+  if (m.t === 'bot') {
+    if (m.dismiss === undefined) return { t: 'bot' };
+    return Number.isSafeInteger(m.dismiss) ? { t: 'bot', dismiss: m.dismiss } : null;
   }
   if (m.t === 'input' && Array.isArray(m.inputs) && m.inputs.length <= 10) {
     const inputs: Input[] = [];

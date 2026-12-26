@@ -203,6 +203,10 @@ function welcome(ws: WebSocket, { crews, ledgers, wrong }: House, { docked, reco
       if (crew && seat) crew.world.dress(seat.playerId, message.guise);
       return;
     }
+    if (message.t === 'bot') {
+      if (crew && seat) crew.bot(message.dismiss);
+      return;
+    }
     if (seat) return;
     if (message.v !== PROTOCOL) return refuse('version');
 

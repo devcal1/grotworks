@@ -13,7 +13,7 @@ import { startServer } from '../src/server/server.ts';
 import type { Protocol } from 'puppeteer-core';
 import type { World } from '../src/sim/world.ts';
 import { crewOf, type Temper } from '../tests/tempers.ts';
-import { Wreckers } from '../tests/wreckers.ts';
+import { Wreckers } from '../src/bots/wreckers.ts';
 import { openChrome } from './chrome.ts';
 
 const option = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];

@@ -26,6 +26,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## What works
 
 - The dock: three jobs on a board, the brass earned so far, and a gangplank. The sub casts off when all are aboard.
+- Bots make up a crew's numbers. The menu lists the crew, with buttons to add a bot or send one away, on the dock or in the middle of a trip. A friend who joins a full crew takes a bot's place.
+  They keep near people on the dock and answer waves, never choose the job, and board only once a person has. Under way, in the sub or the ship, they do whatever nobody else is doing: steer, ping, stoke, mend, pump, trim, dive, and go home when the job is done.
+  A person who takes a post gets it at once, and keeps it for six seconds after letting go. Switches and the engine stay as a person set them for a minute. Holding the ballast up at the place of the job tells them it is time to go home, and working the windlass does on the ship.
 - Mungo's wall, in the boathouse by the window, sells six things for the sub: a crate of fittings aboard every dive, 62 metres of winch rope, a lever in the helm that slams every hatch, second tanks, a quieter screw, and ribs that let her go 30 metres deeper. Each hangs over its price, is bought by holding E, and can then be seen on her.
 - Goblins learn six trades by doing them aboard the sub, over two or three dives each, and keep them for good. Each brings one new ability, and a medal on the chest:
   Ears reads what each sound at the sonar is, how far and where it is going; Pilot leaps with Space at the wheel, over a ram or a rock; Stoker runs her flat out with F at the flywheel;
@@ -230,8 +233,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   pot (above 0 going out), and `Body.suit` is which suit is worn, or -1.
 - `session.reckon()` is where the sub is at the moment our own diver is drawn; outside, use that and not the smoothed sub.
 - `Body.post` is the station a goblin is holding; `stepBody` keeps it still there. `Body.ladder` is the ladder it is on.
-- `tests/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
-  It also goes out to stab octopuses and pull off ticks, and careful ones go dark for lampjaws. `tests/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
+- `src/bots/` is every simulated goblin, for tests and for the bots people add. `bots.ts` runs a crew's bots on the server, `company.ts` is how they leave people to what they are doing, and a brain is made for each dive: `Salvors` or `Wreckers`.
+  Each brain takes either a size, and makes a world it plays alone, or a world with people in it, where it plays only those with `Player.bot` set. Numbers are `bots` in `tuning.ts`. A browser asks with a `bot` message.
+- `src/bots/crew.ts` is the simulated crew: it finds its way about and presses the same buttons as people.
+  It also goes out to stab octopuses and pull off ticks, and careful ones go dark for lampjaws. `src/bots/salvors.ts` adds diving for salvage. Long dives are split over several test files so that they run side by side.
 - `trades.ts` in `src/sim` is the six trades, `practise`, and `readings`, which is what trained ears are told; numbers are `trades` in `tuning.ts`. `Player.practice` is six shares from 0 to 1, and learned at 1. `World.practise` adds to one and `World.can` asks for one, and both only in the sub.
   The browser keeps its goblin's in `grotworks:trades` (`learned.ts`), sends it in `hello`, and the server takes the greater of each. `medals.ts` draws the medals and the board. `Craft.leapt` and `Craft.steam` time the leap and the steam, and `Sub.darts` are harpoons in flight.
 - `yard.ts` in `src/sim` is Mungo's six wares, the bill, and the `Ledger` that is kept; prices and effects are `yard` in `tuning.ts`. `fitted(trip, ware)` says whether the crew has one. What is owned is in `Trip.owned`, so every client sees it. `stall.ts` in `scene/` draws the wall, and `fitted.ts` what is on the sub; pieces on the hull are found by name, so the copy of her at the dock shows them too. `ledgers.ts` in `src/server` keeps the files: `saves/`, or `SAVES`.
@@ -267,7 +272,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   A shot is sent as when, where and how fast it left, and browsers work out the rest. Powder, balls, matches and harpoons are loose things that start `stored`, which is nowhere, until taken. Gun posts are reached by way of the gun, so `findTarget` leaves them out.
   `battery.ts` draws all of it. `buildShip(…, true)` leaves out guns and cuts real ports; without it she has them shut, for the dock and for divers. `spray.ts` also does smoke and splinters.
 - `rigging.ts` draws what moves on her: yard, sail, ropes, flag, wheel and compass. `seamarks.ts` draws buoys, rocks and the light, and `seachart.ts` the cabin chart. `calls.ts` is the news of marks, splits and rocks.
-- `tests/sailors.ts` is the simulated ship's crew, with habits: hands, reckless, menders, pumpers and idle. `tests/wreckers.ts` adds the wreck, and `tests/gunners.ts` a gunner in crews of three or four. `tests/races.ts` sails them round the course, `tests/rivals.ts` sails the gnomes round by themselves, `tests/storms.ts` puts them through a storm at anchor, and `tests/paths.ts` finds the way for every kind of bot.
+- `src/bots/sailors.ts` is the simulated ship's crew, with habits: hands, reckless, menders, pumpers and idle. `src/bots/wreckers.ts` adds the wreck, and `tests/gunners.ts` a gunner in crews of three or four. `tests/races.ts` sails them round the course, `tests/rivals.ts` sails the gnomes round by themselves, `tests/storms.ts` puts them through a storm at anchor, and `src/bots/paths.ts` finds the way for every kind of bot.
 - `aloft.ts` is the sailing ship and the air round her, a third scene with its own pipeline, drawn while the camera is aboard her. She stays level there, and its `world` group, with the sea, sky, rain
   and spray, is tipped the other way. `swell.ts` draws the sea (and cuts the ship's shape out of it, so none shows in her rooms) and the rain, `weather.ts` the sky and lightning, and `spray.ts` the spray. `vessel.ts` builds both ships
   in code, and `wing.ts` is the dock's sailing wing.
@@ -307,6 +312,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
+- Bots have only been tried beside simulated people: idle ones, and ones pressing keys at random. Three bots with an idle person brought 6 of 9 kinds of dive home, two brought 6 of 9, and one alone always lost the sub on the way. In the race three managed it twice in two tries, two never did. A bot leaves the guns, Mungo's wall and the bell to people, and never uses a trade.
+- Bots are forgotten when the server restarts.
 - Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest, and the simulated ones often leave the wreck with nothing.
 - Whoever boards the ship early sees open sea, not the dock, until everyone is aboard.
 - Frame rate has only been measured on this computer's strong graphics card. A weak one may struggle in the hold.
@@ -339,6 +346,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## Next
 
 No stage is planned after 27. v0.5.0 was released on 2026-12-26 with everything since v0.4.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.
+Bots for short-handed crews were added after v0.5.0 on 2026-12-26 and are not released yet. The protocol changed again with them.
 
 The lasting server is live and Todd and friends have reached it from their own networks. v0.5.0 runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:

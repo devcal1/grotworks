@@ -11,7 +11,7 @@ import { SALVAGE } from '../src/sim/salvage.ts';
 import { findTarget } from '../src/sim/use.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { besides, seeded } from './crew.ts';
+import { besides, seeded } from '../src/bots/crew.ts';
 
 const P = TUNING.parts;
 const quiet = () => Object.assign(new World({ random: seeded(5) }), { leaking: false, prowling: false, teeming: false, clingy: false, mortal: false });

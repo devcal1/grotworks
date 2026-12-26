@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { practiceSent } from '../sim/trades.ts';
 import type { Hello, Refusal, ServerMessage } from '../net/protocol.ts';
+import { Bots } from '../bots/bots.ts';
 import { World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import type { Ledgers } from './ledgers.ts';
@@ -26,6 +27,7 @@ const N = TUNING.net;
 export class Crew {
   readonly code: string;
   readonly world: World;
+  private readonly bots: Bots;
   private seats: Seat[] = [];
   private emptySince: number;
   private readonly recorder: Recorder | null;
@@ -40,6 +42,7 @@ export class Crew {
   /** `record` is a folder to write its dives down in, and `ledgers` where what it earns is kept. */
   constructor(code: string, now: number, { docked = true, record, opener, ledgers }: { docked?: boolean; record?: string; opener?: string; ledgers?: Ledgers } = {}) {
     this.world = new World({ docked, ledger: ledgers?.load(code) });
+    this.bots = new Bots(this.world);
     this.ledgers = ledgers;
     this.saved = this.worth;
     this.code = code;
@@ -61,6 +64,8 @@ export class Crew {
       this.world.setAwake(seat.playerId, true);
     } else {
       if (this.seats.length >= TUNING.crew.max) return 'full';
+      // A bot makes way for a person.
+      if (this.world.players.size >= TUNING.crew.max) this.bots.dismiss();
       seat = { token: randomUUID(), playerId: this.world.addPlayer().id, socket, droppedAt: 0, patches: -1, dive: 0 };
       this.seats.push(seat);
     }
@@ -79,6 +84,12 @@ export class Crew {
     this.world.setAwake(seat.playerId, false);
   }
 
+  /** Send a bot away, or without an `id`, add one if there is room. */
+  bot(id?: number): void {
+    if (id !== undefined) this.bots.dismiss(id);
+    else if (this.world.players.size < TUNING.crew.max) this.bots.add();
+  }
+
   step(now: number): void {
     for (const seat of this.seats) {
       if (!seat.socket && now - seat.droppedAt > N.rejoinSeconds * 1000) this.world.removePlayer(seat.playerId);
@@ -87,6 +98,7 @@ export class Crew {
     if (this.seats.length) this.emptySince = now;
     else return;
 
+    this.bots.step();
     this.world.step();
     this.recorder?.step(this.world);
     this.keep();

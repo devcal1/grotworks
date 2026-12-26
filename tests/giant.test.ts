@@ -9,7 +9,7 @@ import { SALVAGE, placeOf } from '../src/sim/salvage.ts';
 import { groundAt, GULF } from '../src/sim/seafloor.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const G = TUNING.giant;
 /** Hanging in the trench, with nothing going wrong but what the test brings. */

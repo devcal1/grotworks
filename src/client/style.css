@@ -12,7 +12,7 @@ body { margin: 0; overflow: hidden; background: #0c0809; }
   text-shadow: 0 1px 3px #000, 0 0 6px #000c;
 }
 #menu {
-  position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center;
+  position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: safe center; overflow-y: auto;
   gap: 1rem; padding: 0 clamp(1.5rem, 8vw, 8rem);
   background: linear-gradient(90deg, #0c0809e6, #0c080999 45%, #0c080900 80%);
 }
@@ -38,6 +38,14 @@ button.main:hover { background: #bd5d28; }
 input { width: 6.5rem; letter-spacing: 0.15em; text-transform: uppercase; }
 #name { width: 13rem; letter-spacing: normal; text-transform: none; }
 .note { margin-top: -0.6rem; font-size: 1rem; opacity: 0.85; }
+#menu > * { flex-shrink: 0; }
+#aboard > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
+.note { max-width: 34rem; }
+#bots-note { margin-top: 0; }
+#crew-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; font-size: 1.15rem; }
+#crew-list li { display: grid; grid-template-columns: 13rem 7rem auto; align-items: center; min-height: 2.1rem; }
+#crew-list i { opacity: 0.75; font-size: 1rem; }
+#crew-list button { padding: 0.2rem 0.7rem; font-size: 1rem; }
 .keys { opacity: 0.85; font-size: 1rem; margin-top: 1rem; }
 /* Only for whoever opened the server's own link. */
 #tuning {

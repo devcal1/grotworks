@@ -7,7 +7,7 @@ import { BUTTON, eyeHeight, STEP } from '../src/sim/movement.ts';
 import { octopusAt, SEATS } from '../src/sim/octopus.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { canReach, seeded } from './crew.ts';
+import { canReach, seeded } from '../src/bots/crew.ts';
 
 const O = TUNING.octopus;
 /** Deep in open water with nothing going wrong but what the test brings. */

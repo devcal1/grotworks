@@ -1,7 +1,7 @@
 /** Rules of the dock, of carrying, of the winch and of the hold. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canReach } from './crew.ts';
+import { canReach } from '../src/bots/crew.ts';
 import { clearance, GIANT, groundAt } from '../src/sim/seafloor.ts';
 import { WAIST } from '../src/sim/diving.ts';
 import { ASHORE } from '../src/sim/hull.ts';
@@ -11,7 +11,7 @@ import { placeOf, SALVAGE } from '../src/sim/salvage.ts';
 import { heldAt, mouthOf } from '../src/sim/voyage.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const HOVER = { x: 601, y: -144, z: 124 };
 /** Hanging over the wreck with nothing going wrong. */

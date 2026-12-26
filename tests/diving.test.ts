@@ -9,7 +9,7 @@ import { LOW, POT, SUB } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const D = TUNING.diver;
 const LOCK = SUB.rooms.findIndex((r) => r.name === 'lock');

@@ -1,7 +1,7 @@
 /** Whole simulated storms: bailing and mending keeps her afloat, and pumping alone does not. One test file for each crew size runs these, so they run side by side. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Sailors } from './sailors.ts';
+import { Sailors } from '../src/bots/sailors.ts';
 
 export function stormTests(size: number): void {
   test(`${size} goblins who bail and mend live through a storm`, () => {

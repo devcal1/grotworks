@@ -6,7 +6,7 @@ import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { capacity } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const HOLD = 1;
 const { air: A, spares: S, wipe: W } = TUNING;

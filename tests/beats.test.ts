@@ -7,7 +7,7 @@ import { MID, SUB } from '../src/sim/level.ts';
 import { BURNT } from '../src/sim/loose.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { World } from '../src/sim/world.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 function hold() {
   const w = Object.assign(new World({ random: seeded(5) }), { leaking: false, mortal: false, prowling: false });

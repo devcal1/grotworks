@@ -15,7 +15,7 @@ import { MARKS, VOICES } from '../src/sim/seafloor.ts';
 import { cleanPractice, knows, practiceSent, readings, type Trade, TRADES, willDo } from '../src/sim/trades.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { besides, seeded } from './crew.ts';
+import { besides, seeded } from '../src/bots/crew.ts';
 
 const T = TUNING.trades;
 type Place = { x: number; y: number; z: number };

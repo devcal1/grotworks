@@ -11,8 +11,8 @@ interface Job { size: number; seed: number; stay: number; arm: string; set: stri
 interface Outcome extends Job { home: number; theirs: number; pieces: number; worth: number; won: boolean; lost: boolean; loot: number; stuck: boolean; gap: number; met: number; fired: number; hits: number; hurt: number }
 
 if (!isMainThread) {
-  const { Sailors } = await import('../tests/sailors.ts');
-  const { Wreckers } = await import('../tests/wreckers.ts');
+  const { Sailors } = await import('../src/bots/sailors.ts');
+  const { Wreckers } = await import('../src/bots/wreckers.ts');
   const { Gunners } = await import('../tests/gunners.ts');
   const { STEP } = await import('../src/sim/movement.ts');
   const { progress } = await import('../src/sim/pilot.ts');

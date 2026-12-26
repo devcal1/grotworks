@@ -1,7 +1,7 @@
 /** Whole simulated dives: ignoring leaks is fatal and mending them works. One test file for each crew size runs these, so they run side by side. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Crew } from './crew.ts';
+import { Crew } from '../src/bots/crew.ts';
 
 export function crewTests(size: number): void {
   test(`${size} goblins who ignore leaks die`, () => {

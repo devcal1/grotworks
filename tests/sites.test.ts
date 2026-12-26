@@ -1,7 +1,7 @@
 /** The village and the Kettles: where they are, what there is to do there, and what the ground does. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 import { WAIST } from '../src/sim/diving.ts';
 import { calmed, countOf, doing, jetAt } from '../src/sim/geysers.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';

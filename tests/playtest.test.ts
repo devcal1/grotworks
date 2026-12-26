@@ -12,7 +12,7 @@ import { startServer } from '../src/server/server.ts';
 import { Recorder } from '../src/server/recorder.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { DIALS, World } from '../src/sim/world.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 test('only the host changes the tuning, and everyone is told', async () => {
   const server = await startServer({ port: 0 });

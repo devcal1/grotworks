@@ -10,8 +10,8 @@ import { LAMPS } from '../src/sim/power.ts';
 import { groundAt, MARKS } from '../src/sim/seafloor.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
-import { facing } from './paths.ts';
+import { seeded } from '../src/bots/crew.ts';
+import { facing } from '../src/bots/paths.ts';
 
 const L = TUNING.lures;
 /** Hanging in open water over the road, with nothing going wrong but what the test brings. */

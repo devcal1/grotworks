@@ -7,7 +7,7 @@ import { Director } from '../src/sim/director.ts';
 import { awayFrom, type Hunter, Prowler, shelter } from '../src/sim/hunter.ts';
 import { STEP } from '../src/sim/movement.ts';
 import { TUNING } from '../src/tuning.ts';
-import { seeded } from './crew.ts';
+import { seeded } from '../src/bots/crew.ts';
 
 const H = TUNING.hunter;
 const LOUD = 0.45;

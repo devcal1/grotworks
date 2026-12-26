@@ -2,7 +2,7 @@
 import { unpractised } from '../src/sim/trades.ts';
 import { WARES } from '../src/sim/yard.ts';
 import { JOBS } from '../src/sim/salvage.ts';
-import { BOTTOM, ERRANDS, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
+import { BOTTOM, ERRANDS, Salvors, SHELF, type Stop, TRENCH } from '../src/bots/salvors.ts';
 
 export const TEMPERS = ['careful', 'careless', 'noisy', 'greedy'] as const;
 export type Temper = (typeof TEMPERS)[number];

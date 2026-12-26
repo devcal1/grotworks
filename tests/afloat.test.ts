@@ -8,7 +8,7 @@ import { BOTTOM, DECKS, FLOAT, GUNS, MAIN, SHEER, SHIP } from '../src/sim/ship.t
 import { capacity, volumeAt } from '../src/sim/water.ts';
 import { type Player, World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
-import { Paths } from './paths.ts';
+import { Paths } from '../src/bots/paths.ts';
 
 const { race: R, bucket: B, ocean: O } = TUNING;
 const [AFT, FORE] = [SHIP.hatches.length, SHIP.hatches.length + 1];
