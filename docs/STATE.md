@@ -346,9 +346,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 ## Next
 
 No stage is planned after 27. v0.5.0 was released on 2026-12-26 with everything since v0.4.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.
-Bots for short-handed crews were added after v0.5.0 on 2026-12-26 and are not released yet. The protocol changed again with them.
+v0.6.0 followed the same day with bots for short-handed crews, and changed the protocol again.
 
-The lasting server is live and Todd and friends have reached it from their own networks. v0.5.0 runs there once Todd
+The lasting server is live and Todd and friends have reached it from their own networks. v0.6.0 runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.
 
