@@ -845,6 +845,61 @@ export const TUNING = {
     dents: 0.3,
     /** How near the city's middle counts as having been there. */
     there: 1200,
+    /** Everything here that is a list goes by the kinds of bomb: plain, chickens, bouncer, Special. */
+    bombs: {
+      gravity: 9.8,
+      /** How many are in the works at the start, and how many plain ones are in their racks already. */
+      stock: [5, 3, 3, 1],
+      ready: 2,
+      /** What each weighs, in engines, and seconds for one pair of hands to winch it to a rack. */
+      weighs: [0.01, 0.008, 0.012, 0.25],
+      winds: [9, 8, 10, 26],
+      /** How big each bang is, against the plain one's, and how far off one of size 1 brings down a landmark, in metres. */
+      big: [1, 0.14, 0.32, 3.2],
+      reach: 62,
+      /** The smallest that does anything to the Guildhall. */
+      tough: 2,
+      /** How many chickens to a crate and how far they get, and how far the bouncer goes between bounces. */
+      chickens: 7,
+      scatter: 120,
+      skips: 95,
+      /** How often one catches on its hook, and seconds to kick it loose. */
+      jams: 0.16,
+      kicks: 1.3,
+      /** Seconds for two goblins to set the Special's fuse. */
+      arms: 5,
+      /** Seconds for the doors to open, and what they cost her open, in engines. */
+      doors: 2.2,
+      drags: 0.3,
+      /** Seconds between one and the next. */
+      rests: 0.4,
+      /** How far a blast throws her, at 1500 metres from a plain one. */
+      heaves: 2.6,
+    },
+    flak: {
+      /** Metres from the middle of the city within which she is shot at, and beyond which the next time counts as another pass. */
+      range: 1500,
+      leaves: 1900,
+      /** Seconds before the first of each pass is fired, and that each is in the air. */
+      wakes: 4,
+      flies: 5,
+      /** Seconds between them, by pass. */
+      every: [3.6, 1.8, 1, 0.65],
+      /** How far they miss by in metres, before the lights have her and once they do. */
+      miss: [110, 34],
+      /** Seconds to learn which way she is going, and to close on where she is, and how near the lights must point. */
+      learns: 5,
+      closes: 3,
+      beam: 45,
+      /** Within how many metres one tears her, and one shakes her. */
+      tears: 34,
+      shakes: 95,
+      /** How big the hole is, and how often it is an engine that is hit instead. */
+      hole: 0.35,
+      engine: 0.2,
+      /** Seconds that one is remembered for, as smoke. */
+      lingers: 9,
+    },
   },
   /** The other mission, under sail. */
   race: {

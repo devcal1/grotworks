@@ -1,4 +1,7 @@
 /** Simulated crews for the aeroplane, working her through the same buttons as people. So far only to check the balance: see scripts/raids.ts. */
+import { aimAt, hangs } from '../sim/bay.ts';
+import { SPECIAL } from '../sim/bombs.ts';
+import { type Landmark, LANDMARKS } from '../sim/city.ts';
 import { type Engine, RUNWAY, running, STANDS } from '../sim/flight.ts';
 import { outOf } from '../sim/hull.ts';
 import { BUTTON, STEP } from '../sim/movement.ts';
@@ -74,16 +77,30 @@ function beside(l: Spot & { yaw: number; tilt: number; room: number }): { node: 
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * `careful` ones look after her. `steerers` get her off the ground and then only fly her. `idle` ones do nothing at all.
+ * How well they bomb: metres that the pilot is off the line and that whoever is at the sight is early or late, as often as not, and
+ * how many they let go of each time. A guess at people who have done it a few times.
+ */
+const AIM = { line: 62, timing: 62, stick: 2, apart: 1.1 };
+
+/**
+ * `careful` ones look after her, and bomb. `steerers` get her off the ground and then only fly her. `idle` ones do nothing at all.
  * They circle over the city until it is time to go home.
  */
 export class Fliers {
   readonly world: World;
   readonly habit: 'careful' | 'steerers' | 'idle';
-  /** Seconds aloft before they turn for home. */
+  /** Seconds aloft before they turn for home, and how many times they go over the city first. */
   readonly stay: number;
+  readonly passes: number;
   private readonly jobs = new Map<number, Job | null>();
   private seq = 0;
+  private readonly luck: () => number;
+  /** What they are flying at, how far off they will be, and when they last let one go. */
+  private run: { mark: Landmark; index: number; wide: number; late: number; left: number; last: number } | null = null;
+  /** Too high to go straight down to the runway from here, so they are going the other way first. */
+  private long = false;
+  /** For the table: how many landmarks they have flown at with something to drop. */
+  runs = 0;
   /** For the table: how many fell out, and how many of those were hauled in. */
   fell = 0;
   saved = 0;
@@ -92,10 +109,12 @@ export class Fliers {
   all = 0;
   lowest = Infinity;
 
-  constructor(size: number, habit: Fliers['habit'], seed: number, stay = 700) {
+  constructor(size: number, habit: Fliers['habit'], seed: number, stay = 900, passes = 2) {
     this.world = new World({ random: seeded(seed), docked: true });
     this.habit = habit;
     this.stay = stay;
+    this.passes = passes;
+    this.luck = seeded(seed + 7000);
     this.world.choose('raid');
     for (let i = 0; i < size; i++) Object.assign(this.world.addPlayer(), PLANE.aboard[i]);
     Object.assign(this.world.voyage.is, { phase: 'dive', job: 0 });
@@ -132,6 +151,7 @@ export class Fliers {
     const jobs: Job[] = [];
     const flying = is.phase === 'flies';
     if (this.habit === 'steerers' && is.phase !== 'stands') return [];
+    if (is.opening || (this.habit === 'careful' && this.run && this.ahead < 1300 && this.run.left > 0)) jobs.push({ key: 'sight', node: 'nose', at: PLANE.posts[1]!, look: PLANE.posts[1]!.at });
     if (is.lines.length) jobs.push({ key: 'line', node: 'stern', at: NODES.stern!, look: PLANE.stern });
     const hot = (e: Engine) => !e.gone && (e.blaze > 0 || e.fit || e.heat > 0.88);
     for (const [i, e] of is.engines.entries()) if (hot(e)) jobs.push({ key: `cool ${i}`, ...motor(i) });
@@ -140,13 +160,91 @@ export class Fliers {
     for (const [i, e] of low) if (e.fire < 0.22 || !flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
     for (const l of [...world.leaks].sort((a, b) => b.size - a.size)) jobs.push({ key: `leak ${l.id}`, look: l, ...(l.needs && { wants: 'plank' as const }), ...beside(l) });
     for (const [i, e] of low) if (e.fire >= 0.22 && flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
+    if (this.habit !== 'careful' || !this.bombing) return jobs;
+    // Not while the doors are open.
+    if (is.doors > 0) return jobs;
+    const big = world.crew() > 2;
+    if (big && is.stock[SPECIAL] && is.next !== SPECIAL) jobs.push({ key: 'pile', node: 'middle', at: { x: -6.1, y: FLOORS.works, z: 0.1 }, look: PLANE.pile });
+    // Those who are free on the ground see to it before they go.
+    for (const [i, r] of is.racks.entries()) {
+      const { x, z } = PLANE.hooks[i]!;
+      const job = { node: x > 1.39 ? 'low' : 'bay', at: { x, y: FLOORS.bay, z: Math.sign(z) * 0.08 }, look: PLANE.hooks[i]! };
+      if (r.holds === SPECIAL && r.wound >= 1 && !r.jam && r.armed < 1) jobs.push({ key: `arm ${i} a`, ...job }, { key: `arm ${i} b`, ...job });
+      else if (r.jam || (r.holds < 0 ? is.stock.some((n) => n > 0) && (r.wound < 1) : r.wound < 1)) jobs.push({ key: `bomb ${i}`, ...job });
+    }
     return jobs;
   }
 
+  /** Is there anything that has to be done before they go? Bombs can be loaded on the way. */
+  private get pressing(): boolean {
+    return this.wanted().some((j) => !/^(bomb|arm|pile)/.test(j.key));
+  }
+  /** Have they anything to drop, and time to drop it? */
+  private get bombing(): boolean {
+    const { is } = this.world.raiding;
+    const over = is.passes > this.passes || (is.passes === this.passes && !this.run && Math.hypot(is.x, is.z) > TUNING.raid.flak.range);
+    return this.habit === 'careful' && !over && is.clock < this.stay && is.engines.filter(running).length > 2 && is.downs.length < LANDMARKS.length && (is.racks.some((r) => r.holds >= 0) || is.stock.some((n) => n > 0));
+  }
+  /** Metres still to go before the moment to drop. */
+  private get ahead(): number {
+    const { is } = this.world.raiding;
+    const at = aimAt(is);
+    const { mark } = this.run!;
+    return (mark.x - at.x) * Math.cos(is.heading) + (mark.z - at.z) * Math.sin(is.heading);
+  }
+  /** Is it too late to drop anything on what they are flying at? */
+  private get past(): boolean {
+    const { is } = this.world.raiding;
+    const { mark } = this.run!;
+    return Math.hypot(mark.x - is.x, mark.z - is.z) < aimAt(is).after * is.speed - 100;
+  }
+  private spread(): number {
+    return (this.luck() + this.luck() + this.luck() - 1.5) * 2;
+  }
+
+  /** Which landmark to fly at from here, if there is one in front of her and far enough off. */
+  private plan(): void {
+    const { is } = this.world.raiding;
+    const special = is.racks.some((r) => hangs(r) && r.holds === SPECIAL && r.armed >= 1);
+    const ready = is.racks.some((r) => hangs(r) && r.holds !== SPECIAL);
+    const off = (m: Landmark) => Math.abs(turn(Math.atan2(m.z - is.z, m.x - is.x) - is.heading));
+    const far = (m: Landmark) => Math.hypot(m.x - is.x, m.z - is.z);
+    const outside = Math.hypot(is.x, is.z) > TUNING.raid.flak.leaves + 40;
+    const list = LANDMARKS.map((mark, index) => ({ mark, index })).filter(({ mark, index }) => !is.downs.some((d) => d.mark === index) && (mark.tough ? special : ready) && far(mark) > 1050 && (outside || off(mark) < 0.75));
+    const best = list.sort((a, b) => (a.mark.tough ? -9 : off(a.mark)) - (b.mark.tough ? -9 : off(b.mark)))[0];
+    if (!best) return;
+    this.runs++;
+    this.run = { ...best, wide: this.spread() * AIM.line, late: this.spread() * AIM.timing, left: best.mark.tough ? 1 : AIM.stick, last: -Infinity };
+  }
+
+  /** At the sight. */
+  private bomb(): number {
+    const { is } = this.world.raiding;
+    const { run } = this;
+    // Every other step, since only a fresh press counts.
+    if (this.world.tick % 2) return 0;
+    if (!run) return is.opening ? BUTTON.lamp : 0;
+    const { ahead } = this;
+    const seconds = ahead / Math.max(20, is.speed);
+    if (is.opening !== (seconds < 9 && run.left > 0)) return BUTTON.lamp;
+    const want = run.mark.tough ? SPECIAL : -1;
+    const picked = is.racks[is.pick];
+    if (!picked || (want >= 0 ? picked.holds !== want : picked.holds === SPECIAL)) return BUTTON.forward;
+    const apart = AIM.stick > 1 && !run.mark.tough ? AIM.apart * is.speed * 0.5 : 0;
+    if (run.left < 1 || is.doors < 1 || is.clock - run.last < AIM.apart || ahead > run.late + apart) return 0;
+    run.left--;
+    run.last = is.clock;
+    return BUTTON.throw;
+  }
+
+  /** How many are fit to do anything. */
+  private get free(): number {
+    return [...this.world.players.values()].filter((p) => !p.dead && !p.adrift && !p.climbing).length;
+  }
   /** Is the wheel safe to leave for a moment? */
   private get steady(): boolean {
     const { is } = this.world.raiding;
-    return is.phase === 'stands' || (is.phase === 'flies' && is.y > 900 && this.world.crew() < 2);
+    return is.phase === 'stands' || (is.phase === 'flies' && is.y > 700 && (this.world.crew() < 2 || (is.lines.length > 0 && this.free < 2)));
   }
 
   private share(): void {
@@ -171,8 +269,8 @@ export class Fliers {
     // Nothing to do: stand about somewhere handy, with a brick.
     for (const p of free) this.jobs.set(p.id, null);
     // Everything ready: somebody has to say so.
-    if (world.raiding.is.phase === 'stands' && !this.wanted().length) give({ key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
-    if (world.raiding.is.phase === 'stands' && !this.wanted().length) this.jobs.set([...world.players.keys()][0]!, { key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
+    if (world.raiding.is.phase === 'stands' && !this.pressing) give({ key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
+    if (world.raiding.is.phase === 'stands' && !this.pressing) this.jobs.set([...world.players.keys()][0]!, { key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
   }
 
   private act(p: Player): Keys {
@@ -180,12 +278,12 @@ export class Fliers {
     const job = this.jobs.get(p.id);
     if (p.dead || p.adrift || p.down || p.climbing || this.habit === 'idle') return still;
     this.all += STEP;
-    if (p.post >= 0) return job?.key === 'wheel' ? { ...still, buttons: this.steer() } : { ...still, buttons: this.tap() };
+    if (p.post >= 0) return job?.key === 'wheel' ? { ...still, buttons: this.steer() } : job?.key === 'sight' && p.post === 1 ? { ...still, buttons: this.bomb() } : { ...still, buttons: this.tap() };
     if (!job) return p.y > FLOORS.wing - 0.1 && Math.abs(p.z) > 1 ? this.go(p, 'cross') ?? still : still;
     const held = this.holds(p);
     // The wrong thing in its arms is put down.
     if (held && held !== job.wants && !(job.key === 'wheel')) return { ...still, pitch: -0.9, buttons: this.tap() };
-    if (held && job.key === 'wheel') return { ...still, pitch: -0.9, buttons: this.tap() };
+    if (held && (job.key === 'wheel' || job.key === 'sight')) return { ...still, pitch: -0.9, buttons: this.tap() };
     if (job.wants && held !== job.wants) {
       const from = nearest(p);
       const way = (s: Spot) => WAYS.get(nearest({ ...s, y: s.x > 0 ? FLOORS.flight : FLOORS.works, z: 0 }))!.get(from)!.left;
@@ -195,7 +293,7 @@ export class Fliers {
     }
     // Near enough to a hole is near enough: there may be a barrel in the way of anything better.
     const there = job.key.startsWith('leak') && Math.hypot(job.look.x - p.x, job.look.z - p.z) < 1.3 && Math.abs(job.at.y - p.y) < 0.6;
-    return (there ? null : this.go(p, job.node, job.at)) ?? facing(p, job.look, job.key === 'wheel' || job.wants || held ? this.tap() : BUTTON.use);
+    return (there ? null : this.go(p, job.node, job.at)) ?? facing(p, job.look, job.key === 'wheel' || job.key === 'sight' || job.key === 'pile' || job.wants || held ? this.tap() : BUTTON.use);
   }
   private tap(): number {
     return this.world.tick % 24 < 4 ? BUTTON.use : 0;
@@ -238,22 +336,32 @@ export class Fliers {
   /** The pilot: up and out to the city, round it, and home to the runway from the city's side. */
   private steer(): number {
     const { is } = this.world.raiding;
-    if (is.phase === 'stands') return this.wanted().length ? 0 : BUTTON.forward;
+    if (is.phase === 'stands') return this.pressing ? 0 : BUTTON.forward;
     if (is.phase !== 'flies') return is.phase === 'runs' && Math.abs(is.heading) > 0.01 ? (is.heading > 0 ? BUTTON.left : BUTTON.right) : 0;
-    const early = is.clock < this.stay && is.engines.filter(running).length > 2;
+    const early = this.habit === 'careful' ? this.bombing : is.clock < this.stay && is.engines.filter(running).length > 2;
+    if (this.run && (!early || this.past || is.downs.some((d) => d.mark === this.run!.index))) this.run = null;
+    if (early && this.habit === 'careful' && !this.run && (is.passes === 0 ? is.x > -5200 : true)) this.plan();
     const high = is.y - STANDS;
     let want: number;
     let level: number = TUNING.raid.height;
-    if (early) want = is.x < -900 ? Math.atan2(-is.z, 300 - is.x) : is.heading + (Math.hypot(is.x, is.z) > 900 ? Math.sign(turn(Math.atan2(-is.z, -is.x) - is.heading)) * 0.5 : 0);
+    if (early && this.run) {
+      // Onto a line that misses the middle of it by as much as this pilot does.
+      const { mark, wide } = this.run;
+      const bearing = Math.atan2(mark.z - is.z, mark.x - is.x);
+      want = bearing + Math.atan2(wide, Math.hypot(mark.x - is.x, mark.z - is.z));
+    } else if (early && this.habit === 'careful' && is.passes) want = is.heading;
+    else if (early) want = is.x < -900 ? Math.atan2(-is.z, 300 - is.x) : is.heading + (Math.hypot(is.x, is.z) > 900 ? Math.sign(turn(Math.atan2(-is.z, -is.x) - is.heading)) * 0.5 : 0);
     else {
       // Onto the line of the runway well before it, then down along that line.
       const away = is.x - RUNWAY.edge;
       const line = Math.max(-0.7, Math.min(0.7, is.z / Math.max(160, Math.min(1200, away * 0.45))));
+      const drop = high - RUNWAY.high;
+      if (this.long ? drop < away * 0.135 : away > 4000 && drop > away * 0.17) this.long = !this.long;
       // West, and across towards the line.
-      want = Math.PI + line;
+      want = this.long ? 0 : Math.PI + line;
       // Down so as to be just over the edge when she gets there.
       level = Math.min(TUNING.raid.height, RUNWAY.high + 6 + Math.max(0, away - 60) * 0.15);
-      if (away < 30) level = RUNWAY.high;
+      if (away < 30 || this.long) level = RUNWAY.high;
     }
     const off = turn(want - is.heading - is.turning * 0.9);
     let buttons = off > 0.02 ? BUTTON.right : off < -0.02 ? BUTTON.left : 0;

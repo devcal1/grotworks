@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B3 are built. B4 comes next.
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B4 are built. B5 comes next.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -222,13 +222,35 @@ Built on 2026-12-26. All 72 dives and 24 races came out exactly as before, to th
 - **Speed:** a whole flight by three, seen through the pilot's eyes in Chrome at 1568 by 815, ran at 179 frames a second in WebGPU, and the first six minutes at 214 in WebGL. No picture took longer than 40 ms.
 - **Left for later:** faint ripples at the edges of cloud close by (B8). The sounds have been measured, not heard.
 
-#### [ ] B4: Bombs away
+#### [x] B4: Bombs away
 
 *Goal: a reason to go, and a reason to go round again.*
 
 - The city in plain shapes with its six targets, the bomb sight, doors, racks, winch, jams, all four bombs, searchlights and flak.
 
 **Done when** simulated crews hit about half of what they aim at, a second pass is worth it but dangerous, and every target goes up in its own way.
+
+Built on 2026-12-27. All 72 dives and 24 races came out exactly as before, to the last digit, on the same seeds. `npm run raids -- --passes=2` makes careful crews fly over the city that many times. Eight flights of each:
+
+| Crew | One pass: landed, average pay | Two passes | Three passes |
+|---|---|---|---|
+| Two | 7 of 8, 134 brass | 6 of 8, 104 | 3 of 8, 54 |
+| Three | 7 of 8, 115 | 8 of 8, 174 | 5 of 8, 138 |
+| Four | 8 of 8, 139 | 7 of 8, 170 | 6 of 8, 191 |
+
+They brought down 62 of the 132 landmarks they flew at on one pass and two, which is 47%. A flight takes them 10 to 12 minutes, or 15 to 18 with three passes. Crews who only steer came down every time, 48 of 48. A second pass pays for three or four goblins, and not for a pair.
+
+- **At the bomb sight,** down in the nose, F opens and shuts the doors, a click drops a bomb, W and S choose which, A and D call to the wheel, and holding Space follows the last one down. Bombs land under the cross. A line of text says what is ready, and how far off the next landmark is.
+- **In the bay,** E at an empty rack winches a bomb along the rail, E at a jammed one kicks it loose, and two goblins holding E at the Special set its fuse. A person with only bots for company sets it alone. An unarmed Special does not go off. About one drop in six jams.
+- **The doors** drag while they are open, and whoever is off the catwalk goes out, as does anything lying there.
+- **Bombs fall without drag,** so where one lands is known the moment it is let go, and the server and every browser agree about it.
+- **The city's guns** share one guess at where she is, which flying straight lets them improve and a turn throws off. The searchlights show it. Each pass they fire nearly twice as often. A shell close by tears a hole, or now and then sets an engine off.
+- **Pay** is 60 brass for bringing anything down, and 40 to 140 more for each landmark. Missing everything pays nothing.
+- **Changed from the plan:** which bomb comes next is chosen aboard, at the pile in the works, and not at the dock. She carries seven plain ones, two of them racked already, three crates, three bouncers and the Special. The Special takes about a quarter off her best climb, from 7 metres a second to 5, where the plan had her hardly climb at all. Nothing rolls downhill, as Grand Pompington is flat, so the Duke's head goes off along an avenue.
+- **Smoke hides targets only from the windows.** The sight's glass sees through it once the fire is out, as decided in B1, so it does not spoil a second pass.
+- **For now** only the pilot, the sight, the racks and the pile are worked. Bots that join a game still only ride along.
+- **Speed:** a whole flight by three, seen through one goblin's eyes in Chrome, was sampled at 149 frames a second in WebGPU. 99.8% of pictures came within 17 ms, and the worst took 50.
+- **Left for later:** spectators and score cards (B8), instruments, and bots who can bomb (B6). The sounds have not been heard by anybody.
 
 #### [ ] B5: The gnomes
 

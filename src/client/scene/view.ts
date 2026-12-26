@@ -606,7 +606,7 @@ export class View {
     }
     if (this.soaring) {
       this.under = false;
-      this.flying.update(given, everyone, this.still || this.watching ? null : self, this.camera, patches, time, dt, this.still ? 1 : this.likes.sway);
+      this.flying.update(given, everyone, this.still || this.watching ? null : self, this.camera, patches, time, dt, this.still ? 1 : this.likes.sway, this.following);
       this.flying.render();
       return;
     }
@@ -830,6 +830,12 @@ export class View {
   }
   /** Is the player at that mirror? */
   primping = false;
+  /** At the bomb sight: is the player watching the last bomb down? */
+  following = false;
+  /** Is the player looking through the bomb sight, so that the aeroplane and all in it are out of the picture? */
+  get peeringDown(): boolean {
+    return this.soaring && this.flying.peering;
+  }
 
   /** The view through the bunghole, with a little room to look about. */
   private peep(look: { yaw: number; pitch: number }): void {

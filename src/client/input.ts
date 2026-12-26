@@ -57,6 +57,10 @@ export class Controls {
     }
   }
 
+  /** Is this being held down just now? */
+  holds(button: number): boolean {
+    return [...this.held].some((code) => (keys.button(code) & button) !== 0);
+  }
   take(): number {
     let buttons = this.tapped | (this.sign << SIGN_SHIFT);
     this.tapped = this.sign = 0;

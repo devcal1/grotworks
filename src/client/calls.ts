@@ -1,12 +1,19 @@
 import { GATES, MARKS } from '../sim/course.ts';
 import { progress } from '../sim/pilot.ts';
 import { LOOT, worthOf } from '../sim/salvage.ts';
+import { bangsOf, SPECIAL } from '../sim/bombs.ts';
+import { LANDMARKS } from '../sim/city.ts';
+import type { Plane } from '../sim/raid.ts';
 import type { Ship } from '../sim/race.ts';
 import type { LooseKind } from '../sim/level.ts';
 import type { Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 
 const STAYS = 4500;
+const FALLEN: Record<(typeof LANDMARKS)[number]['key'], string> = {
+  fireworks: 'The fireworks factory is going up, and up!', gasworks: 'There goes the gasworks, one tank at a time!', cheese: 'The cheese vaults! It is raining toast.',
+  statue: 'The Duke has lost his head!', clock: 'The clock tower is coming down, right on time!', guildhall: 'The Guildhall is gone! So are the rules.',
+};
 const SILLY: Partial<Record<LooseKind, string>> = {
   duck: 'We have hit the gnomes with a duck. They are speechless.', boot: 'We have hit the gnomes with a boot. They are holding it up and pointing at it.', fish: 'We have hit the gnomes with a fish. Their deck was clean this morning.',
   skull: 'We have hit the gnomes with a skull. They have stopped to give it a funeral.', bottle: 'We have hit the gnomes with a bottle. Somebody is sweeping it up.',
@@ -41,8 +48,32 @@ export class Calls {
     return what === 'rock' ? 'We have hit a rock. It has not noticed.' : near < TUNING.guns.insults ? 'Missed, but near enough to annoy them.' : 'Missed.';
   }
 
+  private over: { dive: number; downs: number; told: number; lit: boolean; jams: number; passes: number; clock: number } | null = null;
+  /** The same of the bombing raid: what has come down, what missed, and what the city is doing about it. */
+  private raid(plane: Plane, dive: number, now: number): string {
+    const { over: was } = this;
+    const landed = (d: Plane['drops'][number]) => (d.dud ? d.at + 18.5 : bangsOf(d).at(-1)!.at + 0.6);
+    const down = plane.drops.filter((d) => plane.clock > landed(d));
+    const is = { dive, downs: plane.downs.length, told: down.length, lit: plane.lit > (was?.lit ? 0.15 : 0.75), jams: plane.racks.filter((r) => r.jam).length, passes: plane.passes, clock: plane.clock };
+    this.over = is;
+    if (!was || was.dive !== dive || is.clock < was.clock) [this.words, this.until] = ['', 0];
+    else {
+      const mark = LANDMARKS[plane.downs.at(-1)?.mark ?? 0]!;
+      const last = down.at(-1);
+      const news = is.downs > was.downs ? `${FALLEN[mark.key]} ${mark.pays} brass!`
+        : is.jams > was.jams ? 'It has caught on its hook! Somebody in the bay has to kick it loose.'
+          : is.told > was.told && last ? (last.dud ? 'The Special has not gone off. Nobody set its fuse. The city is very relieved.' : plane.downs.some((d) => Math.abs(d.at - bangsOf(last)[0]!.at) < 5) ? '' : last.kind === SPECIAL ? 'The Special has missed! There is a new lake.' : last.kind === 1 ? 'The chickens are loose. Nothing that pays has come down.' : 'Missed. Somebody will want a new roof.')
+            : is.lit && !was.lit ? 'The searchlights have us! Turn!'
+              : is.passes > was.passes && is.passes > 1 ? 'Here we go again. They are ready for us this time.' : '';
+      if (news) [this.words, this.until] = [news, now + STAYS];
+    }
+    return now < this.until ? this.words : '';
+  }
+
   /** `swimming`: is any diver out in the sea? */
-  say({ ship, dive, trip }: Sub, now: number, swimming = false): string {
+  say({ ship, plane, dive, trip }: Sub, now: number, swimming = false): string {
+    if (plane && trip.phase !== 'dock') return this.raid(plane, dive, now);
+    this.over = null;
     if (!ship || trip.phase === 'dock') {
       this.was = null;
       this.told = 0;

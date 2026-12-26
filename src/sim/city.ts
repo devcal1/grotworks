@@ -6,7 +6,7 @@
 /** How big the city is: to its walls, in metres. They are not quite round. */
 export const CITY = { wall: 1180, square: 120, street: 15, avenue: 28, river: 78 };
 
-export type Kind = 'house' | 'terrace' | 'hall' | 'tower' | 'spire' | 'rampart' | 'turret' | 'tree';
+export type Kind = 'house' | 'terrace' | 'hall' | 'tower' | 'spire' | 'rampart' | 'turret' | 'tree' | 'factory' | 'tank' | 'vault' | 'guild';
 export interface Building {
   kind: Kind;
   x: number; z: number;
@@ -43,6 +43,26 @@ const onAvenue = (r: number, a: number, more: number): boolean => {
   const off = Math.abs(((a % each) + each) % each - each / 2) - each / 2;
   return Math.abs(off) * r < CITY.avenue / 2 + more;
 };
+
+/**
+ * What there is to be bombed. Nothing else stands within `clear` metres of it, `size` is how far out from its middle it goes,
+ * and `pays` is in brass.
+ */
+export interface Landmark { key: 'fireworks' | 'gasworks' | 'cheese' | 'statue' | 'clock' | 'guildhall'; name: string; x: number; z: number; /** Which way it faces. */ turn: number; clear: number; size: number; pays: number; /** Only the Special will do. */ tough?: true }
+const mark = (key: Landmark['key'], name: string, r: number, a: number, clear: number, size: number, pays: number, tough?: true): Landmark => ({ key, name, ...bent(r, a), turn: -a, clear, size, pays, ...(tough && { tough }) });
+export const LANDMARKS: Landmark[] = [
+  mark('fireworks', 'fireworks factory', 800, 5.75, 62, 34, 70),
+  mark('gasworks', 'gasworks', 860, 2.95, 74, 40, 60),
+  mark('cheese', 'cheese vaults', 640, 1.32, 52, 30, 50),
+  mark('statue', "Duke's statue", 430, 4.55, 40, 18, 40),
+  mark('clock', 'clock tower', 560, 3.75, 40, 20, 50),
+  mark('guildhall', 'Guildhall', 470, 0.42, 66, 38, 140, true),
+];
+/** The gasworks' tanks, down the street in a row, in the order they go. */
+export const TANKS = [-1.5, -0.5, 0.5, 1.5].map((i) => {
+  const { x, z, turn } = LANDMARKS[1]!;
+  return { x: x + Math.cos(turn) * i * 34, z: z - Math.sin(turn) * i * 34 };
+});
 
 function lucky(seed: number): () => number {
   let s = seed >>> 0;
@@ -131,6 +151,14 @@ function lay(): Building[] {
     put('rampart', CITY.wall, a, (CITY.wall * Math.PI * 2 * 1.06) / lengths, 7, 13, 0);
     if (i % 5 === 0) put('turret', CITY.wall, a, 15, 15, 21, 0);
   }
-  return all;
+  // The landmarks have their ground to themselves.
+  const left = all.filter((b) => LANDMARKS.every((m) => Math.hypot(b.x - m.x, b.z - m.z) > m.clear + (b.kind === 'tree' ? 0 : Math.max(b.wide, b.deep) / 2)));
+  const [fireworks, , cheese, , , guild] = LANDMARKS as [Landmark, Landmark, Landmark, Landmark, Landmark, Landmark];
+  const build = (kind: Kind, { x, z, turn }: { x: number; z: number; turn: number }, wide: number, deep: number, high: number) => left.push({ kind, x, z, turn, wide, deep, high, luck: luck() });
+  build('factory', fireworks, 84, 40, 17);
+  for (const t of TANKS) build('tank', { ...t, turn: 0 }, 29, 29, 24);
+  build('vault', cheese, 62, 46, 15);
+  build('guild', guild, 88, 56, 34);
+  return left;
 }
 export const BUILDINGS: Building[] = lay();

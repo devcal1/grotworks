@@ -1,18 +1,22 @@
 /**
- * The bombing raid. So far there is the aeroplane to keep up: engines that want feeding and cooling, holes that pull
- * goblins out of her, and the wheel. She takes off, flies over the city and home, and lands. Bombs and gnomes come in
- * the later stages of docs/BOMBER.md. How she flies is in flight.ts.
+ * The bombing raid: an aeroplane to keep up, with engines that want feeding and cooling and holes that pull goblins out
+ * of her, and a city to drop bombs on, which shoots back. How she flies is in flight.ts, her bomb bay in bay.ts, bombs once
+ * they have gone in bombs.ts, and the city's guns in flak.ts. Gnomes come in the later stages of docs/BOMBER.md.
  */
 import { TUNING } from '../tuning.ts';
-import type { Pose, Waters } from './diving.ts';
+import { type Bay, choose, hangs, laden, letGo, stocked, turnPile, wind } from './bay.ts';
+import { type Bang, bangsOf, type Down, SPECIAL, struck } from './bombs.ts';
+import { LANDMARKS } from './city.ts';
+import { type Pose, toLocal, type Waters } from './diving.ts';
 import { Fires, inSmoke } from './fire.ts';
 import { burnOn, type Engine, fly, powerOf, running, START, type Touch, type Way } from './flight.ts';
+import { asleep, type Defence, Flak } from './flak.ts';
 import { beat, douse, scorch } from './hearth.ts';
 import { BURNT, type Loose, SHAPE } from './loose.ts';
 import { breathe, type Cause } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { BUTTON, STEP, TOWED } from './movement.ts';
-import { CRAWL, FLOORS, PLANE, SPAN } from './plane.ts';
+import { CRAWL, FLOORS, PLANE, SPAN, WALLS } from './plane.ts';
 import { boardToRepair } from './repair.ts';
 import type { Target } from './use.ts';
 import type { Slope } from './water.ts';
@@ -20,12 +24,15 @@ import type { Harm, Player, World } from './world.ts';
 
 const R = TUNING.raid;
 const E = R.engine;
+const B = R.bombs;
 
 /** Somebody out behind her on the end of a line. */
 export interface Tow { id: number; /** Metres of it that are out. */ long: number; /** How near it is to parting, 0 to 1. */ part: number }
 
 /** What the aeroplane has that the others do not. Plain data, sent to browsers as it is. `y` is metres above the ground. */
-export interface Plane extends Way {
+export interface Plane extends Way, Bay, Defence {
+  /** Which landmarks have been brought down. */
+  downs: Down[];
   /** Goblins left in the barrel, and fuel bricks and boards where they are kept. */
   spares: number; bricks: number; boards: number;
   /** Seconds since she set out. */
@@ -42,13 +49,14 @@ export interface Plane extends Way {
 const cold = (fire: number): Engine => ({ fire, heat: fire / 2, fit: false, blaze: 0, gone: false });
 const parked = (): Plane => ({
   ...START, heading: 0, speed: 0, climb: 0, bank: 0, turning: 0, phase: 'stands', engines: [0, 0.6, 0.6, 0].map(cold),
-  spares: R.spares, bricks: R.bricks, boards: R.boards, clock: 0, wheel: 0, lines: [], been: false, jolt: { id: 0, hard: 0 },
+  spares: R.spares, bricks: R.bricks, boards: R.boards, clock: 0, wheel: 0, lines: [], been: false, jolt: { id: 0, hard: 0 }, downs: [],
+  ...stocked(), ...asleep(),
 });
 
-export interface Raid { title: string; ask: string; from: string; pay: number }
+export interface Raid { title: string; ask: string; from: string; /** For having brought anything down at all. Each landmark pays as well. */ pay: number }
 /** What is on the raid board. */
 export const RAIDS: Raid[] = [
-  { title: 'The Grand Opening', ask: 'Fly over Grand Pompington and leave it something to remember us by. Mind the gnomes.', from: 'A Well-wisher', pay: 200 },
+  { title: 'The Grand Opening', ask: 'Fly over Grand Pompington and leave it something to remember us by. So much for each landmark. Mind the guns.', from: 'A Well-wisher', pay: 60 },
 ];
 
 /** There is nothing out there but air, and nobody swims in it. */
@@ -84,11 +92,22 @@ export class Raiding implements Mission {
   private readonly slipping = new Map<number, number>();
   /** Engines whose fire has already come in through the wall. */
   private readonly inside = new Set<number>();
+  private readonly flak: Flak;
+  /** Bangs still to come, and whose bomb each is. */
+  private readonly coming: { bang: Bang; by: number; way: number }[] = [];
+  /** Bangs whose noise has not got up here yet. */
+  private readonly rolling: Bang[] = [];
+  /** Who had hands on what in the bay this step, and what the sight's keys were last step. */
+  private readonly setting = new Map<number, Set<number>>();
+  private keys = 0;
+  private rests = 0;
+  private dropped = 0;
 
   constructor(world: World, random: () => number) {
     this.world = world;
     this.random = random;
     this.fires = new Fires(PLANE, random);
+    this.flak = new Flak(this.is, random);
   }
 
   get pose(): Pose {
@@ -102,13 +121,13 @@ export class Raiding implements Mission {
     const to = (n: number) => Math.round(n * 1000) / 1000;
     return this.world.leaks.map((l) => ({ x: to(l.x), y: to(l.y), z: to(l.z), pull: to(l.size * (1 - l.fixed) * (1 - 0.8 * l.rags)) })).filter((h) => h.pull > 0.1);
   }
-  /** What she has got rid of, and how torn she is, in engines. */
+  /** What she has got rid of, less the bombs she carries, and how torn she is, in engines. */
   get lighter(): number {
     const { loose } = this.world;
-    return CLUTTER.reduce((sum, i) => sum + (loose[i]?.by === BURNT ? (SHAPE[loose[i].kind].heavy ? R.lighter.heavy : R.lighter.light) : 0), 0) + this.is.engines.filter((e) => e.gone).length * R.lighter.engine;
+    return CLUTTER.reduce((sum, i) => sum + (loose[i]?.by === BURNT ? (SHAPE[loose[i].kind].heavy ? R.lighter.heavy : R.lighter.light) : 0), 0) + this.is.engines.filter((e) => e.gone).length * R.lighter.engine - laden(this.is);
   }
   get torn(): number {
-    return this.holes.reduce((sum, h) => sum + h.pull, 0) * R.hole.sinks;
+    return this.holes.reduce((sum, h) => sum + h.pull, 0) * R.hole.sinks + this.is.doors * B.drags;
   }
   private get eager(): number {
     return R.crewed[this.world.crew() - 1]!;
@@ -116,6 +135,10 @@ export class Raiding implements Mission {
 
   reset(): void {
     Object.assign(this.is, parked());
+    this.flak.reset();
+    this.coming.length = this.rolling.length = 0;
+    this.setting.clear();
+    this.keys = this.rests = this.dropped = 0;
     this.fires.all.length = 0;
     this.fires.smoke.fill(0);
     this.slipping.clear();
@@ -141,6 +164,9 @@ export class Raiding implements Mission {
     if (was === 'runs' && is.phase === 'flies') this.shake(0.45);
     if (Math.hypot(is.x, is.z) < R.there) is.been = true;
     if (touch) this.touch(touch);
+    this.bay();
+    this.bombard();
+    this.defend();
     this.blow();
     this.tow();
     this.fires.step({ air: 1, eager: TUNING.crewed.fire[world.crew() - 1]! * world.dials.fire, loose: world.loose, open: world.open, clearing: true, waterAt: () => -Infinity });
@@ -167,10 +193,75 @@ export class Raiding implements Mission {
 
   /** On the ground and still in one piece. Nobody is paid for a field. */
   private finish(how: Exclude<Touch, 'crash'>): void {
-    const { been } = this.is;
-    const earned = been && how !== 'astray' ? RAIDS[Math.max(0, this.world.trip.job)]!.pay : 0;
+    const { been, passes } = this.is;
+    const downs = this.is.downs.map((d) => d.mark);
+    const earned = downs.length && how !== 'astray' ? downs.reduce((sum, m) => sum + LANDMARKS[m]!.pays, RAIDS[Math.max(0, this.world.trip.job)]!.pay) : 0;
     const cost = how === 'rough' ? Math.round(earned * R.dents) : 0;
-    this.world.finish((p) => p.adrift, { pay: earned - cost, purse: 0, gnomes: null, down: { how, cost, been } });
+    this.world.finish((p) => p.adrift, { pay: earned - cost, purse: 0, gnomes: null, down: { how, cost, been, downs, passes } });
+  }
+
+  /** The doors, whoever is standing on them, and the Special's fuse, which wants two. */
+  private bay(): void {
+    const { is, world } = this;
+    if (is.phase !== 'flies') is.opening = false;
+    is.doors = Math.max(0, Math.min(1, is.doors + (is.opening ? STEP : -STEP) / B.doors));
+    this.rests = Math.max(0, this.rests - STEP);
+    if (![...world.players.values()].some((p) => PLANE.posts[p.post]?.kind === 'sight')) is.call = this.keys = 0;
+    const hands = Math.min(2, [...world.players.values()].filter((p) => p.awake && !p.bot && !p.dead).length);
+    for (const [index, who] of this.setting) {
+      const rack = is.racks[index]!;
+      if (who.size >= hands) rack.armed = Math.min(1, rack.armed + STEP / B.arms);
+      else if (rack.armed < 1) rack.armed = Math.max(0, rack.armed - STEP / B.arms / 4);
+    }
+    this.setting.clear();
+    if (is.doors < 0.4) return;
+    const { bay } = FLOORS;
+    const over = (x: number, y: number) => x > WALLS.works[1] && x < WALLS.fore[0] && y < bay - 0.06;
+    for (const item of world.loose) if (!item.by && over(item.x, item.y)) item.by = BURNT;
+    for (const p of world.players.values()) if (!p.adrift && !p.dead && over(p.x, p.y)) this.fallOut(p);
+  }
+
+  /** What has been dropped lands, and in the end is heard. */
+  private bombard(): void {
+    const { is, world } = this;
+    for (const c of [...this.coming]) {
+      if (c.bang.at > is.clock) continue;
+      this.coming.splice(this.coming.indexOf(c), 1);
+      this.rolling.push(c.bang);
+      const by = world.players.get(c.by);
+      for (const mark of struck(c.bang, is.downs)) {
+        is.downs = [...is.downs, { mark, at: Math.round(c.bang.at * 100) / 100, way: c.way, seed: c.bang.seed }];
+        if (by) world.did(by).flattened++;
+      }
+    }
+    for (const b of [...this.rolling]) {
+      const far = Math.hypot(b.x - is.x, is.y, b.z - is.z);
+      if ((is.clock - b.at) * 340 < far) continue;
+      this.rolling.splice(this.rolling.indexOf(b), 1);
+      const hard = Math.min(1.6, Math.cbrt(b.big) * (R.height / Math.max(400, far)));
+      if (hard < 0.6 || is.phase !== 'flies') continue;
+      is.climb += B.heaves * hard;
+      this.shake(0.3 * hard);
+      if (hard > 1.2) this.topple(0.8);
+    }
+  }
+  /** Down goes everyone who has hold of nothing. */
+  private topple(seconds: number): void {
+    for (const p of this.world.players.values()) if (!p.adrift && !p.dead && p.post < 0 && p.ladder < 0 && p.task !== 'hold') this.world.floor(p, seconds, 1, 0);
+  }
+
+  /** What the city throws up at her. */
+  private defend(): void {
+    const { is, world } = this;
+    const F = R.flak;
+    for (const { shell, far } of this.flak.step(is, is.clock, this.eager)) {
+      if (far > F.shakes) continue;
+      this.shake(far < F.tears ? 0.7 : 0.45 * (1 - far / F.shakes) + 0.1);
+      if (far > F.tears || !world.leaking) continue;
+      const engines = is.engines.filter((e) => running(e) && !e.blaze);
+      if (engines.length && this.random() < F.engine) engines[Math.floor(this.random() * engines.length)]!.heat = 1;
+      else if (world.leaks.length < TUNING.leaks.mostOpen) world.spring(toLocal(this.pose, shell), 1, F.hole, 'flak');
+    }
   }
 
   /** Engines burn, warm up, take fits, catch fire and fall off. */
@@ -283,7 +374,39 @@ export class Raiding implements Mission {
   reach(): void {}
   landed(): void {}
 
+  /** Lets go of one, or finds that it has caught. */
+  private release(player: Player | null, index: number): void {
+    const { is } = this;
+    const id = player?.id ?? 0;
+    const drop = letGo(is, index, is, is.clock, ++this.dropped, this.random());
+    for (const bang of bangsOf(drop)) this.coming.push({ bang, by: id, way: Math.round(is.heading * 100) / 100 });
+    if (player) this.world.did(player).dropped++;
+  }
+
+  /** At the bomb sight: F for the doors, a click to drop, W and S for which, and A and D to call to the wheel. */
+  private sight(player: Player, on: (bit: number) => number): void {
+    const { is } = this;
+    const now = [BUTTON.lamp, BUTTON.throw, BUTTON.forward, BUTTON.back].reduce((sum, bit) => sum + on(bit) * bit, 0);
+    const fresh = (bit: number) => (now & ~this.keys & bit) !== 0;
+    is.call = on(BUTTON.right) - on(BUTTON.left);
+    if (fresh(BUTTON.lamp) && is.phase === 'flies') is.opening = !is.opening;
+    if (fresh(BUTTON.forward)) choose(is, 1);
+    if (fresh(BUTTON.back)) choose(is, -1);
+    if (fresh(BUTTON.throw) && is.doors >= 1 && !this.rests) {
+      if (is.pick < 0 || !hangs(is.racks[is.pick]!)) choose(is, 1);
+      if (is.pick >= 0) {
+        this.rests = B.rests;
+        if (this.random() < B.jams) {
+          is.racks[is.pick]!.jam = true;
+          choose(is, 1);
+        } else this.release(player, is.pick);
+      }
+    }
+    this.keys = now;
+  }
+
   man(player: Player, on: (bit: number) => number): void {
+    if (PLANE.posts[player.post]?.kind === 'sight') return this.sight(player, on);
     this.helm.side = on(BUTTON.right) - on(BUTTON.left);
     this.helm.ahead = on(BUTTON.forward) - on(BUTTON.back);
     this.world.did(player).steered += STEP;
@@ -328,6 +451,12 @@ export class Raiding implements Mission {
       world.did(player).hoisted += STEP;
       return;
     }
+    if (target.kind === 'pile') {
+      world.spent.add(player.id);
+      turnPile(is);
+      return world.rest(player);
+    }
+    if (target.kind === 'bomb') return this.handle(player, target.index);
     if (target.kind === 'motor') {
       const e = is.engines[target.index]!;
       // Cool enough already.
@@ -352,6 +481,33 @@ export class Raiding implements Mission {
     world.spent.add(player.id);
     world.rest(player);
     this.rung = true;
+  }
+
+  /** At a rack: kick loose what has caught, set a fuse, or winch along another. */
+  private handle(player: Player, index: number): void {
+    const { world, is } = this;
+    const rack = is.racks[index]!;
+    player.task = 'station';
+    if (rack.jam) {
+      player.work += STEP / B.kicks;
+      if (player.work < 1) return;
+      rack.jam = false;
+      world.spent.add(player.id);
+      world.rest(player);
+      // With nothing under it, off it goes, whether or not there is anything down there.
+      if (is.doors >= 1) this.release(player, index);
+      else if (is.pick < 0) is.pick = index;
+      return;
+    }
+    player.work = 0;
+    if (rack.holds === SPECIAL && rack.wound >= 1) {
+      if (rack.armed >= 1) return world.rest(player);
+      return void this.setting.set(index, (this.setting.get(index) ?? new Set()).add(player.id));
+    }
+    if (!wind(is, index)) {
+      world.spent.add(player.id);
+      world.rest(player);
+    }
   }
 
   /** Something off a pile, or back onto it. */

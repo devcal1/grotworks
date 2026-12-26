@@ -5,6 +5,8 @@ import { BERTHS, MIRROR, type MissionKind, MISSIONS, STALL } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
 import type { Fire } from './fire.ts';
+import { type Bay, hangs as ready } from './bay.ts';
+import { SPECIAL } from './bombs.ts';
 import type { Engine } from './flight.ts';
 import { type Arms, takes } from './gunnery.ts';
 import { graspable, NEST } from './ship.ts';
@@ -89,10 +91,13 @@ export type Target =
   | { kind: 'store'; of: 'charge' | 'ball' | 'harpoon' | 'brick' | 'plank' }
   | { kind: 'feed'; index: number }
   /** One of the aeroplane's engines, at its firebox, with nothing in one's arms: to cool, or to put out. */
-  | { kind: 'motor'; index: number };
+  | { kind: 'motor'; index: number }
+  /** One of her bomb racks: to winch a bomb to, to kick one loose from, or to set a Special's fuse at. And the bombs in the works, to say which comes next. */
+  | { kind: 'bomb'; index: number }
+  | { kind: 'pile' };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; ticks?: Tick[]; lampjaws?: Lampjaw[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** The aeroplane's engines. */ engines?: Engine[]; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; ticks?: Tick[]; lampjaws?: Lampjaw[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** The aeroplane's engines, and her bomb bay. */ engines?: Engine[]; bay?: Bay | null; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -204,6 +209,14 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
     for (const [index, m] of level.motors.entries()) if (on?.engines?.[index]?.gone === false) consider({ kind: 'motor', index }, m.x, m.y, m.z, 1.05, 0.65);
     for (const s of level.stores) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.96, 0.8);
+    const { bay } = on ?? {};
+    // The tunnel's floor is between them and whoever crawls over them. One that hangs ready wants nothing.
+    if (bay && body.y < 0) for (const [index, h] of level.hooks.entries()) {
+      const r = bay.racks[index]!;
+      const idle = r.holds < 0 ? !bay.stock.some((n) => n > 0) : ready(r) && (r.holds !== SPECIAL || r.armed >= 1);
+      if (!idle) consider({ kind: 'bomb', index }, h.x, h.y, h.z, r.jam ? 1.05 : 1, 0.7);
+    }
+    if (bay?.stock.some((n) => n > 0)) consider({ kind: 'pile' }, level.pile.x, level.pile.y, level.pile.z, 0.95, 0.75);
     if (on?.crew?.some((p) => p.adrift && !p.dead)) consider({ kind: 'line', index: 0 }, level.stern.x, level.stern.y, level.stern.z, 1.1, 0.5);
   } else {
     const { flywheel: f, board } = level;

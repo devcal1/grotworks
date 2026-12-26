@@ -33,8 +33,8 @@ export interface Rope extends Place {
 }
 
 /** What each goblin did all dive, for the crew to argue over. */
-export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number; stabbed: number; /** Ticks pulled off. */ pried: number; /** Buckets thrown over the side. */ bailed: number; /** Seconds at the sail's ropes. */ hoisted: number; /** Guns let off. */ fired: number; /** Fires put out. */ doused: number; /** Boxes mended. */ rewired: number; /** Parts fitted, and salvage broken up for more. */ fitted: number; wrecked: number; /** Drummers and flares sent off, and times the jars went through the hull. */ launched: number; pulsed: number }
-export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0 });
+export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number; stabbed: number; /** Ticks pulled off. */ pried: number; /** Buckets thrown over the side. */ bailed: number; /** Seconds at the sail's ropes. */ hoisted: number; /** Guns let off. */ fired: number; /** Fires put out. */ doused: number; /** Boxes mended. */ rewired: number; /** Parts fitted, and salvage broken up for more. */ fitted: number; wrecked: number; /** Bombs let go, and landmarks brought down with them. */ dropped: number; flattened: number; /** Drummers and flares sent off, and times the jars went through the hull. */ launched: number; pulsed: number }
+export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, dropped: 0, flattened: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0 });
 
 /** How a dive that got home went. */
 export interface Result {
@@ -47,7 +47,7 @@ export interface Result {
   purse: number;
   gnomes: { home: number; loot: number } | null;
   /** How the aeroplane came down, and what that took off the pay. */
-  down?: { how: Exclude<Touch, 'crash'>; cost: number; /** Had she been to the city? */ been: boolean };
+  down?: { how: Exclude<Touch, 'crash'>; cost: number; /** Had she been to the city? */ been: boolean; /** Which of LANDMARKS were brought down, and how many times she went over. */ downs: number[]; passes: number };
   /** Pieces thrown away to get home. */
   dumped: number;
   mended: number;

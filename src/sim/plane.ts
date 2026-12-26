@@ -210,7 +210,12 @@ export const PLANE: PlaneLevel = {
   ],
   panels: tears,
   pumps: [],
-  posts: [{ kind: 'yoke', x: 7.58, y: FLOORS.flight, z: 0, yaw: -WEST, at: { ...WHEEL, x: 8.0 } }],
+  posts: [
+    { kind: 'yoke', x: 7.58, y: FLOORS.flight, z: 0, yaw: -WEST, at: { ...WHEEL, x: 8.0 } },
+    { kind: 'sight', x: 9.98, y: FLOORS.nose, z: 0, yaw: -WEST, at: { x: SIGHT.x - 0.12, y: FLOORS.nose + 0.95, z: 0 } },
+  ],
+  hooks: RACKS.map(({ x, side }) => ({ x, y: -0.35, z: side * 0.8 })),
+  pile: { x: -6.1, y: FLOORS.works + 0.6, z: 0.8 },
   spares: SPARES,
   pegs: [],
   dock: { ...BERTHS.raid, spawns: GATHER },

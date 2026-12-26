@@ -77,8 +77,8 @@ export interface Player extends Body {
 /** What a goblin can say with its hands. Each has a key, 1 to 5, and a movement called `sign-` and its name. */
 export const SIGNS = ['wave', 'point', 'cheer', 'hush', 'taunt'] as const;
 
-/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, the gnomes, lampjaws, a tick or the giant. */
-export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes' | 'pack' | 'tick' | 'giant';
+/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, the gnomes, lampjaws, a tick, the giant or the city's guns. */
+export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes' | 'pack' | 'tick' | 'giant' | 'flak';
 
 /** A harpoon on its way through the water, in the world. */
 export interface Dart { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Seconds it has been going. */ age: number }
@@ -399,7 +399,8 @@ export class World {
 
   private planeSent(): Plane {
     const { is } = this.raiding;
-    return { ...is, x: round(is.x), y: round(is.y), z: round(is.z), heading: round(is.heading, 1e4), speed: round(is.speed), climb: round(is.climb), bank: round(is.bank, 1e4), turning: round(is.turning, 1e4), wheel: round(is.wheel), clock: round(is.clock), engines: is.engines.map((e) => ({ ...e, fire: round(e.fire), heat: round(e.heat), blaze: round(e.blaze) })), lines: is.lines.map((l) => ({ ...l, long: round(l.long), part: round(l.part) })) };
+    const { guess } = is;
+    return { ...is, doors: round(is.doors), lit: round(is.lit, 100), guess: guess && { x: round(guess.x, 10), y: round(guess.y, 10), z: round(guess.z, 10) }, racks: is.racks.map((r) => ({ ...r, wound: round(r.wound), armed: round(r.armed) })), x: round(is.x), y: round(is.y), z: round(is.z), heading: round(is.heading, 1e4), speed: round(is.speed), climb: round(is.climb), bank: round(is.bank, 1e4), turning: round(is.turning, 1e4), wheel: round(is.wheel), clock: round(is.clock), engines: is.engines.map((e) => ({ ...e, fire: round(e.fire), heat: round(e.heat), blaze: round(e.blaze) })), lines: is.lines.map((l) => ({ ...l, long: round(l.long), part: round(l.part) })) };
   }
 
   private shipSent(): Ship {
@@ -578,7 +579,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, ticks: this.ticks.all, lampjaws: this.undersea.lampjaws.is.fish, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, engines: this.trip.mission === 'raid' ? this.raiding.is.engines : undefined, fires: this.mission.fires?.all ?? [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, ticks: this.ticks.all, lampjaws: this.undersea.lampjaws.is.fish, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, engines: this.trip.mission === 'raid' ? this.raiding.is.engines : undefined, bay: this.trip.mission === 'raid' ? this.raiding.is : null, fires: this.mission.fires?.all ?? [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
   }
 
   /** When each goblin last filled or emptied a bucket. */

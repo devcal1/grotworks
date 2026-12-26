@@ -39,24 +39,49 @@ const round = (x: number, a: number, share: number) => v3(x, middleAt(x) + Math.
 const cuts = (from: number, to: number, step: number, ...also: number[]) =>
   [...new Set([...Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + ((to - from) * i) / Math.round((to - from) / step)), ...also])].sort((a, b) => a - b).filter((n, i, all) => !i || n - all[i - 1]! > 0.02);
 
+/** The gap in her belly that the bomb doors fill: how far along, half how wide, how high its edges are, and how far round from the bottom. */
+const WIDE = (40 * Math.PI) / 180;
+export const BAY = { x0: WALLS.works[1], x1: WALLS.fore[0], half: Math.sin(WIDE) * SPAN.thick, y: -Math.cos(WIDE) * SPAN.thick };
+
 /** Her body's skin in patches, with ways through it into the wings and up into the bubble. */
 function skin(t: Timber, share: number, colours: string[], towards: boolean): void {
   const r = SPAN.thick * share;
   const [low, high] = [Math.asin(FLOORS.wing / r), Math.asin(CRAWL.top / r)];
   const lid = Math.asin(0.6 / r);
-  const xs = cuts(SPAN.aft + 0.01, GLASS, 1.35, CRAWL.x0, CRAWL.x1, DOME.x - 0.6, DOME.x + 0.6);
+  const xs = cuts(SPAN.aft + 0.01, GLASS, 1.35, CRAWL.x0, CRAWL.x1, DOME.x - 0.6, DOME.x + 0.6, BAY.x0, BAY.x1);
   const ways = cuts(-Math.PI / 2, Math.PI * 1.5, Math.PI / 9, low, high, Math.PI - low, Math.PI - high, Math.PI / 2 - lid, Math.PI / 2 + lid);
   for (const [i, x] of xs.slice(0, -1).entries()) for (const [j, a] of ways.slice(0, -1).entries()) {
     const [x1, a1] = [xs[i + 1]!, ways[j + 1]!];
     const [mx, ma] = [(x + x1) / 2, (a + a1) / 2];
     if (mx > CRAWL.x0 && mx < CRAWL.x1 && ((ma > low && ma < high) || (ma > Math.PI - high && ma < Math.PI - low))) continue;
+    if (mx > BAY.x0 && mx < BAY.x1 && Math.abs(Math.atan2(Math.cos(ma), -Math.sin(ma))) < WIDE - 0.01) continue;
     if (Math.abs(mx - DOME.x) < 0.6 && Math.abs(ma - Math.PI / 2) < lid) continue;
     t.shape(sheet(3, 3, (u, v) => round(x + (x1 - x) * u, a + (a1 - a) * v, share), v3(mx, middleAt(mx), 0), towards), HERE, colours[Math.floor(t.random(0, colours.length))]!, WOOD, 0.25);
   }
 }
 
+/** One of a pair of doors along the bottom of her, about its hinge. */
+export function bayDoor(side: number): THREE.BufferGeometry {
+  const t = new Timber(841 + side);
+  const hinge = new THREE.Matrix4().makeTranslation(0, -BAY.y, -side * BAY.half);
+  const xs = cuts(BAY.x0 + 0.02, BAY.x1 - 0.02, 1.35);
+  for (const [i, x] of xs.slice(0, -1).entries()) for (const k of [0, 1]) {
+    const from = -Math.PI / 2 + side * WIDE * (k / 2);
+    t.shape(sheet(3, 3, (u, v) => round(x + (xs[i + 1]! - x) * u, from + side * (WIDE / 2 - 0.003) * v, 1), v3(1.5, 0, 0)), hinge, PATCHES[Math.floor(t.random(0, PATCHES.length))]!, WOOD, 0.25);
+  }
+  // Boards inside, to stand on while it is shut.
+  const [a, b] = [Math.min(side * 0.005, side * (BAY.half - 0.02)) - side * BAY.half, Math.max(side * 0.005, side * (BAY.half - 0.02)) - side * BAY.half];
+  for (const [i, x] of cuts(BAY.x0 + 0.02, BAY.x1 - 0.02, 0.3).entries()) {
+    const next = cuts(BAY.x0 + 0.02, BAY.x1 - 0.02, 0.3)[i + 1];
+    if (next !== undefined) t.block([x + 0.006, -1.56 - BAY.y, a], [next - 0.006, -1.52 - BAY.y, b], '#6b5c4a');
+  }
+  for (const x of [BAY.x0 + 0.5, 1.45, BAY.x1 - 0.5]) t.block([x - 0.06, -1.6 - BAY.y, a], [x + 0.06, -1.555 - BAY.y, b], '#4a4a52', IRON);
+  return t.geometry();
+}
+
+/** Ribs. Those over the bomb doors stop short of them. */
 const hoop = (t: Timber, x: number, share: number, thick: number, colour: string, finish = WOOD) =>
-  t.shape(new THREE.TorusGeometry(thickAt(x) * share, thick, 6, 44).rotateY(Math.PI / 2), place(x, middleAt(x), 0), colour, finish, 0.4);
+  t.shape((x > BAY.x0 && x < BAY.x1 ? new THREE.TorusGeometry(thickAt(x) * share, thick, 6, 44, Math.PI * 2 - WIDE * 2).rotateZ(WIDE - Math.PI / 2) : new THREE.TorusGeometry(thickAt(x) * share, thick, 6, 44)).rotateY(Math.PI / 2), place(x, middleAt(x), 0), colour, finish, 0.4);
 const pole = (t: Timber, a: THREE.Vector3, b: THREE.Vector3, thick: number, colour: string, finish = IRON) =>
   t.shape(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, thick, 8), HERE, colour, finish, 0.4);
 
@@ -159,7 +184,9 @@ export function innards(painted: THREE.Material): THREE.Mesh {
   const across = (b: Box) => b.kind === 'shell' && b.x1 < 100 && b.z1 === -b.z0 && b.y1 < 0;
   const wide = PLANE.boxes.filter((b) => across(b) && b.z1 > 1);
   for (const b of wide) {
+    // The bay has doors for a floor, and only sills beside them.
     if (b.x1 - b.x0 < 0.25 && b.y0 === -2.2) continue;
+    if (b.x0 === BAY.x0 && b.x1 === BAY.x1) continue;
     const treads = wide.filter((o) => o !== b && o.x0 < b.x1 && o.x1 > b.x0 && o.y1 > b.y1).map((o) => o.x1);
     // Only as much of a step as shows.
     floor(Math.max(b.x0, ...treads), Math.min(b.x1, 11.2), b.y1, b.y1 > -0.5 ? '#80694f' : '#6b5c4a');
@@ -212,17 +239,20 @@ export function innards(painted: THREE.Material): THREE.Mesh {
     t.block([CRAWL.x1 - 0.07, FLOORS.wing + 0.18, z - 0.2], [CRAWL.x1 - 0.04, FLOORS.wing + 0.5, z + 0.2], '#a8742f', BRASS);
   }
 
-  // Bombs, nose down in their racks, and more of them laid along the works.
-  const bomb = (at: THREE.Matrix4, r: number, long: number) => {
-    t.shape(new THREE.CapsuleGeometry(r, long - r * 2, 6, 14), at, '#3e4a3f', IRON, 0.4);
-    for (const turn of [0, Math.PI / 2]) t.shape(new THREE.BoxGeometry(r * 2, r * 1.3, 0.02).translate(0, long / 2 - r * 0.1, 0).rotateY(turn), at, '#a8322a', IRON, 0.4);
-  };
+  // The racks, and the rail that bombs come along from the works. What is in them is in bombbay.ts.
   for (const { x, side } of RACKS) {
-    for (const dx of [-0.44, 0, 0.44]) bomb(place(x + dx, -0.25, side * 1.12), 0.2, 1.3);
     for (const y of [-0.62, 0.16]) for (const z of [0.76, 1.44]) t.block([x - 0.66, y, side * z - 0.03], [x + 0.66, y + 0.06, side * z + 0.03], '#7d6246');
     for (const dx of [-0.66, 0.6]) t.block([x + dx, -1.0, side * 0.76 - 0.03], [x + dx + 0.06, 0.48, side * 0.76 + 0.03], '#7d6246');
   }
-  for (const [y, z] of [[-1.14, 0.9], [-0.8, 0.98], [-1.1, 1.2]] as const) bomb(place(-6.1, y, z, 0, 0, Math.PI / 2), 0.17, 1.75);
+  for (const s of [-1, 1]) {
+    t.block([BAY.x0, 0.83, s * 1.12 - 0.035], [BAY.x1, 0.9, s * 1.12 + 0.035], '#4a4a52', IRON);
+    // The hatch it comes through.
+    t.block([BAY.x0, 0.12, s * 1.12 - 0.42], [BAY.x0 + 0.03, 0.8, s * 1.12 + 0.42], '#3a2f28');
+  }
+  // Sills round the doors, so that no daylight comes in while they are shut.
+  for (const s of [-1, 1]) t.block([BAY.x0, -1.58, s * BAY.half + Math.min(-s * 0.05, s * 0.09)], [BAY.x1, -1.5, s * BAY.half + Math.max(-s * 0.05, s * 0.09)], '#5a4a3a');
+  for (const x of [BAY.x0, BAY.x1 - 0.06]) t.block([x, -1.6, -BAY.half], [x + 0.06, -1.5, BAY.half], '#5a4a3a');
+  for (const x of [BAY.x0, BAY.x1 - 0.06]) t.block([x, -1.6, -0.3], [x + 0.06, -1.4, 0.3], '#7d6246');
   // Shelves for boards on two walls, and a bin for fuel.
   for (const s of PLANE.stores) if (s.of === 'plank') {
     const wall = s.x > 0 ? WALLS.fore[1] : WALLS.works[0];

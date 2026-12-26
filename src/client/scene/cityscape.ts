@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, cameraViewMatrix, cross, exp, float, Fn, fract, If, int, Loop, max, mix, mx_noise_float, normalize, output, positionGeometry, positionWorld, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { AVENUES, bent, type Building, BUILDINGS, CITY, type Kind, RINGS, RIVER, riverAt } from '../../sim/city.ts';
+import { attribute, cameraPosition, cameraViewMatrix, cross, exp, float, Fn, fract, If, int, Loop, max, mix, modelWorldMatrix, mx_noise_float, normalize, output, positionGeometry, positionWorld, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { AVENUES, bent, type Building, BUILDINGS, CITY, type Kind, LANDMARKS, RINGS, RIVER, riverAt } from '../../sim/city.ts';
 import { type Blast, blastLight, DAY, going, SOUND, spotAt } from './blasts.ts';
 import { hazed, shade, time } from './heights.ts';
 import { noiseTexture } from './noise.ts';
@@ -9,7 +9,7 @@ type Scalar = THREE.Node<'float'>;
 type Vec = THREE.Node<'vec3'>;
 type P = [number, number, number, number?];
 
-const [WALL, ROOF, STONE, LEAF, GOLD] = [0, 1, 2, 3, 4];
+const [WALL, ROOF, STONE, LEAF, GOLD, DIAL] = [0, 1, 2, 3, 4, 5];
 
 /**
  * Builds one kind of building out of pieces, each of which can be blown off by itself. Places are given as shares of
@@ -173,7 +173,67 @@ const MODELS: Record<Kind, (p: Pieces) => Pieces> = {
   },
   turret: (p) => p.round(STONE, 10, [[0.5, 0, 0], [0.46, 0.5, 0], [0.45, 1, 0]], 2).round(STONE, 10, [[0.45, 0.94, 0], [0.55, 1, 0], [0.55, 1, 0.16], [0, 1, 0.16]], 2)
     .round(ROOF, 10, [[0.46, 1, 0.16], [0.2, 1, 0.6], [0, 1, 0.95]], 2),
+  factory: (p) => {
+    // A saw's teeth of skylights, two tall stacks, and a rocket on the roof so that nobody mistakes it.
+    p.walls(6, 2, 3);
+    for (let i = 0; i < 6; i++) {
+      const [a, b] = [-0.5 + i / 6, -0.5 + (i + 1) / 6];
+      p.face(ROOF, [a, 1, 0.5, 0], [b, 1, 0.5, 0.26], [b, 1, -0.5, 0.26], [a, 1, -0.5, 0]);
+      p.face(WALL, [b, 1, 0.5, 0], [b, 1, -0.5, 0], [b, 1, -0.5, 0.26], [b, 1, 0.5, 0.26]).piece();
+    }
+    for (const x of [-0.4, -0.25]) p.round(STONE, 8, [[0.06, 0, 0], [0.045, 1, 0.9], [0.06, 1, 0.94], [0.06, 1, 1]], 2, x, -0.36, 0.5);
+    p.round(ROOF, 10, [[0.13, 1, 0.24], [0.13, 1, 0.95]], 2, 0.22, 0, 0.5).round(GOLD, 10, [[0.17, 1, 0.95], [0, 1, 1.45]], 2, 0.22, 0, 0.5);
+    return p;
+  },
+  tank: (p) => {
+    p.round(ROOF, 16, [[0.46, 0, 0], [0.46, 0.5, 0], [0.46, 1, 0]], 4).round(STONE, 16, [[0.47, 0.94, 0], [0.47, 1, 0.03], [0.25, 1, 0.12], [0, 1, 0.15]], 4);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; p.box(GOLD, Math.cos(a) * 0.5 - 0.02, Math.cos(a) * 0.5 + 0.02, 0, 1.2, Math.sin(a) * 0.5 - 0.02, Math.sin(a) * 0.5 + 0.02); }
+    return p.round(GOLD, 16, [[0.52, 1.18, 0], [0.52, 1.25, 0]], 4);
+  },
+  vault: (p) => {
+    // Three wheels of cheese on a roof of the same.
+    p.walls(4, 2, 3).box(STONE, -0.54, 0.54, 1, eaves(0.05), -0.54, 0.54);
+    for (const [x, z, r] of [[-0.24, 0.1, 0.26], [0.22, 0.16, 0.24], [0.06, -0.24, 0.22]] as const) p.round(GOLD, 18, [[r, 1, 0.05], [r * 1.04, 1, 0.16], [r, 1, 0.28], [0, 1, 0.29]], 3, x, z, 0.74);
+    return p;
+  },
+  guild: (p) => {
+    p.walls(6, 3, 4).gable(6, 0.34, -0.52, 0.52, 0.55);
+    // A front of columns under a gable, and a dome that says how much it all cost.
+    for (let i = 0; i < 6; i++) p.round(STONE, 7, [[0.035, 0, 0], [0.03, 1, 0]], 1, -0.25 + i * 0.1, 0.62, 0.64);
+    p.face(STONE, [-0.3, 1, 0.68, 0], [0.3, 1, 0.68, 0], [0, 1, 0.68, 0.24]).face(ROOF, [0.3, 1, 0.68, 0], [0.3, 1, 0.3, 0], [0, 1, 0.3, 0.24], [0, 1, 0.68, 0.24]).face(ROOF, [-0.3, 1, 0.3, 0], [-0.3, 1, 0.68, 0], [0, 1, 0.68, 0.24], [0, 1, 0.3, 0.24]).piece();
+    p.round(STONE, 14, [[0.26, 1, 0.1], [0.25, 1, 0.5]], 7, 0, 0, 0.64).round(GOLD, 14, [[0.28, 1, 0.5], [0.26, 1, 0.68], [0.17, 1, 0.86], [0.05, 1, 0.95], [0, 1, 0.96]], 7, 0, 0, 0.64);
+    p.round(GOLD, 6, [[0.05, 1, 0.94], [0.04, 1, 1.1], [0, 1, 1.4]], 1, 0, 0, 0.64);
+    for (const x of [-0.48, 0.48]) for (const z of [-0.46, 0.46]) p.round(STONE, 8, [[0.09, 0, 0], [0.085, 1, 0.3]], 2, x, z, 0.64).round(ROOF, 8, [[0.11, 1, 0.3], [0, 1, 0.75]], 1, x, z, 0.64);
+    return p;
+  },
   tree: (p) => p.round(LEAF, 7, [[0.2, 0.12, 0], [0.5, 0.4, 0], [0.42, 0.74, 0], [0.18, 0.96, 0], [0, 1, 0]], 1),
+};
+
+/** The landmarks' own buildings, which stand up to anything but what brings the whole landmark down. */
+const MARKED: Partial<Record<Kind, number>> = { factory: 0, tank: 1, vault: 2, guild: 5 };
+const [STATUE, CLOCK] = [LANDMARKS[3]!, LANDMARKS[4]!];
+/** What the two that fall over in one piece are made of, in metres. The Duke is larger than life, and always was. */
+const PLINTH = 16;
+const DUKE = (p: Pieces) => p.box(GOLD, -5, -1, 0, 17, -2.4, 2.4).box(GOLD, 1, 5, 0, 17, -2.4, 2.4)
+  .round(GOLD, 12, [[6.5, 15, 0], [8.4, 22, 0], [8, 34, 0], [5, 38, 0], [2.4, 40, 0], [0, 40, 0]], 2)
+  .box(GOLD, 7, 10.5, 20, 35, -2, 2).face(GOLD, [-8, 33, -2], [-8, 33, 2], [-19, 47, 2], [-19, 47, -2]).face(GOLD, [-8, 33, 2], [-8, 29, 2], [-20, 44, 2], [-19, 47, 2]).face(GOLD, [-8, 29, -2], [-8, 33, -2], [-19, 47, -2], [-20, 44, -2]).piece();
+/** About its own middle, so that it rolls. */
+const HEAD = (p: Pieces) => p.round(GOLD, 14, [[0, -7, 0], [5, -5.4, 0], [6.8, -1, 0], [6, 4, 0], [3, 6.6, 0], [0, 7, 0]], 2).box(GOLD, -1.4, 1.4, -2, 1.4, 5, 9.6).round(STONE, 14, [[9, 3.4, 0], [9, 4.4, 0], [5.6, 4.6, 0], [5.2, 11, 0], [0, 11.2, 0]], 2);
+const TOWER = (p: Pieces) => {
+  p.box(WALL, -9, 9, 0, 28, -9, 9).box(WALL, -8.4, 8.4, 28, 54, -8.4, 8.4).box(STONE, -10.4, 10.4, 54, 56, -10.4, 10.4).box(WALL, -9.4, 9.4, 56, 73, -9.4, 9.4).box(STONE, -10.8, 10.8, 73, 75, -10.8, 10.8);
+  for (const turn of [0, 1, 2, 3]) {
+    const [cos, sin] = [Math.round(Math.cos((turn * Math.PI) / 2)), Math.round(Math.sin((turn * Math.PI) / 2))];
+    const at = (x: number, y: number, z: number): P => [x * cos + z * sin, y, z * cos - x * sin];
+    // A face, with its hands at five to.
+    const disc = (r: number, z: number, what: number) => { for (let i = 0; i < 20; i++) { const [a, b] = [(i / 20) * Math.PI * 2, ((i + 1) / 20) * Math.PI * 2]; p.face(what, at(0, 64.5, z), at(Math.cos(a) * r, 64.5 + Math.sin(a) * r, z), at(Math.cos(b) * r, 64.5 + Math.sin(b) * r, z)); } };
+    disc(7.6, 9.6, GOLD);
+    disc(6.7, 9.8, DIAL);
+    for (const [a, long, wide] of [[Math.PI / 2 + 0.5, 5.8, 0.5], [Math.PI / 2 + 0.06, 3.9, 0.7]] as const) {
+      const [c, d] = [Math.cos(a), Math.sin(a)];
+      p.face(STONE, at(-d * wide, 64.5 + c * wide, 10), at(d * wide, 64.5 - c * wide, 10), at(c * long + d * wide * 0.4, 64.5 + d * long - c * wide * 0.4, 10), at(c * long - d * wide * 0.4, 64.5 + d * long + c * wide * 0.4, 10));
+    }
+  }
+  return p.piece().round(ROOF, 4, [[14.5, 75, 0], [6, 90, 0], [3.4, 93, 0]], 1).round(GOLD, 8, [[4, 93, 0], [4, 98, 0], [0, 108, 0]], 1);
 };
 
 const ROOFS = ['#3d6f78', '#a9452f', '#b7582f', '#5b4a72', '#8c3a34', '#2f5660', '#c0713a', '#74433f'];
@@ -300,6 +360,27 @@ function drawMap(): { ground: THREE.CanvasTexture; lamps: THREE.CanvasTexture } 
   return { ground: made(canvas, true), lamps: made(dark, false) };
 }
 
+/** Seconds between one of the gasworks' tanks and the next. */
+export const GOES = 1.3;
+/** Seconds that the Duke's head rolls for, and that the clock tower takes to come down. */
+const ROLLS = 15;
+export const FALLS = 13;
+/** Seconds after it is hit at which it strikes, each time leaning further, and how far it has leant by then. */
+export const STRIKES = [2, 3.9, 5.8, 7.7, 9.6];
+const LEANS = [0.035, 0.08, 0.14, 0.23, 0.36];
+/** How far over the clock tower is, so long after it was hit. */
+function tipped(late: number): number {
+  if (late <= 0) return 0;
+  const n = STRIKES.filter((s) => s <= late).length;
+  const [from, to] = [LEANS[n - 2] ?? 0, LEANS[n - 1] ?? 0];
+  // A lurch with each stroke, and a shudder after it.
+  const since = n ? late - STRIKES[n - 1]! : 0;
+  const lean = from + (to - from) * (1 - Math.exp(-since * 3) * Math.cos(since * 7));
+  if (n < STRIKES.length) return lean;
+  const last = Math.min(1, since / (FALLS - STRIKES.at(-1)!));
+  return Math.min(Math.PI / 2 - 0.02, lean + (Math.PI / 2 - 0.02 - lean) * last ** 3);
+}
+
 /** Metres from a plain bomb within which nothing is left standing. */
 const FLATTENS = 150;
 const SCARS = 48;
@@ -307,7 +388,11 @@ const SCARS = 48;
 /** Grand Pompington. */
 export class Cityscape {
   readonly group = new THREE.Group();
-  private readonly kinds: { all: Building[]; hit: THREE.InstancedBufferAttribute }[] = [];
+  private readonly kinds: { kind: Kind; all: Building[]; hit: THREE.InstancedBufferAttribute }[] = [];
+  /** The Duke, his head, and the clock tower, which are moved about whole. */
+  private readonly whole: Record<'duke' | 'head' | 'tower', THREE.Mesh>;
+  /** When each of LANDMARKS was hit and which way it was pushed, for those that have been. */
+  private readonly fallen = new Map<number, { at: number; way: number }>();
   private readonly scars = new THREE.InstancedBufferAttribute(new Float32Array(SCARS * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private struck = 0;
 
@@ -319,16 +404,29 @@ export class Cityscape {
       const mesh = new THREE.Mesh(g, material);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
-      this.kinds.push({ all, hit: g.getAttribute('hit') as THREE.InstancedBufferAttribute });
+      this.kinds.push({ kind, all, hit: g.getAttribute('hit') as THREE.InstancedBufferAttribute });
       this.group.add(mesh);
     }
+    const one = (make: (p: Pieces) => Pieces, luck: number) => {
+      const mesh = new THREE.Mesh(make(new Pieces()).geometry([{ kind: 'tower', x: 0, z: 0, turn: 0, wide: 1, high: 1, deep: 1, luck }]), material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      return mesh;
+    };
+    const plinth = one((p) => p.box(STONE, -13, 13, 0, 4, -13, 13).box(STONE, -9, 9, 4, PLINTH, -9, 9), 0.4);
+    plinth.position.set(STATUE.x, 0, STATUE.z);
+    plinth.rotation.y = STATUE.turn;
+    this.whole = { duke: one(DUKE, 0.4), head: one(HEAD, 0.4), tower: one(TOWER, 0.74) };
+    this.topple(0);
     this.group.add(this.ground(), this.burns());
   }
 
   /** Knocks down whatever a bomb would. The pieces are flung by the shader, from here on. */
   hit(b: Blast): void {
     const reach = FLATTENS * Math.cbrt(b.big);
-    for (const { all, hit } of this.kinds) {
+    for (const { kind, all, hit } of this.kinds) {
+      if (MARKED[kind] !== undefined) continue;
       let some = false;
       for (const [i, t] of all.entries()) {
         const [dx, dz] = [t.x - b.x, t.z - b.z];
@@ -344,8 +442,69 @@ export class Cityscape {
     this.scars.setXYZW(this.struck++ % SCARS, b.x, b.z, b.at, reach * 1.55);
     this.scars.needsUpdate = true;
   }
+  /** One of LANDMARKS has been brought down. Its buildings go as any would, but all together, or a tank at a time. */
+  fell(mark: number, at: number, way: number): void {
+    this.fallen.set(mark, { at, way });
+    for (const { kind, all, hit } of this.kinds) {
+      if (MARKED[kind] !== mark) continue;
+      for (const i of all.keys()) hit.setXYZW(i, at + (kind === 'tank' ? GOES * i : 0), Math.cos(way) * 0.5, Math.sin(way) * 0.5, kind === 'vault' ? 0.72 : 1);
+      hit.needsUpdate = true;
+    }
+    if (mark !== 3 && mark !== 4) return;
+    // The lamps in it go out, and that is all: the rest is done by `topple`.
+    const hit = this.whole[mark === 4 ? 'tower' : 'duke'].geometry.getAttribute('hit') as THREE.InstancedBufferAttribute;
+    hit.setXYZW(0, at, 0, 0, -1);
+    hit.needsUpdate = true;
+  }
+
+  /** Puts the Duke and the clock tower wherever they have got to. True while either is on the move. */
+  topple(clock: number): boolean {
+    const { duke, head, tower } = this.whole;
+    const up = new THREE.Vector3(0, 1, 0);
+    // About a line on the ground across the way it falls.
+    const over = (mesh: THREE.Mesh, m: { x: number; z: number; turn: number }, base: number, way: number, angle: number, edge: number) => {
+      const push = new THREE.Vector3(Math.cos(way), 0, Math.sin(way));
+      const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3().crossVectors(up, push), angle);
+      const foot = push.multiplyScalar(edge);
+      mesh.quaternion.copy(tip).multiply(new THREE.Quaternion().setFromAxisAngle(up, m.turn));
+      mesh.position.copy(foot.clone().negate().applyQuaternion(tip)).add(foot).add(new THREE.Vector3(m.x, base, m.z));
+    };
+    const [d, c] = [this.fallen.get(3), this.fallen.get(4)];
+    const age = d ? clock - d.at : -1;
+    const [flat, neck] = [Math.min(1, Math.max(0, age) / 1.5) ** 2, 45];
+    over(duke, STATUE, PLINTH - flat * (PLINTH - 5), d?.way ?? 0, flat * (Math.PI / 2 + 0.06), 5);
+    if (age <= 0) {
+      head.position.set(STATUE.x, PLINTH + neck, STATUE.z);
+      head.rotation.set(0, STATUE.turn, 0);
+    } else {
+      // Off his shoulders, down on to the avenue, and away along it, slower and slower.
+      const t = Math.min(age, ROLLS);
+      const far = 520 * (1 - (1 - t / ROLLS) ** 2);
+      const drop = PLINTH + neck - 7;
+      const landed = Math.sqrt((2 * drop) / 22);
+      const since = t - landed;
+      const high = since < 0 ? PLINTH + neck - 11 * t * t : 7 + Math.abs(Math.sin(since * 2.7)) * 13 * Math.exp(-since * 0.55);
+      // The avenue that he looks down.
+      const ways = (6 / AVENUES) * Math.PI * 2;
+      const [line, on] = [bent(430 + far, ways), bent(434 + far, ways)];
+      const near = Math.min(1, far / 90);
+      head.position.set(STATUE.x + (line.x - STATUE.x) * near, high, STATUE.z + (line.z - STATUE.z) * near);
+      head.quaternion.setFromAxisAngle(new THREE.Vector3(on.z - line.z, 0, line.x - on.x).normalize(), far / 9).multiply(new THREE.Quaternion().setFromAxisAngle(up, STATUE.turn));
+    }
+    const late = c ? clock - c.at : -1;
+    over(tower, CLOCK, 0, c?.way ?? 0, tipped(late), 9);
+    return (age > 0 && age < ROLLS + 1) || (late > 0 && late < FALLS + 1);
+  }
+
   /** As it was before the war. */
   mend(): void {
+    this.fallen.clear();
+    for (const mesh of Object.values(this.whole)) {
+      const hit = mesh.geometry.getAttribute('hit') as THREE.InstancedBufferAttribute;
+      hit.setXYZW(0, 1e6, 0, 0, 0);
+      hit.needsUpdate = true;
+    }
+    this.topple(0);
     for (const { all, hit } of this.kinds) {
       for (let i = 0; i < all.length; i++) hit.setXYZW(i, 1e6, 0, 0, 0);
       hit.needsUpdate = true;
@@ -395,8 +554,9 @@ export class Cityscape {
     })() as Vec;
     material.positionNode = placed;
     const facing = turn(normalize(attribute<'vec3'>('normal', 'vec3').div(vec3(sizes.x, sizes.z, sizes.z))));
-    const normal = varying(flying.select(tumble(facing), facing)) as Vec;
-    material.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(normal), 0)).xyz);
+    // Most stand where they are put by `stand`, and the few that move are moved by their own matrix.
+    const outward = varying(modelWorldMatrix.mul(vec4(flying.select(tumble(facing), facing), 0)).xyz) as Vec;
+    material.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(outward), 0)).xyz);
 
     const what = varying(more.y) as Scalar;
     const luck = varying(stand.w) as Scalar;
@@ -417,13 +577,13 @@ export class Cityscape {
     const home = fract(sin(cell.floor().dot(vec2(12.99, 78.23)).add(luck.mul(91))).mul(43758.5));
     // Tiles in rows down a roof.
     const rows = fract(place.y.mul(1.4)).mul(0.16).add(0.92);
-    const paint = is(ROOF).select(roof.mul(rows), is(WALL).select(wall, is(LEAF).select(mix(vec3(0.1, 0.17, 0.05), vec3(0.33, 0.24, 0.06), fract(luck.mul(3.3)).pow(3)), is(GOLD).select(vec3(1, 0.62, 0.16), vec3(0.42, 0.37, 0.32)))));
+    const paint = is(ROOF).select(roof.mul(rows), is(WALL).select(wall, is(LEAF).select(mix(vec3(0.1, 0.17, 0.05), vec3(0.33, 0.24, 0.06), fract(luck.mul(3.3)).pow(3)), is(GOLD).select(vec3(1, 0.62, 0.16), is(DIAL).select(vec3(0.95, 0.9, 0.74), vec3(0.42, 0.37, 0.32))))));
     const shaded = mix(paint.mul(strokes.a.mul(0.7).add(0.62)), vec3(0.05, 0.06, 0.09), pane.mul(0.85));
     const coal = mix(shaded, vec3(0.03, 0.024, 0.022), black);
     material.colorNode = coal.mul(shade(positionWorld));
     const glass = vec3(1, 0.55, 0.17).mul(pane).mul(smoothstep(0.42, 0.5, home)).mul(lampsOut.oneMinus()).mul(2.6);
     const ember = vec3(1, 0.27, 0.04).mul(burning).mul(strokes.g.mul(0.8).add(0.5)).mul(5);
-    material.emissiveNode = glass.add(ember).add(coal.mul(blastLight(positionWorld, normalize(normal))));
+    material.emissiveNode = glass.add(ember).add(coal.mul(blastLight(positionWorld, normalize(outward))));
     material.outputNode = through();
     return material;
   }

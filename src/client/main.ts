@@ -8,6 +8,7 @@ import { cleanCode, cleanName, isCode } from '../net/protocol.ts';
 import type { Ship } from '../sim/race.ts';
 import { TUNING } from '../tuning.ts';
 import { rehearse, Sound } from './audio.ts';
+import { BUTTON } from '../sim/movement.ts';
 import { crosshair, pointed } from './aim.ts';
 import { layGun } from '../sim/gunnery.ts';
 import { Learned } from './learned.ts';
@@ -270,16 +271,17 @@ async function run(): Promise<void> {
     if (laid) scene!.sub = { ...scene!.sub, ship: pointed(scene!.sub.ship!, post!, laid) };
     crosshair(laid, laid && scene!.sub.ship!, post);
     view.primping = mirror.open;
+    view.following = controls.holds(BUTTON.jump);
     view.code = session.crew;
     mirror.draw(me?.guise ?? null, scene?.others.map((p) => p.guise) ?? []);
     view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
-    names.update(scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad, elapsed / 1000, view.drawnAt);
+    names.update(view.peeringDown ? [] : scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad, elapsed / 1000, view.drawnAt);
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     // Bots give up their places.
     const taken = new Set(scene?.others.filter((p) => !p.bot).map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), practice: latest.trip.mission === 'dive' ? me.practice : undefined, sharks: latest.sharks, ticks: latest.ticks, lampjaws: latest.pack.fish, gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, engines: latest.plane?.engines, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
+    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), practice: latest.trip.mission === 'dive' ? me.practice : undefined, sharks: latest.sharks, ticks: latest.ticks, lampjaws: latest.pack.fish, gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, engines: latest.plane?.engines, bay: latest.plane, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
     atMirror = target?.kind === 'mirror';
     prompt.show(target, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     // What it learned in another crew is told to the next, and to this one if the server starts afresh.

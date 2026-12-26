@@ -5,6 +5,10 @@ import type { Patch } from '../../sim/damage.ts';
 import { powerOf, running, START } from '../../sim/flight.ts';
 import { FLOORS, PLANE } from '../../sim/plane.ts';
 import type { Plane } from '../../sim/raid.ts';
+import { aimAt, stocked } from '../../sim/bay.ts';
+import { bangsOf, fallenTo, landing, SPECIAL } from '../../sim/bombs.ts';
+import { TANKS } from '../../sim/city.ts';
+import { asleep } from '../../sim/flak.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import { buildAerodrome } from './aerodrome.ts';
@@ -14,6 +18,8 @@ import { Airstream } from './airstream.ts';
 import type { Assets } from './assets.ts';
 import { Blazes } from './blazes.ts';
 import { DAY } from './blasts.ts';
+import { BombBay } from './bombbay.ts';
+import { GOES } from './cityscape.ts';
 import { ease } from './ease.ts';
 import { grade, submerged } from './grade.ts';
 import { throughGlass, wearHelmet } from './helmet.ts';
@@ -22,6 +28,7 @@ import { Leaks } from './leaks.ts';
 import { Overcity } from './overcity.ts';
 import { flameAt } from './painted.ts';
 import { buildLadders } from './quarters.ts';
+import { Shows } from './shows.ts';
 import { Spares } from './spares.ts';
 
 /** Everything is dry up here. */
@@ -30,7 +37,7 @@ const DRY = { y: -100 };
 const TURNS = 2.3;
 const RESTING: Plane = {
   ...START, heading: 0, speed: 0, climb: 0, bank: 0, turning: 0, phase: 'stands', engines: PLANE.motors.map(() => ({ fire: 0, heat: 0, fit: false, blaze: 0, gone: false })),
-  spares: 0, bricks: TUNING.raid.bricks, boards: TUNING.raid.boards, clock: 0, wheel: 0, lines: [], been: false, jolt: { id: 0, hard: 0 },
+  spares: 0, bricks: TUNING.raid.bricks, boards: TUNING.raid.boards, clock: 0, wheel: 0, lines: [], been: false, jolt: { id: 0, hard: 0 }, downs: [], ...stocked(), ...asleep(),
 };
 
 /**
@@ -42,6 +49,11 @@ export class Flying {
   private readonly sky: THREE.Mesh;
   /** What is outside her. It is a great deal, so it is only made once a crew means to fly. */
   private over: Overcity | null = null;
+  private shows: Shows | null = null;
+  private readonly painted: THREE.Material;
+  private readonly bay: BombBay;
+  /** Which bombs and landmarks the city has been told of. */
+  private readonly told = { drops: 0, downs: 0, mark: '' };
   private readonly eye = new THREE.PerspectiveCamera(75, 1, 2, 60000);
   /** From her coordinates to the world's. */
   private readonly out = new THREE.Matrix4();
@@ -70,6 +82,8 @@ export class Flying {
 
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, assets: Assets, painted: THREE.Material) {
     this.renderer = renderer;
+    this.painted = painted;
+    this.bay = new BombBay(painted);
     const { group, engines, props } = airframe(painted);
     [this.engines, this.props, this.wheel] = [engines, props, buildWheel(painted)];
     this.lanterns = PLANE.fittings.lanterns.map((l, i) => new Lantern(l, i + 14, assets, painted));
@@ -100,7 +114,7 @@ export class Flying {
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.normalBias = 0.04;
     sun.shadow.autoUpdate = false;
-    this.scene.add(this.sky, group, innards(painted), this.wheel, this.bricks, this.boards, buildLadders(RUNGS, painted), this.spares.group, this.afloat.group, this.leaks.group, this.blazes.group, this.stream.group, ...this.lanterns.map((l) => l.group), sun, new THREE.HemisphereLight('#a9b8dc', '#6a564a', 1.15));
+    this.scene.add(this.sky, group, innards(painted), this.wheel, this.bricks, this.boards, buildLadders(RUNGS, painted), this.spares.group, this.afloat.group, this.leaks.group, this.blazes.group, this.stream.group, this.bay.group, ...this.lanterns.map((l) => l.group), sun, new THREE.HemisphereLight('#a9b8dc', '#6a564a', 1.15));
 
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.look = pass(this.scene, camera);
@@ -129,12 +143,65 @@ export class Flying {
   private prepare(): void {
     if (this.over) return;
     this.over = new Overcity(this.renderer, this.eye);
-    this.over.scene.add(buildAerodrome());
+    this.shows = new Shows(this.painted);
+    this.over.scene.add(buildAerodrome(), this.shows.solid);
+    this.over.fires.add(this.shows.bright);
     this.beyond.value = this.over.picture;
   }
   /** The window is another size. */
   fit(): void {
     this.over?.fit();
+  }
+
+  /** Tells the city of whatever has been dropped on it since. All of that is known as soon as a bomb is let go. */
+  private bomb(plane: Plane): void {
+    const { over, told } = this;
+    if (!over) return;
+    // Another raid altogether, or one joined after it had begun.
+    const mark = `${plane.drops[0]?.at} ${plane.downs[0]?.at}`;
+    if (plane.drops.length < told.drops || plane.downs.length < told.downs || (told.drops + told.downs && !told.mark.split(' ').every((n, i) => n === 'undefined' || n === mark.split(' ')[i]))) {
+      over.mend();
+      Object.assign(told, { drops: 0, downs: 0 });
+    }
+    told.mark = mark;
+    for (const d of plane.drops.slice(told.drops)) for (const b of bangsOf(d)) over.bang(b);
+    for (const { mark, at, way, seed } of plane.downs.slice(told.downs)) {
+      over.fell(mark, at, way);
+      // The gasworks goes off by itself after that, a tank at a time.
+      if (mark === 1) for (const [i, t] of TANKS.entries()) over.bang({ ...t, at: at + 0.25 + i * GOES, seed: (seed + i * 0.37) % 1, big: 0.55 });
+    }
+    Object.assign(told, { drops: plane.drops.length, downs: plane.downs.length });
+  }
+
+  /** Looking down through the bomb sight, along where a bomb would go, or after the last one if `after` it. */
+  private sight(plane: Plane, after: boolean): void {
+    const { eye } = this;
+    const at = aimAt(plane);
+    let to = new THREE.Vector3(at.x, 0, at.z);
+    let wide = 26;
+    const last = after ? plane.drops.at(-1) : undefined;
+    if (last && plane.clock < last.at + landing(last).after + 9) {
+      const p = fallenTo(last, Math.min(plane.clock, last.at + landing(last).after));
+      to = new THREE.Vector3(p.x, p.y, p.z);
+      wide = last.kind === SPECIAL ? 34 : 20;
+    }
+    this.aimed = this.aimed && this.scoped ? this.aimed.lerp(to, 0.25) : to;
+    this.lens = this.scoped ? this.lens + (wide - this.lens) * 0.12 : wide;
+    // Under her, clear of the doors, and ahead is up. The glass hangs level, whatever she does.
+    eye.position.set(plane.x, plane.y - 3, plane.z);
+    eye.up.set(Math.cos(plane.heading), 0, Math.sin(plane.heading));
+    eye.lookAt(this.aimed);
+    eye.rotateZ(Math.sin(plane.clock * 71) * this.shudder * 0.4);
+    eye.fov = this.lens;
+    eye.updateProjectionMatrix();
+    eye.updateMatrixWorld();
+  }
+  /** Is somebody at the bomb sight, so that the city is all there is to see? */
+  private scoped = false;
+  private aimed: THREE.Vector3 | null = null;
+  private lens = 26;
+  get peering(): boolean {
+    return this.scoped;
   }
 
   /** Where something of hers is, out in the world. */
@@ -168,7 +235,7 @@ export class Flying {
   }
 
   /** `self` is the player's own goblin, if it is being looked out of. `sway` is how much the player likes to be thrown about. */
-  update(sub: Sub, crew: Player[], self: Player | null, camera: THREE.PerspectiveCamera, patches: Patch[], time: number, dt: number, sway = 1): void {
+  update(sub: Sub, crew: Player[], self: Player | null, camera: THREE.PerspectiveCamera, patches: Patch[], time: number, dt: number, sway = 1, after = false): void {
     const plane = sub.plane ?? RESTING;
     submerged.value = 0;
     if (sub.dive !== this.dive) {
@@ -179,6 +246,13 @@ export class Flying {
     this.clock = plane.clock;
     if (sub.plane) this.prepare();
     this.pose(plane, camera, time, dt, sway);
+    this.bomb(plane);
+    const scoped = !!self && !self.dead && !!this.over && PLANE.posts[self.post]?.kind === 'sight' && plane.phase === 'flies';
+    if (scoped) this.sight(plane, after);
+    this.scoped = scoped;
+    if (this.over) this.over.scope.value = scoped ? 1 : 0;
+    this.shows?.update(plane, this.eye.position, dt);
+    if (this.bay.update(plane, time, dt)) this.sun.shadow.needsUpdate = true;
     this.sky.position.copy(camera.position);
     for (const l of this.lanterns) l.update(time, 1);
     flameAt.value.copy(this.lanterns.reduce((a, b) => (a.flame.distanceTo(camera.position) < b.flame.distanceTo(camera.position) ? a : b)).flame);
@@ -202,6 +276,7 @@ export class Flying {
   }
 
   render(): void {
+    if (this.scoped && this.over) return this.over.draw(this.clock);
     this.over?.paint(this.clock);
     this.pipeline.render();
   }
@@ -215,6 +290,6 @@ export class Flying {
   /** And draw it once, out of sight, which gets the rest of it ready. */
   rehearse(): void {
     if (this.clock) return;
-    this.over?.paint(0);
+    this.over?.draw(0);
   }
 }

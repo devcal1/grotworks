@@ -24,6 +24,8 @@ const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: T
   { of: (t) => t.steered, lot: 400, title: 'Blames the weather', why: (t) => `had the wheel for ${long(t.steered)}` },
   { of: (t) => t.hoisted, lot: 90, title: 'Knows the ropes', why: (t) => `pulled ropes for ${long(t.hoisted)}, some of them the right ones` },
   { of: (t) => t.fired, lot: 3, title: 'Started it', why: (t) => `let off a gun ${times(t.fired)} at people who were only sailing` },
+  { of: (t) => t.flattened, lot: 1.5, title: 'Town planner', why: (t) => `brought down ${t.flattened === 1 ? 'a landmark' : `${t.flattened} landmarks`} and calls it an improvement` },
+  { of: (t) => t.dropped, lot: 6, title: 'Butterfingers', why: (t) => `dropped ${t.dropped === 1 ? 'a bomb' : `${t.dropped} bombs`}, all of them on purpose` },
   { of: (t) => t.outside, lot: 200, title: 'Prefers it out there', why: (t) => `spent ${long(t.outside)} in the sea` },
 ];
 
@@ -50,6 +52,9 @@ export function headline(r: Result, mission: Mission = 'dive'): string {
   if (mission === 'raid') {
     if (r.down?.how === 'astray') return 'Down in a field. The cows are upset';
     if (!r.down?.been) return 'Back already? You went nowhere near it';
+    if (r.down.downs.length > 5) return 'Grand Pompington needs a new name';
+    if (r.down.downs.includes(5)) return 'There is no Guild without a hall';
+    if (!r.down.downs.length) return 'Home, and so is everybody down there';
     if (r.down.how === 'rough') return 'Any landing you can hobble away from';
     return r.woken ? 'Home, with new faces' : 'Home, and all of you the same ones';
   }

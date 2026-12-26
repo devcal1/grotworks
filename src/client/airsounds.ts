@@ -1,11 +1,21 @@
+import { bangsOf } from '../sim/bombs.ts';
+import { LANDMARKS, TANKS } from '../sim/city.ts';
 import { powerOf, running } from '../sim/flight.ts';
-import { ENGINES } from '../sim/plane.ts';
+import { ENGINES, RACKS } from '../sim/plane.ts';
 import type { Plane } from '../sim/raid.ts';
+import { TUNING } from '../tuning.ts';
+import { sound } from './boom.ts';
+import { GOES, STRIKES } from './scene/cityscape.ts';
 import type { Kit } from './seasounds.ts';
 
 type Spot = { x: number; y: number; z: number };
 interface Drone { gain: GainNode; tones: OscillatorNode[]; filter: BiquadFilterNode }
 interface Rush { gain: AudioParam; pitch: AudioParam }
+
+/** Metres a second. */
+const SOUND = 340;
+/** Where whatever comes up from the ground seems to be. */
+const BELOW = { x: 1.4, y: -2.4, z: 0 };
 
 /** Four engines, the air going by, and the holes it goes by. Listens to state, changes nothing. */
 export class AirSounds {
@@ -14,6 +24,10 @@ export class AirSounds {
   private readonly wind: Rush;
   private readonly howl: Rush;
   private was: { clock: number; phase: Plane['phase']; gone: boolean[]; lit: boolean[]; runs: number } | null = null;
+  private bombs: { clock: number; doors: number; jams: number; holds: number; lit: boolean; drops: number } | null = null;
+  private readonly loud: GainNode;
+  private rattle = 0;
+  private pops = 0;
   private timbers = 3;
   private cough = 0;
   private quiet = true;
@@ -21,6 +35,9 @@ export class AirSounds {
   constructor(kit: Kit) {
     this.kit = kit;
     const c = kit.context;
+    this.loud = c.createGain();
+    this.loud.gain.value = 0.75;
+    this.loud.connect(kit.out);
     this.drones = ENGINES.map(({ z }, i) => {
       const [gain, filter, side] = [c.createGain(), c.createBiquadFilter(), c.createStereoPanner()];
       gain.gain.value = 0;
@@ -55,7 +72,7 @@ export class AirSounds {
   }
 
   hush(): void {
-    this.was = null;
+    this.was = this.bombs = null;
     if (this.quiet) return;
     this.quiet = true;
     for (const g of [...this.drones.map((d) => d.gain.gain), this.wind.gain, this.howl.gain]) g.setTargetAtTime(0, this.kit.context.currentTime, 0.3);
@@ -84,6 +101,7 @@ export class AirSounds {
         kit.puff(at, { pitch: 190, to: 60, loud: 1.1, long: 0.16, type: 'lowpass' });
       }
     }
+    this.war(plane, ears, dt);
     const breath = 0.8 + 0.14 * Math.sin(clock * 0.61) + 0.1 * Math.sin(clock * 1.73 + 1);
     const fast = Math.min(1.4, plane.speed / 42);
     const near = holes.reduce((sum, h) => sum + h.pull / (0.6 + Math.hypot(h.x - ears.x, h.y - ears.y, h.z - ears.z) ** 1.3), 0);
@@ -114,5 +132,75 @@ export class AirSounds {
       this.timbers = 4 + Math.random() * 6;
       kit.creak({ x: ears.x + (Math.random() - 0.5) * 7, y: ears.y, z: Math.random() < 0.5 ? -1.5 : 1.5 }, 0.12 + Math.random() * 0.1);
     }
+  }
+  /** Bombs, guns, and the bay that the one is loaded in to be out of the way of the other. */
+  private war(plane: Plane, ears: Spot, dt: number): void {
+    const { kit } = this;
+    const { clock, racks } = plane;
+    const was = this.bombs;
+    const is = { clock, doors: plane.doors, jams: racks.filter((r) => r.jam).length, holds: racks.filter((r) => r.holds >= 0 && r.wound >= 1).length, lit: plane.lit > (was?.lit ? 0.3 : 0.75), drops: plane.drops.length };
+    this.bombs = is;
+    if (!was || clock < was.clock || clock > was.clock + 2) return;
+    const passed = (at: number) => at <= clock && at > was.clock;
+    const far = (x: number, z: number, y = 0) => Math.hypot(x - plane.x, y - plane.y, z - plane.z);
+    const { context } = kit;
+    // The flash comes first and the bang some seconds after, which `sound` sees to.
+    const bang = (b: { x: number; z: number }, big: number) => {
+      const own = context.createGain();
+      own.gain.value = Math.min(1.5, Math.cbrt(big));
+      own.connect(this.loud);
+      sound(context, own, context.currentTime, far(b.x, b.z));
+    };
+    for (const d of plane.drops) for (const b of bangsOf(d)) if (passed(b.at)) bang(b, b.big);
+    for (const { mark, at } of plane.downs) {
+      const m = LANDMARKS[mark]!;
+      const later = far(m.x, m.z) / SOUND;
+      if (m.key === 'gasworks') for (const [i, t] of TANKS.entries()) if (passed(at + 0.25 + i * GOES)) bang(t, 0.55);
+      if (m.key === 'clock') for (const [i, s] of STRIKES.entries()) if (passed(at + s + later)) {
+        // Each a little flatter than the last, and the last not at all well.
+        const pitch = 330 * 0.955 ** i;
+        for (const [times, loud] of [[1, 0.5], [2.02, 0.26], [2.76, 0.2], [5.4, 0.08]] as const) kit.ring(BELOW, { pitch: pitch * times, to: pitch * times * (i === STRIKES.length - 1 ? 0.7 : 0.995), loud, long: 3.2 });
+      }
+      if (m.key === 'cheese' && passed(at + later + 1)) for (let k = 0; k < 14; k++) kit.puff(BELOW, { pitch: 900 + Math.random() * 1200, to: 300, loud: 0.3, long: 0.12, type: 'bandpass', after: Math.random() * 5 });
+      // Rockets: a whistle for some, and a pop and a crackle for all.
+      const since = clock - at - later;
+      if (m.key === 'fireworks' && since > 1 && since < 62 && (this.pops -= dt) <= 0) {
+        this.pops = (0.14 + Math.random() * 0.5) * (1 + since / 25);
+        kit.puff(BELOW, { pitch: 420, to: 90, loud: 0.8, long: 0.22, type: 'lowpass' });
+        if (Math.random() < 0.4) kit.ring(BELOW, { pitch: 900, to: 2300, loud: 0.05, long: 0.7, attack: 0.1 });
+        for (let k = 0; k < 6; k++) kit.puff(BELOW, { pitch: 3000 + Math.random() * 2000, to: 1500, loud: 0.13, long: 0.04, type: 'bandpass', after: 0.2 + Math.random() * 0.8 });
+      }
+    }
+    // Shells: a flat crack, near enough to hear at once.
+    for (const s of plane.shells) if (passed(s.at)) {
+      const off = far(s.x, s.z, s.y);
+      const loud = Math.min(1, 45 / Math.max(20, off));
+      const at = { x: ears.x + (s.x - plane.x) * 0.02, y: ears.y - 0.5, z: ears.z + (s.z - plane.z) * 0.02 };
+      kit.puff(at, { pitch: 1500, to: 120, loud: 0.5 + loud * 3, long: 0.35, type: 'lowpass', after: off / SOUND });
+      kit.puff(at, { pitch: 160, to: 45, loud: 0.4 + loud * 3, long: 0.7, type: 'lowpass', after: off / SOUND + 0.02 });
+      // And bits of it, against her side.
+      if (off < TUNING.raid.flak.tears * 1.6) for (let k = 0; k < 6; k++) kit.puff(at, { pitch: 2600, to: 800, loud: 0.6, long: 0.05, type: 'bandpass', after: 0.08 + Math.random() * 0.4 });
+    }
+    // The doors groan down and bang shut.
+    const middle = { x: 1.4, y: -1.6, z: 0 };
+    if (is.doors !== was.doors && (was.doors === 0 || was.doors === 1)) kit.creak(middle, 0.9);
+    if (is.doors !== was.doors && (is.doors === 0 || is.doors === 1)) kit.puff(middle, { pitch: 210, to: 55, loud: 2.2, long: 0.3, type: 'lowpass' });
+    if (is.drops > was.drops) {
+      const { kind } = plane.drops.at(-1)!;
+      kit.puff(middle, { pitch: 700, to: 200, loud: 1.4, long: 0.1, type: 'lowpass' });
+      kit.ring(BELOW, { pitch: kind === 3 ? 900 : 1500, to: kind === 3 ? 120 : 420, loud: 0.16, long: 5, attack: 0.5, after: 0.5 });
+      if (kind === 1) for (let k = 0; k < 7; k++) kit.ring(middle, { pitch: 700 + Math.random() * 500, to: 1100 - Math.random() * 600, loud: 0.12, long: 0.12, after: 0.1 + k * 0.19 + Math.random() * 0.1 });
+    }
+    for (const [i, r] of racks.entries()) {
+      const at = { x: RACKS[i]!.x, y: 0.4, z: RACKS[i]!.side * 1.1 };
+      // A ratchet for each on its way along the rail.
+      if (r.holds >= 0 && r.wound < 1 && (this.rattle -= dt) <= 0) {
+        this.rattle = 0.17;
+        kit.puff(at, { pitch: 1900, to: 700, loud: 0.5, long: 0.035, type: 'bandpass' });
+      }
+      if (is.holds > was.holds && r.wound >= 1 && r.holds >= 0 && !r.jam && i === racks.findLastIndex((o) => o.wound >= 1 && o.holds >= 0)) kit.puff(at, { pitch: 900, to: 160, loud: 1.4, long: 0.14, type: 'lowpass' });
+      if (is.jams > was.jams && r.jam) for (const after of [0, 0.13, 0.31]) kit.ring(at, { pitch: 520 - after * 300, to: 380, loud: 0.3, long: 0.35, after });
+    }
+    if (is.lit && !was.lit) kit.ring(ears, { pitch: 340, to: 350, loud: 0.05, long: 1.2, attack: 0.3 });
   }
 }

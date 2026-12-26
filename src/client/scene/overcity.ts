@@ -21,7 +21,8 @@ export class Overcity {
   /** 1 while looking through the bomb sight. */
   readonly scope = uniform(0);
   private readonly sun = citySun();
-  private readonly fires = new THREE.Scene();
+  /** What gives light or smoke, and is drawn over all that is solid. */
+  readonly fires = new THREE.Scene();
   private readonly solid: THREE.RenderTarget;
   private readonly smoke: THREE.RenderTarget;
   private readonly air: THREE.RenderTarget;
@@ -107,9 +108,15 @@ export class Overcity {
     this.city.hit(b);
     this.shaken = Math.max(this.shaken, b.at + 11);
   }
+  /** One of LANDMARKS comes down. */
+  fell(mark: number, at: number, way: number): void {
+    this.city.fell(mark, at, way);
+    this.shaken = Math.max(this.shaken, at + 11);
+  }
   /** Puts the city back as it was. */
   mend(): void {
     this.blasts.length = 0;
+    this.shaken = 0;
     this.city.mend();
     this.sun.shadow.needsUpdate = true;
   }
@@ -134,7 +141,7 @@ export class Overcity {
     this.lens.far.value = camera.far;
     glasses.value = this.scope.value;
     zoomed.value = camera.projectionMatrix.elements[5]!;
-    if (clock < this.shaken) this.sun.shadow.needsUpdate = true;
+    if (this.city.topple(clock) || clock < this.shaken) this.sun.shadow.needsUpdate = true;
     renderer.setRenderTarget(this.solid);
     renderer.render(this.scene, camera);
     renderer.setRenderTarget(this.smoke);

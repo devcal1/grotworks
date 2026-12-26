@@ -19,7 +19,7 @@ export type { Box, BoxKind } from './boxes.ts';
  * HELM, and `npm run art --` with a room's name after changing anything in it.
  */
 /** Somewhere to take hold of controls: where to stand, which way to face, and what to look at. */
-export interface Post { kind: 'helm' | 'sonar' | 'ballast' | 'wheel' | 'sails' | 'cannon' | 'harpoon' | 'thrower' | 'yoke'; /** Which of the ship's guns it points, or -1 for the one in her bow. These are taken by way of the gun. */ gun?: number; /** Or which of her bolt throwers. */ thrower?: number; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
+export interface Post { kind: 'helm' | 'sonar' | 'ballast' | 'wheel' | 'sails' | 'cannon' | 'harpoon' | 'thrower' | 'yoke' | 'sight'; /** Which of the ship's guns it points, or -1 for the one in her bow. These are taken by way of the gun. */ gun?: number; /** Or which of her bolt throwers. */ thrower?: number; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
 export interface Fittings {
   /** Round windows, and the way each faces into the room. The great one in the bow is HELM.bow. */
@@ -175,6 +175,9 @@ export interface PlaneLevel extends Vessel {
   motors: { x: number; y: number; z: number }[];
   /** Where fuel bricks and boards are kept. */
   stores: { of: 'brick' | 'plank'; x: number; y: number; z: number }[];
+  /** Where one stands at each bomb rack to work on it, and at the bombs waiting in the works. */
+  hooks: { x: number; y: number; z: number }[];
+  pile: { x: number; y: number; z: number };
   /** The hole at the very end of her tail, where lines are hauled in and things thrown out. */
   stern: { x: number; y: number; z: number };
 }

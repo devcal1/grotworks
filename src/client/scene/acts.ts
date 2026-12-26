@@ -224,6 +224,10 @@ export class Doings {
       const rod = v3(Math.sin(ballast * 0.75), Math.cos(ballast * 0.75), 0);
       return { move: 'brace', part: 0.25 + ballast * 0.2 + Math.sin(time * 1.7) * 0.02, at: v3(post.at.x, post.at.y, post.at.z), stand: 0.44, hands: [knob, { at: knob.at.clone().addScaledVector(rod, -0.15), bar: rod, palm: v3(0, 0, -1) }] };
     }
+    if (post.kind === 'sight') {
+      const box = v3(post.at.x, post.at.y - 0.18, 0);
+      return { move: 'stoop', at: box, stand: 0.36, hands: [{ at: box.clone().addScaledVector(right, 0.2), palm: right.clone().negate(), along: UP }, { at: box.clone().addScaledVector(right, -0.2), palm: right.clone(), along: UP }] };
+    }
     if (post.kind === 'yoke') {
       const hub = v3(YOKE.x, YOKE.y, 0);
       const turned = (sub.plane?.wheel ?? 0) * YOKE.turns;
@@ -390,6 +394,17 @@ export class Doings {
       if (kind === 'line') {
         const at = v3(stern.x + 0.3, stern.y - 0.2, 0);
         return { move: 'haul', part: time * 1.1, at, stand: 0.5, hands: this.pull(at, v3(1, 0.1, 0), 0.34, time * 1.1, this.toward(p, at).right) };
+      }
+      const hook = level.hooks[index];
+      if (kind === 'bomb' && hook) {
+        const rack = sub.plane?.racks[index];
+        const at = v3(hook.x, hook.y, hook.z);
+        const { ahead, right } = this.toward(p, at);
+        // A boot to one that has caught, turns of a key for a fuse, and hand over hand on the chain for the rest.
+        if (rack?.jam) return { move: 'haul', part: time * 1.6, at, stand: 0.42, hands: this.press(at.clone().addScaledVector(UP, Math.sin(time * 10) * 0.08), { ahead, right }, 0.16) };
+        if (rack && rack.wound >= 1) return { move: 'station', part: time * 1.2, at, stand: 0.42, hands: this.press(at.clone().addScaledVector(right, Math.sin(time * 5) * 0.05), { ahead, right }, 0.1) };
+        const chain = v3(at.x, at.y + 0.3, at.z);
+        return { move: 'haul', part: time * 1.1, at: chain, stand: 0.42, hands: this.pull(chain, DOWN, 0.34, time * 1.1, right) };
       }
       if (kind !== 'motor') return kind === 'hold' ? this.hang(p) : { move: 'station', hands: none };
       const m = motors[index]!;

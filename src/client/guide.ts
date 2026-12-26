@@ -1,3 +1,4 @@
+import { SPECIAL } from '../sim/bombs.ts';
 import { canLeave } from '../sim/diving.ts';
 import { PARTS } from '../sim/parts.ts';
 import { priceOf, WARES } from '../sim/yard.ts';
@@ -109,7 +110,13 @@ const ALOFT: typeof LINES = [
   { key: 'fly-start', words: 'Two of the engines are cold. Take fuel bricks from the pile in the works, crawl through the tunnel, and put one in each engine out along the wings.', when: ({ plane }) => plane?.phase === 'stands' && plane.engines.some((e) => !e.fire) },
   { key: 'fly-go', words: 'All four are lit. Take the wheel, and hold W to let the brakes go. Then hold S to climb.', when: ({ plane }) => plane?.phase === 'stands' && plane.engines.every((e) => e.fire > 0) },
   { key: 'fly-fuel', words: 'An engine is nearly out of fuel. Three keep her up, and two do not.', when: ({ plane }) => plane?.phase === 'flies' && plane.engines.some((e) => !e.gone && e.fire < 0.2) },
-  { key: 'fly-over', words: 'That is Grand Pompington. There are no bombs to drop on it yet, so take her home. The wheel says which way the runway is.', when: ({ plane }) => plane?.phase === 'flies' && plane.been },
+  { key: 'bay-jam', words: 'A bomb has caught on its hook. Hold E at it, in the bomb bay, to kick it loose. If the doors are open, stay on the catwalk.', when: ({ plane }) => !!plane?.racks.some((r) => r.jam) },
+  { key: 'bay-doors', words: 'The bomb doors are open. Stay on the catwalk between the racks, or you go down with the bombs.', when: ({ plane }, me) => (plane?.doors ?? 0) > 0.1 && me.post < 0 && me.y < 0 },
+  { key: 'bay-lit', words: 'The searchlights have us! Turn, and they lose us. While they have us, the guns hardly miss.', when: ({ plane }) => (plane?.lit ?? 0) > 0.7 },
+  { key: 'bay-special', words: 'The Special is on its hook. Two of you hold E at it together to set its fuse, or it will not go off. Nothing less brings down the Guildhall.', when: ({ plane }) => !!plane?.racks.some((r) => r.holds === SPECIAL && r.wound >= 1 && r.armed < 1) },
+  { key: 'bay-sight', words: 'That is Grand Pompington. Somebody goes down into the nose and looks through the bomb sight. F opens the doors, and a click drops one. Bombs land under the cross.', when: ({ plane }) => plane?.phase === 'flies' && plane.x > -5000 && !plane.been },
+  { key: 'bay-load', words: 'There is room for more bombs. Hold E at an empty rack in the bomb bay to winch one along to it. In the works you can say which kind comes next.', when: ({ plane }) => plane?.phase === 'flies' && plane.y > 260 && plane.racks.some((r) => r.holds < 0) && plane.stock.some((n) => n > 0) },
+  { key: 'fly-over', words: 'Go round and try again, or go home. Each time we come back, the city shoots better. The wheel says which way the runway is.', when: ({ plane }) => plane?.phase === 'flies' && plane.been },
   { key: 'fly-heavy', words: 'She is sinking. Whatever is thrown out of the tail makes her lighter.', when: ({ plane }) => plane?.phase === 'flies' && plane.climb < -1.5 && plane.engines.filter((e) => e.fire > 0).length < 3 },
 ];
 const STAYS = 11_000;
