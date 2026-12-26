@@ -57,6 +57,7 @@ import { carry, roomLayer, settle, Sight } from './sight.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
 import { daylight, seaTime } from './sea.ts';
+import { swum, Swimmers } from './swimmers.ts';
 import { Seabed } from './seabed.ts';
 import { BRASS, Timber } from './timber.ts';
 import { Works } from './works.ts';
@@ -82,6 +83,9 @@ const calm = (level: SubLevel): Sub => ({
 /** How far through heaving a hatch anybody is. */
 export const heaveOn = (index: number, crew: (Player | null)[]) => crew.reduce((most, p) => (p?.at?.kind === 'hatch' && p.at.index === index ? Math.max(most, p.work) : most), 0);
 const alike = (a: Guise, b: Guise) => a.every((v, i) => v === b[i]);
+
+/** Something whose shaders can be got ready beforehand. */
+interface Ready { compileAsync(renderer: THREE.WebGPURenderer): Promise<void> }
 
 const RACING = { trip: { mission: 'race' as const } };
 
@@ -135,6 +139,8 @@ export class View {
   private den?: THREE.Object3D;
   private readonly motion = new Motion();
   private readonly outside: Outside;
+  /** Divers, for whoever is aboard to see through the windows. */
+  private readonly swimmers: Swimmers;
   /** The sea under the ship. */
   private readonly below: Below;
   /** The sailing ship. While a crew is racing, the sub is drawn at rest. */
@@ -305,6 +311,7 @@ export class View {
     const picture = this.look.getTextureNode();
     this.pipeline.outputNode = grade(wearHelmet(picture.sample(throughGlass()).add(bloom(picture, 0.4, 0.7, 1)).rgb));
     this.outside = new Outside(this.renderer, this.camera, level, assets, painted, seabed);
+    this.swimmers = new Swimmers(painted, level.pegs.length);
     this.aloft = new Aloft(this.renderer, this.camera, assets, painted);
     this.below = new Below(this.renderer, this.camera, assets, painted, shelf);
     this.dock = new Dock(level, assets, painted, air, this.outside.twin(), this.lanterns.slice(0, 4).map((l) => l.light));
@@ -314,6 +321,8 @@ export class View {
     const fit = () => {
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
       this.renderer.setSize(innerWidth, innerHeight, false);
+      const { x, y } = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+      this.swimmers.size(x, y);
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
     };
@@ -364,10 +373,12 @@ export class View {
     const raid = { giant: { ...sub.giant, mood: 'hunting', hand: { x: 0, y: -20, z: 9 } }, octopuses: [{ id: 1, seat: 0, far: 0, mood: 'clinging', hurt: 0 }], sharks: [{ id: 1, x: 0, y: -20, z: 0, heading: 0, pitch: 0, mood: 'circling', prey: 0 }],
       pack: { ...sub.pack, mood: 'curious', fish: [{ id: 1, x: 0, y: -20, z: 0, heading: 0, pitch: 0, mood: 'circling' }] }, ticks: [{ id: 1, spot: 0, far: 0, mood: 'feeding', fat: 0.5, loose: 0 }] } satisfies Partial<Sub>;
     const race = { ...sub, trip: { ...sub.trip, ...RACING.trip, pieces: [] }, ship: { ...CALM, anchor: { is: 'down' as const, x: 6, z: 0, cable: 9 } } };
-    const places: [{ scene: THREE.Scene; look: THREE.PassNode; render(): void }, () => void][] = [
+    const { swimmers } = this;
+    const places: [{ scene: THREE.Scene; look: Ready; render(): void }, () => void][] = [
       // Only the first of the crew to be seen is new here, and an octopus at the windows.
       [{ scene: this.scene, look: this.look, render: () => this.pipeline.render() }, () => this.graspers.update(raid.octopuses, 1)],
       [this.outside, () => this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01)],
+      [{ scene: swimmers.scene, look: { compileAsync: (r) => swimmers.compileAsync(r, this.camera) }, render: () => swimmers.warm(this.renderer, this.camera) }, () => {}],
       [this.aloft, () => void this.aloft.update({ ...race, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01)],
       [this.below, () => this.below.update(race, [diver], null, this.camera, () => goblin.flame, 0, 0.01)],
     ];
@@ -410,7 +421,7 @@ export class View {
   private readonly due: (() => void)[] = [];
 
   /** All of a scene's shaders at once, which is faster than each as it is come to, and leaves the game time to run in between. */
-  private compile(scene: THREE.Scene, look: THREE.PassNode): Promise<void> {
+  private compile(scene: THREE.Scene, look: Ready): Promise<void> {
     let promise!: Promise<void>;
     this.whole(scene, () => { promise = look.compileAsync(this.renderer); });
     return promise;
@@ -449,6 +460,7 @@ export class View {
     this.motion.update(sub.craft, sub.slope, time, dt);
     const tipped = this.motion.tilt;
     setTilt(tipped.roll, tipped.pitch);
+    this.swimmers.tip(sub.craft, tipped.roll, tipped.pitch);
     // Flames sink and gutter when it is close, much as they do for want of air.
     this.dread = ease(this.dread, dreadOf(sub), 1.5, dt);
     const aired = THREE.MathUtils.smoothstep(sub.air, 0, 0.22) * (1 - this.dread * 0.62);
@@ -531,7 +543,7 @@ export class View {
         goblin = new Goblin(guise, this.assets, this.flesh, this.painted, player.id);
         this.goblins.set(player.id, goblin);
       }
-      const home = player.out ? this.sea(given).scene : racing && player.x < ASHORE ? this.aloft.scene : this.scene;
+      const home = player.out ? (this.peering(given) ? this.swimmers.level : this.sea(given).scene) : racing && player.x < ASHORE ? this.aloft.scene : this.scene;
       if (goblin.group.parent !== home) home.add(goblin.group);
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, given);
       carry(this.level, goblin.group, home === this.scene ? player : null);
@@ -581,6 +593,8 @@ export class View {
       this.dived = sub.dive;
       this.blazes.update(sub, this.camera.position, here, (room) => this.sight.sees(room), this.lit, time, dt);
       this.plunge(self, sub, time);
+      if (racing) swum.many.value = 0;
+      else this.swimmers.draw(this.renderer, this.camera, sub.craft, sub.trip, others.flatMap((p) => { const goblin = this.goblins.get(p.id); return p.out && goblin ? [{ p, goblin }] : []; }), flames, time, dt);
       this.pipeline.render();
       return;
     }
@@ -624,6 +638,14 @@ export class View {
     for (const f of sub.fires) if (often(3 + f.size * 13)) made.push({ what: 'ember', at: { x: f.x + (Math.random() - 0.5) * f.size * 0.6, y: f.y + 0.1 + Math.random() * f.size * 0.6, z: f.z + (Math.random() - 0.5) * f.size * 0.6 }, hard: f.size, who: 0 });
     return made;
   }
+
+  /** Is the eye in the sub, with only windows to see divers through? */
+  private peering(sub: Sub): boolean {
+    return !this.abroad && !sub.ship;
+  }
+
+  /** Where something outside the vessel is drawn, given in its coordinates. Changes what it is given. */
+  readonly drawnAt = (at: THREE.Vector3): THREE.Vector3 => (this.abroad || this.sailing ? at : this.swimmers.lean(at));
 
   /** The sea that whoever leaves this vessel swims in. */
   private sea(sub: Sub): Outside | Below {
@@ -736,9 +758,10 @@ export class View {
       const was = this.gasps.get(p.id);
       this.gasps.set(p.id, { dead: !!p.dead, next: time, out: p.out });
       const burst = p.out && was && (!was.out ? 60 : p.dead && !was.dead ? 70 : 0);
-      if (burst) this.sea(sub).breathe(sub.craft, valve, burst, 0.35);
+      const water = this.peering(sub) ? this.swimmers : this.sea(sub);
+      if (burst) water.breathe(sub.craft, valve, burst, 0.35);
       if (!this.breaths.some((b) => b.id === p.id && b.way === 'out')) return;
-      if (p.out) this.sea(sub).breathe(sub.craft, valve, 11, 0.07);
+      if (p.out) water.breathe(sub.craft, valve, 11, 0.07);
       else if (this.pot.surface !== null && p.lock && valve.y < this.pot.surface) this.bubbles.blow(valve, this.pot.surface, 9);
       return;
     }

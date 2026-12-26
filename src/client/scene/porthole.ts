@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3,
+  abs, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, screenUV, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { GIANT, GRID, tops } from '../../sim/seafloor.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
@@ -17,6 +17,7 @@ import { CHORES, choresOf, GEYSERS, KETTLES } from '../../sim/sites.ts';
 import { noiseTexture } from './noise.ts';
 import { burns, FLARE, shock } from './lures.ts';
 import type { Lure } from '../../sim/lures.ts';
+import { DIM, swum } from './swimmers.ts';
 
 type Scalar = THREE.Node<'float'>;
 type Pair = THREE.Node<'vec2'>;
@@ -374,6 +375,24 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     paint = paint.add(gloaming(spread.xy).mul(shape.r.mul(framed).oneMinus()).mul(clear).mul(0.3)
       .add(color('#ffb45e').mul(shape.g).mul(framed).mul(opened(shape.b as unknown as Scalar)).mul(clear).mul(0.85))).toVar();
 
+    // Which diver, if any, is that way, and how far beyond the glass. They are in the room's own axes, and so is this line.
+    const straight = positionWorld.sub(cameraPosition).normalize().toVar();
+    const nigh = float(0).toVar();
+    If(swum.many.greaterThan(0), () => {
+      const least = float(1e6).toVar();
+      for (const s of swum.each) If(s.here.greaterThan(0), () => {
+        const to = s.at.sub(positionWorld).toVar();
+        const along = to.dot(straight).toVar();
+        const miss = to.dot(to).sub(along.mul(along)).toVar();
+        If(along.greaterThan(0).and(miss.lessThan(least)), () => {
+          least.assign(miss);
+          nigh.assign(along);
+        });
+      });
+    });
+    /** How much of that diver is behind something else that swims. */
+    const veil = float(0).toVar();
+
     // Whatever else is passing: seen by the light of the windows, or its own, or as a darkness.
     const passing = paint.toVar();
     for (const g of guests) If(g.here.greaterThan(0), () => {
@@ -395,6 +414,7 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
         const mottled = texture(noise, near.xz.mul(0.24).add(near.y.mul(0.1))).level(float(0)).a.add(0.45);
         const flesh = b.tint.mul(mottled).mul(round.mul(0.75).add(0.25)).mul(vec3(1, 0.82, 0.62).mul(lamp).mul(0.42).add(vec3(0.3, 0.62, 0.66).mul(near.y.mul(0.4).add(0.6)).mul(day.mul(1.6).add(0.05))));
         const fade = exp(t.div(sight.mul(1.5)).pow(2).negate());
+        veil.assign(max(veil, solid.mul(smoothstep(nigh, nigh.sub(0.5), t))));
         passing.assign(mix(passing, mix(haze.mul(0.35), flesh, fade), solid.mul(fade.mul(0.5).add(0.45))));
         const halo = exp(m.sub(1).max(0).mul(-0.42)).mul(b.halo).mul(0.16).add(exp(m.sub(1).max(0).mul(-0.1)).mul(b.halo).mul(0.035));
         passing.addAssign(b.tint.mul(b.glow).mul(solid.mul(round.mul(0.7).add(0.3)).add(halo.mul(seen))).mul(exp(t.div(sight.mul(1.4)).negate())));
@@ -454,6 +474,28 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     const pulse = sin(along0.mul(0.9).add(time.mul(1.7))).mul(0.5).add(0.5).pow(2).mul(0.8).add(0.2);
     const eye = exp(length(vec2(along0.sub(1.55), off.y.sub(0.36))).mul(-17));
     paint = paint.add(color('#8fe0a8').mul(beads.mul(pulse).mul(0.5)).add(color('#d8dcae').mul(eye).mul(0.75)).add(color('#c9b98e').mul(fangs).mul(0.16)).mul(body).mul(exp(away.div(sight).negate()))).toVar();
+
+    // The divers themselves, from their own picture: paler with every metre, and behind any rock that is nearer.
+    // Their lanterns carry a good deal further than they do. (What is inside an `If` is read last of all, so it must not use `paint`.)
+    const peopled = paint.toVar();
+    If(swum.many.greaterThan(0), () => {
+      veil.assign(max(veil, body.mul(smoothstep(nigh, nigh.sub(0.5), away))));
+      const clear = veil.oneMinus().toVar();
+      // Where the line of sight met no ground it only stopped looking.
+      const ends = reach.add(smoothstep(0.3, 0.9, gap).mul(200)).toVar();
+      const shown = texture(swum.picture.texture, screenUV).level(float(0)).mul(smoothstep(nigh.sub(1.2), nigh.sub(0.4), ends)).mul(clear).mul(smoothstep(DIM, DIM * 0.6, nigh)).toVar();
+      const fade = exp(nigh.div(sight.mul(1.5)).pow(2).negate()).toVar();
+      const thick = fade.mul(0.6).add(0.4);
+      peopled.assign(peopled.mul(shown.a.mul(thick).oneMinus()).add(mix(haze.mul(0.35).mul(shown.a), shown.rgb, fade).mul(thick)));
+      for (const s of swum.each) If(s.shine.greaterThan(0), () => {
+        const to = s.lamp.sub(positionWorld).toVar();
+        const along = to.dot(straight).toVar();
+        const off = to.dot(to).sub(along.mul(along)).max(0.0001).toVar();
+        const seen = smoothstep(0.3, 1.5, along).mul(smoothstep(along.sub(1.2), along.sub(0.2), ends)).mul(exp(along.div(sight.mul(-2.2))));
+        peopled.addAssign(vec3(1, 0.62, 0.28).mul(exp(off.sqrt().mul(-3)).mul(smoothstep(1, 9, along).mul(0.16).add(0.1)).add(float(1.3).div(off.mul(off).mul(900).add(1)))).mul(seen).mul(s.shine).mul(clear));
+      });
+    });
+    paint = peopled;
 
     // The jars going through the hull: the sea jumps out blue-white, with lightning crawling through it.
     const jolted = vec3(0).toVar();

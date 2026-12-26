@@ -73,8 +73,8 @@ export class NameTags {
   /** How plainly each shows now, which follows what it should be, so that a doorway does not make it flicker. */
   private readonly plain = new Map<number, number>();
 
-  /** `others` are in their vessel's coordinates. `abroad` is whether the camera is out in the sea. */
-  update(others: Player[], sub: Sub | null, camera: THREE.PerspectiveCamera, abroad: boolean, dt: number): void {
+  /** `others` are in their vessel's coordinates. `abroad` is whether the camera is out in the sea. `drawnAt` moves a place outside to where it is drawn, as a leaning sub sees it. */
+  update(others: Player[], sub: Sub | null, camera: THREE.PerspectiveCamera, abroad: boolean, dt: number, drawnAt = (at: THREE.Vector3) => at): void {
     const here = new Set(others.map((p) => p.id));
     for (const [id, tag] of this.tags) if (!here.has(id)) {
       tag.remove();
@@ -90,7 +90,7 @@ export class NameTags {
       const words = called(p);
       if (tag.textContent !== words) tag.textContent = words;
       tag.style.color = skinOf(p).ink;
-      const shown = sub && !sub.loss && !sub.trip.result ? this.place(tag, p, sub, camera, abroad) : 0;
+      const shown = sub && !sub.loss && !sub.trip.result ? this.place(tag, p, sub, camera, abroad, drawnAt) : 0;
       tag.hidden = shown <= 0;
       if (shown <= 0) {
         this.plain.delete(p.id);
@@ -104,13 +104,15 @@ export class NameTags {
   }
 
   /** Put it in its place on the page. Says how plainly it shows, 0 to 1. */
-  private place(tag: HTMLElement, p: Player, sub: Sub, camera: THREE.PerspectiveCamera, abroad: boolean): number {
+  private place(tag: HTMLElement, p: Player, sub: Sub, camera: THREE.PerspectiveCamera, abroad: boolean, drawnAt: (at: THREE.Vector3) => THREE.Vector3): number {
     const flat = p.down > 0 || !!p.dead;
     const tall = flat ? 0.35 : p.crouched ? TUNING.goblin.crouchHeight : TUNING.goblin.height;
     const head = { x: p.x, y: p.y + tall * 0.85, z: p.z };
     const far = camera.position.distanceTo(head as THREE.Vector3);
     if (far >= GONE) return 0;
-    this.at.set(p.x, p.y + tall + 0.28, p.z).project(camera);
+    this.at.set(p.x, p.y + tall + 0.28, p.z);
+    if (p.out) drawnAt(this.at);
+    this.at.project(camera);
     if (this.at.z > 1 || Math.abs(this.at.x) > 1.1 || Math.abs(this.at.y) > 1.1) return 0;
     const { size, plain } = showing(far, p.out === abroad && inSight(vesselOf(sub), sub, camera.position, head, abroad));
     const [x, y] = [(this.at.x * 0.5 + 0.5) * innerWidth, (0.5 - this.at.y * 0.5) * innerHeight];

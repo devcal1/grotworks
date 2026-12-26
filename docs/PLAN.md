@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 26: divers seen through the windows**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 25 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 27: a much bigger front window**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 26 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,7 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **Divers can be made out through the windows** up to about 55 metres off, less in the murk, and their lanterns further. Creatures and rock hide them. Added at stage 26.
 - **Names show through everything**, walls, decks, hull and rock, up to 150 metres off, for the dead too. Behind something they are fainter. They are not shown between the sub and the dock. Added at stage 25.
 - **Drummers, flares and the pulse are there from the first dive**, two drummers and three flares each time, and Mungo sells none. Added at stage 24, with the next three.
 - **A drummer cannot call off a charge** that has begun. Only the pulse can, and only within 13 metres of the hull.
@@ -610,8 +611,10 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [x] **23. The giant.** It cannot be hurt. Detailed plan below.
 - [x] **24. Decoys, flares and the hull pulse.** Three ways to send a creature off, each at a price. Detailed plan below.
 - [x] **25. Names through walls.** Asked for by Todd on 2026-12-26. Detailed plan below.
-- [ ] **26. Divers seen through the windows.** Asked for by Todd on 2026-12-26. Whoever is inside can see the others swimming about outside.
-  The windows are painted by a shader, `src/client/scene/porthole.ts`, which draws only two passing things at a time and no divers yet.
+- [x] **26. Divers seen through the windows.** Asked for by Todd on 2026-12-26. Detailed plan below.
+- [ ] **27. A much bigger front window.** Asked for by Todd on 2026-12-26. The submarine's bow window becomes much bigger, so that the pilot sees far
+  more. It needs a detailed plan when it starts. The window is the first of `portholes` in `src/sim/level.ts`, 0.95 metres in radius now. Outside, `subshell.ts` builds
+  its glass and brass to sizes of its own, and the gauges and boards round the wheel may have to move.
 
 #### [x] Stage 17: Power and fire
 
@@ -869,6 +872,24 @@ way about. Nobody has to ask where somebody is, though what they are doing there
 - It fades between the two, so that a doorway does not make it flicker.
 
 **Done when** a crew aboard can see where a diver is, a diver can see where the crew is, and pictures of both can be read.
+
+`/clear`
+
+#### [x] Stage 26: Divers seen through the windows
+
+Whoever is aboard sees the others swimming about outside, as they really are: the same goblins, in the same suits, doing the same things.
+
+- Lantern, harpoon, breath, and whatever salvage they carry are all seen. A dead diver hangs limp.
+- They are lit by daylight, their own lanterns, and the window they are looked at through. They fade with distance as everything there does, and a lantern
+  shows from further off than whoever holds it.
+- Rock, passing creatures, the hunter and the giant's hand hide them.
+- When the sub leans they stay level with the sea, and so do their names.
+- Only the sub has windows to look out of, so nothing changes in the race.
+
+**How it is built.** The goblins are drawn from where the eye is into a picture of their own, only while somebody is out, and the windows' shader lays that
+into the sea it paints.
+
+**Done when** pictures show a diver close, far, deep, carrying, behind a creature and from a leaning sub, on both WebGPU and the fallback, and it costs no speed that can be felt.
 
 `/clear`
 

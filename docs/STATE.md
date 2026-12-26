@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 25 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 26 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, a drowned village or a steam works among geysers, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -135,7 +135,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Whales, rays, oarfish, squid and anglers come out of the dark every half minute or so, pass close or stop to look, and leave. All players
   see the same ones, from the windows, outside, and as soft green marks on a ping. Whales sing. None does harm. They flee a ping or a
   hard knock, and all of them, and the shoals of small fish, vanish while the hunter is about.
-- The portholes show the real sea floor, with the wreck, the houses and the works as dark shapes on it, and the glow of lit street lanterns and geysers. The camera, lanterns and water sway with the sub.
+- The portholes show the real sea floor, with the wreck, the houses and the works as dark shapes on it, and the glow of lit street lanterns and geysers.
+  Divers are seen through them as they are, with their lanterns, harpoons, breath and salvage, out to about 55 metres and behind any rock or creature. The camera, lanterns and water sway with the sub.
 - Leaks start as drips and grow in about two minutes to jets that knock goblins flat. In the sub each wants a part first: split planking a plank, torn iron an iron plate. E puts it on, then holding E hammers it home;
   two goblins are twice as fast, and the patch stays. With empty hands, holding E stuffs a leak with rags, which slows it for half a minute unless it is already too big. On the ship planks are always to hand.
 - A rack in the stores holds 8 planks, 8 plates and 3 coils of wire, and shows exactly what is left. Parts can be dropped, thrown, and put back.
@@ -290,6 +291,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `keys.ts` is the only place that knows a key. The game's own words still say E, F, W and so on: pass them through `keys.say` (prose, where only E and F count) or `keys.mark` (`<kbd>`), and give static page elements a `<kbd>` or `data-keys`.
 - `sight.ts` works out which rooms can be seen through open hatches, ladder holes and gratings, and the sub draws only those. Whatever is put in the sub should be given its rooms' layers, with `settle` if it stays put and `carry` if it moves; without either it is drawn from everywhere.
 - Take things out of a scene with `letGo` (`letgo.ts`). three.js keeps every mesh it has drawn, geometry and all, until told otherwise.
+- `src/client/scene/swimmers.ts` draws divers for whoever is aboard: the same `Goblin`s, moved to a scene of their own and drawn into `swum.picture`, which `porthole.ts` lays into its sea. `tip` keeps them level when the sub leans, and must undo `upright` in `porthole.ts`.
+  In that shader, what is inside an `If` is read after everything else, so it must write to a constant of its own and never to `paint`.
 - `names.ts` puts names over heads, as page text over the picture. `showing` says how large and how plain by distance, and `inSight` whether anything is in the way. `cleanName` in `protocol.ts` is what the server lets through.
 - `music.ts` is the band. `moodOf()` says how things stand, and `Leader` picks the tune on each beat. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
@@ -310,7 +313,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
 - The hunter in the portholes is a flat outline worked out in the shader, not the model, so it only looks right from the side. If its pose or shape changes, change both.
 - No simulated crew has roused the giant in a whole dive, so how often real ones will is not known. Tests cover what it does. The arm passes through rock and the hull's fittings.
-- From inside, sharks, ticks, divers and their lanterns cannot be seen through the windows, and only the two nearest lampjaws can.
+- From inside, sharks, ticks, and salvage nobody is carrying cannot be seen through the windows, and only the two nearest lampjaws can. The winch's rope cannot either.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The salvage and the dock are shapes made in code.
 - The old wreck may have become slightly harder at stage 22: careful simulated crews got home from it in 100 of 120 dives, against 109 of 120 before. That could be chance, and nothing was changed for it.
@@ -332,9 +335,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 26 in `PLAN.md`: divers seen through the windows. It needs a detailed plan when it starts.
+Stage 27 in `PLAN.md`: a much bigger front window for the sub, so that the pilot sees far more. It needs a detailed plan when it starts.
 
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village, the Kettles, the giant, the decoys, flares and pulse, and names through walls are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village, the Kettles, the giant, the decoys, flares and pulse, names through walls, and divers seen through the windows are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 
