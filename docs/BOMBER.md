@@ -1,0 +1,223 @@
+# The bombing run: a third mission, in the air
+
+The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
+with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
+
+**Status:** ideas approved by Todd on 2026-12-26. The layout drawing waits for his approval. **Nothing is built.**
+How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
+
+## What Todd asked for
+
+- A third mission: a bombing run on a fictional fantasy human city.
+- The aeroplane is a goblin reinvention of the B-29 Superfortress. The reference is inspiration only, to be changed as needed for four goblins, in looks and in shape.
+- Keep her airborne, fly over an area and drop the bombs, while fighting both her breakdowns and gnomish flying attack vehicles.
+- The explosions should be really fantastic graphics.
+
+## A run, as played
+
+1. **The dock.** Through a second archway is the flying wing: a shed on a cliff, a board of its own, and the *Flying Fortnight* on a wooden runway that stops too soon.
+2. **Take-off.** All four engines have to be stoked and lit. The runway ends at the cliff, and she drops before she flies.
+3. **The way there.** Over cloud and sea, about three minutes. The crew loads the racks and learns the engines. The first gnomes come.
+4. **The city.** Searchlights and flak. Each pass takes about half a minute over the roofs, and about a minute to come round again.
+   How many passes to make is the crew's gamble: every target pays, every pass is worse than the last.
+5. **The way home.** Lighter, holed and short of engines, with the *Decorum* waiting.
+6. **Landing.** On the same runway. A rough one costs brass, and a crash costs more. A clean run is about 15 minutes.
+
+Coming down anywhere else ends the run: the crew bails out, and is paid nothing.
+
+## Jobs aboard
+
+There are always more jobs than goblins. Two can win by choosing well; four are busy.
+
+| Job | Where | What the hands do |
+|---|---|---|
+| Fly | Wheel, on the flight deck | Turn, climb and dive. Dead engines drag her round to their side |
+| Aim | Bomb sight, in the glass nose | Look straight down, open the doors, call the line, and click to drop |
+| Load | The works and the bay | Winch bombs along the rail to an empty rack. Kick loose any that jam |
+| Guns | Top, belly and tail turrets | Point and click, with the ship's crosshair. They overheat |
+| Engines | Inside the wings | Feed each one fuel, cool it, and put out its fires |
+| Mend | Anywhere | Planks over holes, against the pull of the wind |
+
+## Staying up
+
+**Height is her health.** Each working engine lifts. Weight, holes and open doors sink her. With four good engines she climbs easily,
+with three she holds, with two she sinks slowly, and with one she is only choosing where to come down.
+
+- **Getting lighter** always helps: drop bombs, or throw anything loose out of the doors, furniture included.
+- **Engines** burn fuel bricks carried to them by hand. Fed too much they overheat, then burn. A burning engine left alone falls off, and is gone for that run.
+- **Holes** pull at whoever is near, and at loose things. A big enough one takes a goblin out through it. Holding E keeps hold, as on the ship.
+- **Out of the aeroplane,** a goblin dangles behind on a line and can be hauled in. Left too long, the line parts, and they are had again from the spares barrel. She carries six.
+- **Too high is no refuge:** above the cloud the engines ice up, and nothing below can be aimed at.
+
+## The aeroplane
+
+She is the *Flying Fortnight*, for how long the goblins expect her to stay up: bathtubs, church roof, bits of submarine, and somebody's front door.
+The layout is drawn, with measurements, in `reference/bomber-layout/bomber-proposal.html` (its script has the numbers). In short:
+
+```
+                        top turret        wings, with a crawlway to two engines on each side
+                            |                  |
+  tail   +-----------+------+------+-----------+-----------+-------------+
+  turret | tail walk |  the works  |    crawl tunnel       | flight deck  \__
+  <------+           | fuel, bombs +-----------------------+--------------+  \  glass nose,
+         +-----------+ spares      | bomb bay and catwalk  |              |sight  one step down
+                     +---+---------+=======doors===========+--------------+--/
+                         |
+                    belly turret
+```
+
+- 26 m long, 27 m across the wings and 4 m through the body. From the B-29 come the glass nose, four engines, the racks and catwalk, and the crew tunnel over the bombs.
+- Not from the B-29: the engines are reached from inside, three turrets are worked by hand instead of from afar, and there is one bay.
+- The tunnel and the wings are for crawling only. From the wheel to an outer engine takes about ten seconds.
+
+## The city
+
+**Grand Pompington**, walled, spired and very pleased with itself. At the first siren everyone in it strolls off to the hills with folding chairs, and holds up score cards.
+Nobody is hurt: the targets are buildings, and there are never people in the streets. It is about 900 m across, with some 300 buildings from about 20 models.
+
+| Target | When it is hit |
+|---|---|
+| Fireworks factory | Goes on going off, in every colour, for a minute |
+| Gasworks | A chain of blasts, tank by tank, down the street |
+| Cheese vaults | The roof lifts, and it rains burning cheese |
+| The Duke's statue | Has to be knocked over. The head rolls down the hill |
+| Clock tower | Falls slowly, striking as it goes |
+| The Guildhall | Needs the Special |
+
+What is knocked down stays down, and smokes, for the rest of the run. Smoke hides targets on the next pass.
+
+**Bombs**, chosen at the dock by what the job needs: the plain one; the crate of angry chickens, which scatter and each go off; the bouncer, which skips along roofs; and
+the Special, one to a run, so heavy that she hardly climbs with it, and armed by two goblins at once.
+
+## The gnomes
+
+Unlike at sea, they attack without being provoked. It is not our sky. Every attacker is heard or seen before it arrives, and each wants a different answer.
+
+| Attacker | What it does | The answer |
+|---|---|---|
+| Pedal-copters | Come in threes, and pepper the hull with holes | Turrets |
+| Rocket geese | Dive at an engine to set it alight | Shoot early, or have somebody in the wing |
+| Boarding balloons | Drift up from below, and let in gnomes who tidily unscrew things | Pop them, or throw the gnomes out |
+| Airship *Decorum* | On the way home, broadsides from a great way off | Shoot out its three gas bags, or run for the cloud |
+
+## The explosions
+
+They are the point of the mission, so they come first. One bomb is, in order: a white flash that lights the clouds; a pressure ring that shows in the air and sweeps smoke, trees and roof tiles
+before it; a rolling fireball that cools from white through orange to black; the building coming apart in pieces that bounce and burn; a column of smoke that leans
+with the wind, lit from inside; and embers. **The sound comes late**, by how high she is, and the shock behind it lifts the aeroplane and everyone in her.
+
+## Defaults Claude chose
+
+They stand unless Todd says otherwise.
+
+- **The tone is slapstick.** No people are hurt, and there is nothing from any real war: no real city, markings or crews.
+- **The city does not fight** beyond searchlights and clockwork flak. The gnomes are hired to defend it.
+- **Flying is simplified.** She cannot loop or stall, and letting go of the wheel leaves her flying level.
+- **Crash or lose every goblin:** a wipe, as for the sub and the ship, with a small bill and no pay.
+- **Mungo's wares and the trades** stay with the sub for now.
+- **Bots** can fill places, as in the other missions.
+- **Nobody flies the gnomes' craft**, and there is no playtest. Simulated crews check the balance.
+
+## Technical approach
+
+Read against the code on 2026-12-26.
+
+**Reused nearly as it is:** walking, crouching, ladders, carrying and throwing, planks, stations, holding on, the spares barrel, names, music, netcode, recorder, bots, and the
+crosshair and `layGun` idea from the ship. Goblins live in the aeroplane's own coordinates, so banking cannot make walking jitter. `Mission`, `Level` and `Hull` already allow a second vessel, so a third is an addition.
+
+**Has to change first:**
+
+- `MissionKind` is `'dive' | 'race'`, and 65 places in `src/` ask which mission or vessel it is, many of them taking it to be the other if not. Each has to be read, and to say what it means.
+- Fire, smoke and stoking belong to the sub's mission. They move to where both can use them.
+- Rooms expect a floor with water over it. The aeroplane has none, so nothing may assume there is any.
+- The dock has two wings. A third archway, and the way bots walk there, are new.
+- The hull is one shape along one line. Wings with crawlways inside need a second shape joined to it.
+
+**New:**
+
+- **Flight** is a few sums on the server: height, speed, heading and bank from engines, weight, holes and the wheel.
+- **Bombs and shots** are sent as when, where and how fast they left, like the ship's shots, and browsers work out the rest.
+- **The city** is the same for everyone from one seed. Only what has been hit is sent, as a few bits a building.
+- **Explosions** are sent as a kind, a place, a time and a seed. All of the show is made in the browser, so nobody waits on the network for it.
+- **Drawing the city** from 60 to 400 m up, with several explosions and their smoke, at 60 fps, is the largest risk. B1 settles it before anything depends on it.
+
+## Stages
+
+Each ends as in `PLAN.md`: check, update, commit, push, `/clear`. Plain shapes until B7, except for what B1 makes.
+
+#### [ ] B0: Drawings
+
+- Todd approves the drawing of the aeroplane's layout, as was done for the sub and the ship.
+
+#### [ ] B1: The bang
+
+*Goal: settle the riskiest piece early. One bomb should make somebody say something out loud.*
+
+- A block of the city in near-final looks, a camera flying over it, and the plain bomb: flash, ring, fireball, falling building, smoke, late sound.
+- Then the whole 300 buildings in plain shapes, with eight explosions at once.
+
+*Clear point: one explosion on one block, finished.*
+
+**Done when** it holds 60 fps on this computer at the worst moment, the WebGL fallback shows something fair, and Claude sends Todd pictures and a short film. If it is too slow, the city shrinks before the explosions do.
+
+#### [ ] B2: Room for a third mission
+
+*Goal: the crew can walk about the aeroplane, and the other two missions have not changed.*
+
+- The code changes above, the flying wing with its board and gangplank, and the aeroplane in plain shapes.
+
+**Done when** every existing check passes unchanged, `npm run dives` and `npm run races` give results like before, and a crew can choose any of the three missions, board, and crawl from end to end.
+
+#### [ ] B3: Staying up
+
+*Goal: an aeroplane that is a handful before anybody shoots at it.*
+
+- Take-off, flight, landing and crashing. Engines, fuel, heat and fire. Holes, the pull of the wind, falling out and being hauled in.
+
+*Clear point: she flies there and back with nothing going wrong.*
+
+**Done when** simulated crews of two to four who look after her fly for 15 minutes and land, and ones who only steer come down.
+
+#### [ ] B4: Bombs away
+
+*Goal: a reason to go, and a reason to go round again.*
+
+- The city in plain shapes with its six targets, the bomb sight, doors, racks, winch, jams, all four bombs, searchlights and flak.
+
+**Done when** simulated crews hit about half of what they aim at, a second pass is worth it but dangerous, and every target goes up in its own way.
+
+#### [ ] B5: The gnomes
+
+- The three turrets, pedal-copters, rocket geese, boarding balloons, and the gnomes who come aboard.
+
+*Clear point: turrets and pedal-copters.*
+
+**Done when** crews who man the guns lose fewer engines than crews who do not, and nobody has to man them all the time.
+
+#### [ ] B6: A whole run
+
+- The way there and home, the *Decorum*, jobs on the board, pay, results and awards, hints, and bots.
+
+**Done when** careful simulated crews get home in about 8 runs of 10, pairs somewhat less, careless ones in fewer than 3, and a run takes 13 to 18 minutes.
+
+#### [ ] B7: The aeroplane, finished
+
+- The aeroplane, inside and out, and the flying wing, at the standard of the sub and the ship. Her engines, creaks, wind and alarms.
+
+**Done when** pictures of every room, whole, holed and burning, match the ship's at 60 fps.
+
+#### [ ] B8: The city and the sky, finished
+
+- Grand Pompington, its spectators, the clouds, the gnomes' contraptions and the *Decorum*. Sounds and music for the run.
+
+**Done when** the city matches the block made in B1, whole and in ruins, at 60 fps. Then Claude offers Todd a release.
+
+## Main risks
+
+| Risk | What is done about it |
+|---|---|
+| City and explosions too slow | B1 comes first, and has numbers to meet |
+| Explosions look the same after ten | Each target has its own, and seeds vary the plain ones |
+| Too much crawling, too little doing | Simulated crews show how long is spent getting about. The tunnel can be made taller |
+| Aiming feels like luck | The sight shows where a bomb dropped now would land. The skill is in the line, the timing and the talking |
+| Four jobs for two goblins | Fewer attackers and slower fires for small crews, as the sea is gentler on them |
