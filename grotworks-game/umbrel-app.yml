@@ -2,7 +2,7 @@ manifestVersion: 1
 id: grotworks-game
 category: media
 name: Grotworks
-version: "0.5.0"
+version: "0.6.0"
 tagline: A leaky submarine for up to four goblins
 description: >-
   The game server for Grotworks, a co-op submarine survival game played in the browser.
@@ -11,15 +11,12 @@ description: >-
   To let others in, point a Cloudflare Tunnel route at http://grotworks-game_server_1:5173. The password shown here
   is the host's key: open the public address with /?host= and the password after it to get the tuning panel.
 releaseNotes: >-
-  A second mission: race a crew of gnomes under sail through a rising storm, dive on a wreck, and get home first.
+  Short of a crew? Add bots from the menu, up to four goblins in all, and send them away again whenever you like. They board after you do,
+  see to whatever nobody else is doing, in the sub and in the race, and get up from the wheel or any other post when you want it.
+  A friend who joins a full crew takes a bot's place.
 
 
-  Aboard the sub there is power to share out, fires to fight, and parts to fetch for repairs. There are more places to dive,
-  more things living down there, and three ways to send them off. Crews keep a code and spend what they earn at Mungo's wall, and
-  goblins learn trades. The sub's whole nose is now glass, divers can be seen through the windows, and names show through walls.
-
-
-  The first visit downloads about 58 MB. Installing this ends any dive under way, and anybody with the game open has to reload the page.
+  Installing this ends any dive under way, and anybody with the game open has to reload the page.
 developer: devcal1
 website: https://github.com/devcal1/grotworks
 dependencies: []
