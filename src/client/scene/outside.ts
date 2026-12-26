@@ -48,7 +48,7 @@ export class Outside extends Depths {
       this.scene.add(spill);
       this.spills.push({ light: spill, power });
     }
-    this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.giant.group, this.hulk.group, this.sunk.group, this.raiders.sharks);
+    this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.giant.group, this.giant.reach, this.hulk.group, this.sunk.group, this.raiders.sharks);
     this.scene.add(this.treasures.group, this.raiders.clingers, outerNotices(painted), this.shell.group);
   }
 
@@ -64,7 +64,7 @@ export class Outside extends Depths {
     this.hulk.update(time);
     this.sunk.update(sub, this.eye, time, dt);
     this.treasures.update(craft, sub.trip, divers, self, camera, BLOCK);
-    this.giant.update(this.eye, time);
+    this.giant.update(sub.giant, craft, this.eye, time, dt);
     this.beast.update(sub.hunter, dt, time);
     this.shoals.update(this.eye, craft, sub.hunter.mood !== 'away', dt);
     this.creatures.update(sub.wild, dt);

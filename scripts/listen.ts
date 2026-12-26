@@ -56,6 +56,8 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     Object.assign(self, { x: 0, y: -14, z: 0, out: true, suit: 0, grounded: false });
     seen.abroad = true;
   };
+  /** Down in the trench, at this second of the dive. */
+  const gulf = (clock: number) => Object.assign(sub.craft, { x: 603, y: -186, z: 165, heading: 0, clock });
   const scenes: Record<string, (t: number) => void> = {
     still: () => {},
     'engine-beside': (t) => { stand(self, 'engine', 1); steam(t); },
@@ -73,6 +75,11 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     switches: (t) => { Object.assign(self, { x: -3.2, y: 0, z: -1.7 }); sub.grid.on[3] = Math.floor(t / 0.8) % 2 === 1; seen.beats = beat(t, 0.8, { what: 'flip', at: SUB.board.switches[3], hard: 1, who: 0, index: 3, open: !sub.grid.on[3] }); },
     'main-falls': (t) => { sub.grid.main = t < 1 || t > 4; seen.beats = [...beat(t, 9, { what: 'main', at: SUB.board.main, hard: 1, who: 0, open: true }, 1), ...beat(t, 9, { what: 'main', at: SUB.board.main, hard: 1, who: a.id, open: false }, 4)]; },
     crackling: (t) => { sub.grid.boxes[0].damp = Math.min(1, 0.1 + t / 6); },
+    giantBreath: (t) => { gulf(t < 7 ? 38 + t : 19 + t); },
+    giantStirs: (t) => { gulf(5 + t); Object.assign(sub.giant, { mood: t > 1 ? 'curious' : 'away', call: { id: t > 1 ? 2 : 1, kind: 'stir' } }); },
+    giantReaches: (t) => { gulf(5 + t); Object.assign(sub.giant, { mood: t > 1 ? 'hunting' : 'curious', hand: { x: 603, y: -210, z: 215 }, call: { id: t > 1 ? 2 : 1, kind: 'reach' } }); },
+    giantHolds: (t) => { gulf(5 + t); Object.assign(sub.giant, { mood: 'holding', grip: 1, hand: { x: 603, y: -185, z: 169.4 }, call: { id: t > 5 ? 3 : t > 1 ? 2 : 1, kind: t > 5 ? 'squeeze' : 'grab' } }); },
+    giantGoes: (t) => { gulf(5 + t); Object.assign(sub.giant, { mood: t > 1 ? 'losing' : 'holding', hand: { x: 603, y: -190, z: 175 }, call: { id: t > 1 ? 2 : 1, kind: 'sigh' } }); },
     lampjaws: (t) => {
       const mood = t < 2 ? 'curious' : 'hunting';
       const fish = [0, 1, 2].map((i) => ({ id: i + 1, x: sub.craft.x + Math.cos(t * 0.4 + i) * 13, y: sub.craft.y, z: sub.craft.z + Math.sin(t * 0.4 + i) * 13, heading: 0, pitch: 0, mood: i === 0 && t > 2 ? (t % 2 < 1 ? 'turning' : 'darting') : 'circling' }));

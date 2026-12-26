@@ -20,6 +20,7 @@ import { type Hunter, Prowler } from '../src/sim/hunter.ts';
 import { groundAt, MARKS, VOICES } from '../src/sim/seafloor.ts';
 import type { Shark } from '../src/sim/sharks.ts';
 import { CHORES, from, GEYSERS, KETTLES, SUMP } from '../src/sim/sites.ts';
+import { type Colossus, Watcher } from '../src/sim/giant.ts';
 import type { Lampjaw } from '../src/sim/pack.ts';
 import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
@@ -108,6 +109,8 @@ const HANDS: Record<string, { yaw: number; pitch: number; mood?: object; buttons
 type Spot = { at: [number, number, number]; yaw: number; pitch: number };
 /** Tours of the whole sub: how full each room is, which leaks are open, and what the goblins do. */
 interface Tour extends Spot {
+  /** What the giant in the gulf is about. */
+  giant?: Partial<Colossus>;
   /** Water standing in rooms, by name: depth over the floor in metres. */
   wet?: Record<string, number>;
   /** The board, held so; the boxes that are not as they should be; what burns, where and how much; and how full of smoke rooms are. */
@@ -696,6 +699,18 @@ const TOURS: Record<string, Tour> = {
   'giant-near': there(603, -190, 226, [603, -196, 287]),
   'giant-pilot': { at: [9.6, 1.35, 0.1], yaw: -WEST, pitch: 0.05, craft: { x: 603, y: -186, z: 160, heading: WEST }, wait: 2500 },
   'giant-window': { at: [8.3, 1.4, 1.7], yaw: Math.PI, pitch: 0, craft: { x: 603, y: -180, z: 160, heading: 0 }, wait: 2500 },
+  // Its eyes, open and shut; its arm coming; and what it is to be held.
+  'giant-shut': { ...there(603, -190, 200, [603, -194, 287]), craft: { ...OVER, clock: 34 } },
+  'giant-roused': { ...there(603, -190, 200, [603, -194, 287]), giant: { mood: 'curious', interest: 0.6 }, wait: 6000 },
+  'giant-reach': { ...there(585, -190, 158, [604, -186, 200]), giant: { mood: 'hunting', sees: true, prey: 1, grip: 0.12, hand: { x: 604, y: -184, z: 192 } }, wait: 5000 },
+  'giant-hand': { ...there(600, -188, 160, [603, -187, 178]), giant: { mood: 'hunting', sees: true, prey: 1, grip: 0.12, hand: { x: 603, y: -185, z: 178 } }, wait: 3000 },
+  'giant-pluck': { ...there(603, -190, 159, [603, -187.5, 172]), giant: { mood: 'hunting', sees: true, prey: 1, grip: 0.12, hand: { x: 603, y: -187, z: 170 } }, wait: 3000 },
+  'giant-holds': { at: [0, 0, 0], own: [11, 3, 13], out: true, me: swimmer, yaw: Math.PI / 2 - 0.55, pitch: -0.12, craft: { x: 603, y: -186, z: 190, heading: 0, clock: 12 }, giant: { mood: 'holding', grip: 1, prey: 0, hand: { x: 603, y: -185.1, z: 194.7 } }, wait: 4000 },
+  'giant-holds-loft': { at: [-3.0, 3.75, 1.5], yaw: Math.PI, pitch: 0, craft: { x: 603, y: -186, z: 190, heading: 0, clock: 12 }, giant: { mood: 'holding', grip: 1, prey: 0, hand: { x: 603, y: -185.1, z: 194.7 } }, wait: 4000 },
+  'giant-holds-hold': { at: [2.3, 1.4, -2.2], yaw: 0, pitch: 0, craft: { x: 603, y: -186, z: 190, heading: Math.PI, clock: 12 }, giant: { mood: 'holding', grip: 1, prey: 0, hand: { x: 603, y: -185.1, z: 194.7 } }, wait: 4000 },
+  'giant-reach-hold': { at: [2.3, 1.4, -2.2], yaw: 0, pitch: 0, craft: { x: 603, y: -186, z: 165, heading: Math.PI, clock: 12 }, giant: { mood: 'hunting', sees: true, prey: 0, grip: 0.12, hand: { x: 603, y: -184, z: 183 } }, wait: 4000 },
+  'giant-holds-pilot': { at: [9.6, 1.35, 0.1], yaw: -WEST, pitch: 0.05, craft: { x: 603, y: -186, z: 190, heading: WEST, clock: 12 }, giant: { mood: 'holding', grip: 1, prey: 0, hand: { x: 598.3, y: -185.1, z: 190 } }, wait: 4000 },
+  'giant-tooth': { ...there(601.8, -204.4, 169.8, [604, -205.6, 172]) },
   'hunter-bow-near': { at: [9.6, 1.35, 0.1], yaw: -WEST, pitch: 0.0, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 37, y: -25, z: -8.5, heading: -WEST, mood: 'hunting', act: 'brush' }, wait: 1500 },
   'hunter-head': { ...afield(430, 150, 9, 0, 0), hunter: { x: 431.5, y: groundAt(430, 150) + 9.4, z: 146, heading: 0.1, mood: 'stalking', act: 'poise' } },
   'hunter-ribs': { ...afield(430, 150, 9, 0, 0), hunter: { x: 436.5, y: groundAt(430, 150) + 9.4, z: 145.5, heading: 0, mood: 'stalking', act: 'stalk' } },
@@ -778,6 +793,8 @@ try {
     world.sharks.step = () => null;
     const { lampjaws } = world.undersea;
     lampjaws.step = () => ({ bitten: null, window: null });
+    const giant = world.undersea.watcher;
+    giant.step = () => ({ caught: null, squeeze: false });
     world.ticks.step = () => [];
     let wild: Creature[] = [];
     Object.defineProperty(world.wildlife, 'all', { get: () => wild });
@@ -823,6 +840,8 @@ try {
       wild = (tour.wild ?? []).map(([species, ahead, up, aside, heading], i) => ({
         id: performance.now() * 10 + i, species, x: world.craft.x + ahead * cos - aside * sin, y: world.craft.y + up, z: world.craft.z + ahead * sin + aside * cos, heading: heading + world.craft.heading, pitch: 0, size: 1, cries: 0, afraid: false,
       }));
+      Object.assign(giant.is, new Watcher().is, tour.giant);
+      if (tour.giant) held.push([giant.is, tour.giant]);
       const { grid, fires } = world.undersea;
       Object.assign(grid, freshGrid(), tour.grid);
       if (tour.grid) held.push([grid, tour.grid]);

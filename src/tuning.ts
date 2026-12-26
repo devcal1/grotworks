@@ -637,6 +637,48 @@ export const TUNING = {
     regrips: 5,
   },
   /** From the dock and back to it. */
+  /** What stands in the gulf. It goes by movement. */
+  giant: {
+    /** Its eyes come round every so many seconds, and are open for this many of them. */
+    every: 40,
+    open: 26,
+    /** It sees what is deeper than this, and so far off. */
+    below: -161,
+    sight: 150,
+    /** Its breath is heard on the sonar from so deep, and so near. */
+    heard: { depth: -130, from: 190 },
+    /** Metres a second that it does not notice, and that are as plain as can be. */
+    still: { sub: 0.55, diver: 0.8 },
+    flat: { sub: 1.6, diver: 2.2 },
+    /** Seconds of plain movement that rouse it from nothing to reaching out. */
+    rouse: { sub: 19, diver: 46 },
+    /** Seconds without any until it has forgotten; and with its hand out, feeling about. */
+    forget: 30,
+    gropes: 11,
+    /** Interest at which it groans and leans nearer, and at which it settles again. */
+    stirsAt: 0.4,
+    boredAt: 0.12,
+    /** Metres a second the hand comes, for how many seconds after something last moved, and how near it must be to catch a diver. */
+    speed: 6,
+    lingers: 0.5,
+    grabs: 2.6,
+    /** What it does with a sub: how fast and how far it draws her out, and to what depth. */
+    draws: { speed: 0.9, far: 24, depth: -188 },
+    /** Seconds of nobody stirring until it puts her down; seconds of stirring it will bear; and the least between squeezes. */
+    calms: 9,
+    patience: 1.6,
+    firstSqueeze: 5,
+    between: 7,
+    /** After so many it has had enough of her anyway. How hard each is, in metres a second, as a blow would be. */
+    squeezes: 4,
+    hard: 1.2,
+    /** A goblin walking faster than this can be seen through a lit window. */
+    walks: 0.9,
+    /** Seconds until it can be roused again: after nothing came of it, and after something did. And how long it takes to go. */
+    rest: 20,
+    sated: 80,
+    gone: 16,
+  },
   voyage: {
     /** Where the sub lies when it casts off. */
     top: -9,

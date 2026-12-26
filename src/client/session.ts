@@ -393,6 +393,7 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
       const was = a.wild.find((o) => o.id === w.id);
       return was ? { ...w, x: mix(was.x, w.x), y: mix(was.y, w.y), z: mix(was.z, w.z), heading: mix(was.heading, w.heading), pitch: mix(was.pitch, w.pitch) } : w;
     }),
+    giant: { ...b.giant, grip: mix(a.giant.grip, b.giant.grip), hand: { x: mix(a.giant.hand.x, b.giant.hand.x), y: mix(a.giant.hand.y, b.giant.hand.y), z: mix(a.giant.hand.z, b.giant.hand.z) } },
     octopuses: b.octopuses.map((o) => ({ ...o, far: mix(a.octopuses.find((w) => w.id === o.id)?.far ?? o.far, o.far) })),
     sharks: b.sharks.map((s) => {
       const was = a.sharks.find((w) => w.id === s.id);

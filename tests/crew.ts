@@ -49,6 +49,10 @@ export class Crew {
   readonly fires = new Set<number>();
   dark = 0;
   shorts = 0;
+  /** Times the giant has reached out, taken hold of the sub, and squeezed. */
+  readonly giant = { reached: 0, held: 0, squeezed: 0 };
+  /** Do they know to keep still for it? */
+  heeds = true;
   /** Times the lampjaws have come, and every tick seen. */
   packs = 0;
   readonly ticks = new Set<number>();
@@ -94,10 +98,16 @@ export class Crew {
       const { act: was, mood } = this.world.hunter;
       const { grid, fires, lampjaws } = this.world.undersea;
       const quiet = lampjaws.is.mood === 'away';
+      const { mood: watched, call: said } = this.world.undersea.watcher.is;
       const broken = grid.boxes.filter((b) => b.broken).length;
       this.world.step();
       this.shorts += Math.max(0, grid.boxes.filter((b) => b.broken).length - broken);
       if (quiet && lampjaws.is.mood !== 'away') this.packs++;
+      const { giant } = this;
+      const { is } = this.world.undersea.watcher;
+      if (is.mood !== watched && is.mood === 'hunting') giant.reached++;
+      if (is.mood !== watched && is.mood === 'holding') giant.held++;
+      if (is.call.id !== said.id && is.call.kind === 'squeeze') giant.squeezed++;
       for (const t of this.world.ticks.all) this.ticks.add(t.id);
       if (!grid.main) this.dark += STEP;
       for (const f of fires.all) this.fires.add(f.id);

@@ -1,21 +1,37 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, color, exp, float, Fn, fract, length, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, color, exp, float, Fn, length, mix, normalWorld, output, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import type { Craft } from '../../sim/craft.ts';
+import { type Colossus, roundOf, SHOULDER } from '../../sim/giant.ts';
 import { GIANT } from '../../sim/seafloor.ts';
+import { TUNING } from '../../tuning.ts';
+import { ease } from './ease.ts';
 import type { Assets } from './assets.ts';
 import { noiseTexture } from './noise.ts';
-import { openSea, seaTime } from './sea.ts';
+import { openSea, seaTime, through } from './sea.ts';
 
 type Scalar = THREE.Node<'float'>;
 
-/** Everyone in a crew has nearly the same clock, so its eyes close for all of them at once. */
-const clock = uniform(0);
-/** Seconds from one time its eyes close to the next. */
-const BLINK = 52;
-/** Is this eye open, for the share of a blink by which it is behind the first? They look like lit windows, and go out one by one. */
-export const opened = (turn: Scalar): Scalar => {
-  const t = fract(clock.div(BLINK).sub(turn.mul(0.13)));
-  return smoothstep(0.0, 0.012, t).mul(smoothstep(0.82, 0.808, t));
-};
+const G = TUNING.giant;
+/** Seconds into a round of its eyes, by the dive's own clock, so that they close for the whole crew at once and just when it stops seeing. */
+const round = uniform(0);
+/** 1 while it is roused and does not shut them at all. */
+const stare = uniform(0);
+/** How many metres it has leaned out over the gulf, towards whatever it has seen. */
+export const bowed = uniform(0);
+/** Is this eye open? `turn`, from 0 to 1, is when it goes in the row. They look like lit windows, and go out one by one. */
+export const opened = (turn: Scalar): Scalar =>
+  smoothstep(turn.mul(1.6), turn.mul(1.6).add(0.5), round).mul(smoothstep(turn.mul(4).add(G.open - 4.2), turn.mul(4).add(G.open - 4.7), round)).max(stare).mul(stare.mul(0.7).add(1));
+
+const LEAN: Record<Colossus['mood'], number> = { away: 0, curious: 16, hunting: 32, holding: 52, losing: 8 };
+let reckoned = -1;
+/** Settle what the eyes and the body are doing. Asked by the windows and by the sea, and done once a frame. */
+export function reckon(g: Colossus, clock: number, now: number, dt: number): void {
+  if (now === reckoned) return;
+  reckoned = now;
+  round.value = roundOf(clock);
+  stare.value = ease(stare.value, g.mood === 'hunting' || g.mood === 'holding' ? 1 : 0, 1.2, dt);
+  bowed.value = ease(bowed.value, LEAN[g.mood], 0.35, dt);
+}
 /** The faint light in the water behind it, `at` metres from its middle. */
 export const gloaming = (at: THREE.Node<'vec2'>): THREE.Node<'vec3'> => {
   const noise = noiseTexture();
@@ -26,20 +42,24 @@ export const gloaming = (at: THREE.Node<'vec2'>): THREE.Node<'vec3'> => {
 
 /** How plainly it shows to an eye here, 0 to 1. Only from deep down; and to anyone who goes to look, there is nothing there. */
 export function apparent(eye: { x: number; y: number; z: number }): number {
-  const away = Math.hypot(eye.x - GIANT.x, eye.y - GIANT.y, eye.z - GIANT.z);
-  return THREE.MathUtils.smoothstep(-eye.y, 138, 176) * THREE.MathUtils.smoothstep(away, 62, 100) * (1 - THREE.MathUtils.smoothstep(away, 175, 225));
+  const away = Math.hypot(eye.x - GIANT.x, eye.y - GIANT.y, eye.z - GIANT.z + bowed.value);
+  // Unless it has come to look at them.
+  const near = THREE.MathUtils.smoothstep(away, 62, 100);
+  return THREE.MathUtils.smoothstep(-eye.y, 138, 176) * (near + (1 - near) * Math.min(1, bowed.value / 24)) * (1 - THREE.MathUtils.smoothstep(away, 175, 225));
 }
 
 /**
- * Something enormous, standing in the gulf past the trench. It breathes, and shuts its eyes now and then. It does
- * nothing else, the server has never heard of it, and it is not on the sonar.
+ * Something enormous, standing in the gulf past the trench. It breathes, and shuts its eyes now and then. What it is
+ * about is settled in sim/giant.ts; this is how it looks, leans, and reaches.
  */
 export class Giant {
   readonly group = new THREE.Group();
   private readonly seen = uniform(0);
   private fresh = true;
+  private readonly arm: Arm;
 
   constructor({ giant }: Pick<Assets, 'giant'>) {
+    this.arm = new Arm(giant);
     const ink = attribute<'vec4'>('_tint', 'vec4');
     const loose = ink.z.mul(ink.z);
     const sight = positionWorld.sub(cameraPosition);
@@ -74,18 +94,137 @@ export class Giant {
     for (const o of this.group.children) o.frustumCulled = false;
   }
 
-  update(eye: THREE.Vector3, time: number): void {
+  /** The arm is apart from the rest, since it goes where the rest cannot. */
+  get reach(): THREE.Group {
+    return this.arm.group;
+  }
+
+  update(g: Colossus, craft: Craft, eye: THREE.Vector3, time: number, dt: number): void {
+    reckon(g, craft.clock, time, dt);
+    this.arm.update(g, craft, time, dt);
     this.seen.value = apparent(eye);
     // Drawn the first time whatever happens, so that the graphics card is ready for it.
     this.group.visible = this.seen.value > 0.004 || this.fresh;
     this.fresh = false;
-    this.group.position.set(GIANT.x, GIANT.y + Math.sin(time * 0.24) * 0.6, GIANT.z);
-    tick();
+    this.group.position.set(GIANT.x, GIANT.y + Math.sin(time * 0.24) * 0.6 + bowed.value * 0.1, GIANT.z - bowed.value);
   }
 }
 const SPAN = { wide: 300, high: 200 };
-/** Kept small enough for a graphics card to count in. */
-export const tick = () => void (clock.value = (Date.now() / 1000) % (BLINK * 1000));
+
+/** Metres from the shoulder to the elbow, and from there to the wrist. As in art/monsters.py. */
+const LONG = 70;
+const WRIST = 4.6;
+/** Where each finger leaves the palm, and how far round it is turned. The last is the thumb. */
+const FINGERS = [[2.5, 0.4, -2.1, 0.12], [2.5, 0.4, -0.7, 0.04], [2.5, 0.4, 0.7, -0.04], [2.5, 0.4, 2.1, -0.12], [-0.4, -0.1, 3.2, -0.95]] as const;
+/** How far each joint bends, open and closed round a hull. */
+const BENDS = [[0.1, 0.5], [0.22, 0.88], [0.25, 0.8]] as const;
+
+/** Its one long arm: two bones to a wrist, and a hand with three joints to a finger. */
+class Arm {
+  readonly group = new THREE.Group();
+  private readonly bones: THREE.Mesh[];
+  private readonly palm = new THREE.Group();
+  private readonly fingers: THREE.Object3D[][];
+  private readonly turn = new THREE.Quaternion();
+  private fresh = true;
+
+  constructor(giant: Map<string, THREE.BufferGeometry>) {
+    const skin = hide();
+    const mesh = (name: string) => {
+      const m = new THREE.Mesh(giant.get(name)!, skin);
+      m.frustumCulled = false;
+      return m;
+    };
+    this.bones = [mesh('upper'), mesh('fore')];
+    this.palm.add(mesh('palm'));
+    this.fingers = FINGERS.map(([x, y, z]) => {
+      const joints = (['near', 'mid', 'tip'] as const).map((name) => mesh(name));
+      joints[0]!.position.set(x, y, z);
+      joints[1]!.position.x = 4.6;
+      joints[2]!.position.x = 4;
+      joints[0]!.add(joints[1]!);
+      joints[1]!.add(joints[2]!);
+      for (const j of joints) j.rotation.order = 'YZX';
+      this.palm.add(joints[0]!);
+      return joints;
+    });
+    this.group.add(...this.bones, this.palm);
+  }
+
+  update(g: Colossus, c: Craft, time: number, dt: number): void {
+    this.group.visible = g.mood === 'hunting' || g.mood === 'holding' || g.mood === 'losing' || this.fresh;
+    if (!this.group.visible) return;
+    const hand = v3(g.hand.x, g.hand.y, g.hand.z);
+    const shoulder = v3(SHOULDER.x, SHOULDER.y, SHOULDER.z - bowed.value * 0.5);
+    // Fingers first towards whatever it is after; or up the side of the hull, with the palm against it.
+    const to = v3(c.x - hand.x, 0, c.z - hand.z).normalize();
+    const out = hand.clone().sub(shoulder).normalize();
+    const along = v3().copy(out).lerp(v3(to.x, -0.15, to.z), 0.4).normalize();
+    const open = basis(along, UP);
+    const shut = basis(UP, to.clone().negate());
+    this.turn.copy(open).slerp(shut, THREE.MathUtils.smoothstep(g.grip, 0.12, 0.7));
+    if (this.fresh) this.palm.quaternion.copy(this.turn);
+    else this.palm.quaternion.slerp(this.turn, 1 - Math.exp(-3 * dt));
+    this.fresh = false;
+    this.palm.position.copy(hand);
+    // It feels about when it has lost sight of them.
+    const gropes = g.mood === 'holding' ? 0 : g.sees ? 0.05 : 0.16;
+    for (const [i, joints] of this.fingers.entries()) for (const [k, j] of joints.entries()) {
+      const [loose, tight] = BENDS[k]!;
+      j.rotation.z = -(loose + (tight - loose) * g.grip) + Math.sin(time * 1.1 + i * 0.9 - k * 0.7) * gropes;
+      if (!k) j.rotation.y = FINGERS[i]![3] * (1.6 - g.grip * 0.6);
+    }
+    // Two bones, bent upwards at the elbow, like a crane.
+    const wrist = v3(-WRIST, 0, 0).applyQuaternion(this.palm.quaternion).add(hand);
+    const line = wrist.clone().sub(shoulder);
+    const far = Math.max(1, line.length());
+    const long = Math.max(LONG, far / 1.995);
+    const lift = v3(0.45, 1, 0.1).projectOnPlane(line.clone().divideScalar(far)).normalize();
+    const elbow = shoulder.clone().add(line.multiplyScalar(0.5)).addScaledVector(lift, Math.sqrt(Math.max(0, long * long - (far * far) / 4)));
+    for (const [i, [a, b]] of ([[shoulder, elbow], [elbow, wrist]] as const).entries()) {
+      const bone = this.bones[i]!;
+      bone.position.copy(a);
+      bone.quaternion.copy(basis(b.clone().sub(a).normalize(), UP));
+      bone.scale.x = long / LONG;
+    }
+  }
+}
+const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const UP = v3(0, 1, 0);
+/** Turned so that +X points along, and +Y as near as can be to `up`. */
+function basis(along: THREE.Vector3, up: THREE.Vector3): THREE.Quaternion {
+  const x = along.clone().normalize();
+  const flat = up.clone().addScaledVector(x, -up.dot(x));
+  const y = (flat.lengthSq() < 1e-4 ? v3(0, 0, 1).addScaledVector(x, -x.z) : flat).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+}
+
+/** Its hide, close to: like wet rock, with a lamp's worth of light in each fingertip. */
+function hide(): THREE.Material {
+  const noise = noiseTexture();
+  const m = new THREE.MeshStandardNodeMaterial({ fog: false, metalness: 0 });
+  const ink = attribute<'vec4'>('_tint', 'vec4');
+  const [light, thin, loose] = [ink.x.mul(ink.x), ink.y.mul(ink.y), ink.z.mul(ink.z)];
+  const at = positionGeometry;
+  m.positionNode = Fn(() => {
+    const t = seaTime.mul(0.7).add(at.x.mul(0.4)).add(at.y.mul(0.25));
+    return positionLocal.add(vec3(sin(t), 0, sin(t.mul(0.8).add(1))).mul(loose).mul(0.8));
+  })();
+  const blotch = texture(noise, at.xy.mul(vec2(0.05, 0.11)).add(at.z.mul(0.07)));
+  const fine = texture(noise, vec2(at.x.mul(0.31), at.y.add(at.z).mul(0.37)));
+  const bare = mix(color('#0a0d12'), color('#566069'), light.mul(blotch.r.mul(0.8).add(fine.a.mul(0.5)).add(0.1)).clamp(0, 1));
+  m.colorNode = mix(mix(bare, color('#31524c'), smoothstep(0.5, 0.8, blotch.b).mul(0.45)), color('#ffcf8a'), thin);
+  m.roughnessNode = mix(fine.b.mul(0.35).add(0.5), float(0.3), thin);
+  const sight = positionWorld.sub(cameraPosition).toVar();
+  const far = length(sight).toVar();
+  const way = sight.div(far).toVar();
+  const edge = normalWorld.normalize().dot(way).abs().oneMinus();
+  m.emissiveNode = color('#1d5a62').mul(edge.pow(2.5)).mul(0.3).add(openSea(vec3(0, 0.6, 0)).mul(edge.pow(2)).mul(0.35)).mul(thin.oneMinus()).add(color('#ffb45e').mul(thin).mul(2.6));
+  // A blackness against the water, a long way before it is anything else; and its fingertips show from further still.
+  const shows = through(far, 0.5);
+  m.outputNode = vec4(mix(openSea(way).mul(0.55), output.rgb, shows).add(color('#ffb45e').mul(thin).mul(exp(far.mul(-0.02))).mul(shows.x.oneMinus())), float(1));
+  return m;
+}
 
 /** The part of it that its outline covers, for the portholes, in metres from its middle. */
 export const FRAME = { x0: -96, y0: -110, wide: 192, high: 160 };

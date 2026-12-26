@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 22 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 23 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, a drowned village or a steam works among geysers, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -64,7 +64,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Careful simulated crews that do not stop at the wreck get home in 11 to 15 minutes, though pairs only 9 times in 12. Those that stop for two and a half minutes got home in 20 of 24 races, in 14 to 21 minutes; staying five and a half, about two in three did. Of eight crews of four that never shorten sail, four were lost and the rest limped home. Ones that only pump sink.
   In 36 races against the gnomes, unarmed crews that stopped at the wreck took the purse in 20. With somebody on the cannon, crews of three and four took it in 12 of 20.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
-  Salvage glints from far off, and the best is deepest. There are 20 pieces, two of them crates of parts, set out in `salvage.ts`.
+  Salvage glints from far off, and the best is deepest. There are 21 pieces, two of them crates of parts, set out in `salvage.ts`.
 - There are two more places in the same sea, always there. Nether Sump is a drowned goblin village 400 metres off and 74 deep, in lampjaw water: a street of houses, washing on lines, four lanterns, a chapel with its tower, and an organ that something keeps turning.
   The Kettles are a steam works 490 metres off and 172 deep, with a boiler still alight, a steam hammer still going, and five geysers. A geyser glows and rumbles for five seconds, then blows for four, throwing divers, loose salvage and the sub upwards. The hunter hears less of the sub there.
 - The board has one job for each place, and they change after every trip. Six are for fetching something, one of them somebody in a barrel. The others are to light the village's lanterns, to shut three valves, which stops three geysers for good, and to ping over three crosses on the chart. The slate in the hold says how much is done.
@@ -163,6 +163,10 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   Every hint, board and page then shows the new keys, by what is printed on that country's keyboard. The browser keeps it all. Camera sway starts at 20% for anyone whose computer asks for less movement.
 - Actions have weight. The view dips on landing, jars at each hammer blow, and is shoved by throws, hatches, stabs, cranks, rungs and nearby leaks bursting; the hands drop under a load.
   Hammers strike sparks, splinters fly from a new leak, coal throws embers, landings and thrown things raise dust or splashes, and a hard knock shakes dust from the ceilings. The sound of a hammer comes as it is seen to land.
+- Past the trench stands a giant, which nothing hurts. It goes by movement, and only below the shelf's lip. Its eyes, like lit windows, are open for 26 seconds and shut for 14.
+  Seeing something move, it groans and leans nearer. Seeing more, it stops shutting its eyes and a long arm comes up out of the gulf, which advances only while something moves. A diver it reaches while moving is gone.
+  A sub it reaches is drawn out over the gulf with its engine useless. Whoever then walks about by lamplight gets her squeezed, which opens a leak. Nine still seconds and it puts her down; a leap or the red lever pulls her free.
+  It shows through the windows, fingers and all, and its breath is on the sonar while its eyes are open. The dearest salvage in the sea, its milk tooth, lies at the gulf's edge.
 - 14 seconds under water drowns a goblin; an empty tank chokes everyone in 22. The dead float or lie
   where they fell. After 20 seconds the player climbs out of the spare-crew barrel, for 6% of the air.
 - When everyone is dead: what killed you, then E to dive again.
@@ -207,6 +211,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `board.ts` draws the first, `blazes.ts` the second. The rack is `Diving.rack`, sent as `Sub.rack` and drawn by `parts.ts` in `scene/`. Parts in it are loose things that are nowhere, and `make` in `dive.ts` never uses up the ones it has promised. `hearth.ts` is firelight on walls, worked out for each room so that it does not shine through them.
 - `sites.ts` is where the three places are and what there is to do at the newer two (`CHORES`, how far on each is being `trip.chores`); `ruins.ts` is what is solid there, over which `art/sunk.py` builds them, so rebuild `sump` and `kettles` after changing it; `geysers.ts` is when the ground blows, worked out from `craft.clock` alone.
   `ROADS` in `seafloor.ts` is the way to each. `scene/sunk.ts` draws both and their steam. `trip.offers` is which of `JOBS` are on the board.
+- `src/sim/giant.ts` is what the giant sees and does (`Watcher`), sent as `Sub.giant`; `stepGiant` in `dive.ts` joins it to the sub and the divers. `prowling` switches it off with the hunter. `dreadOf` is the worst of both, for music, voices and shaking hands.
 - `octopus.ts`, `sharks.ts`, `pack.ts` (lampjaws) and `ticks.ts` are those; `stepArms`, `stepPack` and `stepTicks` in `dive.ts` join them to the sub and the divers. `clingy` switches off octopuses, sharks and ticks, and `teeming` lampjaws with the other wildlife.
   `Lampjaws.step` is told what is alight and nothing else. A tick's spots are `SPOTS`, worked out from the hull. What it drinks is `Grid.leech`, and `swallow` in `board.ts` is the beat that the lamps, the tick and its sound all keep. In `porthole.ts` lampjaws take the place of other creatures at the windows.
   `raiders.ts` draws them all, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
@@ -237,12 +242,12 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `falls.ts`, `leaks.ts`, `afloat.ts`, `bubbles.ts` and `spares.ts` (barrel and gauge) draw their namesakes; `view.ts` ties it together.
 - `outside.ts` is the sea round the sub and `below.ts` the race's shallows: separate scenes, drawn only while the camera is out. `depths.ts` is what they share. The vessel stands still in them
   and the world moves. `sea.ts` has the water's colours by depth, `seabed.ts` the rock and where things grow on it, `growth.ts` how those plants and small creatures move and glow, `drifters.ts`
-  specks, jellies, shoals, seahorses and nautiluses, `beast.ts` the hunter, `giant.ts` what stands in the gulf (`GIANT` in `seafloor.ts` is where; nothing on the server knows of it), `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
+  specks, jellies, shoals, seahorses and nautiluses, `beast.ts` the hunter, `giant.ts` the giant (`GIANT` in `seafloor.ts` is where) with its eyes, its leaning and its arm, `subshell.ts` the hull. `helmet.ts` is the diver's view of the helmet.
 - `hulk.ts` is the wreck, from `art/hulk.py`, which reads the bones and boards of `src/sim/wreck.ts`: rebuild it after changing those or the sea floor near it.
   `art/growth.py` makes everything that grows. Its corners store second colour, sway, glow and beat instead of paint; the top of the script says which is which.
   `Seabed.dress` puts those models in once they have loaded.
-- `art/monsters.py` makes the hunter in five pieces, which `beast.ts` moves, and the giant. `bearing` in `beast.ts` says how wide its mouth is, how spread its fans are and where its arms are for each act, for the portholes too.
-  `giant.ts` also draws the giant's outline into a picture at loading, for the portholes. `apparent` is where it can be seen from.
+- `art/monsters.py` makes the hunter in five pieces, which `beast.ts` moves, and the giant with its arm in six. `bearing` in `beast.ts` says how wide its mouth is, how spread its fans are and where its arms are for each act, for the portholes too.
+  `giant.ts` also draws the giant's outline into a picture at loading, for the portholes. `apparent` is where it can be seen from. Its hand at the windows is made of balls by `hand` in `porthole.ts`, so change both.
 - `treasure.ts` the salvage, `hold.ts` the pen, winch and lever, `pile.ts` the heap of it, `tackle.ts` the ship's windlass, winch, rope and anchor, `dock.ts` the dock and `signs.ts`
   anything written on. `notices.ts` has the words and places of the how-to boards. The dock borrows four of the sub's lights, because every light costs the same wherever it is.
 - `src/sim/ocean.ts` is the sea's surface: one formula of place, clock and how wild the weather is. `ride` floats a ship on it, and `lightning` is there too. `Sub.ship` carries
@@ -300,7 +305,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Divers do not see the sub lean from outside.
 - Skeletons, chimneys, kelp and creatures are not solid to divers, and kelp, skeletons and chimneys cannot be seen from the portholes.
 - The hunter in the portholes is a flat outline worked out in the shader, not the model, so it only looks right from the side. If its pose or shape changes, change both.
-- A crew's giants shut their eyes together only as far as their computers' clocks agree.
+- No simulated crew has roused the giant in a whole dive, so how often real ones will is not known. Tests cover what it does. The arm passes through rock and the hull's fittings.
 - From inside, sharks, ticks, divers and their lanterns cannot be seen through the windows, and only the two nearest lampjaws can.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The salvage and the dock are shapes made in code.
@@ -323,9 +328,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 23 in `PLAN.md`: the giant, which cannot be hurt. It needs a detailed plan when it starts.
+Stage 24 in `PLAN.md`: decoys, flares and the hull pulse. It needs a detailed plan when it starts.
 
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village and the Kettles are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village, the Kettles and the giant are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

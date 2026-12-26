@@ -9,7 +9,7 @@ import { groundAt as shelfAt, onWreck } from './shallows.ts';
 import { type Chore, choresOf, doneOf, from, KETTLES, type Site, SUMP } from './sites.ts';
 import { fromHalf, HALVES } from './wreck.ts';
 
-export type Shape = 'kettle' | 'lamp' | 'clock' | 'plates' | 'boot' | 'flask' | 'cup' | 'skull' | 'crown' | 'capstan' | 'figurehead' | 'cannon' | 'strongbox' | 'idol' | 'fittings' | 'nephew' | 'bell' | 'heart' | 'pearl';
+export type Shape = 'kettle' | 'lamp' | 'clock' | 'plates' | 'boot' | 'flask' | 'cup' | 'skull' | 'crown' | 'capstan' | 'figurehead' | 'cannon' | 'strongbox' | 'idol' | 'fittings' | 'nephew' | 'bell' | 'heart' | 'pearl' | 'tooth';
 
 export interface Kind {
   shape: Shape;
@@ -79,6 +79,8 @@ export const SALVAGE: Kind[] = [
   { shape: 'boot', name: 'iron boot', worth: 5, ...works(7.6, -0.6) },
   { shape: 'flask', name: 'air flask', worth: 6, ...works(-6.5, 3.6) },
   { shape: 'fittings', name: 'crate of fittings', worth: 4, ...works(0.5, -11.6) },
+  // On the very edge of the gulf, where something has lost it.
+  { shape: 'tooth', name: 'milk tooth', worth: 290, heavy: true, x: 604, z: 172 },
 ];
 
 /** Half the height each lies above the ground at, near enough. */

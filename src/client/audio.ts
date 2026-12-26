@@ -1,6 +1,8 @@
 import { ASHORE, outOf } from '../sim/hull.ts';
 import type { Beat } from './scene/beats.ts';
-import { type Call, fromSub, menace } from '../sim/hunter.ts';
+import { dreadOf, type Notice, watching } from '../sim/giant.ts';
+import { type Call, fromSub } from '../sim/hunter.ts';
+import { GIANT } from '../sim/seafloor.ts';
 import { type Level, type LooseKind, SUB } from '../sim/level.ts';
 import { LAMPS, live, SCRUBBER } from '../sim/power.ts';
 import { canWake, vesselOf } from '../sim/levels.ts';
@@ -476,7 +478,7 @@ export class Sound {
       this.puff(self, { pitch: 700, to: 180, loud: 0.5, long: 0.5, type: 'lowpass' });
     }
     const way = Math.hypot(sub.craft.vx, sub.craft.vz) / TUNING.craft.speed;
-    this.rumble.gain.setTargetAtTime(abroad ? 0.34 : under ? 0.5 : (0.14 + way * 0.1 + sub.craft.strain * 0.08) * (1 - 0.6 * menace(sub.hunter, sub.craft)), now, 0.4);
+    this.rumble.gain.setTargetAtTime(abroad ? 0.34 : under ? 0.5 : (0.14 + way * 0.1 + sub.craft.strain * 0.08) * (1 - 0.6 * dreadOf(sub)), now, 0.4);
     const room = Math.max(0, roomAt(this.level, self.x, self.y, self.z));
     const deep = self.out ? 0 : sub.levels[room]! - this.level.rooms[room]!.floor;
     this.slosh.gain.setTargetAtTime(Math.min(0.12, Math.max(0, deep) * 0.12) * (0.7 + 0.3 * Math.sin(now * 1.3)), now, 0.3);
@@ -486,6 +488,7 @@ export class Sound {
       this.current(sub, dt);
       this.burning(sub, dt);
       this.hunter(self, sub);
+      this.giant(sub);
       this.wild(self, sub);
       this.places(self, sub);
       this.raiders(self, others, sub);
@@ -924,6 +927,57 @@ export class Sound {
     this.seaward = true;
     this.voice(call.kind, spot, loud);
     this.seaward = false;
+  }
+
+  /** What stands in the gulf: its breath as its eyes open and shut, and what it says when it is roused. All of it lower than anything else. */
+  private giant(sub: Sub): void {
+    const { giant, craft } = sub;
+    const was = this.vast;
+    const open = giant.mood === 'hunting' || giant.mood === 'holding' || watching(craft.clock);
+    this.vast = { call: giant.call.id, open, dive: sub.dive };
+    if (!was || was.dive !== sub.dive || craft.y > TUNING.giant.heard.depth) return;
+    const at = fromSub(craft, GIANT);
+    const far = Math.hypot(at.ahead, at.up, at.aside);
+    if (far > TUNING.giant.heard.from) return;
+    const near = 7 / Math.max(far, 7);
+    const spot = { x: at.ahead * near, y: 1 + at.up * near, z: at.aside * near };
+    this.seaward = true;
+    if (giant.call.id !== was.call) this.moan(giant.call.kind, spot, fromSub(craft, giant.hand));
+    else if (open !== was.open) {
+      // In, as they open; and out.
+      const loud = 0.6 * Math.min(1, 150 / far);
+      this.puff(spot, open ? { pitch: 130, to: 420, q: 1.3, loud, long: 2.6 } : { pitch: 380, to: 90, q: 1.3, loud, long: 3.4 });
+      this.ring(spot, { pitch: open ? 41 : 55, to: open ? 55 : 34, loud: loud * 0.3, long: 3, attack: 1.2 }, 11);
+    }
+    this.seaward = false;
+  }
+  private vast: { call: number; open: boolean; dive: number } | null = null;
+
+  private moan(kind: Notice, spot: Spot, hand: { ahead: number; up: number; aside: number }): void {
+    const low = (pitch: number, to: number, loud: number, long: number, after = 0) => {
+      // Too low for small speakers by itself, so its overtones go along.
+      for (const [k, share] of [[1, 1], [2.02, 0.55], [3.05, 0.3]] as const) this.ring(spot, { pitch: pitch * k, to: to * k, loud: loud * share * 0.6, long, attack: long * 0.35, after }, 11);
+    };
+    this.duck = Math.max(this.duck, 0.8);
+    if (kind === 'stir') {
+      low(36, 58, 0.55, 4);
+      this.growl(spot, 44, 60, 0.5, 3.6, 0.4, 9);
+    } else if (kind === 'reach') {
+      low(34, 88, 0.75, 4.5);
+      this.growl(spot, 48, 104, 0.9, 4, 0.3, 11);
+      // Rock let go of, after a very long time.
+      for (let i = 0; i < 14; i++) this.puff(spot, { pitch: 90 + Math.random() * 190, to: 60, q: 2, loud: 0.8, long: 0.3 + Math.random() * 0.4, after: 1 + i * 0.22 + Math.random() * 0.15 });
+    } else if (kind === 'grab' || kind === 'squeeze') {
+      const on = { x: Math.max(-8, Math.min(8, hand.ahead)), y: 1, z: Math.sign(hand.aside) * 4 };
+      const hard = kind === 'grab' ? 1 : 1.3;
+      this.puff(on, { pitch: 120, to: 38, loud: 2.4 * hard, long: 0.9, type: 'lowpass' });
+      for (let i = 0; i < 5; i++) this.creak({ ...on, x: on.x - 6 + i * 3 }, 0.35 * hard);
+      this.growl(spot, kind === 'grab' ? 62 : 96, 40, 0.8 * hard, 3, 0.2, 10);
+      low(kind === 'grab' ? 58 : 80, 36, 0.5, 3.5, 0.2);
+    } else {
+      low(66, 29, 0.55, 5.5);
+      this.puff(spot, { pitch: 420, to: 80, q: 0.9, loud: 0.7, long: 5 });
+    }
   }
 
   /** Songs and clicks from the harmless, a long way softer than the hunter and never sharp-edged. */
@@ -1553,7 +1607,7 @@ export class Sound {
       this.say(p, 'heave', loud * 0.55, { under });
     }
     if (own) return;
-    const dread = menace(sub.hunter, sub.craft);
+    const dread = dreadOf(sub);
     const drowning = !p.out && depth > 0.9 && !under;
     if ((w.fret -= dt) <= 0) {
       w.fret = 2.2 + Math.random() * 3.5;

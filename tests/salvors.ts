@@ -2,6 +2,8 @@
 import { aboard, MOUTH, toLocal, toWorld, WAIST } from '../src/sim/diving.ts';
 import { ASHORE } from '../src/sim/hull.ts';
 import { LOW, MID, POT, SUB } from '../src/sim/level.ts';
+import { inView, watching } from '../src/sim/giant.ts';
+import { LAMPS } from '../src/sim/power.ts';
 import { BUTTON, eyeHeight, STEP } from '../src/sim/movement.ts';
 import { doing } from '../src/sim/geysers.ts';
 import { JOBS, SALVAGE } from '../src/sim/salvage.ts';
@@ -171,7 +173,26 @@ export class Salvors extends Crew {
     }
   }
 
+  /** The giant has its hand out, or hold of her, and they have had a moment to notice. */
+  private get frozen(): boolean {
+    const { is } = this.world.undersea.watcher;
+    if (is.call.id !== this.groan.id) this.groan = { id: is.call.id, at: this.world.tick * STEP };
+    return this.heeds && this.habit !== 'loud' && (is.mood === 'hunting' || is.mood === 'holding') && this.world.tick * STEP - this.groan.at > 2;
+  }
+  private groan = { id: 0, at: 0 };
+
+  /** Whatever they were about to do, but standing still if it can see them, or hanging still in the water. */
   protected override act(p: Player): Act {
+    const act = this.busy(p);
+    const { is } = this.world.undersea.watcher;
+    const { grid } = this.world.undersea;
+    const wary = this.heeds && this.habit !== 'loud' && is.mood === 'curious' && watching(this.world.craft.clock) && p.out && inView(p);
+    if (!wary && !(this.frozen && (p.out || (is.mood === 'holding' && grid.main && grid.on[LAMPS])))) return act;
+    const moves = BUTTON.forward | BUTTON.back | BUTTON.left | BUTTON.right | (p.out ? BUTTON.jump | BUTTON.crouch : 0);
+    return p.post >= 0 ? act : { ...act, buttons: act.buttons & ~moves };
+  }
+
+  private busy(p: Player): Act {
     const { world, trip } = this;
     if (trip.phase === 'dock') return this.onDock(p);
     if (p.lock || p.dead) return { buttons: 0, yaw: p.yaw, pitch: 0 };
@@ -200,6 +221,7 @@ export class Salvors extends Crew {
     const c = this.world.craft;
     if (!c.through) return super.wish();
     const goal = this.stops[this.stop]?.at;
+    if (this.frozen) return { wheel: 0, throttle: this.world.undersea.watcher.is.mood === 'holding' ? 0 : -(c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading)) * 0.4, ballast: Math.max(-0.5, Math.min(0.6, -c.vy * 1.5)) };
     if (this.aground) return { wheel: 0, throttle: 0, ballast: 1 };
     if (this.waiting && !this.hanging) return { wheel: 0, throttle: -(c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading)) * 0.4, ballast: Math.max(-0.5, Math.min(0.6, -c.vy * 1.5)) };
     if (!goal) return { wheel: 0, throttle: 0, ballast: this.leaving ? 1 : 0 };

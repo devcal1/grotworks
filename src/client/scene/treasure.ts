@@ -186,6 +186,15 @@ const MAKE: Record<Shape, (t: Timber, rich: boolean) => void> = {
     }
     for (let i = 0; i < 9; i++) t.shape(ball(0.024), place(0.06 + Math.cos(i * 0.7) * 0.25, -0.02 + Math.sin(i * 0.7) * 0.26, 0.24), '#d9a24a', BRASS, 0.8);
   },
+  tooth(t) {
+    // A back tooth, with three roots, and what is left of a very old meal.
+    const [ivory, old] = ['#d8cba4', '#a08a5c'];
+    t.shape(ball(0.4, 1.05, 0.72, 0.92), place(0, 0.12, 0), ivory, PEARL, 0.7);
+    for (const [x, z] of [[-0.21, -0.17], [0.21, -0.17], [-0.2, 0.18], [0.22, 0.17]] as const) t.shape(ball(0.2, 1, 0.75, 1), place(x, 0.33, z), '#e6dbb8', PEARL, 0.6);
+    for (const [x, z, lean, tip] of [[-0.24, -0.05, 0.35, 0.3], [0.24, -0.08, -0.35, 0.3], [0.02, 0.2, 0, 0.34]] as const) t.shape(new THREE.ConeGeometry(0.15, 0.46, 10).rotateX(Math.PI), place(x, -0.14, z, z * 1.2, 0, lean * tip), old, PEARL, 0.8);
+    t.shape(ring(0.37, 0.035), place(0, -0.03, 0, Math.PI / 2), '#6f5f40', WOOD, 0.8);
+    t.shape(ball(0.07, 1, 0.5, 1), place(0.02, 0.4, 0.01), '#3a3026', WOOD, 0.6);
+  },
   pearl(t) {
     // In the only oyster that would have it.
     const shell = (tilt: number, y: number) => {

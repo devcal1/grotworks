@@ -22,6 +22,7 @@ export function crewOf(temper: Temper, size: number, seed: number, job = 0): Sal
   else crew = new Salvors(size, s, { job: 2, stops: [some(SHELF, [4, 5, 1, 7]), TRENCH, BOTTOM] });
   // Nobody knows the sub on a first dive.
   crew.dither = temper === 'careless' ? 6 : 3;
+  crew.heeds = temper !== 'careless';
   crew.shrugs = temper === 'careless' ? 0.25 : 0;
   return crew;
 }
@@ -39,6 +40,8 @@ export interface Outcome {
   fitted: number; wrecked: number; left: number;
   /** Visits by lampjaws, leaks they made, ticks that came and that were pulled off. */
   packs: number; cracked: number; ticks: number; pried: number;
+  /** What the giant did. */
+  giant: Salvors['giant'];
   /** How far one dive took whoever did most at each trade. */
   practice: number[];
   log: Record<string, number>;
@@ -67,6 +70,6 @@ export function play(temper: Temper, size: number, seed: number, { minutes = 60,
     brass: is.result ? is.result.worth + is.result.pay : 0, pieces: is.stowed.length,
     deaths: tally.reduce((sum, t) => sum + t.deaths, 0), causes: loss?.deaths.map((d) => d.cause) ?? [],
     rams: crew.rams.length, visits: crew.visits, mended: world.patches.length, dumped: is.result?.dumped ?? 0,
-    wettest, fires: crew.fires.size, dark: Math.round(crew.dark), shorts: crew.shorts, fitted: tally.reduce((sum, t) => sum + t.fitted, 0), wrecked: tally.reduce((sum, t) => sum + t.wrecked, 0), left: Math.min(...world.undersea.rack), packs: crew.packs, cracked: [...world.harm.values()].filter((h) => h.by === 'pack').length, ticks: crew.ticks.size, pried: tally.reduce((sum, t) => sum + t.pried, 0), practice: [...world.players.values()].reduce((most, p) => most.map((n, i) => Math.max(n, p.practice[i]!)), unpractised()), log: crew.log, paid: !!is.result?.pay,
+    wettest, fires: crew.fires.size, dark: Math.round(crew.dark), shorts: crew.shorts, fitted: tally.reduce((sum, t) => sum + t.fitted, 0), wrecked: tally.reduce((sum, t) => sum + t.wrecked, 0), left: Math.min(...world.undersea.rack), packs: crew.packs, cracked: [...world.harm.values()].filter((h) => h.by === 'pack').length, ticks: crew.ticks.size, pried: tally.reduce((sum, t) => sum + t.pried, 0), giant: crew.giant, practice: [...world.players.values()].reduce((most, p) => most.map((n, i) => Math.max(n, p.practice[i]!)), unpractised()), log: crew.log, paid: !!is.result?.pay,
   };
 }

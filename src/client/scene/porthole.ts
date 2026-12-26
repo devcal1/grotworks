@@ -9,7 +9,8 @@ import type { Lampjaw } from '../../sim/pack.ts';
 import type { Hunter } from '../../sim/hunter.ts';
 import type { Creature, Species } from '../../sim/wildlife.ts';
 import { bearing, type Bearing } from './beast.ts';
-import { apparent, FRAME, gloaming, opened, tick } from './giant.ts';
+import type { Colossus } from '../../sim/giant.ts';
+import { apparent, bowed, FRAME, gloaming, opened, reckon } from './giant.ts';
 import { ease } from './ease.ts';
 import { calmed, doing } from '../../sim/geysers.ts';
 import { CHORES, choresOf, GEYSERS, KETTLES } from '../../sim/sites.ts';
@@ -58,6 +59,13 @@ let faced: { heading: number; at: number } | null = null;
  */
 interface Blob { at: [number, number, number]; r: [number, number, number]; tint: string; glow?: number; halo?: number; /** Split into arms towards its front. */ arms?: number }
 const PARTS = 5;
+/** A hand that would go round a house, with the light of the windows on it. Reaching, its fingers are out in front; and round the hull, they stand up across the glass. */
+const hand = (grip: number, t: number): Blob[] => [
+  { at: [-1 + grip * 1.2, -grip * 0.4, 0], r: [3.6 - grip * 2.6, 1.1 + grip * 2, 2.8], tint: '#59636a', glow: 0.03 },
+  ...[-2.1, -0.7, 0.7, 2.1].map((z, i): Blob => ({
+    at: [(1 - grip) * 6.6 - grip * 0.7, grip * 4 - (1 - grip) * (0.8 + Math.sin(t * 0.8 + i) * 0.5), z * (1.5 - grip * 0.24)], r: [(1 - grip) * 4.8 + grip * 0.75, (1 - grip) * 0.6 + grip * 4.8, 0.55 + grip * 0.25], tint: grip > 0.4 ? '#3b464b' : '#6c757a', glow: 0.045 * (1 - grip),
+  })),
+];
 const SHAPES: Record<Species, (t: number) => Blob[]> = {
   whale: (t) => [
     { at: [0.5, 0, 0], r: [9.6, 2.2, 2], tint: '#55666e' }, { at: [-8.4, Math.sin(t * 1.15 + 2) * 0.8, 0], r: [2.8, 0.55, 0.5], tint: '#46565e' },
@@ -121,13 +129,37 @@ const jaws = (keen: boolean, t: number): Blob[] => [
   ...[-1, 1].map((s): Blob => ({ at: [0.27, 0.16, s * 0.14], r: [0.07, 0.07, 0.06], tint: keen ? '#ff7a30' : '#ffcf6a', glow: 1.3, halo: 0.2 })),
 ];
 
-function setGuests(c: Craft, wild: Creature[], pack: Lampjaw[], hunted: boolean, now: number, dt: number): void {
+function setParts(g: (typeof guests)[number], blobs: Blob[], size: number, pitch: number): void {
+  for (const [k, p] of g.parts.entries()) {
+    // Not all of them have so many parts.
+    const b = blobs[k] ?? NOTHING;
+    p.at.value.set(...b.at).multiplyScalar(size);
+    p.at.value.y += p.at.value.x * Math.sin(pitch);
+    p.r.value.set(...b.r).multiplyScalar(size);
+    p.tint.value.set(b.tint);
+    p.glow.value = b.glow ?? 0;
+    p.halo.value = b.halo ?? 0;
+    p.arms.value = b.arms ?? 0;
+  }
+}
+
+function setGuests(c: Craft, giant: Colossus, wild: Creature[], pack: Lampjaw[], hunted: boolean, now: number, dt: number): void {
   const far = (w: Lampjaw | Creature) => Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
   const near = [...wild].sort((a, b) => far(a) - far(b));
   // Whichever is on its way to a window comes first, and one already seen is kept if it can be.
   const first = (f: Lampjaw) => (f.mood === 'darting' || f.mood === 'turning' ? 20 : 0) + (guests.some((g) => g.as === `jaw${f.id}`) ? 4 : 0) - far(f);
   const pick = [...pack].sort((a, b) => first(b) - first(a)).slice(0, guests.length);
+  const reaching = (giant.mood === 'hunting' || giant.mood === 'holding' || giant.mood === 'losing') && Math.hypot(giant.hand.x - c.x, giant.hand.y - c.y, giant.hand.z - c.z) < 60;
+  const heading = Math.atan2(c.z - giant.hand.z, c.x - giant.hand.x);
   for (const [i, g] of guests.entries()) {
+    if (i === 0 && reaching) {
+      // Nothing else is looked at while that is there.
+      [g.as, g.here.value] = ['hand', g.as === 'hand' ? ease(g.here.value, 1, 3, dt) : 0];
+      g.at.value.set(giant.hand.x, giant.hand.y, giant.hand.z);
+      g.way.value.set(Math.cos(heading), Math.sin(heading));
+      setParts(g, hand(giant.grip, now), 1, 0);
+      continue;
+    }
     // Each keeps to the window it is already in, so that neither jumps.
     const jaw = pick.find((f) => g.as === `jaw${f.id}`) ?? pick.find((f) => !guests.some((o) => o.as === `jaw${f.id}`));
     const w = pack.length ? jaw : near[i];
@@ -144,17 +176,7 @@ function setGuests(c: Craft, wild: Creature[], pack: Lampjaw[], hunted: boolean,
     g.way.value.set(Math.cos(w.heading) * turn, Math.sin(w.heading) * turn);
     const blobs = 'species' in w ? SHAPES[w.species](now) : jaws(w.mood === 'darting' || w.mood === 'turning', now + w.id);
     const size = 'species' in w ? w.size : 1;
-    for (const [k, p] of g.parts.entries()) {
-      // Not all of them have so many parts.
-      const b = blobs[k] ?? NOTHING;
-      p.at.value.set(...b.at).multiplyScalar(size);
-      p.at.value.y += p.at.value.x * Math.sin(w.pitch);
-      p.r.value.set(...b.r).multiplyScalar(size);
-      p.tint.value.set(b.tint);
-      p.glow.value = b.glow ?? 0;
-      p.halo.value = b.halo ?? 0;
-      p.arms.value = b.arms ?? 0;
-    }
+    setParts(g, blobs, size, w.pitch);
   }
   const come = hunted ? 0 : THREE.MathUtils.smoothstep(Math.sin(now * 0.047 + 1) + Math.sin(now * 0.079) * 0.8, 0.1, 0.8);
   shoaling.value += (come - shoaling.value) * 0.02;
@@ -162,8 +184,8 @@ function setGuests(c: Craft, wild: Creature[], pack: Lampjaw[], hunted: boolean,
 
 let last: { x: number; y: number; z: number; heading: number } | null = null;
 /** Move the sea past every window. */
-export function setSea(c: Craft, h: Hunter, wild: Creature[], pack: Lampjaw[], now: number, dt: number): void {
-  setGuests(c, wild, pack, h.mood !== 'away', now, dt);
+export function setSea(c: Craft, h: Hunter, giant: Colossus, wild: Creature[], pack: Lampjaw[], now: number, dt: number): void {
+  setGuests(c, giant, wild, pack, h.mood !== 'away', now, dt);
   time.value = now;
   where.value.set(c.x, c.y, c.z);
   const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
@@ -197,8 +219,8 @@ export function setSea(c: Craft, h: Hunter, wild: Creature[], pack: Lampjaw[], n
   const [c1, s1] = [Math.cos(held.reach), Math.sin(held.reach)];
   for (const [i, [x, y]] of ARM.entries()) beastArm[i]!.value.set(SHOULDER[0] + x * c1 + y * s1, SHOULDER[1] - x * s1 + y * c1);
   faced = { heading: h.heading, at: now };
+  reckon(giant, c.clock, now, dt);
   giantSeen.value = apparent(c);
-  tick();
 }
 
 /** How far the sub is rolled to starboard and pitched bow up, in radians, so the sea outside stays level. */
@@ -334,8 +356,8 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     paint = paint.add(fish(4.2, 0.5, 0.9)).add(fish(7, 0.8, -0.7).mul(0.7)).toVar();
 
     // Far out past the trench, something standing.
-    const span = float(GIANT.z).sub(from.z).div(max(ray.z, 0.05)).toVar();
-    const spread = from.add(ray.mul(span)).sub(vec3(GIANT.x, GIANT.y, GIANT.z)).toVar();
+    const span = float(GIANT.z).sub(bowed).sub(from.z).div(max(ray.z, 0.05)).toVar();
+    const spread = from.add(ray.mul(span)).sub(vec3(GIANT.x, GIANT.y, float(GIANT.z).sub(bowed))).toVar();
     const shape = texture(giant, vec2(spread.x.sub(FRAME.x0).div(FRAME.wide), spread.y.sub(FRAME.y0).div(FRAME.high))).level(float(0)).toVar();
     const framed = smoothstep(94, 90, abs(spread.x)).mul(smoothstep(FRAME.y0, FRAME.y0 + 30, spread.y));
     const clear = smoothstep(40, 46, reach).mul(smoothstep(0.05, 0.12, ray.z)).mul(giantSeen).toVar();

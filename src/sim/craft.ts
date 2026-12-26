@@ -61,7 +61,7 @@ export interface Craft {
   ping: Ping | null;
   jolt: Jolt;
   /** What passive listening makes of the sea: bearings from the bow, clockwise, and loudness. */
-  heard: { kind: (typeof VOICES)[number]['kind'] | 'song' | 'pack' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
+  heard: { kind: (typeof VOICES)[number]['kind'] | 'song' | 'pack' | 'giant' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
   /** Has the sub reached one of the places it can be sent to? */
   through: boolean;
   /** Seconds since she cast off, which is what the Kettles go by. */
@@ -249,12 +249,13 @@ export function sendPing(craft: Craft, hunter?: Hunter, wild: Creature[] = []): 
 }
 
 /** What can be heard without a ping. The sub's own racket drowns out the sea. */
-export function listen(craft: Craft, hunter?: Hunter, wild: Creature[] = [], pack: { x: number; z: number } | null = null): Craft['heard'] {
+export function listen(craft: Craft, hunter?: Hunter, wild: Creature[] = [], pack: { x: number; z: number } | null = null, giant: { x: number; z: number; loud: number } | null = null): Craft['heard'] {
   const clear = Math.max(0, 1 - craft.noise / S.deafAt);
   const voices: { kind: Craft['heard'][number]['kind']; x: number; z: number; loud: number }[] = [...VOICES];
   if (hunter && hunter.mood !== 'away') voices.push({ kind: hunter.mood, x: hunter.x, z: hunter.z, loud: S.hunter[hunter.mood] });
   for (const w of wild) if (w.species === 'whale') voices.push({ kind: 'song', x: w.x, z: w.z, loud: S.song });
   if (pack) voices.push({ kind: 'pack', ...pack, loud: S.pack });
+  if (giant) voices.push({ kind: 'giant', ...giant });
   return voices.flatMap((v) => {
     const away = Math.hypot(v.x - craft.x, v.z - craft.z);
     const loud = v.loud * clear / (1 + (away / S.hearing) ** 2);

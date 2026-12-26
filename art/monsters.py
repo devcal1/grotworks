@@ -2,7 +2,9 @@
 What is out there. Metres, Y up. Run with `hunter` or `giant`: each is a file in public/models.
 The hunter faces +X with the tip of its nose at the origin, in pieces that the game moves: `trunk`, `skull` and `jaw`
 (about the hinge of its mouth), and its left `frill` and `arm` (about where they join it; the right ones are mirrored).
-The giant faces -Z, standing about the middle of its body: `giant`, and `eyes`, which shine.
+The giant faces -Z, standing about the middle of its body: `giant`, and `eyes`, which shine. Its one long arm is in pieces that the
+game moves, each running along +X from the joint it turns on: `upper`, `fore`, `palm` (about its middle, facing down) and a finger in
+three, `near`, `mid` and `tip`, whose end shines.
 Corners say other things than on built models:
   tint  how light the hide is, with shade in the creases; how much light comes through; how freely it trails
   wear  how much it is bone
@@ -339,6 +341,49 @@ if WHICH == 'giant':
         eyes.append(mark(s, 1.0, 1.0, i / 8, 0))
     made['eyes'] = whole(eyes)
 
+    # The arm. Bone and stone under a loose hide, thick at the joints, with something growing on it that trails.
+    def member(points, radii, step, triangles, seed, size, rough, extra=()):
+        core = clay((chain(points, radii, radii[0] * .5), 0), *extra)
+        ridge = lambda p: core(p) - rough * noise(p[:, 0] / size + p[:, 1] / size * .5, seed) - rough * .6 * noise(p[:, 2] / size * 1.7 + p[:, 0] / size * .4, seed + 5)
+        lo, hi = np.min(points, 0) - max(radii) * 1.6 - rough * 2, np.max(points, 0) + max(radii) * 1.6 + rough * 2
+        return hide(lambda p: ridge(p).astype(F), tuple(lo), tuple(hi), step, triangles, 0.62, (rough, rough * 3, rough * 7))
+
+    def weed(points, radii, many, long, seed):
+        out, pts = [], np.array(points, float)
+        far = np.linspace(0, 1, len(pts))
+        for i in range(many):
+            t = (i + .5 + rng.uniform(-.3, .3)) / many
+            at = np.array([np.interp(t, far, pts[:, c]) for c in range(3)])
+            r = np.interp(t, far, radii)
+            side = rng.uniform(-.8, .8)
+            top = at + np.array([0, -r * .8 * math.cos(side), r * .9 * math.sin(side)])
+            k = np.linspace(0, 1, 12)
+            drop = long * rng.uniform(.4, 1)
+            line = top + np.column_stack([.12 * drop * noise(k * 2.4, seed + i) * k, -drop * k, .12 * drop * noise(k * 2.1, seed + 60 + i) * k])
+            out.append(mark(tube(line, long * .022 * (1 - k) ** .7 + long * .003, 5), 0.42, 0, lambda p, t=top[1], d=drop: np.clip((t - p[:, 1]) / d, 0, 1)))
+        return out
+
+    # It is LONG metres from the shoulder to the elbow and as far again to the wrist. See giant.ts.
+    LONG = 70
+    line, size = [(0, 0, 0), (18, 1.6, 0), (44, .8, 0), (LONG, 0, 0)], [4.6, 3.5, 2.7, 3.2]
+    made['upper'] = whole(member(line, size, 0.5, 9000, 31, 5, .5), weed(line, size, 11, 13, 200))
+    line, size = [(0, 0, 0), (12, 1.0, 0), (42, .5, 0), (LONG, 0, 0)], [3.2, 2.9, 1.7, 1.5]
+    made['fore'] = whole(member(line, size, 0.42, 9000, 41, 4, .4), weed(line, size, 13, 9, 300))
+    # A broad hand with the knuckles standing out of its back.
+    parts = [(ball((-.2, 0, 0), (3.1, .95, 2.7)), 0), (limb((-4.4, .1, 0), (-1.6, .1, 0), 1.25, 1.5), 1.2)]
+    for z in (-2.1, -.7, .7, 2.1):
+        parts += [(limb((-1.6, .5, z * .6), (2.5, .45, z), .5, .62), .5), (ball((2.5, .5, z), .74), .3)]
+    parts.append((limb((-1.4, 0, 1.6), (-.4, -.1, 3.2), .8, .72), .6))
+    field = clay(*parts)
+    lump = lambda p: (field(p) - .10 * noise(p[:, 0] * 1.3 + p[:, 2] * .8, 51) - .06 * noise(p[:, 2] * 2.6 - p[:, 0], 57)).astype(F)
+    made['palm'] = whole(hide(lump, (-6.2, -2.2, -4.2), (4, 2.2, 4.8), 0.1, 9000, 0.62, (.12, .35, .8)), weed([(-3, 0, 0), (2, 0, 0)], [1, .8], 7, 3.2, 400))
+    # Fingers: knuckle, bone, knuckle.
+    for name, long, a, b in (('near', 4.6, .66, .52), ('mid', 4.0, .56, .42)):
+        made[name] = whole(member([(0, 0, 0), (long * .5, .1, 0), (long, 0, 0)], [a, a * .66, b], 0.075, 3000, 61, .9, .05), weed([(0, 0, 0), (long, 0, 0)], [a * .8, b * .8], 3, 1.8, 500))
+    last = member([(0, 0, 0), (1.6, .06, 0), (3.0, -.25, 0), (3.7, -.62, 0)], [.46, .33, .30, .20], 0.05, 3000, 71, .8, .035)
+    pad = tube([(2.95, -.62, 0), (3.02, -.55, 0), (3.1, -.3, 0)], [.10, .22, .26], 12)
+    made['tip'] = whole(last, mark(pad, 1.0, 1.0, 0, 0))
+
 write_glb(f'public/models/{WHICH}.glb', made)
 for n, s in made.items():
     print('public/', n, len(s), np.round(s.co.reshape(-1, 3).min(0), 1), np.round(s.co.reshape(-1, 3).max(0), 1))
@@ -362,4 +407,18 @@ if os.environ.get('GROTWORKS_LOOK'):
         stage.picture(f'{folder}/hunter-face.png', show, (6.2, .9, -4.0), (-2, -.2, 0), 40, (1100, 850), 16)
     else:
         lamps = [('AREA', (0, 20, 160), (.4, .8, .8), 900000, 160, (0, 0, 0)), ('AREA', (-90, 90, -120), (.6, .6, 1), 300000, 60, (0, 0, 0))]
+        def posed(curl, spread=.12):
+            out = [look(made['palm'])]
+            for i, z in enumerate((-2.1, -.7, .7, 2.1, 3.2)):
+                at, turn = np.array([2.5, .4, z] if i < 4 else [-.4, -.1, z], float), 0
+                yaw = -(z / 2.1) * spread if i < 4 else -.95
+                for name, long in (('near', 4.6), ('mid', 4.0), ('tip', 0)):
+                    turn -= curl
+                    out.append(look(made[name]).turn('z', turn).turn('y', yaw).move(*at))
+                    at = at + np.array([math.cos(turn) * math.cos(yaw), math.sin(turn), -math.cos(turn) * math.sin(yaw)]) * long
+            return out
+        close = [('AREA', (4, 14, -14), (1, .9, .8), 9000, 9, (3, 0, 0)), ('AREA', (-12, 6, 14), (.4, .7, 1), 5000, 9, (3, 0, 0))]
+        stage.picture(f'{folder}/giant-hand.png', posed(.22), (13, 9, -21), (4, -1, 0), 34, (1300, 850), 16, close)
+        stage.picture(f'{folder}/giant-fist.png', posed(.75), (13, 9, -21), (3, -2, 0), 34, (1300, 850), 16, close)
+        stage.picture(f'{folder}/giant-arm.png', [look(made['upper']), look(made['fore']).move(70, 0, 0)], (70, 25, -150), (70, -3, 0), 50, (1500, 600), 16, [('AREA', (70, 60, -80), (1, .9, .8), 400000, 60, (70, 0, 0))])
         stage.picture(f'{folder}/giant.png', [look(made['giant']), look(made['eyes'])], (0, -25, -120), (0, -10, 0), 32, (1500, 850), 16, lamps)

@@ -362,6 +362,8 @@ const BEAST: Partial<Record<Craft['heard'][number]['kind'], { tint: string; puls
   song: { tint: '90,235,190', pulse: (t) => 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.7)) },
   // Nor this: lampjaws, chattering in bursts.
   pack: { tint: '255,150,40', pulse: (t) => (Math.sin(t * 27) > 0 && Math.sin(t * 3.1) > -0.3 ? 1 : 0.2) },
+  // And something breathing, very slowly. It is only there while its eyes are open.
+  giant: { tint: '226,226,255', pulse: (t) => 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 1.3)) ** 2 },
   // Two of the places she can be sent to: a street organ in waltz time, and a steam hammer.
   organ: { tint: '255,130,205', pulse: (t) => [1, 0.45, 0.45][Math.floor(t * 2.2) % 3]! * (1 - ((t * 2.2) % 1) * 0.6) },
   hammer: { tint: '255,120,60', pulse: (t) => Math.max(0.12, 1 - ((t / 2.6) % 1) * 2.6) },

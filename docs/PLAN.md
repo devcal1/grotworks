@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 23: the giant**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 22 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 24: decoys, flares and the hull pulse**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 23 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -117,8 +117,14 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **The sea is 60 metres deeper**, and the hull strains from 100 metres instead of 50, so that three or four players
   find a dive about as hard as before. Careless pairs find it harder. Changed at stage 11.
 - **The giant** stands in a gulf that the trench now opens on, too deep for any sub. It shows from the trench, dimly from the shelf, and
-  through the windows. It breathes, and its eyes, which look like lit windows, go out one by one and come back. It is not on the sonar, it never
-  does anything, and it is gone for anyone who goes to look. Stage 23 may change that. Added at stage 14.
+  through the windows. It breathes, and its eyes, which look like lit windows, go out one by one and come back. Left alone, it is gone for
+  anyone who goes to look. Added at stage 14, changed at stage 23.
+- **The giant goes by movement**, below the shelf's lip only. Its eyes are open for 26 seconds and shut for 14 by the dive's own clock.
+  Roused, it reaches with one arm, which comes on only while something moves. Its breath is on the sonar while its eyes are open. Added at stage 23, with the next three.
+- **Being held is survivable.** Nine seconds of nobody stirring and it puts her down, and after four squeezes it gives up anyway. With the lamps
+  off it cannot see who walks about. A leap or the red lever frees her at once. It kills only divers it reaches while they move.
+- **Nothing hurts the giant**, and it and the great hunter are never about together.
+- **The milk tooth** is worth 290 brass, the dearest thing in the sea, and lies at the edge of the gulf. It is heavy.
 - **The hunter is blind**, with white eyes, and listens with fans beside its head that spread when it calls or means to strike. Added at stage 14.
 - **Trouble is paced:** leaks slow while the crew is stretched and hurry after a calm, and the hunter stays
   away while the crew has too much on. Added at stage 7.
@@ -596,7 +602,7 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [x] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
   by hand, outside. Detailed plan below.
 - [x] **22. More dive sites and jobs.** Detailed plan below.
-- [ ] **23. The giant.** It cannot be hurt.
+- [x] **23. The giant.** It cannot be hurt. Detailed plan below.
 - [ ] **24. Decoys, flares and the hull pulse.**
 - [ ] **25. Names through walls.** Asked for by Todd on 2026-12-26. A player's name shows even when their goblin is hidden behind a wall,
   smaller and fainter the further off they are. It also shows where somebody outside is to those inside the sub.
@@ -787,6 +793,38 @@ geysers, which calms those three for good. And taking soundings: a ping at three
 
 **Done when** simulated careful crews can do every job and mostly come home, each place can be told apart in pictures and by ear, and the old wreck
 is as hard as it was.
+
+`/clear`
+
+#### [x] Stage 23: The giant
+
+It stops being scenery. What stands in the gulf goes by neither light nor noise, but by **movement**: the third rule of the sea, after
+dark and quiet, is to **hold still**.
+
+**Where.** Only below the shelf's lip, in the trench and out over the gulf. A crew that stays on the shelf never meets it. It is the price of the best salvage.
+
+**Its eyes** are open for 26 seconds and shut for 14, by the dive's own clock, so that everyone sees the same. Shut, it sees nothing: that is the time to move.
+
+| Mood | What brings it | Signs | Answer |
+|---|---|---|---|
+| Curious | Something moving while its eyes are open. The sub counts for far more than a diver | A groan; the eyes brighten and lean nearer | Slow down, wait for the eyes to shut |
+| Hunting | More of the same | The eyes stop shutting. An arm comes up out of the gulf, and moves only while something else does | Everybody stops: divers hang, the sub drifts to a halt |
+| Holding | The hand reaches the sub | Fingers over the windows; she is drawn out over the gulf, and the engine is no use | It looks in at the windows. Stand still, or put out the lamps and it cannot see who moves. Then it puts her down |
+| Losing interest | Nothing moving for a while | A long sigh; the arm sinks; the eyes go out | |
+
+- Whoever stirs while it holds her gets the sub squeezed: a leak, and everything jumps. So a crew has holes to mend and may not run for a plank.
+- A diver it reaches is gone. The hand is slow and is seen coming for ten seconds or more.
+- Nothing hurts it. Harpoons, rams and pings do nothing. A leap, or the red lever, pulls her out of its hand.
+- It never comes at the same time as the great hunter.
+- One new piece lies at the very edge of the gulf: a milk tooth, heavy, and the dearest thing in the sea.
+
+**How it is built**
+1. Simulation: `giant.ts`; what it does to the sub and divers; targets; tests; simulated crews who stop when it reaches.
+2. Browser: eyes kept to the dive's clock, the arm and hand from Blender, both through the windows, sonar, hints, words and sounds.
+3. Balance by simulated dives, pictures and sound recordings.
+
+**Done when** crews that hold still are always let alone or let go, crews that do not are caught, it never catches without warning, crews on
+the shelf get home as often as before, and it can be read from inside the sub as well as outside.
 
 `/clear`
 

@@ -20,6 +20,10 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'ship plank', words: 'Now over the gangplank in the sailing wing. The ship leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' },
   { key: 'dump', words: 'The hold is empty and the sub is going up by itself. Hang on.', when: ({ craft }) => craft.blown },
   { key: 'quiet', words: 'Something heard you. Stop the engine, stop hammering, and wait for it to leave.', when: ({ hunter }) => hunter.mood === 'curious' || hunter.mood === 'hunting' },
+  { key: 'giant holds', words: 'It has hold of the sub. Everybody stand still, and leave the engine alone. It sees you walk by the light of the lamps, so in the dark you may. Keep still long enough and it puts her down.', when: ({ giant }, me) => !me.out && giant.mood === 'holding' },
+  { key: 'giant reaches diver', words: 'An arm is coming. It goes for whatever moves, and nothing hurts it. Hang quite still until it has gone.', when: ({ giant }, me) => me.out && giant.mood === 'hunting' },
+  { key: 'giant reaches', words: 'An arm is coming up out of the gulf. It goes for whatever moves, and nothing hurts it. Bring the sub to a stop and let her lie.', when: ({ giant }, me) => !me.out && giant.mood === 'hunting' },
+  { key: 'giant looks', words: 'Something enormous has seen you move. Its eyes look like lit windows. Keep still while they are open, and move while they are shut.', when: ({ giant }) => giant.mood === 'curious' },
   { key: 'shark', words: 'Sharks. When one stops and faces you it is about to charge. Meet it with the harpoon, or get out of its way.', when: ({ sharks }, me) => me.out && sharks.length > 0 },
   { key: 'lantern', words: 'Lampjaws! They come to light. Put yours out with F and stay in the dark until they go, or get back inside.', when: ({ pack }, me) => me.out && me.lamp && (pack.mood === 'curious' || pack.mood === 'hunting') },
   { key: 'pack', words: 'Lampjaws are circling. They come to light. Switch the lamps off at the board over the engine, and wait in the dark until they lose interest.', when: ({ pack, grid }, me) => !me.out && (pack.mood === 'curious' || pack.mood === 'hunting') && live(grid, LAMPS) },
@@ -132,8 +136,24 @@ export class Guide {
     } catch { /* Storage is blocked; it will all be said again another day. */ }
   }
 
+  private vast(sub: Sub, me: Player, others: Player[], now: number): string {
+    const line = LINES.find((l) => l.key.startsWith('giant') && l.when(sub, me, others));
+    if (!line) return '';
+    if (this.now?.key !== line.key) {
+      if (this.told.has(line.key)) return '';
+      this.now = { key: line.key, since: now };
+      this.remember(line.key);
+    }
+    return now - this.now!.since < STAYS ? line.words : '';
+  }
+
   say(sub: Sub, me: Player, others: Player[], now: number): string {
     if (sub.trip.trips > 0 && !sub.trip.result && !me.dead && sub.trip.phase === 'dock') return this.shop(sub, now) || this.slate(me, now);
+    // Hardly anybody meets it on a first dive, so it is explained whenever they do.
+    if (!sub.loss && !sub.trip.result && !me.dead && sub.giant.mood !== 'away') {
+      const line = this.vast(sub, me, others, now);
+      if (line) return line;
+    }
     // Whoever has learned a trade has been down before, whatever this crew has done.
     if (sub.trip.mission === 'dive' && sub.trip.phase !== 'dock' && me.practice.some((n) => n >= 1)) return '';
     if (sub.trip.trips > 0 || sub.loss || sub.trip.result || me.dead) return '';

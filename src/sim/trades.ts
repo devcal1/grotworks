@@ -8,7 +8,7 @@ import type { LooseKind } from './level.ts';
 import { middleOf } from './pack.ts';
 import { type Part, isPart } from './parts.ts';
 import { JOBS } from './salvage.ts';
-import { VOICES } from './seafloor.ts';
+import { GIANT, VOICES } from './seafloor.ts';
 import { voiceOf } from './sites.ts';
 import type { Sub } from './world.ts';
 
@@ -69,7 +69,7 @@ function going(c: Craft, at: { x: number; z: number }, way: number): string {
 }
 
 /** What trained ears make of what the sonar hears, most pressing first. Nothing that it does not hear at all. */
-export function readings({ craft: c, hunter: h, wild, pack, trip }: Pick<Sub, 'craft' | 'hunter' | 'wild' | 'pack' | 'trip'>): string[] {
+export function readings({ craft: c, hunter: h, wild, pack, giant, trip }: Pick<Sub, 'craft' | 'hunter' | 'wild' | 'pack' | 'giant' | 'trip'>): string[] {
   const bound = voiceOf(JOBS[trip.job]?.site);
   const said: { first: number; words: string }[] = [];
   const from = (at: { x: number; z: number }) => ({ far: Math.hypot(at.x - c.x, at.z - c.z), bearing: turn(Math.atan2(at.z - c.z, at.x - c.x) - c.heading) });
@@ -87,6 +87,9 @@ export function readings({ craft: c, hunter: h, wild, pack, trip }: Pick<Sub, 'c
     } else if (v.kind === 'pack') {
       const at = middleOf(pack);
       if (at) said.push({ first: 1, words: `${pack.fish.length} lampjaws, ${off(from(at).bearing)}, ${near(from(at).far)}, ${pack.mood === 'losing' ? 'going away' : pack.mood === 'hunting' ? 'throwing themselves at our lights' : 'looking at our lights'}` });
+    } else if (v.kind === 'giant') {
+      const doing = giant.mood === 'holding' ? 'IT HAS HOLD OF US' : giant.mood === 'hunting' ? 'reaching for whatever moves' : 'watching for whatever moves';
+      said.push({ first: giant.mood === 'away' ? 2 : 0, words: `Something vast, ${off(from(GIANT).bearing)}, ${near(from(GIANT).far)}, ${doing}` });
     } else if (h.mood !== 'away') {
       const { far, bearing } = from(h);
       const doing = h.act === 'charge' ? 'IT IS CHARGING' : h.act === 'windup' ? 'drawing back to charge' : h.mood === 'stalking' ? 'after a diver' : h.mood === 'losing' ? `losing interest, ${going(c, h, h.heading)}` : `${h.mood === 'hunting' ? 'hunting us' : 'listening for us'}, ${going(c, h, h.heading)}`;

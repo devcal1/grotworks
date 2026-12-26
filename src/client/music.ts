@@ -1,5 +1,6 @@
 import { TUNING } from '../tuning.ts';
-import { awayFrom, menace } from '../sim/hunter.ts';
+import { dreadOf } from '../sim/giant.ts';
+import { awayFrom } from '../sim/hunter.ts';
 import type { Level } from '../sim/level.ts';
 import type { Player, Sub } from '../sim/world.ts';
 
@@ -63,7 +64,7 @@ export function danger(level: Level, sub: Sub, self: Player): number {
   const woes = [
     Math.min(0.45, sub.leaks.length * 0.12),
     Math.min(0.8, wet * 1.7),
-    menace(sub.hunter, sub.craft) * 0.85,
+    dreadOf(sub) * 0.85,
     over(sub.air, 0.35, 0.05) * 0.8,
     sub.pack.mood === 'hunting' ? 0.35 : 0,
     self.dead ? 0 : over(self.breath, 0.8, 0.15) * 0.85,
@@ -87,6 +88,9 @@ export interface Mood {
   storm: number;
 }
 
+/** How close the two notes creep for the giant, whatever it is about. It has no theme: everybody is holding their breath. */
+const VAST: Record<Sub['giant']['mood'], number> = { away: 0, curious: 0.3, hunting: 0.75, holding: 1, losing: 0.2 };
+
 export function moodOf(level: Level, sub: Sub, self: Player): Mood {
   const { hunter, trip } = sub;
   const sea = trip.phase !== 'dock' && !trip.result;
@@ -97,7 +101,7 @@ export function moodOf(level: Level, sub: Sub, self: Player): Mood {
   // The small ones count too, for whoever is out there with them.
   const small = self.out && !self.dead ? sub.sharks.reduce((most, s) => (s.mood === 'leaving' ? most : Math.max(most, 0.25 + 0.65 * over(awayFrom(s, self), 24, 4))), 0) : 0;
   const pack = self.out && !self.dead && (sub.pack.mood === 'curious' || sub.pack.mood === 'hunting') ? sub.pack.fish.reduce((most, f) => Math.max(most, 0.2 + 0.6 * over(awayFrom(f, self), 24, 4)), 0) : 0;
-  return { peril: danger(level, sub, self), shark: Math.max(small, pack, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea, sails: trip.mission === 'race', storm: sea ? sub.ship?.storm ?? 0 : 0 };
+  return { peril: danger(level, sub, self), shark: Math.max(small, pack, sea ? VAST[sub.giant.mood] : 0, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea, sails: trip.mission === 'race', storm: sea ? sub.ship?.storm ?? 0 : 0 };
 }
 
 export type Tune = 'funk' | 'shanty' | 'rest' | 'shark' | 'boss';

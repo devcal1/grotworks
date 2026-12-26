@@ -7,6 +7,7 @@ import { Divers } from './divers.ts';
 import { type MissionKind, onQuay } from './dock.ts';
 import { ASHORE, outOf } from './hull.ts';
 import { apart, CLASSIC, type Guise } from './guise.ts';
+import type { Colossus } from './giant.ts';
 import type { Hunter } from './hunter.ts';
 import type { Creature, Wildlife } from './wildlife.ts';
 import type { Octopus, Octopuses } from './octopus.ts';
@@ -72,8 +73,8 @@ export interface Player extends Body {
 /** What a goblin can say with its hands. Each has a key, 1 to 5, and a movement called `sign-` and its name. */
 export const SIGNS = ['wave', 'point', 'cheer', 'hush', 'taunt'] as const;
 
-/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, the gnomes, lampjaws or a tick. */
-export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes' | 'pack' | 'tick';
+/** What opened a leak: old age, the weight of the sea, a rock, the hunter, an octopus, a storm, the gnomes, lampjaws, a tick or the giant. */
+export type Harm = 'wear' | 'depth' | 'rock' | 'beast' | 'arms' | 'waves' | 'gnomes' | 'pack' | 'tick' | 'giant';
 
 /** A harpoon on its way through the water, in the world. */
 export interface Dart { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Seconds it has been going. */ age: number }
@@ -145,6 +146,8 @@ export interface Sub extends Flooding {
   hunter: Hunter;
   /** Whatever else is near. */
   wild: Creature[];
+  /** What stands in the gulf, and its hand. */
+  giant: Colossus;
   octopuses: Octopus[];
   sharks: Shark[];
   pack: Pack;
@@ -357,6 +360,7 @@ export class World {
       craft: this.craftSent(),
       omen: this.omen && { x: round(this.omen.x), y: round(this.omen.y), z: round(this.omen.z) },
       hunter: this.undersea.hunterSent(),
+      giant: this.undersea.giantSent(),
       wild: this.wildlife.all.map((w) => ({ ...w, x: round(w.x, 100), y: round(w.y, 100), z: round(w.z, 100), heading: round(w.heading), pitch: round(w.pitch, 100), size: round(w.size, 100) })),
       octopuses: this.octopuses.all.map((o) => ({ ...o, far: round(o.far, 100) })),
       sharks: this.sharks.all.map((s) => ({ ...s, x: round(s.x, 100), y: round(s.y, 100), z: round(s.z, 100), heading: round(s.heading), pitch: round(s.pitch) })),
