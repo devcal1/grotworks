@@ -338,11 +338,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-No stage is planned after 27. Everything since v0.4.0 goes out as v0.5.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.
+No stage is planned after 27. v0.5.0 was released on 2026-12-26 with everything since v0.4.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.
 
-Stage 12 is complete and released as v0.4.0.
-
-The lasting server is live and Todd and friends have reached it from their own networks. v0.4.0 was released on 2026-12-24, and runs there once Todd
+The lasting server is live and Todd and friends have reached it from their own networks. v0.5.0 runs there once Todd
 installs the update in Umbrel. Pushing to `main` does not change it:
 a finished list needs a release, see `HOSTING.md`. Its recordings are on the Umbrel, not in this folder.
 

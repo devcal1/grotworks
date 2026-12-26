@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: nothing is planned after stage 27.** Ask Todd whether to release or to add a stage. Stages 1 to 9 and 11 to 27 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: nothing is planned after stage 27.** Ask Todd what comes next. Stages 1 to 9 and 11 to 27 are built. The race in `SHIP.md` is finished. All of it was released as v0.5.0 on 2026-12-26.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
