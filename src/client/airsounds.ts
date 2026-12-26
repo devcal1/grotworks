@@ -1,8 +1,8 @@
 import { bangsOf } from '../sim/bombs.ts';
 import { LANDMARKS, TANKS } from '../sim/city.ts';
-import { powerOf, running } from '../sim/flight.ts';
+import { powerOf, running, RUNWAY } from '../sim/flight.ts';
 import type { Loose } from '../sim/loose.ts';
-import { ENGINES, RACKS } from '../sim/plane.ts';
+import { ENGINES, PLANE, RACKS } from '../sim/plane.ts';
 import { TURRETS } from '../sim/turrets.ts';
 import type { Plane } from '../sim/raid.ts';
 import { TUNING } from '../tuning.ts';
@@ -11,7 +11,7 @@ import { GOES, STRIKES } from './scene/cityscape.ts';
 import type { Kit } from './seasounds.ts';
 
 type Spot = { x: number; y: number; z: number };
-interface Drone { gain: GainNode; tones: OscillatorNode[]; filter: BiquadFilterNode }
+interface Drone { gain: GainNode; tones: OscillatorNode[]; filter: BiquadFilterNode; /** Its blades going round, which chop at the rest of it. */ beat: OscillatorNode; chop: GainNode }
 interface Rush { gain: AudioParam; pitch: AudioParam }
 
 /** Metres a second. */
@@ -32,6 +32,11 @@ export class AirSounds {
   /** Seconds until each kind of them, and each gnome aboard, is next heard. */
   private readonly next = new Map<string, number>();
   private rattle = 0;
+  /** Seconds until each alarm is next heard, and how long the fire bell has been at it. */
+  private readonly alarms = { bell: 0, horn: 0, kettle: [0, 0.4, 0.9, 1.3], rung: 0 };
+  private lids = 0;
+  /** How she lay a moment ago, to feel her being thrown about. */
+  private lay = { bank: 0, climb: 0 };
   private pops = 0;
   private timbers = 3;
   private cough = 0;
@@ -49,7 +54,18 @@ export class AirSounds {
       Object.assign(filter, { type: 'lowpass' });
       filter.frequency.value = 260;
       side.pan.value = Math.sign(z) * 0.35;
-      filter.connect(gain).connect(side).connect(kit.out);
+      const [chop, beat, deep, breath, rasp] = [c.createGain(), c.createOscillator(), c.createGain(), c.createBufferSource(), c.createGain()];
+      chop.gain.value = 0.7;
+      deep.gain.value = 0.42;
+      beat.frequency.value = 9 + i * 0.4;
+      beat.connect(deep).connect(chop.gain);
+      beat.start();
+      // Air off the blades, and fire up the pipe.
+      Object.assign(breath, { buffer: kit.noise, loop: true });
+      rasp.gain.value = 0.5;
+      breath.connect(rasp).connect(filter);
+      breath.start(c.currentTime, i * 0.7);
+      filter.connect(chop).connect(gain).connect(side).connect(kit.out);
       // No two quite in tune, so that they beat against one another.
       const tones = [1, 2.01].map((times) => {
         const o = c.createOscillator();
@@ -59,7 +75,7 @@ export class AirSounds {
         o.start();
         return o;
       });
-      return { gain, tones, filter };
+      return { gain, tones, filter, beat, chop };
     });
     const rush = (type: BiquadFilterType, pitch: number, q: number): Rush => {
       const [source, tone, gain] = [c.createBufferSource(), c.createBiquadFilter(), c.createGain()];
@@ -84,7 +100,7 @@ export class AirSounds {
   }
 
   /** `outside` is on the end of a line. */
-  fly(plane: Plane, holes: { x: number; y: number; z: number; pull: number }[], ears: Spot, outside: boolean, dt: number, loose: Loose[] = []): void {
+  fly(plane: Plane, holes: { x: number; y: number; z: number; pull: number }[], ears: Spot, outside: boolean, dt: number, loose: Loose[] = [], fires = 0): void {
     const { kit } = this;
     const now = kit.context.currentTime;
     this.quiet = false;
@@ -99,6 +115,7 @@ export class AirSounds {
       const race = e.fit ? 1.22 + Math.sin(clock * 5 + i) * 0.1 : 1;
       const pitch = (34 + i * 0.9) * (0.62 + power * 0.42) * idle ** 0.5 * race * (1 - e.blaze * 0.12) + (plane.speed - 40) * 0.12;
       for (const [k, o] of d.tones.entries()) o.frequency.setTargetAtTime(Math.max(12, pitch * [1, 2.01][k]!), now, 0.25);
+      d.beat.frequency.setTargetAtTime(Math.max(2, pitch * 0.27), now, 0.25);
       d.gain.gain.setTargetAtTime(power * idle * (0.05 + near * 0.17) * (e.fit && Math.sin(clock * 23) > 0.6 ? 0.45 : 1), now, 0.06);
       d.filter.frequency.setTargetAtTime(130 + near * 420 + (e.fit ? 160 : 0), now, 0.2);
       if (e.fit || e.blaze) if ((this.cough -= dt) <= 0) {
@@ -106,6 +123,7 @@ export class AirSounds {
         kit.puff(at, { pitch: 190, to: 60, loud: 1.1, long: 0.16, type: 'lowpass' });
       }
     }
+    this.warn(plane, fires, dt);
     this.war(plane, ears, dt);
     this.gnomes(plane, ears, loose, dt);
     this.decorum(plane, ears);
@@ -135,11 +153,67 @@ export class AirSounds {
       is.runs = 0;
       kit.puff({ x: ears.x + 1, y: ears.y - 2, z: ears.z }, { pitch: 130, to: 60, loud: 0.45, long: 0.09, type: 'lowpass' });
     }
-    if ((this.timbers -= dt * (1 + Math.abs(plane.bank) * 4 + Math.abs(plane.climb) * 0.2 + (rolling ? 4 : 0))) <= 0) {
-      this.timbers = 4 + Math.random() * 6;
-      kit.creak({ x: ears.x + (Math.random() - 0.5) * 7, y: ears.y, z: Math.random() < 0.5 ? -1.5 : 1.5 }, 0.12 + Math.random() * 0.1);
+    this.strain(plane, ears, rolling, dt);
+  }
+
+  /** What she is made of, complaining: the more she is asked to do, the more of it and the louder. */
+  private strain(plane: Plane, ears: Spot, rolling: boolean, dt: number): void {
+    const { kit, lay } = this;
+    const part = 1 - Math.exp(-3 * dt);
+    const load = Math.min(1, Math.abs(plane.bank) * 1.1 + Math.abs(plane.bank - lay.bank) * 5 + Math.abs(plane.climb - lay.climb) * 0.25 + Math.max(0, plane.speed - 46) * 0.05 + (rolling ? 0.5 : 0));
+    lay.bank += (plane.bank - lay.bank) * part;
+    lay.climb += (plane.climb - lay.climb) * part;
+    if ((this.timbers -= dt * (1 + load * 7)) > 0) return;
+    this.timbers = 3.5 + Math.random() * 5;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const at = { x: ears.x + (Math.random() - 0.5) * 7, y: ears.y, z: side * 1.5 };
+    kit.creak(at, 0.12 + load * 0.35 + Math.random() * 0.1);
+    const luck = Math.random();
+    // A wing takes it up, or a wire sings, or somebody's crockery shifts along its shelf.
+    if (luck < 0.2 + load * 0.4) kit.puff({ x: 1.6, y: 1.1, z: side * 4 }, { pitch: 150, to: 62, loud: 0.5 + load, long: 0.7, type: 'lowpass', after: 0.25 });
+    if (load > 0.35 && luck > 0.5) for (const [times, loud] of [[1, 0.1], [2.76, 0.04]] as const) kit.ring({ x: 1, y: 2, z: side * 3 }, { pitch: 196 * times, to: 185 * times, loud: loud * (0.6 + load), long: 1.6, after: 0.1 });
+    if (luck > 0.6) for (let k = 0; k < 3 + load * 4; k++) kit.ring(at, { pitch: 1900 + Math.random() * 1700, loud: 0.02 + Math.random() * 0.03, long: 0.09, after: 0.2 + k * 0.07 + Math.random() * 0.05 });
+  }
+
+  /** What is there to tell a crew of it: a kettle on each engine, a bell for fire, and a horn for the ground. */
+  private warn(plane: Plane, fires: number, dt: number): void {
+    const { kit, alarms } = this;
+    for (const [i, e] of plane.engines.entries()) {
+      const at = ENGINES[i]!;
+      if (e.gone || (e.heat < 0.75 && !e.fit)) { alarms.kettle[i] = Math.min(alarms.kettle[i]!, 0.3); continue; }
+      // Its lids jump, and then it whistles, higher as it gets hotter.
+      if ((this.lids -= dt) <= 0) {
+        this.lids = 0.05 + Math.random() * 0.12;
+        kit.ring(at, { pitch: 1250 + Math.random() * 900, to: 900, loud: 0.12, long: 0.05, type: 'triangle' });
+      }
+      if ((alarms.kettle[i]! -= dt) > 0) continue;
+      alarms.kettle[i] = 3.4;
+      const pitch = 1750 + Math.min(1, e.heat) * 600 + i * 37;
+      kit.ring(at, { pitch: pitch * 0.8, to: pitch * 1.1, loud: 0.2, long: 2.6, attack: 0.12 }, 9);
+      kit.ring(at, { pitch: pitch * 0.805, to: pitch * 1.113, loud: 0.15, long: 2.6, attack: 0.12 }, 9);
+    }
+    // Hard at first, and then only now and then: whoever is going to come has heard it.
+    const burning = fires > 0 || plane.engines.some((e) => e.blaze > 0 && !e.gone);
+    alarms.rung = burning ? alarms.rung + dt : 0;
+    if (!burning) alarms.bell = 0;
+    else if ((alarms.bell -= dt) <= 0) {
+      const tired = alarms.rung > 9;
+      alarms.bell = tired ? 5 : 1.5;
+      for (let k = 0; k < (tired ? 3 : 6); k++) for (const [times, loud] of [[1, 0.2], [2.4, 0.11], [4.1, 0.05]] as const) {
+        kit.ring(PLANE.bell, { pitch: 830 * times, to: 822 * times, loud: loud * (tired ? 0.55 : 1), long: 0.6, attack: 0.002, after: k * 0.15 });
+      }
+    }
+    // Not while she is coming in to land, when the ground is where she wants to be.
+    const home = plane.been && Math.hypot(plane.x - RUNWAY.edge, plane.z) < 3500;
+    const falls = plane.phase === 'flies' && !home && plane.climb < -2 && plane.y / -plane.climb < 16;
+    if (!falls) alarms.horn = 0;
+    else if ((alarms.horn -= dt) <= 0) {
+      alarms.horn = 1.7;
+      const at = { x: 8.4, y: 1, z: 0.9 };
+      for (const [from, to, after, long] of [[250, 330, 0, 0.35], [390, 430, 0.3, 0.45], [330, 210, 0.7, 0.45]] as const) for (const off of [1, 1.013]) kit.ring(at, { pitch: from * off, to: to * off, loud: 0.5, long, type: 'sawtooth', attack: 0.04, after });
     }
   }
+
   /** Our guns and theirs, and everything of theirs that is heard coming before it is seen. */
   private gnomes(plane: Plane, ears: Spot, loose: Loose[], dt: number): void {
     const { kit } = this;

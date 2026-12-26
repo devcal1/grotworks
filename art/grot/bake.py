@@ -68,12 +68,12 @@ def unwrap(shape, size, pad=3):
     return (at[isle][:, None] + pad + 0.5 + local * px[isle][:, None]) / size
 
 
-def bake(shape, uv, size, fittings, path, glows=(), ghosts=None, fire=None, ambient=AMBIENT, samples=144):
+def bake(shape, uv, size, fittings, path, glows=(), ghosts=None, fire=None, ambient=AMBIENT, samples=144, reach=2.2):
     """
     `fittings` are the room's lanterns and portholes. `glows` are small lights that never move: (place,
     colour, candela). `ghosts` stand in for things the game draws itself, so that they shade the room.
     `fire` lists lights the game brightens and dims together, baked into a map of their own: (place, candela), or
-    for a window (place, watts, metres across, and a place it faces).
+    for a window (place, watts, metres across, and a place it faces). Nothing further off than `reach` counts as shutting a place in.
     """
     scene = stage.clear()
     thing = stage.add('room', shape, uv)
@@ -98,7 +98,7 @@ def bake(shape, uv, size, fittings, path, glows=(), ghosts=None, fire=None, ambi
     scene.render.bake.margin = 4
     scene.render.bake.margin_type = 'EXTEND'
     world = bpy.data.worlds.new('dark')
-    world.light_settings.distance = 2.2
+    world.light_settings.distance = reach
     world.use_nodes = True
     world.node_tree.nodes['Background'].inputs[0].default_value = (0, 0, 0, 1)
     scene.world = world

@@ -190,7 +190,7 @@ export class Dock {
 
     this.wing = new Wing(assets, boards, lit, TIDE);
     this.group.add(this.wing.group);
-    this.field = new Field(boards, lit);
+    this.field = new Field(assets, boards, lit);
     this.group.add(this.field.group);
 
     this.stall = new Stall(boards, lit);

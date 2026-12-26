@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B6 are built. B7 comes next.
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B7 are built. B8 comes next.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -311,11 +311,20 @@ None of 36 careless flights got home, nor any of 36 by crews who only steer. The
 - **Speed:** a whole flight by simulated goblins, seen through one goblin's eyes in Chrome, was sampled at 122 frames a second in WebGPU. 99.6% of pictures came within 17 ms, and the worst took 40. The WebGL fallback has been seen in pictures, with no errors.
 - **Left for later:** the sounds have not been heard by anybody.
 
-#### [ ] B7: The aeroplane, finished
+#### [x] B7: The aeroplane, finished
 
 - The aeroplane, inside and out, and the flying wing, at the standard of the sub and the ship. Her engines, creaks, wind and alarms.
 
 **Done when** pictures of every room, whole, holed and burning, match the ship's at 60 fps.
+
+Built on 2026-12-27. Nothing about how she flies or breaks has changed.
+
+- **Inside** are five models with baked light: the flight deck with the nose, the bomb bay, the tunnel with both crawlways, the works, and the tail. Each has its own colour of old paint. Daylight comes in by the nose, the dome, the belly glass and the tail, and up through the bomb doors when they open. Each firebox lights its own stretch of crawlway, by how hot it is. Fires light the walls round them.
+- **Outside** she is patched with whatever was to hand: submarine plate with its portholes at the bow, a church roof behind the dome with its weathercock on the fin, corrugated iron, quilts, and the front door of number 14. Her engines are baths with a ring of kettles, and she stands on cartwheels. Her name and the crew's goblin are on both bows.
+- **The flying wing** has a spare propeller, coats and goggles, umbrellas for parachutes, a windsock and a model of her on its walls and roof. Nothing new stands on the floor, so nothing new is in anybody's way.
+- **Sounds:** her propellers beat, and she creaks, groans and rattles her crockery more the harder she is flown. A hot engine whistles like a kettle, a bell rings for fire, and a horn sounds when she is sinking and near the ground, but not on the way in to land.
+- **Speed:** a raid by simulated goblins, sampled for about 11 minutes of play, ran at 117 frames a second in WebGPU. 99.5% of pictures came within 17 ms, and the worst took 43. Pictures of every room were taken in WebGPU, whole and burning, and with holes in the flight deck and the works. A selection was taken in the WebGL fallback. None had errors.
+- **Left for later:** nobody has heard the sounds. A first visit downloads 15 MB more than it did, and takes about half a second longer to load here. Compressing a build for release now takes several minutes.
 
 #### [ ] B8: The city and the sky, finished
 

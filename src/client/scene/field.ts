@@ -4,7 +4,9 @@ import { FLOORS } from '../../sim/plane.ts';
 import { RAIDS } from '../../sim/raids.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import { airframe } from './aircraft.ts';
+import type { Assets } from './assets.ts';
 import { paintNote } from './dock.ts';
+import { glowMaterial } from './quarters.ts';
 import { Sign, slate } from './signs.ts';
 import { Timber, WOOD } from './timber.ts';
 import { barrier, rope } from './wing.ts';
@@ -25,7 +27,7 @@ export class Field {
   private readonly notes: Sign[];
   private readonly rope: THREE.Object3D;
 
-  constructor(boards: THREE.Material, lit: THREE.Light[]) {
+  constructor(assets: Assets, boards: THREE.Material, lit: THREE.Light[]) {
     const t = new Timber(671);
     const wide = { wide: [0.22, 0.36] as [number, number], long: [1.4, 3.6] as [number, number] };
     t.planks({ at: v3(0, 0, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, 1, 0) }, { u0: x0 - 0.3, u1: x1, v0: z0, v1: z1 }, [], '#74614b', wide);
@@ -50,17 +52,14 @@ export class Field {
     t.block([x - 1.45, 0.72, z0], [x + 1.45, 1.86, z0 + 0.03], '#5c4c4a');
     for (const y of [0.7, 1.88]) t.beam(v3(x, y, z0 + 0.03), v3(1, 0, 0), v3(0, 1, 0), [3.0, 0.07, 0.08], '#8a6c4a');
     for (const s of [-1, 1]) t.beam(v3(x + s * 1.47, 1.29, z0 + 0.03), v3(0, 1, 0), v3(0, 0, 1), [1.25, 0.07, 0.08], '#8a6c4a');
-    // The crates and barrels that the simulation has along the wall.
-    for (const [cx, cz, w, h] of [[x0 + 0.9, -2.7, 1.1, 0.9], [x0 + 2.1, -2.85, 0.8, 0.8]] as const) {
-      t.block([cx - w / 2 + 0.02, 0, cz - w / 2 + 0.02], [cx + w / 2 - 0.02, h - 0.02, cz + w / 2 - 0.02], '#8d7355');
-      for (const y of [0.06, h - 0.1]) t.block([cx - w / 2, y, cz - w / 2], [cx + w / 2, y + 0.1, cz + w / 2], '#6b5642');
-    }
-    for (const [cx, cz] of [[x1 - 0.7, -2.8], [x1 - 1.4, -2.95]] as const) {
-      t.shape(new THREE.LatheGeometry([[0, 0], [0.25, 0], [0.31, 0.42], [0.25, 0.85], [0, 0.85]].map(([r, y]) => new THREE.Vector2(r, y)), 18), place(cx, 0, cz), '#7a5a3c', WOOD, 0.4);
-      for (const y of [0.18, 0.66]) t.shape(new THREE.TorusGeometry(0.29, 0.016, 6, 24).rotateX(Math.PI / 2), place(cx, y, cz), '#33323a', [0.85, 0.5, 1], 0.4);
-    }
     const wood = new THREE.Mesh(t.geometry(), boards);
     wood.castShadow = wood.receiveShadow = true;
+
+    const things = new THREE.Mesh(assets.field.get('field')!, boards);
+    things.castShadow = things.receiveShadow = true;
+    const bulbs = new THREE.Mesh(assets.field.get('glow')!, glowMaterial());
+    for (const m of [things, bulbs]) m.position.x = FIELD.x;
+    this.group.add(things, bulbs);
 
     // The cliff top, with a strip of boards along it to take off from, and nothing at the end of that.
     const g = new Timber(672);
@@ -70,7 +69,7 @@ export class Field {
     const land = new THREE.Mesh(g.geometry(), boards);
     land.receiveShadow = true;
 
-    const { group: plane } = airframe(boards, true);
+    const { group: plane } = airframe(assets, boards, lit);
     plane.position.set(HER.x, HER.y, HER.z);
     this.group.add(wood, land, plane, this.rope = barrier(boards, plank));
 

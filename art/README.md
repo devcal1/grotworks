@@ -28,6 +28,9 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 | `growth.py` | Everything that grows or crawls on the sea floor. Corners hold sway, glow and beat, for `growth.ts` |
 | `monsters.py` | The `hunter`, in pieces the game moves, or the `giant` that stands past the trench, with its arm and hand in pieces. Corners hold thin skin, trailing and bone, for `beast.ts` and `giant.ts` |
 | `marks.py` | Buoys, the lighthouse, and their lamps |
+| `air.py` | A room of the aeroplane, by name: `flight`, `bay`, `wings`, `works`, `tail`. Its second light map is daylight, or in the wings the glow of the fireboxes |
+| `plane.py` | The aeroplane from outside, and her engines, propellers, turret frames, bomb doors and wheel. Shade is baked into her colours. `GROTWORKS_LOOK=folder` leaves pictures of her, and `GROTWORKS_VIEWS=bow,door` says which |
+| `field.py` | What stands about in the flying wing, as `wing.py` does for the sailing one |
 | `wing.py` | What stands about in the sailing wing. Anything big needs a box in `src/sim/dock.ts` too |
 | `grot/outdoor.py` | Crooked boards and timbers for ships, wrecks and quays |
 | `grot/sunken.py` | What both wrecks share: splinters, weed, barnacles, starfish, boxes and barrels |

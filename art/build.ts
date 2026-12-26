@@ -7,9 +7,11 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { HULL } from '../src/sim/hull.ts';
-import { WING } from '../src/sim/dock.ts';
+import { FIELD, WING } from '../src/sim/dock.ts';
 import { HELM, SUB } from '../src/sim/level.ts';
 import { LOOT } from '../src/sim/salvage.ts';
+import { CRAWL, DOME, ENGINES, FLOORS, middleAt, PLANE, RACKS, SIGHT, SKIN, SPAN, thickAt, TREADS, TUNNEL, WALLS as CROSSWALLS, WHEEL } from '../src/sim/plane.ts';
+import { BAY, GLASS } from '../src/client/scene/airshape.ts';
 import { BEAMS, DRUMS, HOUSES, WALLS } from '../src/sim/ruins.ts';
 import { BELL, groundAt as deepAt } from '../src/sim/seafloor.ts';
 import { CHORES, GEYSERS, KETTLES, SUMP } from '../src/sim/sites.ts';
@@ -31,6 +33,11 @@ const SCRIPTS: Record<string, string[]> = {
   ...Object.fromEntries(SHIP.rooms.slice(0, 4).map((r) => [r.name, ['berth.py', '--', r.name]])),
   'ship-ours': ['ship.py', '--', 'ours'],
   'ship-theirs': ['ship.py', '--', 'theirs'],
+  // The aeroplane: her rooms, then all of her that is seen from outside or moves.
+  ...Object.fromEntries(['flight', 'bay', 'wings', 'works', 'tail'].map((n) => [`air-${n}`, ['air.py', '--', n]])),
+  plane: ['plane.py'],
+  // And what furnishes the dock's flying wing.
+  field: ['field.py'],
   tackle: ['tackle.py'],
   gnomes: ['gnomes.py'],
   // Along the course: the wreck, then the buoys and the light. And what furnishes the dock's sailing wing.
@@ -64,7 +71,9 @@ const root = resolve(import.meta.dirname, '..');
 for (const folder of ['public/models', 'public/textures']) mkdirSync(join(root, folder), { recursive: true });
 const level = join(tmpdir(), `grotworks-level-${process.pid}.json`);
 writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB, ship: SHIP, shipSizes: { decks: DECKS, keel: KEEL, rail: RAIL, nest: NEST, bulwark: BULWARK, float: FLOAT, ends: ENDS, widest: WIDEST, port: PORT, pins: PINS, yard: YARD, ladder: LADDER, block: BLOCK, hawse: HAWSE },
-  wing: WING,
+  wing: WING, field: FIELD,
+  plane: PLANE, planeSizes: { floors: FLOORS, crawl: CRAWL, dome: DOME, engines: ENGINES, racks: RACKS, walls: CROSSWALLS, tunnel: TUNNEL, span: SPAN, bay: BAY, skin: SKIN, glass: GLASS, treads: TREADS, wheel: WHEEL, sight: SIGHT,
+    thick: Array.from({ length: 521 }, (_, i) => thickAt(SPAN.aft + i * 0.05)), middle: Array.from({ length: 521 }, (_, i) => middleAt(SPAN.aft + i * 0.05)) },
   // The sand round the wreck, as heights a metre apart, `reach` metres each way from her middle.
   wreck: { ...WRECK, bones: BONES, boards: BOARDS, sand: Array.from({ length: 49 }, (_, i) => Array.from({ length: 49 }, (_, k) => groundAt(WRECK.x + i - 24, WRECK.z + k - 24))), loot: LOOT.race.map(({ x, z }) => [x - WRECK.x, z - WRECK.z]) },
   // The sub's wreck, and the sea floor round it and down the trench, as heights a metre apart from `corner`.

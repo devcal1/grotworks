@@ -31,6 +31,10 @@ export interface Assets {
   giant: Map<string, THREE.BufferGeometry>;
   /** What stands about in the sailing wing, and its bulbs. See art/wing.py. */
   wing: Map<string, THREE.BufferGeometry>;
+  /** And in the flying wing. See art/field.py. */
+  field: Map<string, THREE.BufferGeometry>;
+  /** The aeroplane from outside, and what of her moves. Her rooms are in `rooms`, as air-flight and so on. See art/plane.py and art/air.py. */
+  plane: Map<string, THREE.BufferGeometry>;
   /** One goblin for each face: its skeleton, to be cloned, and its parts by name. See body.ts and art/goblin.py. */
   goblins: { root: THREE.Object3D; parts: Map<string, THREE.BufferGeometry> }[];
   /** Hair and hats, and the diving suit, for any of them. */
@@ -132,10 +136,10 @@ export async function loadAssets(onProgress: (part: number) => void): Promise<As
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   };
-  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, sump, kettles, growth, hunter, giant, goblins, heads, suit, moves, grain, dabs] = await Promise.all([
-    Promise.all([...SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const), ...SHIP.rooms.filter((r) => r.name !== 'deck').map(async ({ name }) => [name, await cabin(name, true)] as const)]),
+  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, field, plane, hulk, sump, kettles, growth, hunter, giant, goblins, heads, suit, moves, grain, dabs] = await Promise.all([
+    Promise.all([...SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const), ...SHIP.rooms.filter((r) => r.name !== 'deck').map(async ({ name }) => [name, await cabin(name, true)] as const), ...['air-flight', 'air-bay', 'air-wings', 'air-works', 'air-tail'].map(async (name) => [name, await cabin(name, true)] as const)]),
     geometries('ship-ours'), geometries('ship-theirs'), geometries('tackle'), geometries('props'), geometries('rigging'),
-    geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'), geometries('hulk'), geometries('sump'), geometries('kettles'), geometries('growth'), geometries('hunter'), geometries('giant'),
+    geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'), geometries('field'), geometries('plane'), geometries('hulk'), geometries('sump'), geometries('kettles'), geometries('growth'), geometries('hunter'), geometries('giant'),
     Promise.all(FACES.map(async (_, i) => {
       const { scene: root } = await model(`goblin-${i}`);
       return { root, parts: partsOf(root) };
@@ -145,7 +149,7 @@ export async function loadAssets(onProgress: (part: number) => void): Promise<As
     picture('brush-grain', brush), picture('brush-dabs', brush),
   ]);
   return {
-    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, sump, kettles, growth, hunter, giant, goblins, heads, suit, grain, dabs,
+    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, field, plane, hulk, sump, kettles, growth, hunter, giant, goblins, heads, suit, grain, dabs,
     moves: new Map(moves.animations.map((clip) => [clip.name, clip])),
   };
 }

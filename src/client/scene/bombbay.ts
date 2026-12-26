@@ -4,7 +4,8 @@ import { hangs } from '../../sim/bay.ts';
 import { SPECIAL } from '../../sim/bombs.ts';
 import { RACKS } from '../../sim/plane.ts';
 import type { Plane } from '../../sim/raid.ts';
-import { BAY, bayDoor } from './aircraft.ts';
+import { BAY } from './airshape.ts';
+import type { Assets } from './assets.ts';
 import { ease } from './ease.ts';
 import { bombShape } from './shows.ts';
 
@@ -28,15 +29,15 @@ export class BombBay {
   private readonly pile: THREE.Mesh[][];
   private open = 0;
 
-  constructor(painted: THREE.Material) {
+  constructor(assets: Assets, painted: THREE.Material) {
     const shapes = [0, 1, 2, 3].map(bombShape);
     const bomb = (kind: number) => {
       const m = new THREE.Mesh(shapes[kind], painted);
       m.castShadow = m.receiveShadow = true;
       return m;
     };
-    this.doors = [-1, 1].map((side) => {
-      const door = new THREE.Mesh(bayDoor(side), painted);
+    this.doors = [-1, 1].map((side, i) => {
+      const door = new THREE.Mesh(assets.plane.get(`door${i}`)!, painted);
       door.position.set(0, BAY.y, side * BAY.half);
       door.castShadow = door.receiveShadow = true;
       return door;

@@ -16,7 +16,7 @@ import { DOOR, type Drain, type PlaneLevel, type Room, WIDE } from './level.ts';
 /** Her tail and the tip of her nose, and half her thickness amidships. */
 export const SPAN = { aft: -14, fore: 12, thick: 2 };
 /** Her inside is this much of her outside. */
-const SKIN = 0.93;
+export const SKIN = 0.93;
 /** Half her thickness at a place along her, outside, and how high her middle is there: she rises towards the tail. */
 export function thickAt(x: number): number {
   if (x <= SPAN.aft || x >= SPAN.fore) return 0;

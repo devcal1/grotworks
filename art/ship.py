@@ -47,43 +47,8 @@ def board(*size, **how):
     return outdoor.board(*size, crooked=OURS, **how)
 
 
-def rough_planks(u0, u1, v0, v1, colour, lo=0.2, hi=0.38, long=(1.2, 3.0), nails=True, vary=0.34, lean=0.085):
-    """A wall, facing +Z, of whatever boards there were."""
-    out, last = [], ()
-    edges = rows(rng, v0, v1, lo, hi)
-    for a, b in zip(edges, edges[1:]):
-        cuts = splits(rng, u0, u1, *long, last)
-        last = cuts[1:-1]
-        cuts = fillers(rng, cuts)
-        for c, d in zip(cuts, cuts[1:]):
-            wide, l = b - a - rng.uniform(0.008, 0.022), d - c - rng.uniform(0.006, 0.022)
-            r, w = 0.012, 0.024
-            ys = np.array([-wide / 2, -wide / 2, -wide / 2 + r, -wide / 2 + r + w, wide / 2 - r - w, wide / 2 - r, wide / 2, wide / 2])
-            zs = np.array([-0.045, -r, 0, 0, 0, 0, -r, -0.045])
-            ws = np.array([0, 0.6, 0.8, 0, 0, 0.8, 0.6, 0])
-            xs = np.concatenate([[-l / 2, -l / 2, -l / 2 + r], np.linspace(-l / 2 + r + w, l / 2 - r - w, max(2, int(l / 0.42) + 1)), [l / 2 - r, l / 2, l / 2]])
-            X, Y = np.meshgrid(xs, ys, indexing='ij')
-            end = np.zeros(X.shape)
-            end[[0, -1]], end[[1, -2]] = -0.045, -r
-            Z = np.minimum(np.tile(zs, (len(xs), 1)), end)
-            W = np.tile(ws, (len(xs), 1))
-            W[[1, 2, -3, -2]] = np.maximum(W[[1, 2, -3, -2]], 0.6)
-            seed = int(rng.integers(1, 9999))
-            side = np.sign(Y)
-            bite = np.clip(noise(X * 3.7 + side * 9, seed + 20) - 0.4, 0, 1) * (np.abs(Y) > wide / 2 - r - w - 0.001)
-            Yd = Y + 0.011 * noise(X * 2.3 + side * 4, seed) - side * bite * 0.02 + 0.006 * noise(X * 0.8, seed + 5)
-            Z = Z - bite * 0.018 + 0.006 * noise(X * 1.9 + side, seed + 7) - rng.uniform(0, lean) * (Y - 0) * 0.5
-            Xd = X + np.clip(np.abs(X) / (l / 2) - 0.8, 0, 1) * 5 * 0.013 * noise(Y / wide * 2.8 + np.sign(X) * 4, seed + 11)
-            shift = rng.uniform(0, 50, 2)
-            s = sheet(np.stack([Xd, Yd, Z], -1), np.stack([X, Y], -1) + shift, W)
-            s.turn('z', rng.uniform(-1, 1) * min(0.012, 0.012 / l)).move((c + d) / 2, (a + b) / 2, rng.uniform(-0.014, 0.012))
-            out.append(aged(s.paint(colour, WOOD), rng, vary))
-            if nails:
-                for e in (c + 0.06, d - 0.06):
-                    for y in (a + (b - a) * 0.27, a + (b - a) * 0.75):
-                        q = rng.uniform(0.01, 0.015)
-                        out.append(upright(lathe([(q, 0), (1e-4, q * 0.6)], 6, wear=[0, 0.5]).paint('#29262b', IRON)).move(e + rng.uniform(-0.02, 0.02), y + rng.uniform(-0.02, 0.02), 0.004))
-    return join(out)
+def rough_planks(*args, **how):
+    return outdoor.rough_planks(rng, *args, **how)
 
 
 def laths(u0, u1, v0, v1, colour, lo=0.2, hi=0.26, long=(2.2, 4.0)):

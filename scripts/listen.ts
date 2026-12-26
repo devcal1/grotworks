@@ -18,6 +18,7 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
   const load = (path: string) => import(/* @vite-ignore */ path);
   const [{ Sound }, { World }, { SUB }, sites, { NEPHEW }] = await Promise.all(['/src/client/audio.ts', '/src/sim/world.ts', '/src/sim/level.ts', '/src/sim/sites.ts', '/src/sim/salvage.ts'].map(load));
   const world = new World();
+  if (name.startsWith('air-')) world.trip.mission = 'raid';
   const crew = [0, 1, 2, 3].map(() => world.addPlayer());
   const sub = structuredClone(world.sub());
   sub.trip.phase = 'dive';
@@ -134,6 +135,36 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     rammed: (t) => { sub.craft.jolt = { id: t > 0.5 ? 1 : 0, x: 6, y: 0, z: 2, hard: 2 }; },
     strained: () => { sub.craft.strain = 0.9; },
     outside: () => { Object.assign(self, { out: true, suit: 0, grounded: false }); Object.assign(seen, { abroad: true, breaths: Math.random() < 0.012 ? [{ id: self.id, way: Math.random() < 0.5 ? 'in' : 'out' }] : [] }); },
+    // The aeroplane. Everything of hers begins with air-, which is what gives this crew one.
+    ...Object.fromEntries(Object.entries({
+      cruise: () => {},
+      wing: () => { Object.assign(self, { x: 1.6, y: 0.72, z: 4.4 }); },
+      tail: () => { Object.assign(self, { x: -11, y: -0.2, z: 0 }); },
+      nose: () => { Object.assign(self, { x: 10, y: -1.35, z: 0 }); },
+      stands: () => { Object.assign(sub.plane, { phase: 'stands', speed: 0 }); },
+      runs: (t: number) => { Object.assign(sub.plane, { phase: 'runs', speed: 6 + t * 3 }); },
+      weaving: (t: number) => { Object.assign(sub.plane, { bank: Math.sin(t * 1.3) * 0.5, climb: Math.sin(t) * 4 }); },
+      hot: (t: number) => { Object.assign(sub.plane.engines[1], { heat: 0.75 + t * 0.04 }); },
+      fit: () => { Object.assign(sub.plane.engines[1], { heat: 0.95, fit: true }); },
+      alight: () => { Object.assign(sub.plane.engines[1], { heat: 1, blaze: 0.8 }); },
+      fire: () => { sub.fires = [{ id: 1, room: 1, size: 0.8, x: 7, y: -0.45, z: 0.8 }]; },
+      falling: (t: number) => { Object.assign(sub.plane, { climb: -9, y: 110 - t * 9 }); },
+      home: (t: number) => { Object.assign(sub.plane, { climb: -2.5, y: 170 - t * 2.5, been: true, x: -11800 }); },
+      holed: () => { sub.holes = [{ x: 6.6, y: 0.4, z: 1.7, pull: 0.9 }]; },
+      everything: (t: number) => {
+        sound.tunes = 0.7;
+        Object.assign(sub.plane, { bank: Math.sin(t * 1.3) * 0.5, climb: -9, y: 110 - t * 9 });
+        Object.assign(sub.plane.engines[0], { heat: 1, blaze: 0.8 });
+        Object.assign(sub.plane.engines[1], { heat: 0.95, fit: true });
+        sub.holes = [{ x: 6.6, y: 0.4, z: 1.7, pull: 0.9 }];
+      },
+    }).map(([kind, does]) => [`air-${kind}`, (t: number) => {
+      if (!sub.plane) return;
+      Object.assign(self, { x: 7.3, y: -0.45, z: 0.1 });
+      for (const e of sub.plane.engines) Object.assign(e, { fire: 0.6, heat: 0.4 });
+      Object.assign(sub.plane, { phase: 'flies', x: -2600, y: 1500, z: 240, speed: 42, clock: 40 + t });
+      does(t);
+    }])),
     music: () => { sound.tunes = 0.7; },
     'music-and-engine': (t) => { sound.tunes = 0.7; steam(t); },
     everything: (t) => {

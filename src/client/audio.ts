@@ -509,7 +509,7 @@ export class Sound {
     else if (sub.ship) this.sea.sail(sub.ship, ears, under || abroad, dt);
     else this.sea.hush();
     if (sub.plane && sub.trip.phase !== 'dock' && !sub.loss) {
-      this.sky.fly(sub.plane, sub.holes ?? [], ears, self.adrift, dt, sub.loose);
+      this.sky.fly(sub.plane, sub.holes ?? [], ears, self.adrift, dt, sub.loose, sub.fires.length);
       this.burning({ ...sub, fires: [...sub.fires, ...sub.plane.engines.flatMap((e, i) => (e.blaze > 0 && !e.gone ? [{ id: -1 - i, ...ENGINES[i]!, room: 2, size: Math.min(1, e.blaze) }] : []))] }, dt);
     } else this.sky.hush();
     if (level.kind === 'sub') this.groan(self, sub, dt);

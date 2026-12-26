@@ -17,7 +17,7 @@ import { TUNING } from '../../tuning.ts';
 import { buildAerodrome } from './aerodrome.ts';
 import { Afloat } from './afloat.ts';
 import { Decor } from './airship.ts';
-import { airframe, buildWheel, innards, RUNGS, YOKE } from './aircraft.ts';
+import { airframe, buildWheel, Innards, RUNGS, YOKE } from './aircraft.ts';
 import { Airstream } from './airstream.ts';
 import type { Assets } from './assets.ts';
 import { Blazes } from './blazes.ts';
@@ -58,6 +58,7 @@ export class Flying {
   private shows: Shows | null = null;
   private readonly painted: THREE.Material;
   private readonly bay: BombBay;
+  private readonly innards: Innards;
   /** Which bombs and landmarks the city has been told of. */
   private readonly told = { drops: 0, downs: 0, mark: '' };
   private readonly eye = new THREE.PerspectiveCamera(75, 1, 2, 60000);
@@ -93,10 +94,11 @@ export class Flying {
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, assets: Assets, painted: THREE.Material) {
     this.renderer = renderer;
     this.painted = painted;
-    this.bay = new BombBay(painted);
-    const { group, engines, props, cages } = airframe(painted);
+    this.bay = new BombBay(assets, painted);
+    this.innards = new Innards(assets, this.sun, this.blazes);
+    const { group, engines, props, cages } = airframe(assets, painted);
     this.cages = cages;
-    [this.engines, this.props, this.wheel] = [engines, props, buildWheel(painted)];
+    [this.engines, this.props, this.wheel] = [engines, props, buildWheel(assets, painted)];
     this.lanterns = PLANE.fittings.lanterns.map((l, i) => new Lantern(l, i + 14, assets, painted));
     this.spares = new Spares(PLANE, assets, painted);
     this.afloat = new Afloat(assets, painted);
@@ -128,7 +130,7 @@ export class Flying {
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.normalBias = 0.04;
     sun.shadow.autoUpdate = false;
-    this.scene.add(this.sky, group, innards(painted), this.wheel, this.bricks, this.boards, buildLadders(RUNGS, painted), this.spares.group, this.afloat.group, this.leaks.group, this.blazes.group, this.stream.group, this.skirmish.group, this.decor.group, this.dials.group, this.bay.group, ...this.lanterns.map((l) => l.group), sun, new THREE.HemisphereLight('#a9b8dc', '#6a564a', 1.15));
+    this.scene.add(this.sky, group, this.innards.group, this.wheel, this.bricks, this.boards, buildLadders(RUNGS, painted), this.spares.group, this.afloat.group, this.leaks.group, this.blazes.group, this.stream.group, this.skirmish.group, this.decor.group, this.dials.group, this.bay.group, ...this.lanterns.map((l) => l.group), sun, new THREE.HemisphereLight('#a9b8dc', '#6a564a', 1.15));
 
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.look = pass(this.scene, camera);
@@ -267,6 +269,7 @@ export class Flying {
     if (this.over) this.over.scope.value = scoped ? 1 : 0;
     this.shows?.update(plane, this.eye.position, dt);
     if (this.bay.update(plane, time, dt)) this.sun.shadow.needsUpdate = true;
+    this.innards.update(plane, time, dt);
     this.sky.position.copy(camera.position);
     for (const l of this.lanterns) l.update(time, 1);
     flameAt.value.copy(this.lanterns.reduce((a, b) => (a.flame.distanceTo(camera.position) < b.flame.distanceTo(camera.position) ? a : b)).flame);
