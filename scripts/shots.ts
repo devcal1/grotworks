@@ -33,6 +33,7 @@ import type { Ship } from '../src/sim/race.ts';
 import { stocked } from '../src/sim/bay.ts';
 import { LANDMARKS } from '../src/sim/city.ts';
 import { RUNWAY, START } from '../src/sim/flight.ts';
+import type { Airship } from '../src/sim/decorum.ts';
 import type { Plane } from '../src/sim/raid.ts';
 import { armed, type Cannon, type Thrower } from '../src/sim/gunnery.ts';
 import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
@@ -234,7 +235,7 @@ const hung = (site: typeof SUMP, eye: [number, number, number]) => { const [e, c
 /** A moment when a geyser has been blowing for this long. */
 const blowing = (i: number, into: number) => GEYSERS[i]!.start + GEYSERS[i]!.every * 3 + into;
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0, dropped: 0, flattened: 0, downed: 0, evicted: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0, dropped: 0, flattened: 0, downed: 0, evicted: 0, burst: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 /** Making for a mark, this many metres short of it, with the sail set as it should be. */
 const sailing = (mark: number, short: number, storm: number, more: Partial<Ship> = {}): Pick<Tour, 'trip' | 'sea' | 'ship'> => {
@@ -290,6 +291,7 @@ const TORN = [{ panel: 0, along: 0.5, up: 0.5, size: 0.9 }, { panel: 1, along: 0
 const FLIERS = [{ x: 7.3, y: -0.45, z: 0.1, yaw: -Math.PI / 2 }, { x: 6.0, y: -0.45, z: 0.75, yaw: -2.2 }];
 const foe = (kind: Foe['kind'], x: number, y: number, z: number, more: Partial<Foe> = {}): Foe => ({ id: 40 + kind.length * 1000 + Math.round(Math.abs(x * 7 + z)), kind, x, y, z, heading: Math.atan2(-z, -x), mood: 'busy', hurt: 0, bangs: 0, ...more });
 const COPTERS = [foe('copter', -34, 9, 14), foe('copter', -40, 3, -6), foe('copter', -27, 14, -13)];
+const airship = (is: Partial<Airship>): Airship => ({ x: -75, y: 9, z: 165, heading: 0, mood: 'busy', bags: [0, 0, 0], ports: 0, bangs: 0, ...is });
 const FIGHT = (foes: Foe[], aim = Math.PI / 2, lift = 0.2): Pick<Tour, 'plane' | 'shoots'> => ({ plane: { ...ALOFT, foes }, shoots: [aim, lift] });
 const TOURS: Record<string, Tour> = {
   // The gnomes, and what is done about them.
@@ -304,6 +306,15 @@ const TOURS: Record<string, Tour> = {
   'foe-aboard': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: -0.25, own: [-8.9, -0.55, 0.1], ...RAID, crew: [{ x: -12.4, y: 0.1, z: 0.1, yaw: -1.5, hold: { post: 4 } }], plane: ALOFT, stowaways: [[-10.3, -0.55, -0.25, -1.3], [-11.0, -0.35, 0.4, Math.PI]] },
   'foe-held': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [-10.6, -0.35, 0], mine: 'gnome', ...RAID, crew: [FLIERS[0]!], plane: ALOFT },
   'foe-carried': { at: [-10.9, 0.7, -0.4], yaw: -1.9, pitch: -0.25, ...RAID, crew: [{ x: -9.2, y: -0.55, z: 0, yaw: Math.PI / 2 }], carries: ['gnome'], plane: ALOFT },
+  'decor-abeam': { at: [-14, 9, -30], yaw: Math.PI + 0.25, pitch: -0.03, ...RAID, crew: [], plane: { ...ALOFT, been: true, x: -6000, heading: Math.PI, decorum: airship({ ports: 0.7, bags: [0.4, 0, 0] }) } },
+  'decor-near': { at: [-75, 6, 92], yaw: Math.PI - 0.5, pitch: 0.02, ...RAID, crew: [], plane: { ...ALOFT, been: true, x: -6000, heading: Math.PI, decorum: airship({ ports: 1, bags: [0, 0, 0] }) } },
+  'decor-burst': { at: [-75, 6, 92], yaw: Math.PI - 0.1, pitch: 0.02, wait: 3500, ...RAID, crew: [], plane: { ...ALOFT, been: true, x: -6000, heading: Math.PI, decorum: airship({ bags: [1, 0.3, 0] }) } },
+  'decor-sinks': { at: [-75, 6, 92], yaw: Math.PI - 0.1, pitch: -0.22, wait: 1500, ...RAID, crew: [], plane: { ...ALOFT, been: true, x: -6000, heading: Math.PI, decorum: airship({ mood: 'sinks', bags: [1, 1, 1] }) } },
+  'decor-dome': { at: [0, 0, 0], yaw: Math.PI - 0.42, pitch: 0.04, own: [-4.6, 1.2, 0], me: { post: 2, y: 1.2 }, ...RAID, crew: FLIERS, plane: { ...ALOFT, been: true, x: -6000, heading: Math.PI, decorum: airship({ ports: 0.5 }) }, shoots: [Math.PI - 0.42, 0.04] },
+  'decor-wheel': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.18, own: [7.58, -0.45, 0], me: { post: 0 }, ...RAID, crew: [], plane: { ...ALOFT, been: true, x: -6000, heading: Math.PI + 0.3, climb: -2, decorum: airship({ ports: 0.5 }) } },
+  'way-runway': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.05, own: [7.58, -0.45, 0], me: { post: 0 }, ...RAID, crew: [], plane: { ...ALOFT, been: true, x: -11000, y: 270, z: 20, heading: Math.PI, climb: -2, engines: burning(0.4, 0.1, 0.3, 0.2) } },
+  'way-out': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.05, own: [7.58, -0.45, 0], me: { post: 0 }, ...RAID, crew: [], plane: { ...ALOFT, been: false, x: -8500, y: 600, z: 0, heading: 0, climb: 5 } },
+  'way-side': { at: [0, 0, 0], yaw: 0, pitch: -0.25, own: [9.5, -1.35, -0.4], ...RAID, crew: [], plane: { ...ALOFT, been: false, x: -7500, y: 750, z: 0, heading: 0, climb: 5 } },
   'foe-gunner': { at: [-3.0, 0.4, 0.9], yaw: 0.95, pitch: 0.2, ...RAID, crew: [{ x: -4.6, y: 1.2, z: 0, yaw: Math.PI / 2, hold: { post: 2, y: 1.2 } }], ...FIGHT(COPTERS) },
   'foe-gunners': { at: [-3.2, 0.1, 0.55], yaw: Math.PI / 2 - 0.2, pitch: -0.35, ...RAID, crew: [{ x: -5.75, y: -1.35, z: 0, yaw: Math.PI / 2, hold: { post: 3 } }], ...FIGHT(COPTERS) },
   'foe-ice': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.1, own: [1.35, 0.72, -8.8], me: { crouched: true }, ...RAID, crew: FLIERS, plane: { ...ALOFT, y: 1950, engines: burning(0.6, 0.6, 0.6, 0.6).map((e) => ({ ...e, ice: 0.8 })) } },
@@ -767,7 +778,7 @@ const TOURS: Record<string, Tour> = {
   'light-far': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [1.9, NEST, 0.3], ...sailing(-1, 230, 0.6, { sail: 0.6 }) },
   gust: { at: [0, 0, 0], yaw: -WEST, pitch: -0.12, own: [1.9, NEST, 0.3], ...sailing(1, 150, 0.35, { heading: 0.2 }), gust: 5.5 },
   'sea-chart': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-8.4, DECKS.top, 0], ...sailing(3, 130, 0.4), gnomes: { x: GATES[2]!.x, z: GATES[2]!.z, heading: 0.9, sail: 0.8, speed: 5, passed: 3 } },
-  'home-raid': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [5.7, -0.45, 0.3], wait: 4000, crew: FLIERS, plane: { ...STOOD, phase: 'down', been: true }, world: { lostAt: Infinity }, trip: { mission: 'raid', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 918, stowed: [], worth: 0, pay: 274, purse: 0, gnomes: null, down: { how: 'rough', cost: 36, been: true, downs: [1, 4, 5], passes: 2 }, dumped: 0, mended: 11, woken: 0, left: [], ready: [], tally: [tally(0, { steered: 840 }), tally(1, { dropped: 9, flattened: 3, downed: 0, evicted: 0 }), tally(2, { hammered: 90, floored: 2 })] } } },
+  'home-raid': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [5.7, -0.45, 0.3], wait: 4000, crew: FLIERS, plane: { ...STOOD, phase: 'down', been: true }, world: { lostAt: Infinity }, trip: { mission: 'raid', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 918, stowed: [], worth: 0, pay: 274, purse: 0, gnomes: null, down: { how: 'rough', cost: 36, been: true, downs: [1, 4, 5], passes: 2, done: true, sunk: true }, dumped: 0, mended: 11, woken: 0, left: [], ready: [], tally: [tally(0, { steered: 840 }), tally(1, { dropped: 9, flattened: 3, downed: 0, evicted: 0, burst: 2 }), tally(2, { hammered: 90, floored: 2 })] } } },
   'home-race': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2, DECKS.top, 1], ...sailing(0, -6, 0.9), wait: 5000, world: { lostAt: Infinity }, trip: { mission: 'race', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 702, stowed: [], worth: 0, pay: 120, purse: 0, gnomes: { home: 655, loot: 6 }, dumped: 0, mended: 12, woken: 1, left: [], ready: [], tally: [tally(0, { steered: 640 }), tally(1, { hoisted: 210, fired: 0, floored: 2 }), tally(2, { bailed: 38, hammered: 90 })] } } },
   covers: { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [3] },
   'covers-shut': { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [2, 3, 1] },

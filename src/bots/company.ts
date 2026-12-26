@@ -1,10 +1,15 @@
 /** Who a set of bots plays, and what the people sailing with them are up to, so as to leave them to it. */
 import { SUB } from '../sim/level.ts';
 import type { Target } from '../sim/use.ts';
+import { SIGN_SHIFT, STEP } from '../sim/movement.ts';
 import type { Player, World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 
 const B = TUNING.bots;
+
+/** Waving back, half a second late, as if it had thought of it itself. */
+export const answers = (p: Player, friend: Player): number =>
+  (friend.signing > 0 && friend.signing * STEP < TUNING.goblin.signSeconds - 0.5 && !p.signing ? friend.sign << SIGN_SHIFT : 0);
 
 export class Company {
   readonly world: World;

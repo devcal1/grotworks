@@ -4,7 +4,9 @@ import type { LooseKind, Post } from '../sim/level.ts';
 import { ROOM_NAMES, vesselOf } from '../sim/levels.ts';
 import { canAnchor, RACES, type Ship } from '../sim/race.ts';
 import { bowJob, type Cannon, gunJob, type Laid } from '../sim/gunnery.ts';
-import { type Plane, RAIDS } from '../sim/raid.ts';
+import type { Place } from '../sim/diving.ts';
+import type { Plane } from '../sim/raid.ts';
+import { RAIDS } from '../sim/raids.ts';
 import { aimAt, hangs } from '../sim/bay.ts';
 import { BOMB_NAMES, SPECIAL } from '../sim/bombs.ts';
 import { LANDMARKS } from '../sim/city.ts';
@@ -82,7 +84,7 @@ function sailing(ship: Ship): string {
 
 const bearing = (off: number) => (Math.abs(off) < 0.08 ? 'dead ahead' : Math.abs(off) > 2.4 ? 'behind us' : `${Math.round((Math.abs(off) * 180) / Math.PI / 5) * 5}° to ${off > 0 ? 'starboard' : 'port'}`);
 /** The landmarks nobody has brought down yet: how far off each is, and how far round from her nose. */
-const standing = (is: Plane) => LANDMARKS.filter((_, i) => !is.downs.some((d) => d.mark === i)).map((m) => {
+const standing = (is: Plane) => LANDMARKS.map((m, index) => ({ ...m, index })).filter(({ index }) => !is.downs.some((d) => d.mark === index)).map((m) => {
   const way = Math.atan2(m.z - is.z, m.x - is.x) - is.heading;
   return { ...m, far: Math.hypot(m.x - is.x, m.z - is.z), off: Math.atan2(Math.sin(way), Math.cos(way)) };
 });
@@ -111,7 +113,7 @@ function racked(is: Plane, index: number): { words: string; done: number } {
 }
 
 /** At the aeroplane's wheel: which keys, how she is doing, and which way to what matters next. */
-function flying(is: Plane): string {
+function flying(is: Plane, job: number): string {
   const keysNow = [key('A', '') + key('D', 'turn'), key('S', 'climb'), key('W', 'dive'), key('E', 'let go')];
   if (is.phase === 'stands') return is.engines.some((e) => powerOf(e) > 0) ? [key('W', 'let the brakes go'), key('E', 'let go'), `${lit(is)} of 4 engines lit. She needs three to climb.`].join(' &ensp; ') : 'Every engine is out. Somebody has to put fuel in them, out in the wings.';
   if (is.phase === 'runs') return [key('A', '') + key('D', 'keep her straight'), `${Math.round(is.speed)} metres a second. She drops off the end before she flies. Hold S as she does.`].join(' &ensp; ');
@@ -130,11 +132,13 @@ function flying(is: Plane): string {
   const where = `The ${home ? 'runway' : 'city'} is ${turn}, ${far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 50) * 50} metres`} off`;
   const best = bestClimb(is, 0, 0);
   const worry = home && far < 2600 ? 'Touch down slower than 3 a second, wings level' : best < 0 ? `Only ${lit(is)} engines. She cannot stay up` : '';
+  const guns = is.decorum && is.decorum.ports > 0 ? '<b>The Decorum is opening its gun ports. Turn!</b> ' : '';
   const called = is.call ? `<b>The sight says: to ${is.call > 0 ? 'starboard' : 'port'}!</b> ` : '';
-  // While there is something left to drop, what there is to drop it on.
-  const mark = is.racks.some(hangs) || is.stock.some((n) => n > 0) ? standing(is).filter((m) => m.far > 900).sort((a, b) => Math.abs(a.off) - Math.abs(b.off))[0] : undefined;
+  // While there is something left to drop, what there is to drop it on, and first of all what they were asked to.
+  const wanted = RAIDS[job]?.mark;
+  const mark = is.racks.some(hangs) || is.stock.some((n) => n > 0) ? standing(is).filter((m) => m.far > 900).sort((a, b) => Number(b.index === wanted) - Number(a.index === wanted) || Math.abs(a.off) - Math.abs(b.off))[0] : undefined;
   const also = mark && Math.hypot(is.x, is.z) < 3500 ? ` The ${mark.name} is ${bearing(mark.off)}, ${(mark.far / 1000).toFixed(1)} km off.` : '';
-  return [...keysNow, `${called}${where}. ${how}.${worry ? ` ${worry}.` : also}`].join(' &ensp; ');
+  return [...keysNow, `${guns}${called}${where}. ${how}.${worry ? ` ${worry}.` : also}`].join(' &ensp; ');
 }
 const lit = (is: Plane) => is.engines.filter(running).length;
 
@@ -152,14 +156,17 @@ const FOES = { copter: 'A pedal-copter', goose: 'A rocket goose', balloon: 'A ba
 function gunning({ plane, turret, bears, on }: Trained): string {
   const { jammed, heat } = plane.turrets[turret]!;
   const { eye } = TURRETS[turret]!;
-  const off = (f: Plane['foes'][number]) => Math.round(Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z) / 10) * 10;
+  const off = (f: Place) => Math.round(Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z) / 10) * 10;
   const about = plane.foes.filter((f) => f.mood === 'comes' || f.mood === 'busy').sort((a, b) => off(a) - off(b));
   const mark = plane.foes[on];
-  const what = !bears ? 'It will not point there.' : jammed ? 'Too hot. Let it cool.' : mark ? `${FOES[mark.kind]}, ${off(mark)} metres off.` : about.length ? `${FOES[about[0]!.kind]} is ${off(about[0]!)} metres off, ${wayTo(turret, about[0]!)}.` : 'Nobody is after us. There is plenty to do below.';
+  const ship = plane.decorum && plane.decorum.mood !== 'sinks' && plane.decorum.mood !== 'goes' ? plane.decorum : null;
+  // Whatever is nearer matters more than what is bigger.
+  const theirs = ship && !about.length ? `The Decorum is ${off(ship)} metres off, ${wayTo(turret, ship)}. Burst its gas bags.` : '';
+  const what = !bears ? 'It will not point there.' : jammed ? 'Too hot. Let it cool.' : mark ? `${FOES[mark.kind]}, ${off(mark)} metres off.` : on >= 0 && ship ? `One of the Decorum's gas bags, ${off(ship)} metres off.` : theirs ? theirs : about.length ? `${FOES[about[0]!.kind]} is ${off(about[0]!)} metres off, ${wayTo(turret, about[0]!)}.` : 'Nobody is after us. There is plenty to do below.';
   return [key('Click', heat > 0.7 && !jammed ? 'hold to shoot, but it is getting hot' : 'hold to shoot'), key('E', 'let go'), what].join(' &ensp; ');
 }
 /** Where to look for something from a turret, and whether to leave it to another. */
-function wayTo(turret: number, f: Plane['foes'][number]): string {
+function wayTo(turret: number, f: Place): string {
   const { eye } = TURRETS[turret]!;
   if (!bearsOn(turret, f).bears) return `out of reach from here`;
   const way = Math.atan2(f.z - eye.z, f.x - eye.x);
@@ -229,7 +236,7 @@ export class Prompt {
       return;
     }
     if (sub?.plane && (at?.kind === 'yoke' || at?.kind === 'sight')) {
-      const words = at.kind === 'yoke' ? flying(sub.plane) : sighting(sub.plane);
+      const words = at.kind === 'yoke' ? flying(sub.plane, sub.trip.job) : sighting(sub.plane);
       if (words !== this.helpFor) this.help.innerHTML = keys.mark(this.helpFor = words);
       this.help.hidden = false;
       return;
@@ -440,7 +447,7 @@ export class Prompt {
       words = `${why}Let go`;
     } else if (target?.kind === 'note') {
       const { job, mission } = sub!.trip;
-      const at = target.mission === 'dive' ? sub!.trip.offers[target.index]! : target.index;
+      const at = { dive: sub!.trip.offers, race: [0], raid: sub!.trip.raids }[target.mission][target.index]!;
       use = job !== at || mission !== target.mission;
       words = use ? `Take the job: ${target.mission === 'race' ? RACES[at]!.title : target.mission === 'raid' ? RAIDS[at]!.title : `${JOBS[at]!.title}, at ${PLACES[JOBS[at]!.site].title}`.replace('at The', 'at the')}` : 'This is the job you took';
     } else if (target?.kind === 'mirror') words = 'Look in the mirror, and change your looks';

@@ -1,12 +1,13 @@
 /**
  * The bombing raid: an aeroplane to keep up, with engines that want feeding and cooling and holes that pull goblins out
  * of her, and a city to drop bombs on, which shoots back. How she flies is in flight.ts, her bomb bay in bay.ts, bombs once
- * they have gone in bombs.ts, the city's guns in flak.ts, her own in turrets.ts, and the gnomes in hunters.ts and stowaways.ts.
+ * they have gone in bombs.ts, the city's guns in flak.ts, her own in turrets.ts, and the gnomes in hunters.ts, decorum.ts and stowaways.ts. What the crew is asked to do is in raids.ts.
  */
 import { TUNING } from '../tuning.ts';
 import { type Bay, choose, hangs, laden, letGo, stocked, turnPile, wind } from './bay.ts';
 import { type Bang, bangsOf, type Down, SPECIAL, struck } from './bombs.ts';
 import { LANDMARKS } from './city.ts';
+import { Decorum, type Haunted, unmet } from './decorum.ts';
 import { type Place, type Pose, toLocal, type Waters } from './diving.ts';
 import { Fires, inSmoke } from './fire.ts';
 import { burnOn, type Engine, fly, freeze, powerOf, running, START, type Touch, type Way } from './flight.ts';
@@ -18,6 +19,7 @@ import { breathe, type Cause } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { BUTTON, STEP, TOWED } from './movement.ts';
 import { CRAWL, FLOORS, PLANE, SPAN, WALLS } from './plane.ts';
+import { RAIDS } from './raids.ts';
 import { boardToRepair } from './repair.ts';
 import { type Stowaway, Stowaways } from './stowaways.ts';
 import { laidTo, mounted, stepGun, type Turret, under } from './turrets.ts';
@@ -33,7 +35,7 @@ const B = R.bombs;
 export interface Tow { id: number; /** Metres of it that are out. */ long: number; /** How near it is to parting, 0 to 1. */ part: number }
 
 /** What the aeroplane has that the others do not. Plain data, sent to browsers as it is. `y` is metres above the ground. */
-export interface Plane extends Way, Bay, Defence, Hunted {
+export interface Plane extends Way, Bay, Defence, Hunted, Haunted {
   /** Her guns, in step with TURRETS, and the gnomes who are aboard. */
   turrets: Turret[];
   stowaways: Stowaway[];
@@ -56,14 +58,8 @@ const cold = (fire: number): Engine => ({ fire, heat: fire / 2, fit: false, blaz
 const parked = (): Plane => ({
   ...START, heading: 0, speed: 0, climb: 0, bank: 0, turning: 0, phase: 'stands', engines: [0, 0.6, 0.6, 0].map(cold),
   spares: R.spares, bricks: R.bricks, boards: R.boards, clock: 0, wheel: 0, lines: [], been: false, jolt: { id: 0, hard: 0 }, downs: [],
-  ...stocked(), ...asleep(), ...unseen(), turrets: mounted(), stowaways: [],
+  ...stocked(), ...asleep(), ...unseen(), ...unmet(), turrets: mounted(), stowaways: [],
 });
-
-export interface Raid { title: string; ask: string; from: string; /** For having brought anything down at all. Each landmark pays as well. */ pay: number }
-/** What is on the raid board. */
-export const RAIDS: Raid[] = [
-  { title: 'The Grand Opening', ask: 'Fly over Grand Pompington and leave it something to remember us by. So much for each landmark. Mind the guns.', from: 'A Well-wisher', pay: 60 },
-];
 
 /** There is nothing out there but air, and nobody swims in it. */
 export const AIR: Waters = {
@@ -101,6 +97,7 @@ export class Raiding implements Mission {
   private readonly flak: Flak;
   /** Those in the air after her, and those who have got in. Tests send some. */
   readonly hunters: Hunters;
+  readonly airship: Decorum;
   readonly intruders: Stowaways;
   /** Whose finger is on which gun this step, and seconds since each last fired. */
   private readonly fingers = new Map<number, Player>();
@@ -121,6 +118,7 @@ export class Raiding implements Mission {
     this.fires = new Fires(PLANE, random);
     this.flak = new Flak(this.is, random);
     this.hunters = new Hunters(this.is, random);
+    this.airship = new Decorum(this.is, random);
     this.intruders = new Stowaways(random);
   }
 
@@ -151,6 +149,7 @@ export class Raiding implements Mission {
     Object.assign(this.is, parked());
     this.flak.reset();
     this.hunters.reset();
+    this.airship.reset();
     this.intruders.reset();
     this.fingers.clear();
     this.rested.fill(9);
@@ -190,6 +189,8 @@ export class Raiding implements Mission {
     this.blow();
     this.tow();
     this.fires.step({ air: 1, eager: TUNING.crewed.fire[world.crew() - 1]! * world.dials.fire, loose: world.loose, open: world.open, clearing: true, waterAt: () => -Infinity });
+    // She is full of draughts, and more so with her doors open.
+    if (is.phase === 'flies') for (const [i, s] of this.fires.smoke.entries()) this.fires.smoke[i] = s * Math.exp(-STEP * (R.draught + R.airing * is.doors));
     scorch(world, this.fires);
     // Rolled to a stop, with everybody still wondering whether to breathe.
     if (is.phase === 'down' && is.speed <= 0 && this.how) this.finish(this.how);
@@ -213,11 +214,13 @@ export class Raiding implements Mission {
 
   /** On the ground and still in one piece. Nobody is paid for a field. */
   private finish(how: Exclude<Touch, 'crash'>): void {
-    const { been, passes } = this.is;
+    const { been, passes, sunk } = this.is;
     const downs = this.is.downs.map((d) => d.mark);
-    const earned = downs.length && how !== 'astray' ? downs.reduce((sum, m) => sum + LANDMARKS[m]!.pays, RAIDS[Math.max(0, this.world.trip.job)]!.pay) : 0;
+    const job = RAIDS[Math.max(0, this.world.trip.job)]!;
+    const done = how !== 'astray' && job.done(this.is);
+    const earned = how === 'astray' ? 0 : downs.reduce((sum, m) => sum + LANDMARKS[m]!.pays, 0) + (sunk ? R.decorum.pays : 0) + (done ? job.pay : 0);
     const cost = how === 'rough' ? Math.round(earned * R.dents) : 0;
-    this.world.finish((p) => p.adrift, { pay: earned - cost, purse: 0, gnomes: null, down: { how, cost, been, downs, passes } });
+    this.world.finish((p) => p.adrift, { pay: earned - cost, purse: 0, gnomes: null, down: { how, cost, been, downs, passes, done, sunk } });
   }
 
   /** The doors, whoever is standing on them, and the Special's fuse, which wants two. */
@@ -294,10 +297,13 @@ export class Raiding implements Mission {
       this.rested[i] = 0;
       // Its gunner saw them where they were a moment ago.
       for (const back of [1, 2, 0]) {
-        const marks = this.hunters.marks(back);
+        const [bags, foes] = [this.airship.marks(back), this.hunters.marks(back)];
+        const marks = [...foes, ...bags];
         const at = under(i, t.aim, t.lift, marks, 0.5);
         if (at < 0) continue;
-        if (this.hunters.hit(marks[at]!.id)) world.did(by!).downed++;
+        const foe = foes[at];
+        if (foe) world.did(by!).downed += Number(this.hunters.hit(foe.id));
+        else if (this.airship.hit(bags[at - foes.length]!.bag)) world.did(by!).burst++;
         break;
       }
     }
@@ -311,7 +317,7 @@ export class Raiding implements Mission {
     const torn = (at: Place, size: number) => {
       if (world.leaking && world.leaks.length < TUNING.leaks.mostOpen) world.spring(at, 1, size, 'gnomes');
     };
-    for (const { what, foe, engine } of this.hunters.step(is, is.clock, this.eager, world.crew(), world.leaking)) {
+    for (const { what, foe, engine } of this.hunters.step(is, is.clock, this.eager, world.crew(), world.leaking && !is.decorum && !this.airship.due(is))) {
       const e = is.engines[engine];
       if (what === 'arrives' && e) {
         this.shake(0.6);
@@ -328,6 +334,17 @@ export class Raiding implements Mission {
           torn({ x: -2 + (foe.x / off) * 7 + (this.random() - 0.5) * 6, y: 0.3, z: Math.sign(foe.z) * 1.8 }, copter.hole);
         }
       }
+    }
+    const { decorum } = R;
+    const missed = this.airship.step(is, is.clock, this.eager, world.crew(), world.leaking, !is.foes.length);
+    if (missed !== null && missed < decorum.shakes) {
+      const square = missed < decorum.tears;
+      this.shake(square ? 0.9 : 0.4);
+      if (square) this.topple(0.8);
+      const from = Math.sign(is.decorum?.z ?? 1);
+      for (let i = 0; i < (square ? decorum.holes[world.crew() - 1]! : Number(this.random() < decorum.grazes)); i++) torn({ x: this.random() * 17 - 9, y: 0.3, z: from * 1.8 }, decorum.hole);
+      const lit = is.engines.filter((e) => running(e) && !e.blaze);
+      if (square && lit.length && world.leaking && this.random() < decorum.engine) lit[Math.floor(this.random() * lit.length)]!.heat = 1;
     }
     this.intruders.step(world.loose, world.leaks, (at) => torn(at, R.foes.gnome.hole), (by) => {
       const p = world.players.get(by);

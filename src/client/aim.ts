@@ -1,6 +1,7 @@
 import { gunJob, type Laid } from '../sim/gunnery.ts';
 import type { Post } from '../sim/level.ts';
 import type { Ship } from '../sim/race.ts';
+import { bagsOf } from '../sim/decorum.ts';
 import { sizeOf } from '../sim/hunters.ts';
 import type { Plane } from '../sim/raid.ts';
 import { laidTo, under } from '../sim/turrets.ts';
@@ -13,11 +14,11 @@ export function pointed(ship: Ship, { gun, thrower }: Post, { aim, lift }: Laid)
   return { ...ship, guns: ship.guns.map((g, i) => (i === gun ? { ...g, ...at } : g)) };
 }
 
-/** One of the aeroplane's turrets, pointed where its gunner looks: her with it so, whether it goes that far round, and which of the gnomes is in its sights, or -1. */
+/** One of the aeroplane's turrets, pointed where its gunner looks: her with it so, whether it goes that far round, and which of the gnomes is in its sights, or -1. After the last of `foes` come the airship's bags. */
 export interface Trained { plane: Plane; turret: number; bears: boolean; on: number }
 export function trained(plane: Plane, turret: number, yaw: number, pitch: number): Trained {
   const { aim, lift, bears } = laidTo(turret, yaw, pitch);
-  const marks = plane.foes.map((f) => ({ ...f, y: f.mood === 'falls' ? -1e6 : f.y, size: sizeOf(f.kind) }));
+  const marks = [...plane.foes.map((f) => ({ x: f.x, y: f.mood === 'falls' ? -1e6 : f.y, z: f.z, size: sizeOf(f.kind) })), ...(plane.decorum ? bagsOf(plane.decorum) : [])];
   return { plane: { ...plane, turrets: plane.turrets.map((t, i) => (i === turret ? { ...t, aim, lift } : t)) }, turret, bears, on: bears ? under(turret, aim, lift, marks) : -1 };
 }
 

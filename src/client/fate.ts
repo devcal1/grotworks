@@ -5,7 +5,7 @@ import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import { RACES } from '../sim/race.ts';
 import { LANDMARKS } from '../sim/city.ts';
-import { RAIDS } from '../sim/raid.ts';
+import { RAIDS } from '../sim/raids.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
 import { prospects } from './learned.ts';
@@ -23,9 +23,6 @@ export function lasted(seconds: number): string {
   if (!m) return count(s, 'second');
   return s && m < 10 ? `${count(m, 'minute')} ${s} seconds` : count(m, 'minute');
 }
-
-/** Is the raid itself paid for? Something has to have come down, and she has to be brought back. */
-const asBill = (down: { how: string; downs: number[] }) => down.downs.length > 0 && down.how !== 'astray';
 
 /** What killed the crew, in a sentence or two. */
 export function verdict(loss: Loss, level: Level = SUB): { title: string; why: string } {
@@ -147,7 +144,8 @@ export class Fate {
       ...best.slice(0, 6).map((i) => line(`The ${kinds[i]!.name}`, String(kinds[i]!.worth))),
       ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + kinds[i]!.worth, 0)))] : []),
       ...(result.down ? result.down.downs.map((m) => line(`The ${LANDMARKS[m]!.name}, flattened`, result.down!.how === 'astray' ? '0' : `+${LANDMARKS[m]!.pays}`, result.down!.how === 'astray' ? 'none' : '')) : []),
-      ...(job && result.down ? [line(`${job.title}, ${asBill(result.down) ? 'paid by' : result.down.how === 'astray' && result.down.downs.length ? 'and the aeroplane is in a field, says' : 'not done for'} ${job.from}`, asBill(result.down) ? `+${job.pay}` : '0', asBill(result.down) ? '' : 'none')] : []),
+      ...(result.down?.sunk ? [line('The Decorum, let down gently', result.down.how === 'astray' ? '0' : `+${TUNING.raid.decorum.pays}`, result.down.how === 'astray' ? 'none' : '')] : []),
+      ...(job && result.down ? [line(`${job.title}, ${result.down.done ? 'paid by' : result.down.how === 'astray' && (result.down.downs.length || result.down.sunk) ? 'and the aeroplane is in a field, says' : 'not done for'} ${job.from}`, result.down.done ? `+${job.pay}` : '0', result.down.done ? '' : 'none')] : []),
       ...(job && !result.down ? [line(`${job.title}, ${result.pay ? 'paid by' : 'not done for'} ${job.from}`, result.pay ? `+${result.pay}` : '0', result.pay ? '' : 'none')] : []),
       ...(result.down?.cost ? [line('Putting the wheels back on', `-${result.down.cost}`)] : []),
       ...(job && 'purse' in job && result.gnomes ? [result.purse ? line('The purse, for being first home from the wreck', `+${result.purse}`) : line(result.gnomes.home ? 'The purse. The gnomes have it' : 'The purse. Nothing from the wreck, so the gnomes have it', '0', 'none')] : []),

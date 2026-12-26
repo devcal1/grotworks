@@ -8,7 +8,7 @@ import type { Entry, Event, Moment } from '../src/server/recorder.ts';
 import type { MissionKind } from '../src/sim/dock.ts';
 import { LEVELS } from '../src/sim/levels.ts';
 import { RACES } from '../src/sim/race.ts';
-import { RAIDS } from '../src/sim/raid.ts';
+import { RAIDS } from '../src/sim/raids.ts';
 import { JOBS, LOOT } from '../src/sim/salvage.ts';
 
 const FOLDER = fileURLToPath(new URL('../recordings/', import.meta.url));

@@ -39,7 +39,7 @@ export const BERTHS: Record<MissionKind, Berth> = {
   },
   raid: {
     x: FIELD.x,
-    notes: [{ x: FIELD.x, y: 1.25, z: DOCK.z0 + 0.04 }],
+    notes: [-0.95, 0, 0.95].map((x) => ({ x: FIELD.x + x, y: 1.25, z: DOCK.z0 + 0.04 })),
     plank: { x: FIELD.plank, y: FIELD.steps * FIELD.rise + 0.6, z: DOCK.z1 + FIELD.steps * FIELD.tread + 0.3 },
   },
 };

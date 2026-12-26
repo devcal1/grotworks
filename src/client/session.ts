@@ -448,6 +448,8 @@ function blendPlane(a: Sub, b: Sub, t: number): Sub['plane'] {
     const was = from.foes.find((o) => o.id === f.id);
     return was ? { ...f, x: was.x + (f.x - was.x) * t, y: was.y + (f.y - was.y) * t, z: was.z + (f.z - was.z) * t, heading: was.heading + Math.atan2(Math.sin(f.heading - was.heading), Math.cos(f.heading - was.heading)) * t } : f;
   });
+  const [c, d] = [from.decorum, to.decorum];
+  if (c && d) mixed.decorum = { ...d, x: c.x + (d.x - c.x) * t, y: c.y + (d.y - c.y) * t, z: c.z + (d.z - c.z) * t, heading: c.heading + (d.heading - c.heading) * t, ports: d.ports < c.ports ? d.ports : c.ports + (d.ports - c.ports) * t };
   mixed.engines = to.engines.map((e, i) => {
     const was = from.engines[i]!;
     return { ...e, heat: was.heat + (e.heat - was.heat) * t, blaze: was.blaze + (e.blaze - was.blaze) * t };

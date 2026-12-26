@@ -1,15 +1,22 @@
-/** Simulated crews for the aeroplane, working her through the same buttons as people. So far only to check the balance: see scripts/raids.ts. */
+/**
+ * Simulated crews for the aeroplane, working her through the same buttons as people: whole ones, to check the balance (see
+ * scripts/raids.ts), and the bots who fly with people, who do whatever those people are not doing.
+ */
 import { aimAt, hangs } from '../sim/bay.ts';
 import { SPECIAL } from '../sim/bombs.ts';
 import { type Landmark, LANDMARKS } from '../sim/city.ts';
+import { bagsOf } from '../sim/decorum.ts';
+import { inSmoke } from '../sim/fire.ts';
 import { type Engine, RUNWAY, running, STANDS } from '../sim/flight.ts';
-import { outOf } from '../sim/hull.ts';
+import { ASHORE, outOf } from '../sim/hull.ts';
 import { BUTTON, STEP } from '../sim/movement.ts';
-import { FLOORS, PLANE, TREADS } from '../sim/plane.ts';
+import { FLOORS, PLANE, TREADS, WALLS } from '../sim/plane.ts';
 import { bearsOn, TURRETS } from '../sim/turrets.ts';
+import { RAIDS } from '../sim/raids.ts';
 import { roomAt } from '../sim/water.ts';
 import { type Player, World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
+import { answers, Company } from './company.ts';
 import { seeded } from './crew.ts';
 import { facing, type Keys, type Spot } from './paths.ts';
 
@@ -90,12 +97,12 @@ const SHOOTING = { wanders: 0.05 };
 const GUNS = PLANE.posts.flatMap((p, post) => (p.turret === undefined ? [] : [{ post, turret: p.turret, at: p, look: p.at, node: ['dome', 'middle', 'stern'][p.turret]! }]));
 
 /**
- * `careful` ones look after her, and bomb. `steerers` get her off the ground and then only fly her. `idle` ones do nothing at all.
+ * `careful` ones look after her, and bomb. `careless` ones bomb too, but see to things late or not at all, and never know when to stop.
+ * `steerers` get her off the ground and then only fly her. `idle` ones do nothing at all.
  * They circle over the city until it is time to go home.
  */
-export class Fliers {
-  readonly world: World;
-  readonly habit: 'careful' | 'steerers' | 'idle';
+export class Fliers extends Company {
+  readonly habit: 'careful' | 'careless' | 'steerers' | 'idle';
   /** Seconds aloft before they turn for home, and how many times they go over the city first. */
   readonly stay: number;
   readonly passes: number;
@@ -108,6 +115,10 @@ export class Fliers {
   private readonly luck: () => number;
   /** What they are flying at, how far off they will be, and when they last let one go. */
   private run: { mark: Landmark; index: number; wide: number; late: number; left: number; last: number } | null = null;
+  /** Have they had all that she can take? */
+  private enough = false;
+  /** Those who have come out of the smoke for a breath. */
+  private readonly gasping = new Set<number>();
   /** Too high to go straight down to the runway from here, so they are going the other way first. */
   private long = false;
   /** For the table: how many landmarks they have flown at with something to drop. */
@@ -119,24 +130,30 @@ export class Fliers {
   walking = 0;
   all = 0;
   lowest = Infinity;
+  /** Whether they met the *Decorum*, and how many broadsides it fired at them. */
+  met = 0;
+  broad = 0;
 
-  constructor(size: number, habit: Fliers['habit'], seed: number, stay = 900, passes = 2, armed = true) {
-    this.armed = armed;
-    this.world = new World({ random: seeded(seed), docked: true });
+  /** `crew` is how many, for a world of their own, or a world with people in it, in which it plays only the bots. */
+  constructor(crew: number | World, habit: Fliers['habit'], seed: number, stay = 900, passes = 2, armed = true, job = 0) {
+    super(typeof crew === 'number' ? new World({ random: seeded(seed), docked: true }) : crew, typeof crew !== 'number');
+    this.armed = armed && habit !== 'careless';
     this.habit = habit;
     this.stay = stay;
     this.passes = passes;
     this.luck = seeded(seed + 7000);
+    if (typeof crew !== 'number') return;
     this.world.choose('raid');
-    for (let i = 0; i < size; i++) Object.assign(this.world.addPlayer(), PLANE.aboard[i]);
-    Object.assign(this.world.voyage.is, { phase: 'dive', job: 0 });
+    for (let i = 0; i < crew; i++) Object.assign(this.world.addPlayer(), PLANE.aboard[i]);
+    Object.assign(this.world.voyage.is, { phase: 'dive', job });
   }
 
   /** What each of them presses next, by who they are. Once a step. */
   think(): Map<number, Keys> {
     const { world } = this;
-    if (this.habit !== 'idle' && world.tick % 20 === 0) this.share();
-    return new Map([...world.players.values()].map((p) => [p.id, this.act(p)]));
+    this.watch();
+    if (this.habit !== 'idle' && world.tick % (this.careless ? 90 : 20) === 0) this.share();
+    return new Map(this.mine.map((p) => [p.id, this.act(p)]));
   }
 
   play(seconds: number): void {
@@ -148,8 +165,34 @@ export class Fliers {
       world.step();
       this.fell += [...world.players.values()].filter((p) => p.adrift && !out.includes(p)).length;
       this.saved += out.filter((p) => !p.adrift && !p.dead).length;
+      const { decorum } = world.raiding.is;
+      if (decorum) [this.met, this.broad] = [1, Math.max(this.broad, decorum.bangs)];
       if (world.raiding.is.been) this.lowest = Math.min(this.lowest, world.raiding.is.y);
     }
+  }
+
+  private get careless(): boolean {
+    return this.habit === 'careless';
+  }
+  /** Do they mean to bomb anything? */
+  private get bombers(): boolean {
+    return this.habit === 'careful' || this.careless;
+  }
+  /** The job they took. */
+  private get errand(): (typeof RAIDS)[number] {
+    return RAIDS[this.world.trip.job] ?? RAIDS[0]!;
+  }
+  /** Has a person got this post? */
+  private taken(kind: 'yoke' | 'sight'): boolean {
+    return this.manned(PLANE.posts.findIndex((p) => p.kind === kind));
+  }
+  /** Is a person at this already? */
+  private seenTo({ key }: Job): boolean {
+    if (key === 'sight') return this.taken('sight');
+    if (key.startsWith('gun ')) return this.manned(GUNS[Number(key.slice(4))]!.post);
+    const [what, n] = key.split(' ');
+    return this.people.some(({ at }) => at && ((at.kind === 'motor' && (what === 'cool' || what === 'feed') && `${at.index}` === n) || (at.kind === 'leak' && what === 'leak' && `${at.index}` === n)
+      || (at.kind === 'bomb' && what === 'bomb' && `${at.index}` === n) || (at.kind === 'blaze' && what === 'fire') || (at.kind === 'line' && what === 'line')));
   }
 
   private holds(p: Player): string | null {
@@ -158,12 +201,17 @@ export class Fliers {
 
   /** What wants doing, the most pressing first. */
   private wanted(): Job[] {
-    const { world } = this;
+    // While a wing is thick with smoke, nobody goes out there but to put out what is making it.
+    const thick = this.habit === 'careful' && this.world.raiding.fires.smoke[2]! > 0.45;
+    return this.chores().filter((j) => !(thick && ENDS.includes(j.node) && j.key.startsWith('feed')) && !(this.mixed && this.seenTo(j)));
+  }
+  private chores(): Job[] {
+    const { world, careless } = this;
     const { is } = world.raiding;
     const jobs: Job[] = [];
     const flying = is.phase === 'flies';
     if (this.habit === 'steerers' && is.phase !== 'stands') return [];
-    if (is.opening || (this.habit === 'careful' && this.run && this.ahead < 1300 && this.run.left > 0)) jobs.push({ key: 'sight', node: 'nose', at: PLANE.posts[1]!, look: PLANE.posts[1]!.at });
+    if (is.opening || (this.bombers && this.run && this.ahead < 1300 && this.run.left > 0)) jobs.push({ key: 'sight', node: 'nose', at: PLANE.posts[1]!, look: PLANE.posts[1]!.at });
     // Somebody small is walking about undoing her.
     const gnomes = is.stowaways.filter(({ index }) => world.loose[index]!.by === 0);
     for (const { index } of gnomes) {
@@ -171,18 +219,18 @@ export class Fliers {
       jobs.push({ key: `gnome ${index}`, node: nearest({ x, y, z: 0 }), at: { x: x + (x < -11 ? 0.55 : -0.55), y, z: z * 0.6 }, look: { x, y: y + 0.28, z } });
     }
     if (is.lines.length) jobs.push({ key: 'line', node: 'stern', at: NODES.stern!, look: PLANE.stern });
-    const hot = (e: Engine) => !e.gone && (e.blaze > 0 || e.fit || e.heat > 0.88 || e.ice > 0.4);
+    const hot = (e: Engine) => !e.gone && (careless ? e.blaze > 0.3 : e.blaze > 0 || e.fit || e.heat > 0.88 || e.ice > 0.4);
     for (const [i, e] of is.engines.entries()) if (hot(e)) jobs.push({ key: `cool ${i}`, ...motor(i) });
     for (const f of world.raiding.fires.all) jobs.push({ key: `fire ${f.id}`, node: nearest(f), at: { x: 1.5, y: f.y, z: f.z - Math.sign(f.z) * 1.05 }, look: { ...f, y: f.y + 0.2 } });
     const low = [...is.engines.entries()].filter(([, e]) => !e.gone && e.fire < (flying ? 0.55 : 0.64)).sort(([, a], [, b]) => a.fire - b.fire);
-    for (const [i, e] of low) if (e.fire < 0.22 || !flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
+    for (const [i, e] of low) if (e.fire < (careless ? 0.08 : 0.22) || !flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
     if (this.armed) jobs.push(...this.guns());
-    for (const l of [...world.leaks].sort((a, b) => b.size - a.size)) jobs.push({ key: `leak ${l.id}`, look: l, ...(l.needs && { wants: 'plank' as const }), ...beside(l) });
-    for (const [i, e] of low) if (e.fire >= 0.22 && flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
-    if (this.habit !== 'careful' || !this.bombing) return jobs;
+    for (const l of world.leaks.filter((l) => !careless || l.size > 0.6).sort((a, b) => b.size - a.size)) jobs.push({ key: `leak ${l.id}`, look: l, ...(l.needs && { wants: 'plank' as const }), ...beside(l) });
+    if (!careless) for (const [i, e] of low) if (e.fire >= 0.22 && flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
+    if (!this.bombers || !this.bombing) return jobs;
     // Not while the doors are open.
     if (is.doors > 0) return jobs;
-    const big = world.crew() > 2;
+    const big = world.crew() > 2 || !!LANDMARKS[this.errand.mark ?? 0]!.tough;
     if (big && is.stock[SPECIAL] && is.next !== SPECIAL) jobs.push({ key: 'pile', node: 'middle', at: { x: -6.1, y: FLOORS.works, z: 0.1 }, look: PLANE.pile });
     // Those who are free on the ground see to it before they go.
     for (const [i, r] of is.racks.entries()) {
@@ -197,7 +245,9 @@ export class Fliers {
   /** The guns that can be pointed at something, the best first, and no more of them than can be spared. */
   private guns(): Job[] {
     const { is } = this.world.raiding;
-    const about = is.foes.filter((f) => f.mood === 'comes' || f.mood === 'busy');
+    const { decorum } = is;
+    const ship = decorum && decorum.mood !== 'goes' ? bagsOf(decorum).filter((b) => Math.hypot(b.x, b.y, b.z) < TUNING.raid.guns.range + 40).map((b) => ({ ...b, kind: 'decorum' as const })) : [];
+    const about = [...is.foes.filter((f) => f.mood === 'comes' || f.mood === 'busy'), ...ship.slice(0, 2)];
     if (!about.length) return [];
     const spare = Math.max(1, Math.min(about.length, this.world.crew() - 2));
     const score = (turret: number) => about.reduce((n, f) => n + Number(bearsOn(turret, f).bears), 0) + (about.some((f) => f.kind === 'balloon') && turret === 1 ? 0.5 : 0)
@@ -207,16 +257,16 @@ export class Fliers {
   }
   /** At a turret: onto the nearest it can reach, with a hand that is not quite steady. */
   private gun(p: Player, turret: number): Keys {
-    const { is, hunters } = this.world.raiding;
+    const { is, hunters, airship } = this.world.raiding;
     const { eye, yaw } = TURRETS[turret]!;
     this.gunning += STEP;
-    const marks = hunters.marks().map((m) => ({ ...m, ...bearsOn(turret, m), far: Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z) })).filter((m) => m.bears).sort((a, b) => a.far - b.far);
+    const marks = [...hunters.marks(), ...airship.marks()].map((m) => ({ ...m, ...bearsOn(turret, m), far: Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z) })).filter((m) => m.bears).sort((a, b) => a.far - b.far);
     const m = marks[0];
     if (!m) return { yaw, pitch: 0, buttons: 0 };
     const t = is.clock * 1.9 + p.id * 3;
     const off = SHOOTING.wanders;
     // In bursts, so that it never quite overheats.
-    const firing = m.far < 170 && is.turrets[turret]!.heat < 0.85 && is.clock % 3.4 < 2.6;
+    const firing = m.far < (m.size > 5 ? 230 : 170) && is.turrets[turret]!.heat < 0.85 && is.clock % 3.4 < 2.6;
     return { yaw: m.yaw + Math.sin(t) * off + Math.sin(t * 2.7) * off * 0.5, pitch: m.pitch + Math.cos(t * 1.3) * off * 0.7, buttons: firing ? BUTTON.throw : 0 };
   }
 
@@ -228,7 +278,9 @@ export class Fliers {
   private get bombing(): boolean {
     const { is } = this.world.raiding;
     const over = is.passes > this.passes || (is.passes === this.passes && !this.run && Math.hypot(is.x, is.z) > TUNING.raid.flak.range);
-    return this.habit === 'careful' && !over && is.clock < this.stay && is.engines.filter(running).length > 2 && is.downs.length < LANDMARKS.length && (is.racks.some((r) => r.holds >= 0) || is.stock.some((n) => n > 0));
+    // Another go is for those who still have an aeroplane to do it with.
+    if (this.habit === 'careful' && is.passes && !this.run && (this.world.raiding.holes.reduce((sum, h) => sum + h.pull, 0) > 1.8 || is.y < TUNING.raid.height - 180)) this.enough = true;
+    return this.bombers && !over && !this.enough && is.clock < this.stay && is.engines.filter(running).length > 2 && is.downs.length < LANDMARKS.length && (is.racks.some((r) => r.holds >= 0) || is.stock.some((n) => n > 0));
   }
   /** Metres still to go before the moment to drop. */
   private get ahead(): number {
@@ -248,15 +300,17 @@ export class Fliers {
   }
 
   /** Which landmark to fly at from here, if there is one in front of her and far enough off. */
-  private plan(): void {
+  private plan(wide = 0.75): void {
     const { is } = this.world.raiding;
     const special = is.racks.some((r) => hangs(r) && r.holds === SPECIAL && r.armed >= 1);
     const ready = is.racks.some((r) => hangs(r) && r.holds !== SPECIAL);
     const off = (m: Landmark) => Math.abs(turn(Math.atan2(m.z - is.z, m.x - is.x) - is.heading));
     const far = (m: Landmark) => Math.hypot(m.x - is.x, m.z - is.z);
     const outside = Math.hypot(is.x, is.z) > TUNING.raid.flak.leaves + 40;
-    const list = LANDMARKS.map((mark, index) => ({ mark, index })).filter(({ mark, index }) => !is.downs.some((d) => d.mark === index) && (mark.tough ? special : ready) && far(mark) > 1050 && (outside || off(mark) < 0.75));
-    const best = list.sort((a, b) => (a.mark.tough ? -9 : off(a.mark)) - (b.mark.tough ? -9 : off(b.mark)))[0];
+    // What they were asked for comes first, and then whatever wants the least turning.
+    const cost = (l: { mark: Landmark; index: number }) => (l.index === this.errand.mark ? -99 : l.mark.tough ? -9 : off(l.mark));
+    const list = LANDMARKS.map((mark, index) => ({ mark, index })).filter(({ mark, index }) => !is.downs.some((d) => d.mark === index) && (mark.tough ? special : ready) && far(mark) > 1050 && ((outside && wide > 0.6) || off(mark) < wide));
+    const best = list.sort((a, b) => cost(a) - cost(b))[0];
     if (!best) return;
     this.runs++;
     this.run = { ...best, wide: this.spread() * AIM.line, late: this.spread() * AIM.timing, left: best.mark.tough ? 1 : AIM.stick, last: -Infinity };
@@ -265,21 +319,42 @@ export class Fliers {
   /** At the sight. */
   private bomb(): number {
     const { is } = this.world.raiding;
+    // Whoever is at the wheel flies where they like. What lies under that is what there is to aim at.
+    if (this.taken('yoke')) this.spot();
     const { run } = this;
     // Every other step, since only a fresh press counts.
     if (this.world.tick % 2) return 0;
     if (!run) return is.opening ? BUTTON.lamp : 0;
     const { ahead } = this;
+    const call = this.calls();
     const seconds = ahead / Math.max(20, is.speed);
     if (is.opening !== (seconds < 9 && run.left > 0)) return BUTTON.lamp;
     const want = run.mark.tough ? SPECIAL : -1;
     const picked = is.racks[is.pick];
     if (!picked || (want >= 0 ? picked.holds !== want : picked.holds === SPECIAL)) return BUTTON.forward;
     const apart = AIM.stick > 1 && !run.mark.tough ? AIM.apart * is.speed * 0.5 : 0;
-    if (run.left < 1 || is.doors < 1 || is.clock - run.last < AIM.apart || ahead > run.late + apart) return 0;
+    if (run.left < 1 || is.doors < 1 || is.clock - run.last < AIM.apart || ahead > run.late + apart || Math.abs(this.aside) > run.mark.size + 110) return call;
     run.left--;
     run.last = is.clock;
     return BUTTON.throw;
+  }
+
+  /** How far to starboard of where the bombs would go the landmark lies. */
+  private get aside(): number {
+    const { is } = this.world.raiding;
+    const { mark } = this.run!;
+    return (mark.z - is.z) * Math.cos(is.heading) - (mark.x - is.x) * Math.sin(is.heading);
+  }
+  /** Which way whoever has the wheel should turn, for somebody who has eyes for nothing but the cross. */
+  private calls(): number {
+    if (!this.taken('yoke') || Math.abs(this.aside) < 40) return 0;
+    return this.aside > 0 ? BUTTON.right : BUTTON.left;
+  }
+  /** With a person at the wheel: whatever landmark lies nearest to the way they are going. */
+  private spot(): void {
+    const { is } = this.world.raiding;
+    if (this.run && (this.past || is.downs.some((d) => d.mark === this.run!.index))) this.run = null;
+    if (!this.run && this.bombing && Math.hypot(is.x, is.z) < 4000) this.plan(0.5);
   }
 
   /** How many are fit to do anything. */
@@ -294,7 +369,7 @@ export class Fliers {
 
   private share(): void {
     const { world } = this;
-    const free = new Set([...world.players.values()].filter((p) => !p.dead && !p.adrift && !p.climbing));
+    const free = new Set(this.mine.filter((p) => !p.dead && !p.adrift && !p.climbing));
     this.jobs.forEach((_, id) => !free.has(world.players.get(id)!) && this.jobs.delete(id));
     const give = (job: Job) => {
       const cost = (p: Player) => {
@@ -311,13 +386,17 @@ export class Fliers {
       free.delete(p);
       this.jobs.set(p.id, job);
     };
-    if (!this.steady) give({ key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
+    const left = !this.taken('yoke');
+    // Nobody is at the wheel to pick a landmark, or somebody is who has not said which.
+    if (!left) this.spot();
+    if (left && !this.steady) give({ key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
     for (const job of this.wanted()) give(job);
     // Nothing to do: stand about somewhere handy, with a brick.
     for (const p of free) this.jobs.set(p.id, null);
-    // Everything ready: somebody has to say so.
+    // Everything ready: somebody has to say so. People may want to look round first.
+    if (!left || (this.mixed && world.raiding.is.clock < TUNING.bots.lets)) return;
     if (world.raiding.is.phase === 'stands' && !this.pressing) give({ key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
-    if (world.raiding.is.phase === 'stands' && !this.pressing) this.jobs.set([...world.players.keys()][0]!, { key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
+    if (world.raiding.is.phase === 'stands' && !this.pressing) this.jobs.set(this.mine[0]!.id, { key: 'wheel', node: 'wheel', at: PLANE.posts[0]!, look: PLANE.posts[0]!.at });
   }
 
   private act(p: Player): Keys {
@@ -326,7 +405,13 @@ export class Fliers {
     if (p.dead || p.adrift || p.down || p.climbing || this.habit === 'idle') return still;
     this.all += STEP;
     if (p.post >= 0) return job?.key === 'wheel' ? { ...still, buttons: this.steer() } : job?.key === 'sight' && p.post === 1 ? { ...still, buttons: this.bomb() } : job?.key.startsWith('gun') && PLANE.posts[p.post]!.turret === Number(job.key.slice(4)) ? this.gun(p, Number(job.key.slice(4))) : { ...still, buttons: this.tap() };
-    if (!job) return p.y > FLOORS.wing - 0.1 && Math.abs(p.z) > 1 ? this.go(p, 'cross') ?? still : still;
+    // Out of the wing while there is still breath to get out with.
+    const { fires } = this.world.raiding;
+    const out = Math.abs(p.z) / 1.4 + 3;
+    if (this.habit === 'careful' && p.y > FLOORS.wing - 0.1 && inSmoke(PLANE, fires.smoke, p) && p.breath * TUNING.fire.chokeSeconds < out) this.gasping.add(p.id);
+    if (p.breath > 0.9) this.gasping.delete(p.id);
+    if (this.gasping.has(p.id)) return this.go(p, 'high') ?? still;
+    if (!job) return (p.y > FLOORS.wing - 0.1 && Math.abs(p.z) > 1 ? this.go(p, 'cross') : null) ?? this.waits(p) ?? still;
     const held = this.holds(p);
     // Out with it, at the stern.
     if (held === 'gnome') return this.go(p, 'stern') ?? facing(p, PLANE.stern, this.tap());
@@ -345,6 +430,14 @@ export class Fliers {
     // Near enough to a hole is near enough: there may be a barrel in the way of anything better.
     const there = job.key.startsWith('leak') && Math.hypot(job.look.x - p.x, job.look.z - p.z) < 1.3 && Math.abs(job.at.y - p.y) < 0.6;
     return (there ? null : this.go(p, job.node, job.at)) ?? facing(p, job.look, job.wants && job.key.startsWith('leak') ? (this.world.tick % 8 < 4 ? BUTTON.use : 0) : job.key === 'wheel' || job.key === 'sight' || job.key === 'pile' || /^g[nu]/.test(job.key) || job.wants || held ? this.tap() : BUTTON.use);
+  }
+  /** With nothing to do: out of the way of anybody's bombs, looking at whoever is nearest, and waving back. */
+  private waits(p: Player): Keys | null {
+    if (!this.mixed) return null;
+    if (p.y < FLOORS.wing && p.x > WALLS.works[1] && p.x < WALLS.fore[0]) return this.go(p, 'works');
+    const far = (q: Player) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+    const friend = this.people.filter((q) => q.x < ASHORE).sort((a, b) => far(a) - far(b))[0];
+    return friend ? facing(p, { x: friend.x, y: friend.y + 1, z: friend.z }, answers(p, friend)) : null;
   }
   private tap(): number {
     return this.world.tick % 24 < 4 ? BUTTON.use : 0;
@@ -386,14 +479,24 @@ export class Fliers {
     return { yaw: Math.atan2(-(to.x - p.x), -(to.z - p.z)), pitch: 0, buttons: BUTTON.forward };
   }
 
+  /** The Decorum has opened its ports, or has just fired: turn, first one way and next time the other. Now and then nobody has noticed. */
+  private dodge(): number {
+    const { is, airship } = this.world.raiding;
+    const { decorum } = is;
+    if (!decorum || this.habit !== 'careful' || is.y < 500) return 0;
+    if (decorum.ports > 0 && this.ducks.bangs !== decorum.bangs) this.ducks = { bangs: decorum.bangs, sees: this.luck() < 0.75 };
+    return this.ducks.sees && (decorum.ports > 0.35 || airship.flying) ? (this.ducks.bangs % 2 ? -0.7 : 0.7) : 0;
+  }
+  private ducks = { bangs: -1, sees: false };
+
   /** The pilot: up and out to the city, round it, and home to the runway from the city's side. */
   private steer(): number {
     const { is } = this.world.raiding;
     if (is.phase === 'stands') return this.pressing ? 0 : BUTTON.forward;
     if (is.phase !== 'flies') return is.phase === 'runs' && Math.abs(is.heading) > 0.01 ? (is.heading > 0 ? BUTTON.left : BUTTON.right) : 0;
-    const early = this.habit === 'careful' ? this.bombing : is.clock < this.stay && is.engines.filter(running).length > 2;
+    const early = this.bombers ? this.bombing : is.clock < this.stay && is.engines.filter(running).length > 2;
     if (this.run && (!early || this.past || is.downs.some((d) => d.mark === this.run!.index))) this.run = null;
-    if (early && this.habit === 'careful' && !this.run && (is.passes === 0 ? is.x > -5200 : true)) this.plan();
+    if (early && this.bombers && !this.run && (is.passes === 0 ? is.x > -5200 : true)) this.plan();
     const high = is.y - STANDS;
     let want: number;
     let level: number = TUNING.raid.height;
@@ -402,7 +505,7 @@ export class Fliers {
       const { mark, wide } = this.run;
       const bearing = Math.atan2(mark.z - is.z, mark.x - is.x);
       want = bearing + Math.atan2(wide, Math.hypot(mark.x - is.x, mark.z - is.z));
-    } else if (early && this.habit === 'careful' && is.passes) want = is.heading;
+    } else if (early && this.bombers && is.passes) want = is.heading;
     else if (early) want = is.x < -900 ? Math.atan2(-is.z, 300 - is.x) : is.heading + (Math.hypot(is.x, is.z) > 900 ? Math.sign(turn(Math.atan2(-is.z, -is.x) - is.heading)) * 0.5 : 0);
     else {
       // Onto the line of the runway well before it, then down along that line.
@@ -416,6 +519,9 @@ export class Fliers {
       level = Math.min(TUNING.raid.height, RUNWAY.high + 6 + Math.max(0, away - 60) * 0.15);
       if (away < 30 || this.long) level = RUNWAY.high;
     }
+    // A person at the sight can see better than anybody where she should go.
+    if (is.call && this.taken('sight')) want = is.heading + is.call * 0.25;
+    want += this.dodge();
     const off = turn(want - is.heading - is.turning * 0.9);
     let buttons = off > 0.02 ? BUTTON.right : off < -0.02 ? BUTTON.left : 0;
     const to = level - high;

@@ -69,6 +69,7 @@ export function danger(level: Level, sub: Sub, self: Player): number {
     sub.pack.mood === 'hunting' ? 0.35 : 0,
     self.dead ? 0 : over(self.breath, 0.8, 0.15) * 0.85,
     sub.craft.strain * 0.4,
+    sub.plane?.decorum ? { comes: 0.3, busy: 0.45, seeks: 0.2, goes: 0, sinks: 0 }[sub.plane.decorum.mood] : 0,
     Math.min(0.75, sub.fires.reduce((sum, f) => sum + 0.12 + f.size * 0.2, 0)),
   ];
   return 1 - woes.reduce((calm, woe) => calm * (1 - Math.max(0, Math.min(1, woe))), 1);

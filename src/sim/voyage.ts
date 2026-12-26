@@ -8,6 +8,7 @@ import { DEEP, type Place, type Pose, toWorld, WAIST, type Waters } from './divi
 import { type Body, STEP } from './movement.ts';
 import type { Touch } from './flight.ts';
 import { fitted, type Ledger, priceOf, type Ware, WARES } from './yard.ts';
+import { raidsAfter } from './raids.ts';
 import { JOBS, type Kind, LOOT, offersAfter, placeOf, RESTS, worthOf } from './salvage.ts';
 import { CHORES } from './sites.ts';
 
@@ -33,8 +34,8 @@ export interface Rope extends Place {
 }
 
 /** What each goblin did all dive, for the crew to argue over. */
-export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number; stabbed: number; /** Ticks pulled off. */ pried: number; /** Buckets thrown over the side. */ bailed: number; /** Seconds at the sail's ropes. */ hoisted: number; /** Guns let off. */ fired: number; /** Fires put out. */ doused: number; /** Boxes mended. */ rewired: number; /** Parts fitted, and salvage broken up for more. */ fitted: number; wrecked: number; /** Bombs let go, and landmarks brought down with them. */ dropped: number; flattened: number; /** Gnomes shot down on the way, and thrown out once they were aboard. */ downed: number; evicted: number; /** Drummers and flares sent off, and times the jars went through the hull. */ launched: number; pulsed: number }
-export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, dropped: 0, flattened: 0, downed: 0, evicted: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0 });
+export interface Tally { look: number; hammered: number; pumped: number; steered: number; hauled: number; pings: number; floored: number; deaths: number; outside: number; stoked: number; pelted: number; stabbed: number; /** Ticks pulled off. */ pried: number; /** Buckets thrown over the side. */ bailed: number; /** Seconds at the sail's ropes. */ hoisted: number; /** Guns let off. */ fired: number; /** Fires put out. */ doused: number; /** Boxes mended. */ rewired: number; /** Parts fitted, and salvage broken up for more. */ fitted: number; wrecked: number; /** Bombs let go, and landmarks brought down with them. */ dropped: number; flattened: number; /** Gnomes shot down on the way, and thrown out once they were aboard. */ downed: number; evicted: number; /** Gas bags of the *Decorum* burst. */ burst: number; /** Drummers and flares sent off, and times the jars went through the hull. */ launched: number; pulsed: number }
+export const blankTally = (look: number): Tally => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, dropped: 0, flattened: 0, downed: 0, evicted: 0, burst: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0 });
 
 /** How a dive that got home went. */
 export interface Result {
@@ -47,7 +48,7 @@ export interface Result {
   purse: number;
   gnomes: { home: number; loot: number } | null;
   /** How the aeroplane came down, and what that took off the pay. */
-  down?: { how: Exclude<Touch, 'crash'>; cost: number; /** Had she been to the city? */ been: boolean; /** Which of LANDMARKS were brought down, and how many times she went over. */ downs: number[]; passes: number };
+  down?: { how: Exclude<Touch, 'crash'>; cost: number; /** Had she been to the city? */ been: boolean; /** Which of LANDMARKS were brought down, and how many times she went over. */ downs: number[]; passes: number; /** Was the job done, and the *Decorum* brought down? */ done: boolean; sunk: boolean };
   /** Pieces thrown away to get home. */
   dumped: number;
   mended: number;
@@ -64,10 +65,12 @@ export interface Trip {
   phase: Phase;
   /** Which mission the crew has chosen, and so which vessel it has. Before it takes a job, the dive. */
   mission: MissionKind;
-  /** Which of that mission's jobs the crew has taken, or -1: JOBS or RACES. */
+  /** Which of that mission's jobs the crew has taken, or -1: JOBS, RACES or RAIDS. */
   job: number;
   /** The jobs pinned to the sub's board, by their places in JOBS. */
   offers: number[];
+  /** And to the aeroplane's, by their places in RAIDS. */
+  raids: number[];
   /** How far on each of CHORES is, from 0 to 1. */
   chores: number[];
   /** Seconds until casting off, once somebody is aboard. */
@@ -95,7 +98,7 @@ const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z
 type Diver = Body & { id: number };
 
 export class Voyage {
-  readonly is: Trip = { phase: 'dive', mission: 'dive', job: -1, offers: offersAfter(0), chores: [], going: null, bank: 0, trips: 0, owned: [], pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
+  readonly is: Trip = { phase: 'dive', mission: 'dive', job: -1, offers: offersAfter(0), raids: raidsAfter(0), chores: [], going: null, bank: 0, trips: 0, owned: [], pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
   /** Pieces lying where they came to rest. */
   private readonly resting = new Set<number>();
   dumped = 0;
@@ -126,7 +129,7 @@ export class Voyage {
 
   /** Put everything back on the bottom. */
   reset(): void {
-    Object.assign(this.is, { going: null, offers: offersAfter(this.is.trips), chores: CHORES.map(() => 0), stowed: [], rope: coiled(), wound: 0, result: null, pieces: this.kinds.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
+    Object.assign(this.is, { going: null, offers: offersAfter(this.is.trips), raids: raidsAfter(this.is.trips), chores: CHORES.map(() => 0), stowed: [], rope: coiled(), wound: 0, result: null, pieces: this.kinds.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
     this.resting.clear();
     for (const i of this.kinds.keys()) this.resting.add(i);
     this.dumped = 0;

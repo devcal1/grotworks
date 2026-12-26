@@ -48,13 +48,13 @@ export class Calls {
     return what === 'rock' ? 'We have hit a rock. It has not noticed.' : near < TUNING.guns.insults ? 'Missed, but near enough to annoy them.' : 'Missed.';
   }
 
-  private over: { dive: number; downs: number; told: number; lit: boolean; jams: number; passes: number; clock: number; foes: number; aboard: number; hidden: boolean } | null = null;
+  private over: { dive: number; downs: number; told: number; lit: boolean; jams: number; passes: number; clock: number; foes: number; aboard: number; hidden: boolean; ship: string; bags: number; ports: boolean } | null = null;
   /** The same of the bombing raid: what has come down, what missed, and what the city is doing about it. */
   private raid(plane: Plane, dive: number, now: number): string {
     const { over: was } = this;
     const landed = (d: Plane['drops'][number]) => (d.dud ? d.at + 18.5 : bangsOf(d).at(-1)!.at + 0.6);
     const down = plane.drops.filter((d) => plane.clock > landed(d));
-    const is = { dive, downs: plane.downs.length, told: down.length, lit: plane.lit > (was?.lit ? 0.15 : 0.75), jams: plane.racks.filter((r) => r.jam).length, passes: plane.passes, clock: plane.clock, foes: Math.max(was?.dive === dive ? was.foes : 0, ...plane.foes.map((f) => f.id)), aboard: plane.stowaways.length, hidden: plane.hidden >= 1 };
+    const is = { dive, downs: plane.downs.length, told: down.length, lit: plane.lit > (was?.lit ? 0.15 : 0.75), jams: plane.racks.filter((r) => r.jam).length, passes: plane.passes, clock: plane.clock, foes: Math.max(was?.dive === dive ? was.foes : 0, ...plane.foes.map((f) => f.id)), aboard: plane.stowaways.length, hidden: plane.hidden >= 1, ship: plane.decorum?.mood ?? '', bags: plane.decorum?.bags.filter((h) => h >= 1).length ?? 0, ports: (plane.decorum?.ports ?? 0) > 0 };
     this.over = is;
     if (!was || was.dive !== dive || is.clock < was.clock) [this.words, this.until] = ['', 0];
     else {
@@ -63,6 +63,7 @@ export class Calls {
       const news = is.downs > was.downs ? `${FALLEN[mark.key]} ${mark.pays} brass!`
         : is.jams > was.jams ? 'It has caught on its hook! Somebody in the bay has to kick it loose.'
           : is.told > was.told && last ? (last.dud ? 'The Special has not gone off. Nobody set its fuse. The city is very relieved.' : plane.downs.some((d) => Math.abs(d.at - bangsOf(last)[0]!.at) < 5) ? '' : last.kind === SPECIAL ? 'The Special has missed! There is a new lake.' : last.kind === 1 ? 'The chickens are loose. Nothing that pays has come down.' : 'Missed. Somebody will want a new roof.')
+            : airship(was, is) ? airship(was, is)
             : is.lit && !was.lit ? 'The searchlights have us! Turn!'
               : is.aboard > was.aboard ? 'Gnomes aboard! They are in the tail. Pick them up and throw them out.'
                 : is.foes > was.foes ? coming(plane, was.foes)
@@ -100,6 +101,17 @@ export class Calls {
     }
     return now < this.until ? this.words : '';
   }
+}
+
+/** What the airship is up to, and what we have done to it. */
+function airship(was: { ship: string; bags: number; ports: boolean }, is: { ship: string; bags: number; ports: boolean }): string {
+  if (is.ship === 'sinks' && was.ship !== 'sinks') return `The Decorum is going down! They are leaving in order of height. ${TUNING.raid.decorum.pays} brass!`;
+  if (is.ship === 'comes' && !was.ship) return 'The Decorum! It has been waiting for us. To the turrets!';
+  if (is.ports && !was.ports) return 'It is opening its gun ports! Turn!';
+  if (is.bags > was.bags && was.ship) return is.bags === 1 ? 'A gas bag has burst! Two more.' : 'Another bag has burst! One more.';
+  if (is.ship === 'seeks' && was.ship !== 'seeks') return 'It has lost us in the cloud. It will be back.';
+  if (is.ship === 'comes' && was.ship === 'seeks') return 'The Decorum has found us again!';
+  return is.ship === 'goes' && was.ship !== 'goes' ? 'The Decorum is turning back. It is nearly time for tea.' : '';
 }
 
 const ABOUT = { copter: ['A pedal-copter', 'pedal-copters'], goose: ['A rocket goose', 'rocket geese'], balloon: ['A balloon', 'balloons'] } as const;

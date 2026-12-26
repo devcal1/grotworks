@@ -27,6 +27,7 @@ const TITLES: { of: (t: Tally) => number; lot: number; title: string; why: (t: T
   { of: (t) => t.downed, lot: 5, title: 'Has it in for bicycles', why: (t) => `shot down ${t.downed === 1 ? 'a gnome or a goose' : `${t.downed} gnomes and geese`}, all of whom had umbrellas` },
   { of: (t) => t.evicted, lot: 1.5, title: 'Doorman', why: (t) => `threw ${t.evicted === 1 ? 'a gnome' : `${t.evicted} gnomes`} out and did not open the door first` },
   { of: (t) => t.flattened, lot: 1.5, title: 'Town planner', why: (t) => `brought down ${t.flattened === 1 ? 'a landmark' : `${t.flattened} landmarks`} and calls it an improvement` },
+  { of: (t) => t.burst, lot: 0.9, title: 'Let the air out', why: (t) => `burst ${t.burst === 1 ? 'a gas bag' : `${t.burst} gas bags`} belonging to somebody with a much bigger hat` },
   { of: (t) => t.dropped, lot: 6, title: 'Butterfingers', why: (t) => `dropped ${t.dropped === 1 ? 'a bomb' : `${t.dropped} bombs`}, all of them on purpose` },
   { of: (t) => t.outside, lot: 200, title: 'Prefers it out there', why: (t) => `spent ${long(t.outside)} in the sea` },
 ];
@@ -55,6 +56,7 @@ export function headline(r: Result, mission: Mission = 'dive'): string {
     if (r.down?.how === 'astray') return 'Down in a field. The cows are upset';
     if (!r.down?.been) return 'Back already? You went nowhere near it';
     if (r.down.downs.length > 5) return 'Grand Pompington needs a new name';
+    if (r.down.sunk) return 'The Decorum has come down in the world';
     if (r.down.downs.includes(5)) return 'There is no Guild without a hall';
     if (!r.down.downs.length) return 'Home, and so is everybody down there';
     if (r.down.how === 'rough') return 'Any landing you can hobble away from';

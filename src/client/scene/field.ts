@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { ARCH, BERTHS, DOCK, FIELD, WING } from '../../sim/dock.ts';
 import { FLOORS } from '../../sim/plane.ts';
-import { RAIDS } from '../../sim/raid.ts';
+import { RAIDS } from '../../sim/raids.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import { airframe } from './aircraft.ts';
 import { paintNote } from './dock.ts';
@@ -22,7 +22,7 @@ const LAND = { y: HER.y - 3.82, x0: 242, x1: 300, z1: 52 };
 /** The flying wing of the dock: its board, its gangplank, and the aeroplane on a cliff top beyond it. */
 export class Field {
   readonly group = new THREE.Group();
-  private readonly note: Sign;
+  private readonly notes: Sign[];
   private readonly rope: THREE.Object3D;
 
   constructor(boards: THREE.Material, lit: THREE.Light[]) {
@@ -47,9 +47,9 @@ export class Field {
     }
     for (let i = 0; i < steps; i++) t.beam(v3(plank, (i + 1) * rise - 0.03, z1 + (i + 0.5) * tread), v3(1, t.random(-0.02, 0.02), 0), v3(0, 1, 0), [1.14, 0.06, tread], i % 5 === 3 ? '#96784f' : '#7a6048');
     const { x } = BERTHS.raid;
-    t.block([x - 0.95, 0.72, z0], [x + 0.95, 1.86, z0 + 0.03], '#5c4c4a');
-    for (const y of [0.7, 1.88]) t.beam(v3(x, y, z0 + 0.03), v3(1, 0, 0), v3(0, 1, 0), [2.0, 0.07, 0.08], '#8a6c4a');
-    for (const s of [-1, 1]) t.beam(v3(x + s * 0.97, 1.29, z0 + 0.03), v3(0, 1, 0), v3(0, 0, 1), [1.25, 0.07, 0.08], '#8a6c4a');
+    t.block([x - 1.45, 0.72, z0], [x + 1.45, 1.86, z0 + 0.03], '#5c4c4a');
+    for (const y of [0.7, 1.88]) t.beam(v3(x, y, z0 + 0.03), v3(1, 0, 0), v3(0, 1, 0), [3.0, 0.07, 0.08], '#8a6c4a');
+    for (const s of [-1, 1]) t.beam(v3(x + s * 1.47, 1.29, z0 + 0.03), v3(0, 1, 0), v3(0, 0, 1), [1.25, 0.07, 0.08], '#8a6c4a');
     // The crates and barrels that the simulation has along the wall.
     for (const [cx, cz, w, h] of [[x0 + 0.9, -2.7, 1.1, 0.9], [x0 + 2.1, -2.85, 0.8, 0.8]] as const) {
       t.block([cx - w / 2 + 0.02, 0, cz - w / 2 + 0.02], [cx + w / 2 - 0.02, h - 0.02, cz + w / 2 - 0.02], '#8d7355');
@@ -74,11 +74,13 @@ export class Field {
     plane.position.set(HER.x, HER.y, HER.z);
     this.group.add(wood, land, plane, this.rope = barrier(boards, plank));
 
-    this.note = new Sign(0.72, 0.92, lit);
-    const at = BERTHS.raid.notes[0]!;
-    this.note.mesh.position.set(at.x, at.y + 0.04, at.z + 0.012);
-    this.note.mesh.rotation.z = 0.025;
-    this.group.add(this.note.mesh);
+    this.notes = BERTHS.raid.notes.map((at, i) => {
+      const note = new Sign(0.72, 0.92, lit);
+      note.mesh.position.set(at.x, at.y + 0.04, at.z + 0.012);
+      note.mesh.rotation.z = [0.025, -0.018, 0.03][i]!;
+      this.group.add(note.mesh);
+      return note;
+    });
     for (const [words, side, turn] of [['Flying', WING.x1 - 0.06, -1], ['Sailing', x0 + 0.06, 1]] as const) {
       const s = new Sign(1.3, 0.42, lit);
       s.mesh.position.set(side, 3.28, 0.5);
@@ -94,7 +96,10 @@ export class Field {
 
   update(trip: Trip): void {
     this.rope.visible = trip.mission !== 'raid';
-    const taken = trip.mission === 'raid' && trip.job === 0;
-    this.note.write(`${taken}`, (g, w, h) => paintNote(g, w, h, RAIDS[0]!, 1, taken));
+    for (const [i, note] of this.notes.entries()) {
+      const at = trip.raids[i]!;
+      const taken = trip.mission === 'raid' && trip.job === at;
+      note.write(`${at},${taken}`, (g, w, h) => paintNote(g, w, h, RAIDS[at]!, i, taken));
+    }
   }
 }

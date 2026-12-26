@@ -9,12 +9,14 @@ import { aimAt, stocked } from '../../sim/bay.ts';
 import { bangsOf, fallenTo, landing, SPECIAL } from '../../sim/bombs.ts';
 import { TANKS } from '../../sim/city.ts';
 import { asleep } from '../../sim/flak.ts';
+import { unmet } from '../../sim/decorum.ts';
 import { unseen } from '../../sim/hunters.ts';
 import { mounted } from '../../sim/turrets.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import { buildAerodrome } from './aerodrome.ts';
 import { Afloat } from './afloat.ts';
+import { Decor } from './airship.ts';
 import { airframe, buildWheel, innards, RUNGS, YOKE } from './aircraft.ts';
 import { Airstream } from './airstream.ts';
 import type { Assets } from './assets.ts';
@@ -25,6 +27,7 @@ import { GOES } from './cityscape.ts';
 import { ease } from './ease.ts';
 import { grade, submerged } from './grade.ts';
 import { throughGlass, wearHelmet } from './helmet.ts';
+import { Instruments } from './instruments.ts';
 import { Lantern } from './lantern.ts';
 import { Leaks } from './leaks.ts';
 import { Overcity } from './overcity.ts';
@@ -40,7 +43,7 @@ const DRY = { y: -100 };
 const TURNS = 2.3;
 const RESTING: Plane = {
   ...START, heading: 0, speed: 0, climb: 0, bank: 0, turning: 0, phase: 'stands', engines: PLANE.motors.map(() => ({ fire: 0, heat: 0, fit: false, blaze: 0, ice: 0, gone: false })),
-  spares: 0, bricks: TUNING.raid.bricks, boards: TUNING.raid.boards, clock: 0, wheel: 0, lines: [], been: false, jolt: { id: 0, hard: 0 }, downs: [], ...stocked(), ...asleep(), ...unseen(), turrets: mounted(), stowaways: [],
+  spares: 0, bricks: TUNING.raid.bricks, boards: TUNING.raid.boards, clock: 0, wheel: 0, lines: [], been: false, jolt: { id: 0, hard: 0 }, downs: [], ...stocked(), ...asleep(), ...unseen(), ...unmet(), turrets: mounted(), stowaways: [],
 };
 
 /**
@@ -75,6 +78,8 @@ export class Flying {
   private readonly blazes = new Blazes(PLANE);
   private readonly stream: Airstream;
   private readonly skirmish: Skirmish;
+  private readonly decor: Decor;
+  private readonly dials: Instruments;
   private readonly pipeline: THREE.RenderPipeline;
   private readonly renderer: THREE.WebGPURenderer;
   /** The drawing of the scene, before anything is done to the picture. */
@@ -105,6 +110,8 @@ export class Flying {
     hole.colorNode = this.beyond.rgb;
     this.stream = new Airstream(hole);
     this.skirmish = new Skirmish(painted);
+    this.decor = new Decor(painted);
+    this.dials = new Instruments(assets, painted);
 
     const heap = (kind: 'brick' | 'plank', most: number) => {
       const mesh = new THREE.InstancedMesh(this.afloat.shapes[kind], painted, most);
@@ -121,7 +128,7 @@ export class Flying {
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.normalBias = 0.04;
     sun.shadow.autoUpdate = false;
-    this.scene.add(this.sky, group, innards(painted), this.wheel, this.bricks, this.boards, buildLadders(RUNGS, painted), this.spares.group, this.afloat.group, this.leaks.group, this.blazes.group, this.stream.group, this.skirmish.group, this.bay.group, ...this.lanterns.map((l) => l.group), sun, new THREE.HemisphereLight('#a9b8dc', '#6a564a', 1.15));
+    this.scene.add(this.sky, group, innards(painted), this.wheel, this.bricks, this.boards, buildLadders(RUNGS, painted), this.spares.group, this.afloat.group, this.leaks.group, this.blazes.group, this.stream.group, this.skirmish.group, this.decor.group, this.dials.group, this.bay.group, ...this.lanterns.map((l) => l.group), sun, new THREE.HemisphereLight('#a9b8dc', '#6a564a', 1.15));
 
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.look = pass(this.scene, camera);
@@ -284,6 +291,8 @@ export class Flying {
     // Its own frame would be in front of whatever its gunner most wants to see.
     for (const [i, c] of this.cages.entries()) c.visible = i !== manned;
     this.skirmish.update(plane, manned, time, dt);
+    this.decor.update(plane, time, dt);
+    this.dials.update(plane, time, dt);
   }
 
   render(): void {

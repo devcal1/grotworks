@@ -23,7 +23,7 @@ export interface Engine {
 }
 
 /** The runway, by the edge of the cliff it ends at, its length, half its width, and how high the cliff is. The city is that way. */
-export const RUNWAY = { edge: -8500, long: 620, half: 17, high: 140 };
+export const RUNWAY = { edge: -12000, long: 620, half: 17, high: 140 };
 /** How high the middle of her stands over her wheels. */
 export const STANDS = 2.75;
 /** Where she waits to go. */

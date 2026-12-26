@@ -1,4 +1,5 @@
 import { SPECIAL } from '../sim/bombs.ts';
+import { RUNWAY } from '../sim/flight.ts';
 import { canLeave } from '../sim/diving.ts';
 import { PARTS } from '../sim/parts.ts';
 import { priceOf, WARES } from '../sim/yard.ts';
@@ -104,6 +105,7 @@ const AT_SEA = [...AT_WRECK, ...ON_DECK.map((l): typeof l => ({ ...l, when: (sub
 /** And for the aeroplane. */
 const ALOFT: typeof LINES = [
   { key: 'fly-out', words: 'Somebody has fallen out! Hold E at the very back of the tail to haul them in, before the line parts.', when: (_, me, others) => !me.adrift && others.some((p) => p.adrift && !p.dead) },
+  { key: 'fly-decorum', words: 'That is the Decorum, and it is far bigger than we are. When its gun ports open, turn, and its broadside goes where we would have been. Burst its three gas bags from the turrets, or lose it in a cloud.', when: ({ plane }) => plane?.decorum?.mood === 'comes' || plane?.decorum?.mood === 'busy' },
   { key: 'fly-gnome', words: 'There is a gnome aboard, undoing the screws that hold her together. Pick it up with E and throw it out of the tail, or through the bomb doors. Put down, it gets up again.', when: ({ plane, loose }) => !!plane?.stowaways.some((g) => loose[g.index]?.by === 0) },
   { key: 'fly-fire', words: 'An engine is on fire! Crawl out along the wing and hold E at it with empty hands. Left alone, it falls off.', when: ({ plane }) => !!plane?.engines.some((e) => e.blaze > 0) },
   { key: 'fly-hole', words: 'The wind has torn a hole in her. It pulls, and a big one pulls you out. Hold E near it to hang on. Fetch a plank off a wall and nail it over.', when: ({ leaks, plane }) => plane?.phase === 'flies' && leaks.some((l) => l.size > 0.15) },
@@ -120,6 +122,7 @@ const ALOFT: typeof LINES = [
   { key: 'bay-lit', words: 'The searchlights have us! Turn, and they lose us. While they have us, the guns hardly miss.', when: ({ plane }) => (plane?.lit ?? 0) > 0.7 },
   { key: 'bay-special', words: 'The Special is on its hook. Two of you hold E at it together to set its fuse, or it will not go off. Nothing less brings down the Guildhall.', when: ({ plane }) => !!plane?.racks.some((r) => r.holds === SPECIAL && r.wound >= 1 && r.armed < 1) },
   { key: 'bay-sight', words: 'That is Grand Pompington. Somebody goes down into the nose and looks through the bomb sight. F opens the doors, and a click drops one. Bombs land under the cross.', when: ({ plane }) => plane?.phase === 'flies' && plane.x > -5000 && !plane.been },
+  { key: 'fly-land', words: 'That is the runway. Come in along it, low and level, sinking slower than 3 metres a second. W and S do that. Whoever is not flying can still nail things up.', when: ({ plane }) => plane?.phase === 'flies' && plane.been && Math.hypot(plane.x - RUNWAY.edge, plane.z) < 3000 },
   { key: 'bay-load', words: 'There is room for more bombs. Hold E at an empty rack in the bomb bay to winch one along to it. In the works you can say which kind comes next.', when: ({ plane }) => plane?.phase === 'flies' && plane.y > 260 && plane.racks.some((r) => r.holds < 0) && plane.stock.some((n) => n > 0) },
   { key: 'fly-over', words: 'Go round and try again, or go home. Each time we come back, the city shoots better. The wheel says which way the runway is.', when: ({ plane }) => plane?.phase === 'flies' && plane.been },
   { key: 'fly-heavy', words: 'She is sinking. Whatever is thrown out of the tail makes her lighter.', when: ({ plane }) => plane?.phase === 'flies' && plane.climb < -1.5 && plane.engines.filter((e) => e.fire > 0).length < 3 },

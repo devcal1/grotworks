@@ -41,6 +41,8 @@ export const TUNING = {
     dithers: 2,
     /** Seconds they mean to stay at the race's wreck. */
     stay: 150,
+    /** Seconds they let people look round the aeroplane before they take the wheel and go. */
+    lets: 40,
   },
   goblin: {
     radius: 0.27,
@@ -841,6 +843,9 @@ export const TUNING = {
       haul: 1.8,
       lasts: 75,
     },
+    /** How much of the smoke in her blows away each second, and how much more with the bomb doors open. */
+    draught: 0.045,
+    airing: 0.14,
     /** Share of the pay that a rough landing costs. */
     dents: 0.3,
     /** How near the city's middle counts as having been there. */
@@ -947,6 +952,44 @@ export const TUNING = {
         hole: 0.3,
         dazed: 3.5,
       },
+    },
+    /** The gnomes' airship, on the way home. Lists go by how many are aboard. */
+    decorum: {
+      /** Metres from the city at which it may heave into sight, and seconds it waits for others to have done with her. */
+      from: 2600,
+      waits: 15,
+      /** How near the city and home it leaves her alone, and the most seconds it stays. */
+      city: 1900,
+      home: 2600,
+      stays: [60, 70, 110, 150],
+      /** Metres off that it keeps, metres a second against hers, and radians a second it turns. */
+      keeps: 165,
+      speed: 20,
+      turns: 0.15,
+      /** Shots to burst each bag, how big one is to a gunner, and how far apart they are. */
+      tough: [12, 18, 28, 36],
+      size: 6,
+      apart: 17,
+      /** Seconds for the ports to open, for the shot to get here, and from one broadside to opening them again, with more for each bag gone. */
+      opens: 4,
+      flies: 2.2,
+      every: 11,
+      slower: 4,
+      /** How many metres short of true some of it goes. Nearer than the first of these it tears her, and nearer than the other it shakes her and may. */
+      strays: 5,
+      tears: 7,
+      shakes: 15,
+      grazes: 0.35,
+      /** Holes, how big, and how often an engine is hit as well. */
+      holes: [1, 1, 2, 2],
+      hole: 0.4,
+      engine: 0.25,
+      /** Seconds in the open before it finds her again, how often it will look, and how long it takes to go. */
+      finds: 14,
+      escapes: 2,
+      leaves: 14,
+      /** Brass for bringing it down, whatever the job was. */
+      pays: 50,
     },
     /** Ice on the engines: above so many metres it grows, for so many seconds to the full, and below the other it melts. */
     ice: { above: 1800, grows: 80, below: 1650, melts: 30, /** How much of an engine's power it takes, and how fast it is chipped off. */ costs: 0.7, chips: 0.3 },

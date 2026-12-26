@@ -77,7 +77,7 @@ export class AirSounds {
   }
 
   hush(): void {
-    this.was = this.bombs = this.fight = null;
+    this.was = this.bombs = this.fight = this.band = null;
     if (this.quiet) return;
     this.quiet = true;
     for (const g of [...this.drones.map((d) => d.gain.gain), this.wind.gain, this.howl.gain]) g.setTargetAtTime(0, this.kit.context.currentTime, 0.3);
@@ -108,6 +108,7 @@ export class AirSounds {
     }
     this.war(plane, ears, dt);
     this.gnomes(plane, ears, loose, dt);
+    this.decorum(plane, ears);
     const breath = 0.8 + 0.14 * Math.sin(clock * 0.61) + 0.1 * Math.sin(clock * 1.73 + 1);
     const fast = Math.min(1.4, plane.speed / 42);
     const near = holes.reduce((sum, h) => sum + h.pull / (0.6 + Math.hypot(h.x - ears.x, h.y - ears.y, h.z - ears.z) ** 1.3), 0);
@@ -203,6 +204,36 @@ export class AirSounds {
       else if (!g.work && every(`hum ${g.index}`, 2.6)) for (const [k, pitch] of [660, 784, 660, 523].entries()) kit.ring(item, { pitch, loud: 0.07, long: 0.14, type: 'triangle', after: k * 0.16 });
     }
     if (is.crew < was.crew) kit.ring(BELOW, { pitch: 1300, to: 240, loud: 0.3, long: 2.2, attack: 0.05 });
+  }
+
+  private band: { clock: number; mood: string; bangs: number; bags: number; hurt: number; ports: boolean } | null = null;
+  /** The *Decorum*: a horn with manners, seven ports, a broadside, and what comes of shooting at it. */
+  private decorum(plane: Plane, ears: Spot): void {
+    const { kit, band: was } = this;
+    const { clock, decorum: a } = plane;
+    const is = { clock, mood: a?.mood ?? '', bangs: a?.bangs ?? 0, bags: a?.bags.filter((h) => h >= 1).length ?? 0, hurt: a?.bags.reduce((sum, h) => sum + h, 0) ?? 0, ports: (a?.ports ?? 0) > 0 };
+    this.band = is;
+    if (!was || !a || clock < was.clock || clock > was.clock + 2) return;
+    const far = Math.hypot(a.x - ears.x, a.y - ears.y, a.z - ears.z) || 1;
+    const at = { x: ears.x + (a.x / far) * 7, y: ears.y + (a.y / far) * 7, z: ears.z + (a.z / far) * 7 };
+    const later = far / SOUND;
+    const chord = (notes: number[], after: number, long: number, to = 1) => { for (const n of notes) kit.ring(at, { pitch: n, to: n * to, loud: 0.3, long, type: 'sawtooth', attack: 0.06, after: after + later }); };
+    // Two notes on the horn, as if it were asking to come past.
+    if (a.mood === 'comes' && was.mood !== 'comes') [chord([147, 185, 220], 0, 0.8), chord([110, 139, 165], 0.7, 1.7)];
+    if (is.ports && !was.ports) for (let i = 0; i < 7; i++) kit.puff(at, { pitch: 800 - i * 30, to: 200, loud: 1.5, long: 0.09, type: 'lowpass', after: later + i * 0.13 });
+    if (is.bangs > was.bangs) for (let i = 0; i < 7; i++) {
+      const after = later + Math.random() * 0.25;
+      kit.puff(at, { pitch: 420, to: 38, loud: 3.4, long: 0.9, type: 'lowpass', after });
+      // And then the balls, going by.
+      kit.ring({ x: ears.x + (Math.random() - 0.5) * 8, y: ears.y + 1, z: ears.z + Math.sign(a.z) * 3 }, { pitch: 1300 + Math.random() * 300, to: 380, loud: 0.12, long: 0.9, attack: 0.5, after: TUNING.raid.decorum.flies - 0.6 + Math.random() * 0.3 });
+    }
+    if (is.bags > was.bags) {
+      kit.puff(at, { pitch: 900, to: 70, loud: 3, long: 0.5, type: 'lowpass', after: later });
+      // A great deal of gas, leaving by a small hole.
+      kit.ring(at, { pitch: 190, to: 520, loud: 0.4, long: 0.5, type: 'sawtooth', after: later + 0.15 });
+      kit.ring(at, { pitch: 520, to: 70, loud: 0.4, long: 1.9, type: 'sawtooth', after: later + 0.6 });
+    } else if (is.hurt > was.hurt) kit.puff(at, { pitch: 520, to: 180, loud: 1.1, long: 0.09, type: 'lowpass', after: later });
+    if (a.mood === 'sinks' && was.mood !== 'sinks') chord([110, 139, 165], 1.4, 4, 0.45);
   }
 
   /** Bombs, guns, and the bay that the one is loaded in to be out of the way of the other. */

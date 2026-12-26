@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B5 are built. B6 comes next.
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B6 are built. B7 comes next.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -211,7 +211,7 @@ Built on 2026-12-26. All 72 dives and 24 races came out exactly as before, to th
 | Four | 12 of 12 | 15:18 |
 | Two, three or four who only steer | 0 of 36 | down after 5 to 9 minutes |
 
-- **She stands with two engines cold.** The crew carries bricks out to them before the brakes come off. The runway ends at a cliff 140 metres high, and she drops before she flies. The runway is 8.5 km from the city.
+- **She stands with two engines cold.** The crew carries bricks out to them before the brakes come off. The runway ends at a cliff 140 metres high, and she drops before she flies. The runway was 8.5 km from the city then, and has been 12 km from it since B6.
 - **The wheel** climbs, dives and turns, and a line of text says how high she is, how fast she rises or sinks, and which way the runway is. There are no instruments yet.
 - **Engines** burn a full firebox in five minutes. The fuller, the hotter. Now and then one has a fit and races until somebody holds E at it. Left hot it catches fire, and left burning it falls off. One lost for good makes her a little lighter.
 - **Holes** open one at a time, in twelve places. Several near each other pull no harder than one bad one, or nobody could get past. Boards from racks on two walls mend them.
@@ -250,7 +250,7 @@ They brought down 62 of the 132 landmarks they flew at on one pass and two, whic
 - **Smoke hides targets only from the windows.** The sight's glass sees through it once the fire is out, as decided in B1, so it does not spoil a second pass.
 - **For now** only the pilot, the sight, the racks and the pile are worked. Bots that join a game still only ride along.
 - **Speed:** a whole flight by three, seen through one goblin's eyes in Chrome, was sampled at 149 frames a second in WebGPU. 99.8% of pictures came within 17 ms, and the worst took 50.
-- **Left for later:** spectators and score cards (B8), instruments, and bots who can bomb (B6). The sounds have not been heard by anybody.
+- **Left for later:** spectators and score cards (B8), instruments, and bots who can bomb (both since built in B6). The sounds have not been heard by anybody.
 
 #### [x] B5: The gnomes
 
@@ -282,13 +282,34 @@ They spend 1 to 5% of their time at the guns. Threes and fours lose fewer engine
 - **Changed from the plan:** copters come singly for pairs and up to three together for four, not always in threes. Balloons are shot down, not popped, and take 14 shots.
 - **For now** all of it is in plain shapes, to be finished in B7 and B8, and ice is only told of, not seen.
 - **Speed:** a whole flight by three, seen through one goblin's eyes in Chrome, was sampled at 150 frames a second in WebGPU. 99.7% of pictures came within 17 ms, and the worst took 55.
-- **Left for later:** bots who can shoot for people (B6). The sounds have not been heard by anybody.
+- **Left for later:** bots who can shoot for people (since built in B6). The sounds have not been heard by anybody.
 
-#### [ ] B6: A whole run
+#### [x] B6: A whole run
 
 - The way there and home, the *Decorum*, jobs on the board, pay, results and awards, hints, and bots.
 
 **Done when** careful simulated crews get home in about 8 runs of 10, pairs somewhat less, careless ones in fewer than 3, and a run takes 13 to 18 minutes.
+
+Built on 2026-12-27. All 72 dives and 24 races came out exactly as before, to the last digit, on the same seeds. `npm run raids -- --each=24`, twice over the city:
+
+| Crew | Careful: landed on the runway | Usual time | Pay | Met the *Decorum*, sank it |
+|---|---|---|---|---|
+| Two | 15 of 24 | 12:44 | 106 | 23, 0 |
+| Three | 20 of 24 | 13:19 | 206 | 24, 2 |
+| Four | 24 of 24 | 13:04 | 269 | 24, 17 |
+| Together | 59 of 72 | | | |
+
+None of 36 careless flights got home, nor any of 36 by crews who only steer. The usual time counts flights that were lost on the way. Pairs who land take 13 to 14 minutes. Runs are at the short end of what was asked, and real crews can be expected to take longer than simulated ones.
+
+- **The way there and home** is 12 km, not 8.5, to give time to load bombs, light engines and be chased. The wheel has a row of dials over it: height, climb, a compass with a red bead for the city and a green one for the runway, and fuel for each engine with a lamp for how hot it is.
+- **The *Decorum*** heaves into sight once a run, on the way home, and nothing else sets out while it is about. It keeps 165 metres abeam. Its gun ports take four seconds to open, and the broadside takes two more to arrive where she would be if she flew straight on, so a turn makes it miss. Three gas bags hold it up, and bursting all of them brings it down for 50 brass, whatever the job was. In a cloud it loses her, looks for her, and after the second time gives up. Its crew leave under umbrellas.
+- **Nine jobs,** three on the board at a time: an easy one, one landmark by name, and one that wants a good crew (the Guildhall, any three landmarks, or the *Decorum*). Every landmark pays by itself. A job pays on top, and nothing is paid for a field.
+- **Bots** do everything: fly, feed, mend, load, bomb, shoot and throw out gnomes, and leave alone whatever a person is doing. At the bomb sight with a person at the wheel, a bot calls which way to turn. With a simulated person who only flies, one bot, two and three brought 7, 7 and 10 flights of 10 home. With one who does nothing at all, one or two bots never got home in 4 flights each, and three did in 2 of 4.
+- **Smoke blows away** in the air, faster with the bomb doors open. Until this stage a fire in the wing filled it with smoke that stayed, and one goblin after another went in and choked.
+- **Changed from the plan:** the *Decorum* is as rare as once a run and scaled by the size of the crew, and pairs hardly ever sink it.
+- **For now** the *Decorum* is in plain shapes, to be finished in B8.
+- **Speed:** a whole flight by simulated goblins, seen through one goblin's eyes in Chrome, was sampled at 122 frames a second in WebGPU. 99.6% of pictures came within 17 ms, and the worst took 40. The WebGL fallback has been seen in pictures, with no errors.
+- **Left for later:** the sounds have not been heard by anybody.
 
 #### [ ] B7: The aeroplane, finished
 

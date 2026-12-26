@@ -8,9 +8,10 @@ import { BUTTON } from '../sim/movement.ts';
 import { JOBS } from '../sim/salvage.ts';
 import type { Player, World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
+import { answers } from './company.ts';
+import { Fliers } from './fliers.ts';
 import { facing, type Keys } from './paths.ts';
 import { ERRANDS, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
-import { answers, Riders } from './riders.ts';
 import { Wreckers } from './wreckers.ts';
 
 const NAMES = ['Snotwick', 'Grubble', 'Mudge', 'Pickle', 'Wartle', 'Bogsworth', 'Nettie', 'Clag'];
@@ -25,7 +26,7 @@ const PLANS: Record<number, Stop[]> = {
 
 export class Bots {
   private readonly world: World;
-  private brain: Salvors | Wreckers | Riders | null = null;
+  private brain: Salvors | Wreckers | Fliers | null = null;
   /** The dive it was made for. */
   private dive = 0;
   /** Something went wrong in it, and has been written to the log. */
@@ -79,10 +80,10 @@ export class Bots {
     }
   }
 
-  private muster(): Salvors | Wreckers | Riders {
+  private muster(): Salvors | Wreckers | Fliers {
     const { world } = this;
     if (world.trip.mission === 'race') return new Wreckers(world, 1, TUNING.bots.stay);
-    if (world.trip.mission === 'raid') return new Riders(world);
+    if (world.trip.mission === 'raid') return new Fliers(world, 'careful', world.dive * 31 + 5);
     const job = JOBS[world.trip.job] ? world.trip.job : 0;
     const crew = new Salvors(world, 1, { job, stops: PLANS[job]! });
     crew.dither = TUNING.bots.dithers;
