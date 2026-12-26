@@ -257,7 +257,28 @@ const both = (name: string, at: Place, look: Place, crew: ReturnType<typeof doin
 const AFLOAT = { trip: { mission: 'race' as const, job: 0 }, sea: { storm: 0.1, clock: 30 } };
 /** Everything Mungo sells. */
 const ALL = WARES.map((w) => w.key);
+const RAID = { trip: { mission: 'raid', job: 0 } } as const;
+const FLIERS = [{ x: 7.3, y: -0.45, z: 0.1, yaw: -Math.PI / 2 }, { x: 6.0, y: -0.45, z: 0.75, yaw: -2.2 }];
 const TOURS: Record<string, Tour> = {
+  // The aeroplane, from the quay and then from end to end.
+  'field-way': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.05, own: [225, 0, 0.6], trip: { phase: 'dock', job: 0 } },
+  'field-dock': { at: [0, 0, 0], yaw: -Math.PI / 2 - 0.45, pitch: 0.08, own: [234.5, 0, -1.4], trip: { mission: 'raid', phase: 'dock', job: 0 }, crew: [{ x: 243, y: 0, z: -1.6, yaw: 0 }, { x: 247, y: 0, z: 1.2, yaw: 2 }] },
+  'field-board': { at: [0, 0, 0], yaw: 0, pitch: 0, own: [243, 0, -1.8], trip: { mission: 'raid', phase: 'dock', job: 0 } },
+  'field-plank': { at: [0, 0, 0], yaw: Math.PI + 0.9, pitch: 0.12, own: [250, 0, 1.6], trip: { mission: 'raid', phase: 'dock', job: 0 }, crew: [{ x: 251, y: 1.68, z: 6.3, yaw: Math.PI }] },
+  'field-plane': { at: [266, 5, -2], yaw: Math.PI, pitch: -0.12, trip: { mission: 'raid', phase: 'dock', job: 0 } },
+  'field-side': { at: [247, 6.5, 3.8], yaw: -2.2, pitch: -0.08, trip: { mission: 'raid', phase: 'dock', job: 0 } },
+  'plane-whole': { at: [21, 6, -17], yaw: 2.27, pitch: -0.2, ...RAID, crew: FLIERS },
+  'plane-tail': { at: [-25, 5, 15], yaw: -1.05, pitch: -0.14, ...RAID, crew: FLIERS },
+  'plane-under': { at: [12, -9, -14], yaw: 2.4, pitch: 0.42, ...RAID, crew: FLIERS },
+  'plane-flight': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [5.7, -0.45, 0.3], ...RAID, crew: [FLIERS[0]!, { x: 9.8, y: -1.35, z: 0.3, yaw: -1.2 }] },
+  'plane-back': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [8.0, -0.45, 0.7], ...RAID, crew: [{ x: 6.0, y: -0.45, z: 0.75, yaw: Math.PI / 2 }, { x: 3.2, y: -1.4, z: 0, yaw: -1.5 }] },
+  'plane-nose': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.1, own: [9.4, -1.35, 0], ...RAID, crew: FLIERS },
+  'plane-bay': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [4.0, -1.4, 0], ...RAID, crew: [{ x: 0.4, y: -1.4, z: 0, yaw: -1.5 }, { x: -3, y: -1.35, z: -0.3, yaw: -1.5 }] },
+  'plane-tunnel': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [3.9, 0.95, 0], me: { crouched: true }, ...RAID, crew: [{ x: 1.6, y: 0.72, z: 0, yaw: -1.5, hold: { crouched: true } }, { x: -1.4, y: 0.95, z: 0, yaw: -1.5, hold: { crouched: true } }] },
+  'plane-wing': { at: [0, 0, 0], yaw: Math.PI, pitch: 0, own: [1.6, 0.72, 0.6], me: { crouched: true }, ...RAID, crew: [{ x: 1.6, y: 0.72, z: 4.4, yaw: 0, hold: { crouched: true } }, FLIERS[1]!] },
+  'plane-works': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [-2.7, -1.35, 0.1], ...RAID, crew: [{ x: -4.4, y: -1.35, z: -0.5, yaw: -1.5 }, { x: -9.2, y: -0.55, z: 0, yaw: -1.5 }] },
+  'plane-forward': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.05, own: [-7.2, -0.75, 0], ...RAID, crew: [{ x: -4.2, y: -1.35, z: 0.2, yaw: 0.6 }, FLIERS[0]!] },
+  'plane-aft': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [-8.6, -0.55, 0], ...RAID, crew: [{ x: -11.8, y: -0.12, z: 0, yaw: -1.5 }, FLIERS[0]!] },
   // Everybody's hands on what they are working.
   ...both('helm', [7.6, 1.25, -1.5], [8.1, 0.75, 0], [doing(7.9, 0, 0, [8.5, 1, 0], { post: 0 })], { craft: { ...course(0.05, 20), wheel: 0.5, throttle: 0.6 } }),
   ...both('sonar', [-5.0, 3.6, 1.5], [-5.9, 3.3, 0], [doing(-5.62, 2.5, 0, [-6.35, 3.4, 0], { post: 1 })]),
@@ -936,7 +957,7 @@ try {
       world.patches.length = 0;
       for (const [i, m] of (tour.mended ?? []).entries()) world.patches.push({ id: Math.round(performance.now()) + i, ...spotOn(level.panels[m.panel]!, m.along, m.up, level.hull), iron: m.iron });
       for (const [i, bot] of bots.entries()) {
-        const place: NonNullable<Tour['crew']>[number] = tour.crew?.[i] ?? (level.kind === 'ship' ? { x: -8 - i, y: 0, z: 1.6, yaw: 0 } : { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 });
+        const place: NonNullable<Tour['crew']>[number] = tour.crew?.[i] ?? (level.kind === 'ship' ? { x: -8 - i, y: 0, z: 1.6, yaw: 0 } : level.kind === 'plane' ? level.aboard[i]! : { x: 5 + i, y: SUB.rooms[0]!.floor, z: -2, yaw: 0 });
         const spot = { x: place.x, y: place.y ?? 0, z: place.z };
         const out = 'out' in place && !!place.out;
         const fixed = out ? { ...toWorld(world.pose, spot), out } : spot;
@@ -968,7 +989,7 @@ try {
       if (tour.me) held.push([world.players.get(player)!, tour.me]);
       for (const [i, bot] of bots.entries()) if (tour.crew?.[i]?.hold) held.push([world.players.get(bot.id)!, tour.crew[i].hold]);
       const still = tour.own ? null : { at: tour.at, yaw: tour.yaw, pitch: tour.pitch, out: tour.out };
-      const [x, y, z] = tour.own ?? (level.kind === 'ship' ? [-9, 0, -2] : [10, 0, -0.8]);
+      const [x, y, z] = tour.own ?? (level.kind === 'ship' ? [-9, 0, -2] : level.kind === 'plane' ? [6.6, -0.45, 0.55] : [10, 0, -0.8]);
       const spot = tour.own && tour.out ? { ...toWorld(world.pose, { x, y, z }), out: true } : { x, y, z };
       Object.assign(world.players.get(player)!, { ...spot, vx: 0, vy: 0, vz: 0, down: 0 });
       if (tour.own && tour.out) held.push([world.players.get(player)!, spot]);

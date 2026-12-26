@@ -110,7 +110,7 @@ export class Beats {
         for (const [id, f] of now.fires) if (!was.fires.has(id)) beats.push({ what: 'flare', at: f, hard: 1, who: 0 });
         for (const [id, f] of was.fires) if (!now.fires.has(id)) beats.push({ what: 'out', at: f, hard: Math.max(0.3, f.size), who: worker('blaze', id) });
       }
-      if (now.wound !== was.wound) beats.push({ what: 'crank', at: level.winch, hard: now.wound % 2 ? 1 : -1, who: worker('winch', 0) });
+      if (level.kind !== 'plane' && now.wound !== was.wound) beats.push({ what: 'crank', at: level.winch, hard: now.wound % 2 ? 1 : -1, who: worker('winch', 0) });
     }
     for (const p of crew) this.goer(p, sub, level, doing, dt, beats);
     for (const id of this.goers.keys()) if (!crew.some((p) => p.id === id)) this.goers.delete(id);

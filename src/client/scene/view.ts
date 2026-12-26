@@ -57,6 +57,7 @@ import { buildCrank, buildLadders, buildQuarters, HatchDoor, setGlowTime } from 
 import { carry, roomLayer, settle, Sight } from './sight.ts';
 import { buildHelm } from './room.ts';
 import { Spares } from './spares.ts';
+import { Flying } from './flying.ts';
 import { daylight, seaTime } from './sea.ts';
 import { swum, Swimmers } from './swimmers.ts';
 import { Seabed } from './seabed.ts';
@@ -78,7 +79,7 @@ const FAR = { in: 60, out: 250, aloft: 900 };
 const SEALEGS = 0.72;
 /** How a shut-up sub looks before the first word from the server. */
 const calm = (level: SubLevel): Sub => ({
-  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], giant: new Watcher().is, octopuses: [], sharks: [], pack: { mood: 'away', interest: 0, fish: [], blows: 0, struck: 0 }, ticks: [], darts: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], hooks: [...TUNING.lures.many], tube: 0, lures: [], dials: { ...DIALS }, ship: null,
+  levels: level.rooms.map((r) => r.floor), slope: { x: 0, z: 0 }, open: level.hatches.map(() => true), leaks: [], loose: [], cranks: level.pumps.map(() => 0), pumps: level.pumps.map(({ room }) => ({ on: false, flow: 0, room: Math.max(0, room), left: 0 })), air: 1, dive: 1, loss: null, craft: launch(), omen: null, hunter: new Prowler(Math.random).is, wild: [], giant: new Watcher().is, octopuses: [], sharks: [], pack: { mood: 'away', interest: 0, fish: [], blows: 0, struck: 0 }, ticks: [], darts: [], suits: level.pegs.map(() => 1), trip: new Voyage().is, grid: freshGrid(), fires: [], smoke: level.rooms.map(() => 0), rack: [...TUNING.parts.racks], hooks: [...TUNING.lures.many], tube: 0, lures: [], dials: { ...DIALS }, ship: null, plane: null,
 });
 
 /** How far through heaving a hatch anybody is. */
@@ -89,6 +90,7 @@ const alike = (a: Guise, b: Guise) => a.every((v, i) => v === b[i]);
 interface Ready { compileAsync(renderer: THREE.WebGPURenderer): Promise<void> }
 
 const RACING = { trip: { mission: 'race' as const } };
+const RAIDING = { trip: { mission: 'raid' as const } };
 
 const nobody: Omit<Player, 'id'> = {
   look: 0, guise: CLASSIC[0]!, seq: 0, x: 3, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouched: false, grounded: false, down: 0, climbing: 0, post: -1, ladder: -1, out: false, adrift: false, lock: 0, suit: -1, load: 0,
@@ -146,11 +148,14 @@ export class View {
   private readonly below: Below;
   /** The sailing ship. While a crew is racing, the sub is drawn at rest. */
   private readonly aloft: Aloft;
+  /** The aeroplane, likewise. */
+  private readonly flying: Flying;
   private readonly rest: Sub;
   /** The vessel the crew is using. */
   private vessel: Level;
-  /** Is the camera aboard the ship? */
+  /** Is the camera aboard the ship, or the aeroplane? */
   private sailing = false;
+  private soaring = false;
   private readonly pot: Pot;
   private readonly pegs: Pegs;
   private readonly hold: Hold;
@@ -164,7 +169,7 @@ export class View {
   beats: Beat[] = [];
   private readonly kick = new Kick();
   /** What flies off things, in the sub and aboard the ship. */
-  private readonly grit = { in: new Grit(), aloft: new Grit() };
+  private readonly grit = { in: new Grit(), aloft: new Grit(), flying: new Grit() };
   readonly breathing = new Breathing();
   /** Breaths that began this frame, for the sound to follow. */
   breaths: Breath[] = [];
@@ -314,10 +319,12 @@ export class View {
     this.outside = new Outside(this.renderer, this.camera, level, assets, painted, seabed);
     this.swimmers = new Swimmers(painted, level.pegs.length);
     this.aloft = new Aloft(this.renderer, this.camera, assets, painted);
+    this.flying = new Flying(this.renderer, this.camera, assets, painted);
     this.below = new Below(this.renderer, this.camera, assets, painted, shelf);
     this.dock = new Dock(level, assets, painted, air, this.outside.twin(), this.lanterns.slice(0, 4).map((l) => l.light));
     this.scene.add(this.dock.group, this.grit.in.mesh);
     this.aloft.scene.add(this.grit.aloft.mesh);
+    this.flying.scene.add(this.grit.flying.mesh);
 
     const fit = () => {
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -381,6 +388,7 @@ export class View {
       [this.outside, () => this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01)],
       [{ scene: swimmers.scene, look: { compileAsync: (r) => swimmers.compileAsync(r, this.camera) }, render: () => swimmers.warm(this.renderer, this.camera) }, () => {}],
       [this.aloft, () => void this.aloft.update({ ...race, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01)],
+      [this.flying, () => this.flying.update({ ...sub, loose: vesselOf(RAIDING).loose.map(laid) }, [], null, this.camera, 0, 0.01)],
       [this.below, () => this.below.update(race, [diver], null, this.camera, () => goblin.flame, 0, 0.01)],
     ];
     for (const [place, fill] of places) {
@@ -453,9 +461,12 @@ export class View {
   draw(self: Player | null, look: { yaw: number; pitch: number }, others: Player[], time: number, dt: number, given: Sub = this.rest, patches: Patch[] = []): void {
     this.due.shift()?.();
     const racing = given.trip.mission === 'race';
+    const raiding = given.trip.mission === 'raid';
+    /** Is the crew using some other vessel than the sub? */
+    const away = racing || raiding;
     this.vessel = vesselOf(given);
     // The rooms below are the sub's, whichever vessel the crew has.
-    const sub: Sub = racing ? { ...this.rest, trip: given.trip } : given;
+    const sub: Sub = away ? { ...this.rest, trip: given.trip } : given;
     // Whoever is in the sea goes up and down with the waves as they are drawn.
     if (given.ship) for (const p of [...others, ...(self ? [self] : [])]) if (p.adrift) p.y = seaOn(given.ship, p.x, p.z) - TUNING.race.bobs;
     this.motion.update(sub.craft, sub.slope, time, dt);
@@ -486,9 +497,9 @@ export class View {
       const { x0, x1 } = this.level.rooms[i]!;
       Object.assign(wet, { y: surfaceMid(this.level.rooms[i]!, sub.levels[i]!, sub.slope) - (sub.slope.x * (x0 + x1)) / 2 + 0.01, sx: sub.slope.x, sz: sub.slope.z });
     }
-    for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt, racing ? 0 : heaveOn(i, [...others, self]));
+    for (const [i, door] of this.hatches.entries()) door.update(sub.open[i]!, dt, away ? 0 : heaveOn(i, [...others, self]));
     for (const [i, crank] of this.cranks.entries()) crank.rotation.z = sub.cranks[i]! * Math.PI * 2;
-    this.leaks.update(sub.leaks, racing ? [] : patches, surface, time, dt);
+    this.leaks.update(sub.leaks, away ? [] : patches, surface, time, dt);
     setSea(sub.craft, sub.hunter, sub.giant, sub.wild, sub.pack.fish, time, dt);
     setFires(sub.craft, sub.trip.chores, sub.lures);
     this.hold.update(sub, this.wet[1]!, dt);
@@ -506,9 +517,11 @@ export class View {
     if (this.cast) others = this.cast;
     else if (self && (this.watching || this.primping)) others = [...others, self];
     const everyone = self && !this.watching && !this.primping ? [...others, self] : others;
-    this.spares.update(sub, racing ? [] : everyone, time, dt);
+    this.spares.update(sub, away ? [] : everyone, time, dt);
     this.abroad = this.still ? !!this.still.out : !!self?.out && !this.watching;
-    this.sailing = racing && !this.abroad && (this.still ? this.still.at[0] : self?.x ?? ASHORE) < ASHORE;
+    const aboard = !this.abroad && (this.still ? this.still.at[0] : self?.x ?? ASHORE) < ASHORE;
+    this.sailing = racing && aboard;
+    this.soaring = raiding && aboard;
     seaTime.value = time;
     this.pot.update(everyone.find((p) => p.lock)?.lock ?? 0, flames, dt);
     const tanks = fitted(given.trip, 'tanks');
@@ -528,7 +541,7 @@ export class View {
     this.parts.update(sub, this.beats, time, dt);
     this.locker.update(sub, this.beats, time, dt);
     this.charged = this.beats.some((b) => b.what === 'pulse') ? 1 : this.charged * Math.exp(-3.2 * dt);
-    shock.value = racing ? 0 : Math.max(this.sparks, this.charged) * (0.72 + 0.28 * Math.sin(time * 61) * Math.sin(time * 37));
+    shock.value = away ? 0 : Math.max(this.sparks, this.charged) * (0.72 + 0.28 * Math.sin(time * 61) * Math.sin(time * 37));
     if (self && !this.watching && !this.primping) this.kick.feel(this.beats, self);
     this.kick.step(dt);
     this.fly(given, dt);
@@ -544,7 +557,7 @@ export class View {
         goblin = new Goblin(guise, this.assets, this.flesh, this.painted, player.id);
         this.goblins.set(player.id, goblin);
       }
-      const home = player.out ? (this.peering(given) ? this.swimmers.level : this.sea(given).scene) : racing && player.x < ASHORE ? this.aloft.scene : this.scene;
+      const home = player.out ? (this.peering(given) ? this.swimmers.level : this.sea(given).scene) : player.x > ASHORE || !away ? this.scene : racing ? this.aloft.scene : this.flying.scene;
       if (goblin.group.parent !== home) home.add(goblin.group);
       goblin.mood = this.moods.get(player.id) ?? this.moodOf(player, given);
       carry(this.level, goblin.group, home === this.scene ? player : null);
@@ -570,20 +583,26 @@ export class View {
     if (this.sailing && given.ship) this.heave(given.ship, time, dt);
     else if (!this.abroad) this.sway(time);
     this.camera.updateMatrixWorld();
-    if (!racing) this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt, this.level);
+    if (!away) this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt, this.level);
     this.showHands(self, given, time, dt);
     this.wear(self, given, time, dt);
-    const far = this.sailing ? FAR.aloft : this.abroad ? FAR.out : FAR.in;
+    const far = this.sailing || this.soaring ? FAR.aloft : this.abroad ? FAR.out : FAR.in;
     // Narrowed a little along a gun.
     const wide = this.still ? 75 : Math.round(this.likes.wide * (1 - 0.2 * this.aiming) * 10) / 10;
     if (this.camera.far !== far || this.camera.fov !== wide) {
       Object.assign(this.camera, { far, fov: wide });
       this.camera.updateProjectionMatrix();
     }
-    this.camera.layers.mask = this.sailing || this.abroad ? -1 : this.sight.look(this.camera, this.hatches.map((h) => h.ajar));
+    this.camera.layers.mask = this.sailing || this.soaring || this.abroad ? -1 : this.sight.look(this.camera, this.hatches.map((h) => h.ajar));
     if (this.sailing) {
       this.under = this.aloft.update(given, everyone, this.still || this.watching ? null : self, this.camera, patches, time, dt);
       this.aloft.render();
+      return;
+    }
+    if (this.soaring) {
+      this.under = false;
+      this.flying.update(given, everyone, this.still || this.watching ? null : self, this.camera, time, dt);
+      this.flying.render();
       return;
     }
     if (!this.abroad) {
@@ -595,7 +614,7 @@ export class View {
       this.dived = sub.dive;
       this.blazes.update(sub, this.camera.position, here, (room) => this.sight.sees(room), this.lit, time, dt);
       this.plunge(self, sub, time);
-      if (racing) swum.many.value = 0;
+      if (away) swum.many.value = 0;
       else this.swimmers.draw(this.renderer, this.camera, sub.craft, sub.trip, others.flatMap((p) => { const goblin = this.goblins.get(p.id); return p.out && goblin ? [{ p, goblin }] : []; }), flames, time, dt);
       this.pipeline.render();
       return;
@@ -615,16 +634,17 @@ export class View {
   /** Dust and splinters from whatever has just been struck. */
   private fly(sub: Sub, dt: number): void {
     const { vessel } = this;
-    const ship = sub.trip.mission === 'race';
-    if (!ship) this.beats.push(...this.smoulder(sub, dt));
-    const lamps = ship ? null : this.haunts;
+    const { mission } = sub.trip;
+    if (mission === 'dive') this.beats.push(...this.smoulder(sub, dt));
+    const lamps = mission === 'dive' ? this.haunts : null;
     const lit = ({ x, y, z }: { x: number; y: number; z: number }) => {
       // Above deck the sky lights them, and below, whichever lantern is near.
+      if (mission === 'raid') return 0.55;
       if (!lamps) return y > 0 ? 0.9 - 0.55 * (sub.ship?.storm ?? 0) : 0.4;
       const near = Math.min(...lamps.map((l) => Math.hypot(l.flame.x - x, l.flame.y - y, l.flame.z - z)));
       return 0.12 + Math.min(0.9, 2.2 / (0.6 + near * near)) * lamps[0]!.flicker;
     };
-    const grit = ship ? this.grit.aloft : this.grit.in;
+    const grit = { dive: this.grit.in, race: this.grit.aloft, raid: this.grit.flying }[mission];
     grit.strew(this.beats, vessel, sub.loose, this.camera.position, lit, (x, y, z) => Math.max(waterAt(vessel, sub, x, y, z), groundBelow(vessel.boxes, x, z, y)));
     grit.update(dt);
   }
@@ -862,7 +882,7 @@ export class View {
     if (!this.hands) {
       this.hands = new Hands(self.guise, this.assets, this.flesh, this.painted);
     }
-    const home = this.abroad ? this.sea(sub).scene : this.sailing ? this.aloft.scene : this.scene;
+    const home = this.abroad ? this.sea(sub).scene : this.sailing ? this.aloft.scene : this.soaring ? this.flying.scene : this.scene;
     if (this.hands.group.parent !== home) home.add(this.hands.group);
     this.hands.group.visible = !this.still && !self.dead && !this.primping && this.leaning < 0.3;
     this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), this.doings, self.out ? -100 : waterAt(this.vessel, sub, self.x, self.y, self.z), this.kick.droop, time, dt);

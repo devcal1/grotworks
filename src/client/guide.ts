@@ -15,9 +15,10 @@ const owing = ({ trip }: Sub, kind: Chore['kind']) => JOBS[trip.job]?.chore === 
 
 /** What a crew that has never been down is told, one line at a time, each when it first matters. The first that applies wins. */
 const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: Player[]) => boolean }[] = [
-  { key: 'job', words: 'Take a note from a board. That is the job. This one is for the sub. Through the archway is one for the sailing ship. The mirror changes how you look.', when: ({ trip }) => trip.phase === 'dock' && trip.job < 0 },
+  { key: 'job', words: 'Take a note from a board. That is the job. This one is for the sub. Through the archway is one for the sailing ship, and beyond that one for the aeroplane. The mirror changes how you look.', when: ({ trip }) => trip.phase === 'dock' && trip.job < 0 },
   { key: 'plank', words: 'Now over the gangplank. The sub leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' && trip.mission === 'dive' },
-  { key: 'ship plank', words: 'Now over the gangplank in the sailing wing. The ship leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' },
+  { key: 'ship plank', words: 'Now over the gangplank in the sailing wing. The ship leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' && trip.mission === 'race' },
+  { key: 'plane plank', words: 'Now up the steps at the end of the flying wing. She leaves once everyone is aboard.', when: ({ trip }) => trip.phase === 'dock' && trip.mission === 'raid' },
   { key: 'dump', words: 'The hold is empty and the sub is going up by itself. Hang on.', when: ({ craft }) => craft.blown },
   { key: 'quiet', words: 'Something heard you. Stop the engine, stop hammering, and wait for it to leave.', when: ({ hunter }) => hunter.mood === 'curious' || hunter.mood === 'hunting' },
   { key: 'drummer', words: 'It is after the sub. Tin drummers hang on the wall at the front of the loft, where the spare goblins are. Put one in the brass tube beside them, and the beast will chase that instead.', when: ({ hunter, hooks, lures }, me) => !me.out && hunter.mood === 'hunting' && hooks[0]! > 0 && !lures.some((l) => l.kind === 'drummer') },
@@ -99,6 +100,12 @@ const ON_DECK: typeof LINES = [
   { key: 'ship-lost', words: 'Someone is overboard! Hold E at the rope on the rail to throw it, and keep holding to haul them in.', when: (_, me, others) => !me.adrift && others.some((p) => p.adrift && !p.dead) },
 ];
 const AT_SEA = [...AT_WRECK, ...ON_DECK.map((l): typeof l => ({ ...l, when: (sub, me, others) => !me.out && l.when(sub, me, others) }))];
+/** And for the aeroplane. */
+const ALOFT: typeof LINES = [
+  { key: 'plane', words: 'Walk about her. The nose is forward and down the steps, and the ladder behind the flight deck goes down to the bombs and up to the tunnel.', when: ({ plane }) => !!plane },
+  { key: 'plane-wings', words: 'Halfway along the tunnel is a crossing. Crawl out along either wing to reach its engines.', when: ({ plane }, me) => !!plane && me.crouched },
+  { key: 'plane-bell', words: 'She only flies straight on, so far. Ring the bell at the back of the flight deck to go home.', when: ({ plane }) => (plane?.clock ?? 0) > 20 },
+];
 const STAYS = 11_000;
 const REST = 2500;
 
@@ -161,7 +168,7 @@ export class Guide {
     // Whoever has learned a trade has been down before, whatever this crew has done.
     if (sub.trip.mission === 'dive' && sub.trip.phase !== 'dock' && me.practice.some((n) => n >= 1)) return '';
     if (sub.trip.trips > 0 || sub.loss || sub.trip.result || me.dead) return '';
-    const lines = sub.trip.mission === 'race' && sub.trip.phase !== 'dock' ? AT_SEA : LINES;
+    const lines = sub.trip.phase === 'dock' ? LINES : { dive: LINES, race: AT_SEA, raid: ALOFT }[sub.trip.mission];
     const line = lines.find((l) => l.key === this.now?.key);
     if (line && this.now) {
       // What to do ashore stays until it is done.

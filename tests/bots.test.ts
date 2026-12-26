@@ -43,8 +43,8 @@ test('only a proper request for a bot is let in', () => {
   for (const dismiss of ['3', 1.5, null, {}]) assert.equal(read({ t: 'bot', dismiss }), null);
 });
 
-test('they wait on the dock until a person has gone aboard, for either vessel', () => {
-  for (const mission of ['dive', 'race'] as const) {
+test('they wait on the dock until a person has gone aboard, for any vessel', () => {
+  for (const mission of ['dive', 'race', 'raid'] as const) {
     const { world, bots, step, take, goAboard } = company(3);
     take(mission);
     step(30);

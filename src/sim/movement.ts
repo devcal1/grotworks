@@ -276,7 +276,7 @@ function stepLadder(body: Body, input: Input, around: Surroundings, swimming: bo
   if (!way && ahead) {
     if (body.pitch > 0.45) way = ahead;
     else if (body.pitch < -0.6) way = -ahead;
-    else if (sin > 0.75 && !l.stops.some((y) => Math.abs(body.y - y) < STEP_OFF)) way = ahead;
+    else if (!l.passed && (l.fore ? -sin : sin) > 0.75 && !l.stops.some((y) => Math.abs(body.y - y) < STEP_OFF)) way = ahead;
   }
   if (way < 0 && body.y <= l.y0 + 0.01) return false;
   // Standing somewhere, only a wish to go up takes hold. Afloat, only a wish to go somewhere.
@@ -288,6 +288,8 @@ function stepLadder(body: Body, input: Input, around: Surroundings, swimming: bo
   body.ladder = index;
   body.grounded = false;
   if (body.crouched && hasRoom(boxes, body.x, body.y, body.z, G.height, hull)) body.crouched = false;
+  // Up into somewhere too low to stand, on hands and knees.
+  if (l.low && way > 0 && !body.crouched && !hasRoom(boxes, l.x, body.y + G.climbSpeed * STEP * 2, l.z, G.height, hull)) body.crouched = true;
   const height = bodyHeight(body.crouched);
   const grip = 1 - Math.exp(-G.groundGrip * STEP);
   if (way) {

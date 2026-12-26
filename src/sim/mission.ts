@@ -1,4 +1,5 @@
 import type { Pose, Waters } from './diving.ts';
+import type { Fires } from './fire.ts';
 import type { Loose } from './loose.ts';
 import type { Cause } from './lungs.ts';
 import type { Repair } from './repair.ts';
@@ -26,6 +27,12 @@ export interface Mission {
   idle?(): void;
   /** How the deck slopes, if more than the water aboard decides it. */
   readonly slope?: Slope;
+  /** What burns aboard, if anything there can. */
+  readonly fires?: Fires;
+  /** A bucket of water thrown in front of somebody. */
+  splash?(p: Player, sin: number, cos: number): void;
+  /** Something that burns, put into the firebox. */
+  burn?(player: Player, item: Loose): void;
   /** Look after the air, before anyone breathes it. */
   air(everyone: Player[]): void;
   /** One living goblin's breath, given whether its head is under water. What kills it, if anything does. */

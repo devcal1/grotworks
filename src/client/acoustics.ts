@@ -22,7 +22,7 @@ export const PLACES: Record<Place, { long: number; dull: number; first: number; 
   deep: { long: 4.2, dull: 0.9, first: 0.05, much: 0.42 },
 };
 
-const ROOMS: Record<string, Place> = { helm: 'snug', sonar: 'snug', loft: 'snug', stores: 'hold', hold: 'hold', engine: 'iron', lock: 'wet', bottom: 'wet', guns: 'hold', powder: 'snug', cabin: 'snug', deck: 'open' };
+const ROOMS: Record<string, Place> = { helm: 'snug', sonar: 'snug', loft: 'snug', stores: 'hold', hold: 'hold', engine: 'iron', lock: 'wet', bottom: 'wet', guns: 'hold', powder: 'snug', cabin: 'snug', deck: 'open', nose: 'snug', flight: 'snug', bay: 'iron', tunnel: 'snug', wings: 'snug', works: 'hold', tail: 'hold' };
 
 /** What kind of place somebody's ears are in. */
 export function placeOf(level: Level, ears: Spot, abroad: boolean): Place {

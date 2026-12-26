@@ -6,6 +6,7 @@ import type { Patch } from '../sim/damage.ts';
 import { ahead, deepAt, type Waters } from '../sim/diving.ts';
 import { vesselOf } from '../sim/levels.ts';
 import { type Body, type Input, STEP, stepBody, type Surroundings } from '../sim/movement.ts';
+import { AIR } from '../sim/raid.ts';
 import { shallows } from '../sim/shallows.ts';
 import { surroundings } from '../sim/water.ts';
 import type { Dials, Player, Sub } from '../sim/world.ts';
@@ -364,7 +365,7 @@ export class Session {
 }
 
 /** The sea a crew's vessel is in, some steps from now. */
-export const seaOf = ({ ship, craft, trip }: Pick<Sub, 'ship' | 'craft' | 'trip'>, later = 0): Waters => (ship ? shallows({ ...ship, clock: ship.clock + later * STEP }) : deepAt(craft.clock + later * STEP, trip.chores));
+export const seaOf = ({ ship, craft, trip }: Pick<Sub, 'ship' | 'craft' | 'trip'>, later = 0): Waters => (trip.mission === 'raid' ? AIR : ship ? shallows({ ...ship, clock: ship.clock + later * STEP }) : deepAt(craft.clock + later * STEP, trip.chores));
 
 function bodyOf(p: Body): Body {
   const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, adrift, lock, suit, load } = p;
@@ -423,6 +424,7 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
     }),
     trip: blendTrip(a, b, t),
     ship: blendShip(a, b, t),
+    plane: blendPlane(a, b, t),
     loose: b.loose.map((item, i) => {
       const was = a.loose[i]!;
       // Picking up and putting down are jumps, which afloat.ts smooths.
@@ -430,6 +432,14 @@ function blendSub(a: Sub, b: Sub, t: number): Sub {
       return { ...item, x: mix(was.x, item.x), y: mix(was.y, item.y), z: mix(was.z, item.z), yaw: mix(was.yaw, item.yaw) };
     }),
   };
+}
+
+function blendPlane(a: Sub, b: Sub, t: number): Sub['plane'] {
+  const [from, to] = [a.plane, b.plane];
+  if (!from || !to || a.dive !== b.dive) return to;
+  const mixed = { ...to };
+  for (const k of ['x', 'y', 'z', 'heading', 'speed', 'clock'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  return mixed;
 }
 
 function blendShip(a: Sub, b: Sub, t: number): Sub['ship'] {

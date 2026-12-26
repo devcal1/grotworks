@@ -503,7 +503,7 @@ export class Sound {
     if (sub.trip.phase === 'dock') this.sea.dock(ears, dt);
     else if (sub.ship) this.sea.sail(sub.ship, ears, under || abroad, dt);
     else this.sea.hush();
-    if (!sub.ship) this.groan(self, sub, dt);
+    if (level.kind === 'sub') this.groan(self, sub, dt);
     this.water(sub, dt);
     this.pouring(sub);
     this.fittings(sub, patches, self);
@@ -1281,7 +1281,8 @@ export class Sound {
     if (!was || was.dive !== dive) return;
     const { pen, dump } = SUB;
     const afloat = this.level.kind === 'ship';
-    const { winch } = this.level;
+    // The aeroplane has none, and nothing that would work one.
+    const winch = this.level.kind === 'plane' ? { x: 0, y: 0, z: 0 } : this.level.winch;
     const { notes } = this.level.dock;
     const note = notes[Math.floor(notes.length / 2)]!;
     const heap = afloat ? { x: 6.5, y: winch.y - 0.4, z: 2.35 } : { x: (pen.x0 + pen.x1) / 2, y: pen.y0 + 0.4, z: (pen.z0 + pen.z1) / 2 };

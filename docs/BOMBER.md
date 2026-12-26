@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 is built. B2 comes next.
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 and B2 are built. B3 comes next.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -130,7 +130,7 @@ Read against the code on 2026-12-26.
 **Reused nearly as it is:** walking, crouching, ladders, carrying and throwing, planks, stations, holding on, the spares barrel, names, music, netcode, recorder, bots, and the
 crosshair and `layGun` idea from the ship. Goblins live in the aeroplane's own coordinates, so banking cannot make walking jitter. `Mission`, `Level` and `Hull` already allow a second vessel, so a third is an addition.
 
-**Has to change first:**
+**Had to change first,** and did in B2:
 
 - `MissionKind` is `'dive' | 'race'`, and 65 places in `src/` ask which mission or vessel it is, many of them taking it to be the other if not. Each has to be read, and to say what it means.
 - Fire, smoke and stoking belong to the sub's mission. They move to where both can use them.
@@ -175,13 +175,22 @@ Built on 2026-12-26, for the dev server only: nothing in the game leads to it.
 - **The bomb sight's glass sees through smoke** once the fire has gone out of it, or the wreckage would never be seen.
 - **Left for later:** the bomb falling and its whistle (B4), and each landmark's own explosion (B4). The sound has been measured, not heard.
 
-#### [ ] B2: Room for a third mission
+#### [x] B2: Room for a third mission
 
 *Goal: the crew can walk about the aeroplane, and the other two missions have not changed.*
 
 - The code changes above, the flying wing with its board and gangplank, and the aeroplane in plain shapes.
 
 **Done when** every existing check passes unchanged, `npm run dives` and `npm run races` give results like before, and a crew can choose any of the three missions, board, and crawl from end to end.
+
+Built on 2026-12-26. All 72 dives and 24 races came out exactly as before, to the last digit, on the same seeds.
+
+- **For now** she flies straight and level for ever through an empty sky, and nothing goes wrong. A bell at the back of the flight deck ends the run unpaid, as in the race. The wheel, sight, racks, fireboxes and turrets are only shapes.
+- **Changed from the drawing,** because goblins could not have used it as drawn: steps down into the nose, where there was one tall one; a tail walk whose floor climbs in short steps, to stay inside her as she narrows; the fireboxes on the forward wall of the crawlway, clear of the way through; and the barrel nearer the middle.
+- **Boarding** is at the tail, up eleven steps, so that her wings stand clear of the dock's roof.
+- **Ladders** to the tunnel put a goblin on hands and knees by themselves. The two that stand in the way of people walking by, in the works, are climbed only by looking up or jumping.
+- **Fire and smoke** can burn in her (`Raiding.fires`), and beating, scorching and dousing them, stoking and burning things are shared (`hearth.ts`). Nothing lights, spreads or feels them aboard her until B3.
+- **Outside her** is only the open sky of `heights.ts`. `Overcity`, with its clouds and city, is joined to her when she can be flown.
 
 #### [ ] B3: Staying up
 

@@ -23,6 +23,7 @@ import { type Cause, headUnder } from './lungs.ts';
 import type { Mission } from './mission.ts';
 import { type Body, BUTTON, CLIMB_STEPS, type Input, signOf, STEP, stepBody, type Surroundings } from './movement.ts';
 import type { Fire } from './fire.ts';
+import { type Plane, Raiding } from './raid.ts';
 import { gnomesSent } from './gnomes.ts';
 import { armsSent } from './gunnery.ts';
 import type { Grid } from './power.ts';
@@ -171,8 +172,9 @@ export interface Sub extends Flooding {
   tube: number;
   lures: Lure[];
   dials: Dials;
-  /** The ship's own state, on a race. The sub's is then at rest. */
+  /** The ship's own state, on a race, and the aeroplane's, on a raid. The sub's is then at rest. */
   ship: Ship | null;
+  plane: Plane | null;
 }
 
 export interface WorldOptions {
@@ -238,10 +240,11 @@ export class World {
   loss: Loss | null = null;
   readonly voyage: Voyage;
   readonly docked: boolean;
-  /** Both missions, though only one is under way. */
+  /** Every mission, though only one is under way. */
   readonly divers = new Divers(this);
   readonly undersea: Diving;
   readonly racing: Racing;
+  readonly raiding: Raiding;
   /** What each player has done this dive. */
   readonly tally = new Map<number, Tally>();
   private diveStart = 0;
@@ -278,6 +281,7 @@ export class World {
     this.mending = repair;
     this.undersea = new Diving(this, random);
     this.racing = new Racing(this, random, luck);
+    this.raiding = new Raiding(this, random);
     this.around = this.fit();
     if (docked) this.voyage.is.phase = 'dock';
   }
@@ -295,7 +299,7 @@ export class World {
   }
 
   get mission(): Mission {
-    return this.trip.mission === 'dive' ? this.undersea : this.racing;
+    return { dive: this.undersea, race: this.racing, raid: this.raiding }[this.trip.mission];
   }
 
   private get repair(): Repair {
@@ -306,7 +310,7 @@ export class World {
   get pose(): Pose { return this.mission.pose; }
   get sea(): Waters { return this.mission.sea; }
 
-  /** Make the other vessel ready. Whoever was aboard this one, or on its gangplank, is back on the quay. */
+  /** Make another vessel ready. Whoever was aboard this one, or on its gangplank, is back on the quay. */
   choose(mission: MissionKind): void {
     if (mission === this.trip.mission) return;
     this.trip.mission = mission;
@@ -377,18 +381,25 @@ export class World {
       suits: this.suits.map((s) => round(s)),
       trip: this.tripSent(),
       ...this.undersea.powerSent(),
+      ...(this.trip.mission === 'raid' && { fires: this.raiding.fires.all.map((f) => ({ ...f, x: round(f.x, 100), y: round(f.y, 100), z: round(f.z, 100), size: round(f.size) })), smoke: this.raiding.fires.smoke.map((s) => round(s)) }),
       dials: this.dials,
       ship: this.trip.mission === 'race' ? this.shipSent() : null,
+      plane: this.trip.mission === 'raid' ? this.planeSent() : null,
       leaks: this.leaks.map((l) => ({ ...l, x: round(l.x), y: round(l.y), z: round(l.z), yaw: round(l.yaw), tilt: round(l.tilt), size: round(l.size), fixed: round(l.fixed), rags: round(l.rags, 100) })),
       loose: this.loose,
     };
   }
 
-  /** On a race, the sub's craft says where the ship is: whoever swims beside a vessel need not ask which. */
+  /** Away from the sub, its craft says where the other vessel is: whoever is beside a vessel need not ask which. */
   private craftSent(): Craft {
     const craft = this.undersea.craftSent();
-    if (this.trip.mission === 'race') for (const [k, v] of Object.entries(this.pose)) craft[k as keyof Pose] = round(v, 1e4);
+    if (this.trip.mission !== 'dive') for (const [k, v] of Object.entries(this.pose)) craft[k as keyof Pose] = round(v, 1e4);
     return craft;
+  }
+
+  private planeSent(): Plane {
+    const { is } = this.raiding;
+    return { ...is, x: round(is.x), y: round(is.y), z: round(is.z), heading: round(is.heading, 1e4), speed: round(is.speed), clock: round(is.clock) };
   }
 
   private shipSent(): Ship {
@@ -548,9 +559,7 @@ export class World {
     player.load = 0;
     this.rest(player);
     if (target?.kind === 'burn') {
-      item.by = BURNT;
-      this.craft.fire = Math.min(1, this.craft.fire + SHAPE[item.kind].burns!);
-      this.did(player).stoked++;
+      this.mission.burn?.(player, item);
     } else if (target?.kind === 'feed') this.mission.feed?.(player, item, target.index);
     else if (target?.kind === 'store') {
       item.by = BURNT;
@@ -569,7 +578,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, ticks: this.ticks.all, lampjaws: this.undersea.lampjaws.is.fish, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.trip.mission === 'dive' ? this.undersea.fires.all : [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, ticks: this.ticks.all, lampjaws: this.undersea.lampjaws.is.fish, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.mission.fires?.all ?? [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -596,7 +605,7 @@ export class World {
       if (q === p || q.dead || q.adrift || q.out || far > B.flies + 0.3 || Math.abs(q.y - p.y) > 1.2 || dx * sin + dz * cos < far * 0.85) continue;
       if (this.floor(q, B.downSeconds, sin * B.push, cos * B.push)) this.did(p).pelted++;
     }
-    if (this.trip.mission === 'dive') this.undersea.splash(p, sin, cos);
+    this.mission.splash?.(p, sin, cos);
     const lands = { x: p.x + sin * B.flies, y: p.y, z: p.z + cos * B.flies };
     const aloft = this.level.kind === 'ship' && p.y > DECKS.top - 0.1 && (room < 0 || room === OPEN_DECK);
     if (aloft && Math.abs(lands.z) > SHEER.halfAt(lands.x, DECKS.top)) this.did(p).bailed++;
@@ -614,6 +623,8 @@ export class World {
     bucket.full = false;
     const { level } = this;
     let room = roomAt(level, at.x, at.y, at.z);
+    // Off a dry vessel it simply drips away.
+    if (level.kind === 'plane') return;
     if (level.kind === 'sub') {
       // In a doorway it runs whichever way it likes.
       if (room >= 0) this.volumes[room]! += this.bucketful;
@@ -751,7 +762,7 @@ export class World {
     const bill = billFor(this.trip, this.leaks.length);
     this.trip.bank -= bill;
     this.loss = {
-      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [], sunk: this.voyage.worth, bill, shipped: Math.round(this.racing.shipped), ashore: false,
+      seconds: Math.round(this.seconds), deaths: this.deaths, mended: this.patches.length, woken: this.woken, ready: [], sunk: this.voyage.worth, bill, shipped: this.trip.mission === 'race' ? Math.round(this.racing.shipped) : 0, ashore: false,
       worst: worst ? {
         room: worst.room, tonnes: Math.round(worst.tonnes), seconds: Math.round(((worst.ended || this.tick) - worst.born) * STEP),
         mended: !this.leaks.some((l) => l.id === id), by: worst.by,
@@ -792,6 +803,7 @@ export class World {
     this.undersea.reset();
     this.divers.reset();
     this.racing.reset();
+    this.raiding.reset();
     this.racket = 0;
     Object.assign(this.slope, { x: 0, z: 0 });
     this.lopsided = 0;
@@ -1042,6 +1054,7 @@ export class World {
       this.spent.add(player.id);
       if (target.kind === 'note') {
         this.choose(target.mission);
+        // The sub's board has whichever three jobs are going. The others' always have the same.
         this.trip.job = target.mission === 'dive' ? this.trip.offers[target.index]! : target.index;
       } else if (this.trip.job >= 0 && this.trip.mission === target.mission) this.board(player);
       return;

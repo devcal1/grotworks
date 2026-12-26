@@ -4,6 +4,7 @@ import type { LooseKind, Post } from '../sim/level.ts';
 import { ROOM_NAMES, vesselOf } from '../sim/levels.ts';
 import { canAnchor, RACES, type Ship } from '../sim/race.ts';
 import { bowJob, type Cannon, gunJob, type Laid } from '../sim/gunnery.ts';
+import { RAIDS } from '../sim/raid.ts';
 import { SHIP } from '../sim/ship.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
@@ -240,7 +241,7 @@ export class Prompt {
     else if (target?.kind === 'burn') words = `Burn the ${NAMES[sub!.loose[target.index]!.kind]}`;
     else if (target?.kind === 'put') {
       const item = sub!.loose[target.index]!;
-      words = item.kind === 'charge' && item.full ? 'The powder is wet, and no use. Change it where you got it' : item.kind !== 'bucket' ? 'Put it down. Click to throw it' : item.full ? `Click to throw the water.${sub!.ship ? ' Over the rail is best' : ''}` : 'Put it down. Click in water to fill it';
+      words = item.kind === 'charge' && item.full ? 'The powder is wet, and no use. Change it where you got it' : item.kind !== 'bucket' ? 'Put it down. Click to throw it' : item.full ? `Click to throw the water.${ship ? ' Over the rail is best' : ''}` : `Put it down.${sub!.plane ? '' : ' Click in water to fill it'}`;
       use = !(item.full && item.kind === 'bucket');
     } else if (target?.kind === 'pass') words = `Hand over the ${NAMES[sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'bucket']}`;
     else if (target?.kind === 'hold') words = 'Hold on';
@@ -319,9 +320,9 @@ export class Prompt {
       words = `${why}Let go`;
     } else if (target?.kind === 'note') {
       const { job, mission } = sub!.trip;
-      const at = target.mission === 'race' ? target.index : sub!.trip.offers[target.index]!;
+      const at = target.mission === 'dive' ? sub!.trip.offers[target.index]! : target.index;
       use = job !== at || mission !== target.mission;
-      words = use ? `Take the job: ${target.mission === 'race' ? RACES[at]!.title : `${JOBS[at]!.title}, at ${PLACES[JOBS[at]!.site].title}`.replace('at The', 'at the')}` : 'This is the job you took';
+      words = use ? `Take the job: ${target.mission === 'race' ? RACES[at]!.title : target.mission === 'raid' ? RAIDS[at]!.title : `${JOBS[at]!.title}, at ${PLACES[JOBS[at]!.site].title}`.replace('at The', 'at the')}` : 'This is the job you took';
     } else if (target?.kind === 'mirror') words = 'Look in the mirror, and change your looks';
     else if (target?.kind === 'plank') {
       use = sub!.trip.job >= 0 && sub!.trip.mission === target.mission;
@@ -348,7 +349,7 @@ export class Prompt {
       const { kind } = sub!.loose.find((l) => l.by === me?.id) ?? { kind: 'ball' as const };
       words = target.index < 0 ? 'Load the harpoon' : kind === 'charge' && ship!.guns[target.index]!.foul ? 'Put the powder in. It has not been swabbed' : `Put the ${NAMES[kind]} in`;
     } else if (target?.kind === 'bell') {
-      words = 'Hold to ring the bell, give up the race and go home';
+      words = `Hold to ring the bell, give up the ${sub!.plane ? 'raid' : 'race'} and go home`;
       done = work;
     } else if (target?.kind === 'pump') words = pumping(sub!, sub!.pumps[target.index]!);
     if (words !== this.said) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { lights } from 'three/tsl';
-import { ARCH, BERTHS, DOCK, GANGWAY, WING } from '../../sim/dock.ts';
+import { ARCH, BERTHS, DOCK, FIELD, GANGWAY, WING } from '../../sim/dock.ts';
 import { RACES } from '../../sim/race.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import type { Assets } from './assets.ts';
@@ -25,11 +25,32 @@ const LONG = steps * tread;
 const OURS_AT = { x: 226, z: z1 + LONG + 0.1 + 4.15 };
 const THEIRS_AT = { x: 219, z: 27, size: 0.88 };
 
+/** A slack rope between two places. */
+export function rope(into: Timber, a: THREE.Vector3, b: THREE.Vector3, sag: number): void {
+  const low = a.clone().lerp(b, 0.5);
+  low.y -= sag;
+  into.shape(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, low, b), 16, 0.026, 7), new THREE.Matrix4(), '#a08c62', WOOD, 0.4);
+}
+/** What keeps the crew off a gangplank that is not theirs. */
+export function barrier(boards: THREE.Material, at: number): THREE.Mesh {
+  const r = new Timber(660);
+  for (const y of [0.95, 0.55]) rope(r, v3(at - 0.75, y, z1), v3(at + 0.75, y, z1), 0.16);
+  for (const dx of [-0.35, 0, 0.35]) r.block([at + dx - 0.05, 0.52, z1 - 0.012], [at + dx + 0.05, 0.82, z1 + 0.012], '#a8322a');
+  return new THREE.Mesh(r.geometry(), boards);
+}
+/** The lining of an archway through the walls at `middle`, with its corners cut across. */
+function lining(t: Timber, middle: number): void {
+  const high = ARCH.top;
+  for (const z of [ARCH.z0, ARCH.z1]) t.beam(v3(middle, high / 2, z), v3(0, 1, 0), v3(0, 0, 1), [high, 0.1, 0.46], '#7d6246');
+  t.beam(v3(middle, high, (ARCH.z0 + ARCH.z1) / 2), v3(0, 0, 1), v3(0, 1, 0), [ARCH.z1 - ARCH.z0 + 0.1, 0.1, 0.46], '#7d6246');
+  for (const s of [-1, 1]) t.beam(v3(middle, high - 0.24, (ARCH.z0 + ARCH.z1) / 2 + s * 1.12), v3(0, 1, -s), v3(0, 1, s), [0.72, 0.09, 0.44], '#7d6246');
+}
+
 /** The sailing wing of the dock, its board, its gangplank, and the two ships. */
 export class Wing {
   readonly group = new THREE.Group();
   private readonly note: Sign;
-  private readonly ropes: Record<Trip['mission'], THREE.Object3D>;
+  private readonly ropes: Record<'dive' | 'race', THREE.Object3D>;
   /** Gnomes about their own ship, and one who has been told to keep an eye on us. */
   private readonly gnomes: { gnome: Gnome; stance: (t: number, i: number) => Stance; yaw: number }[] = [];
   private readonly guard: Gnome;
@@ -37,33 +58,25 @@ export class Wing {
 
   constructor(assets: Assets, boards: THREE.Material, lit: THREE.Light[], tide: number) {
     const t = new Timber(655);
+    const arch = { u0: ARCH.z0, u1: ARCH.z1, v0: -0.1, v1: ARCH.top };
     const wide = { wide: [0.22, 0.36] as [number, number], long: [1.4, 3.6] as [number, number] };
     t.planks({ at: v3(0, 0, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), out: v3(0, 1, 0) }, { u0: x0 - 0.3, u1: x1, v0: z0, v1: z1 }, [], '#75604c', wide);
     t.planks({ at: v3(0, 0, z0), u: v3(1, 0, 0), v: v3(0, 1, 0), out: v3(0, 0, 1) }, { u0: x0, u1: x1, v0: 0, v1: 4.3 }, [], '#4f5650', wide);
-    t.planks({ at: v3(x1, 0, 0), u: v3(0, 0, 1), v: v3(0, 1, 0), out: v3(-1, 0, 0) }, { u0: z0, u1: z1, v0: 0, v1: 4.3 }, [], '#4c524e', wide);
-    const arch = { u0: ARCH.z0, u1: ARCH.z1, v0: -0.1, v1: ARCH.top };
+    t.planks({ at: v3(x1, 0, 0), u: v3(0, 0, 1), v: v3(0, 1, 0), out: v3(-1, 0, 0) }, { u0: z0, u1: z1, v0: 0, v1: 4.3 }, [arch], '#4c524e', wide);
     t.planks({ at: v3(x0, 0, 0), u: v3(0, 0, 1), v: v3(0, 1, 0), out: v3(1, 0, 0) }, { u0: z0, u1: z1, v0: 0, v1: 4.3 }, [arch], '#4c524e', wide);
-    // The archway's lining, with its corners cut across.
-    const [middle, high] = [(DOCK.x1 + x0) / 2, ARCH.top];
-    for (const z of [ARCH.z0, ARCH.z1]) t.beam(v3(middle, high / 2, z), v3(0, 1, 0), v3(0, 0, 1), [high, 0.1, 0.46], '#7d6246');
-    t.beam(v3(middle, high, (ARCH.z0 + ARCH.z1) / 2), v3(0, 0, 1), v3(0, 1, 0), [ARCH.z1 - ARCH.z0 + 0.1, 0.1, 0.46], '#7d6246');
-    for (const s of [-1, 1]) t.beam(v3(middle, high - 0.24, (ARCH.z0 + ARCH.z1) / 2 + s * 1.12), v3(0, 1, -s), v3(0, 1, s), [0.72, 0.09, 0.44], '#7d6246');
+    lining(t, (DOCK.x1 + x0) / 2);
+    lining(t, (x1 + FIELD.x0) / 2);
 
     for (let x = x0 + 0.5; x < x1; x += 1.9) t.beam(v3(x, 4.0, 0), v3(0, -0.09, 1), v3(0, 1, 0), [7.4, 0.22, 0.16], '#4d3f38');
     for (const [z, y] of [[-2.9, 4.2], [z1 - 0.1, 3.7]] as const) t.beam(v3((x0 + x1) / 2, y, z), v3(1, 0, 0), v3(0, 1, 0), [x1 - x0 + 0.3, 0.22, 0.2], '#574840');
     for (let z = z0; z < 1.6; z += 0.36) for (let x = x0; x < x1 - 1; x += 3.6) if (t.random() > 0.12 + Math.max(0, z) * 0.28) t.beam(v3(Math.min(x + 1.75, x1 - 1.75), 4.25 - z * 0.09, z), v3(1, t.random(-0.01, 0.01), 0), v3(0, 1, 0.09), [3.5, 0.05, 0.32], '#443a3a');
     const posts = [x0 + 0.1, 211.6, 216.6, 221.4, plank - 0.75, plank + 0.75, x1 - 0.1];
     for (const x of posts) t.shape(new THREE.CylinderGeometry(0.12, 0.15, 6.7, 12), place(x, 0.35, z1 + 0.02), '#5b4636', WOOD, 0.5);
-    const rope = (a: THREE.Vector3, b: THREE.Vector3, sag: number, into = t) => {
-      const low = a.clone().lerp(b, 0.5);
-      low.y -= sag;
-      into.shape(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, low, b), 16, 0.026, 7), new THREE.Matrix4(), '#a08c62', WOOD, 0.4);
-    };
-    for (const [i, x] of posts.entries()) if (i && i !== 5) for (const y of [0.95, 0.55]) rope(v3(posts[i - 1]!, y, z1), v3(x, y, z1), 0.2);
+    for (const [i, x] of posts.entries()) if (i && i !== 5) for (const y of [0.95, 0.55]) rope(t, v3(posts[i - 1]!, y, z1), v3(x, y, z1), 0.2);
     for (const s of [-1, 1]) {
       const x = plank + s * 0.58;
       t.beam(v3(x, GANGWAY + 0.45, z1 + LONG), v3(0, 1, 0), v3(1, 0, 0), [1.3, 0.08, 0.08], '#6b5642');
-      rope(v3(plank + s * 0.75, 1.0, z1), v3(x, GANGWAY + 1.0, z1 + LONG), 0.12);
+      rope(t, v3(plank + s * 0.75, 1.0, z1), v3(x, GANGWAY + 1.0, z1 + LONG), 0.12);
       t.beam(v3(x, GANGWAY / 2 - 0.1, z1 + LONG / 2), v3(0, GANGWAY, LONG), v3(1, 0, 0), [Math.hypot(GANGWAY, LONG) + 0.1, 0.09, 0.14], '#5b4636');
     }
     for (let i = 0; i < steps * 2; i++) t.beam(v3(plank, 0.01 + (i * rise) / 2, z1 + 0.12 + i * tread / 2), v3(1, t.random(-0.02, 0.02), 0), v3(0, 1, -rise / tread), [1.14, 0.05, 0.2], i % 5 === 3 ? '#96784f' : '#7a6048');
@@ -77,15 +90,8 @@ export class Wing {
     wood.userData.wet = { y: tide + 0.12 };
     this.group.add(wood);
 
-    const barrier = (at: number) => {
-      const r = new Timber(660);
-      for (const y of [0.95, 0.55]) rope(v3(at - 0.75, y, z1), v3(at + 0.75, y, z1), 0.16, r);
-      for (const dx of [-0.35, 0, 0.35]) r.block([at + dx - 0.05, 0.52, z1 - 0.012], [at + dx + 0.05, 0.82, z1 + 0.012], '#a8322a');
-      const mesh = new THREE.Mesh(r.geometry(), boards);
-      this.group.add(mesh);
-      return mesh;
-    };
-    this.ropes = { dive: barrier(DOCK.plank), race: barrier(plank) };
+    this.ropes = { dive: barrier(boards, DOCK.plank), race: barrier(boards, plank) };
+    this.group.add(this.ropes.dive, this.ropes.race);
 
     this.note = new Sign(0.72, 0.92, lit);
     const at = BERTHS.race.notes[0]!;

@@ -111,7 +111,7 @@ const SUNKEN: Kind[] = Object.values(SIDES).flat().map(({ at: [u, w], ...kind })
   return { ...kind, x, z, y: shelfAt(x, z) + RESTS };
 });
 /** What lies in each mission's sea. */
-export const LOOT: Record<MissionKind, Kind[]> = { dive: SALVAGE, race: SUNKEN };
+export const LOOT: Record<MissionKind, Kind[]> = { dive: SALVAGE, race: SUNKEN, raid: [] };
 
 /** Which of them can be heard knocking. */
 export const NEPHEW = SALVAGE.findIndex((k) => k.shape === 'nephew');

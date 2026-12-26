@@ -1,7 +1,7 @@
 import { TUNING } from '../tuning.ts';
 import type { Leak } from './damage.ts';
 import { type Place, type Pose, toLocal, WAIST, type Waters } from './diving.ts';
-import { BERTHS, MIRROR, type MissionKind, STALL } from './dock.ts';
+import { BERTHS, MIRROR, type MissionKind, MISSIONS, STALL } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
 import type { Fire } from './fire.ts';
@@ -89,7 +89,7 @@ export type Target =
   | { kind: 'feed'; index: number };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; ticks?: Tick[]; lampjaws?: Lampjaw[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard the sub, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; ticks?: Tick[]; lampjaws?: Lampjaw[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -118,7 +118,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
   if (on?.trip.phase === 'dock') {
     consider({ kind: 'mirror' }, MIRROR.x, MIRROR.y, MIRROR.z, 1, 0.8, 2.3);
     for (const [index, w] of STALL.entries()) consider({ kind: 'ware', index }, w.x, w.y, w.z, 1, 0.85, 2.2);
-    for (const mission of ['dive', 'race'] as const) {
+    for (const mission of MISSIONS) {
       const { notes, plank } = BERTHS[mission];
       for (const [index, n] of notes.entries()) consider({ kind: 'note', index, mission }, n.x, n.y, n.z, 1, 0.85);
       // Anywhere near the end of the gangplank will do.
@@ -191,7 +191,8 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     consider({ kind: 'bowgun' }, level.bowgun.x, level.bowgun.y, level.bowgun.z, 0.98, 0.8);
     for (const s of level.stores) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.96, 0.8);
     for (const [index, l] of level.lines.entries()) consider({ kind: 'line', index }, l.x, l.y, l.z, 1.05, 0.6);
-  } else {
+  } else if (level.kind === 'plane') consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
+  else {
     const { flywheel: f, board } = level;
     consider({ kind: 'main' }, board.main.x, board.main.y, board.main.z, 1, 0.85);
     for (const [index, s] of board.switches.entries()) consider({ kind: 'switch', index }, s.x, s.y, s.z, 1, 0.85);
@@ -210,7 +211,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     if (on && fitted(on.trip, 'slam')) consider({ kind: 'slam' }, level.slam.x, level.slam.y, level.slam.z, 1, 0.8);
     consider({ kind: 'pot' }, POT.x, LOW + 1, POT.z, 0.98, 0.7);
   }
-  consider({ kind: 'winch' }, level.winch.x, level.winch.y, level.winch.z, 1, 0.75);
+  if (level.kind !== 'plane') consider({ kind: 'winch' }, level.winch.x, level.winch.y, level.winch.z, 1, 0.75);
   // Dressed, only its own peg will do.
   for (const [index, peg] of level.pegs.entries()) if (body.suit < 0 || body.suit === index) consider({ kind: 'suit', index }, peg.x, peg.y, peg.z, 1, 0.75);
   // Anything with a use of its own comes before what merely lies about near it.

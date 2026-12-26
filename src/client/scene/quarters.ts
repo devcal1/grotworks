@@ -106,16 +106,18 @@ function fires(level: Level): THREE.Mesh[] {
 export function buildLadders(level: Pick<Level, 'ladders' | 'openings'>, painted: THREE.Material): THREE.Mesh {
   const t = new Timber(171);
   for (const l of level.ladders) {
-    const x = l.x - 0.4;
+    // On the side its climbers face, and no higher than the floor where they come out on hands and knees.
+    const way = l.fore ? 1 : -1;
+    const x = l.x + way * 0.4;
     for (const z of [-0.27, 0.27]) {
-      const top = l.y1 + 0.78;
+      const top = l.y1 + (l.low ? 0.02 : 0.78);
       t.beam(at(x, (l.y0 + top) / 2, l.z + z), at(0, 1, 0), at(1, 0, 0), [top - l.y0, 0.07, 0.065], '#7d6246');
       t.shape(new THREE.SphereGeometry(0.048, 12, 8), place(x, top + 0.02, l.z + z), '#8f6330', BRASS, 0.6);
     }
     const rungs = Math.round((l.y1 - l.y0) / 0.29);
     for (let i = 1; i < rungs; i++) {
       const y = l.y0 + ((l.y1 - l.y0) * i) / rungs;
-      t.beam(at(x + 0.012, y, l.z), at(0, 0, 1), at(0, 1, 0), [0.5, 0.04, 0.055], '#96784f', { crooked: 0.004 });
+      t.beam(at(x - way * 0.012, y, l.z), at(0, 0, 1), at(0, 1, 0), [0.5, 0.04, 0.055], '#96784f', { crooked: 0.004 });
     }
   }
   for (const o of level.openings) {

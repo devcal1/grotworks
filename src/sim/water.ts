@@ -185,7 +185,7 @@ export const lidBox = ({ x0, x1, y0, y1, z0, z1 }: Cover): Box => ({ kind: 'cove
 
 /** The room a place is in, or -1 in a doorway. The deck under a room counts as part of it. */
 export const roomAt = (level: Level, x: number, y: number, z: number): number =>
-  level.rooms.findIndex((r) => x >= r.x0 && x <= r.x1 && y >= r.floor - THICK && y < r.ceiling + 1e-6 && Math.abs(z) < 5);
+  level.rooms.findIndex((r) => x >= r.x0 && x <= r.x1 && y >= r.floor - THICK && y < r.ceiling + 1e-6 && Math.abs(z) < (r.wide ?? 5));
 
 /** Is water standing over an opening, rather than falling through it? */
 export const brimming = (level: Level, levels: number[], o: Opening) => levels[o.rooms[0]]! >= level.rooms[o.rooms[0]]!.ceiling - 0.03;
@@ -200,6 +200,7 @@ export function heightAt(level: Level, { levels, slope }: Pick<Flooding, 'levels
 /** Height of the surface over a place, or -Infinity where there is no water. */
 export function waterAt(level: Level, state: Pick<Flooding, 'levels' | 'slope' | 'open'>, x: number, y: number, z: number): number {
   const room = roomAt(level, x, y, z);
+  if (level.rooms[room]?.dry) return -Infinity;
   if (room >= 0) {
     // A full room under a wet one is all one depth of water, as far as anyone in it can tell.
     const { levels } = state;

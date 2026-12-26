@@ -161,9 +161,10 @@ export class Doings {
     const hand = (s: number): Grip => {
       const high = p.y + 0.96 - l.y0;
       const rung = 2 * Math.round((high / each - (s > 0 ? 0 : 1)) / 2) + (s > 0 ? 0 : 1);
-      // Climbers face aft, so their right is to port... which is -Z.
-      if (rung >= many) return { at: v3(l.x - 0.4, Math.min(l.y1 + 0.7, p.y + 0.94), l.z - s * 0.27), bar: UP, palm: v3(-0.5, 0, s) };
-      return { at: v3(l.x - 0.385, l.y0 + rung * each, l.z - s * 0.13), bar: v3(0, 0, 1), palm: v3(-1, -0.6, 0) };
+      // Climbers face aft, so their right is to port... which is -Z. Unless they face the bow, when it is all the other way.
+      const way = l.fore ? -1 : 1;
+      if (rung >= many) return { at: v3(l.x - way * 0.4, Math.min(l.y1 + (l.low ? 0.1 : 0.7), p.y + 0.94), l.z - way * s * 0.27), bar: UP, palm: v3(-0.5 * way, 0, way * s) };
+      return { at: v3(l.x - way * 0.385, l.y0 + rung * each, l.z - way * s * 0.13), bar: v3(0, 0, 1), palm: v3(-way, -0.6, 0) };
     };
     return { move: 'station', hands: [hand(1), hand(-1)] };
   }
@@ -389,6 +390,7 @@ export class Doings {
       const { right } = this.toward(p, at);
       return { move: 'brace', part: (time * 11) / TURN, at, stand: 0.36, hands: this.stacked(at, UP, right, 0.09) };
     }
+    if (level.kind === 'plane') return { move: 'station', hands: none };
     if (kind === 'line') {
       const l = level.lines[index]!;
       const at = v3(l.x, RAIL + 0.03, l.z);
@@ -478,7 +480,9 @@ export class Doings {
   }
 
   private wind(p: Player): Act {
-    const { x, y, z } = this.level.winch;
+    const { level } = this;
+    if (level.kind === 'plane') return { move: 'station', hands: [undefined, undefined] };
+    const { x, y, z } = level.winch;
     const turned = this.sub.trip.wound * TURN;
     const here = v3(p.x, p.y, p.z);
     let [peg, bar, high] = [v3(0, 0, 0), v3(0, 0, 1), 0];

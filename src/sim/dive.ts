@@ -4,6 +4,7 @@ import { burn, type Craft, type Hands, handle, hasSteam, launch, leap, listen, o
 import { Director } from './director.ts';
 import { aboard, canLeave, DEEP, deepAt, type Waters, LOCK_STEPS, hullGap, splash, toLocal, toWorld, WAIST } from './diving.ts';
 import { Fires, inSmoke } from './fire.ts';
+import { beat, burn as fuel, douse, scorch, stoke } from './hearth.ts';
 import { calmed, countOf, doing, jetAt } from './geysers.ts';
 import { breathOf, type Colossus, Watcher } from './giant.ts';
 import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
@@ -158,6 +159,13 @@ export class Diving implements Mission {
     const living = everyone.filter((p) => !p.dead && !p.out);
     if (this.tank > 0) this.tank = Math.max(0, this.tank - this.world.divers.fill(everyone) * TUNING.diver.fillAir);
     if (!this.world.loss) this.tank = Math.max(0, this.tank - used(living.length, living.filter((p) => p.task && p.post < 0).length, everyone.length, STEP / this.world.dials.air) * (live(this.grid, SCRUBBER) ? 1 : TUNING.power.stale));
+  }
+
+  splash(p: Player, sin: number, cos: number): void {
+    douse(this.world, p, this.fires, sin, cos);
+  }
+  burn(player: Player, item: Loose): void {
+    fuel(this.world, player, this.craft, item);
   }
 
   breathe(p: Player, drowning: boolean): Cause | null {
@@ -345,27 +353,7 @@ export class Diving implements Mission {
     }
     const burnt = fires.step({ air: this.tank, eager, loose: world.loose, open: world.open, clearing: live(this.grid, SCRUBBER), waterAt: this.waterAt });
     if (!world.loss) this.tank = Math.max(0, this.tank - burnt / world.dials.air);
-    for (const p of world.players.values()) {
-      if (p.dead || p.out || p.lock || p.climbing > 0 || p.down) continue;
-      for (const f of fires.all) {
-        const [dx, dz] = [p.x - f.x, p.z - f.z];
-        const far = Math.hypot(dx, dz);
-        if (f.size < 0.25 || far > 0.2 + f.size * F.scorches || p.y > f.y + 0.4 + f.size || p.y + 1 < f.y) continue;
-        const [nx, nz] = far > 0.02 ? [dx / far, dz / far] : [1, 0];
-        if (world.floor(p, F.downSeconds, nx * F.push, nz * F.push) && world.mortal) p.breath = Math.max(0.02, p.breath - F.gasp);
-        break;
-      }
-    }
-  }
-
-  /** A bucket of water goes over whatever burns in front of its thrower. */
-  splash(p: Player, sin: number, cos: number): void {
-    for (const f of [...this.fires.all]) {
-      const [dx, dz] = [f.x - p.x, f.z - p.z];
-      const far = Math.hypot(dx, dz);
-      if (far > TUNING.bucket.flies + 0.6 || Math.abs(f.y - p.y) > 1.8 || dx * sin + dz * cos < far * 0.75) continue;
-      if (this.fires.quench(f, TUNING.fire.bucket)) this.world.did(p).doused++;
-    }
+    scorch(world, fires);
   }
 
   /** One of a kind of part out of nowhere, or none if every one there could be is lying about. */
@@ -840,27 +828,8 @@ export class Diving implements Mission {
       }
       return;
     }
-    if (target.kind === 'blaze') {
-      const fire = this.fires.all.find((f) => f.id === target.id);
-      if (fire && this.fires.quench(fire, TUNING.fire.beaten * STEP)) this.world.did(player).doused++;
-      player.work = 0;
-      return;
-    }
-    if (target.kind === 'fire') {
-      const C = TUNING.craft;
-      const { craft } = this;
-      if (raking ? craft.fire <= 0 : craft.fire >= 1) return this.world.rest(player);
-      this.world.bustle += TUNING.noise.stoke;
-      player.work += STEP / C.stokeSeconds;
-      if (player.work < 1) return;
-      player.work = 0;
-      craft.fire = Math.max(0, Math.min(1, craft.fire + (raking ? -C.shovelful : C.shovelful)));
-      if (!raking) {
-        this.world.did(player).stoked++;
-        this.world.practise(player, 'stoker', 1);
-      }
-      return;
-    }
+    if (target.kind === 'blaze') return beat(this.world, player, this.fires, target.id);
+    if (target.kind === 'fire') return stoke(this.world, player, this.craft, raking);
     if (target.kind === 'slam') {
       player.work += STEP / TUNING.yard.slamSeconds;
       if (player.work < 1) return;

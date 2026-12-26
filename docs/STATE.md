@@ -37,7 +37,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - A crew's brass, trips and fittings are kept under its code, through restarts. Anyone with the code can open that crew again, and the menu offers to carry on with the last one. A dozen wrong codes from one visitor make them wait.
 - Losing the sub or the ship costs a small bill, never more than half the tin. Fittings are never lost.
 - Through an archway is the sailing wing, with a board of its own, a boat being tarred, a sail being mended, the gnomes' cup in a locked case, and a gnome behind a little fence who watches whoever is about. The board a job was taken from decides the vessel for the whole crew:
-  its gangplank is lit and the other is roped off. Taking a job on the other board changes it, and clears anyone aboard back to the quay.
+  its gangplank is lit and the others are roped off. Taking a job on another board changes it, and clears anyone aboard back to the quay.
+- Through a second archway, past the ship, is the flying wing, with the raid's board and a stair up to the *Flying Fortnight*, a patchwork bomber on a cliff top. She is in plain shapes. A crew can board her, walk from the glass nose by the flight deck, bomb bay, works and tail walk,
+  climb to the crawl tunnel over the bombs, crawl out along each wing to its engines, and look out of the top turret. She only flies straight on through an open sky: nothing aboard works yet but the spares barrel and the bell at the back of the flight deck, held for three seconds to go home unpaid. Bots come aboard, look at people and wave back.
 - The sailing ship: an old, patched pirate ship with a main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest, all furnished. Daylight below follows the weather, the lightning, and what is open. She lies low in a real swell.
   A minute after casting off the weather turns, and over nine minutes later it is night, with waves of over seven metres, foam, spray, rain and lightning. She heaves and tips, and slides goblins about; hold E to stay put. Holding E at the bell by the
   cabin door gives the race up, for nothing. Her barrel holds six spare goblins, and uses no air.
@@ -201,11 +203,13 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## How it fits together
 
-- A `Level` (`level.ts`) is a vessel: `SUB` there, `SHIP` in `ship.ts`. Each has a `Hull` for its outer shape. `levels.ts` finds the one a crew is using
-  from its trip (`vesselOf`). `dock.ts` is the dock, which both levels include.
-- A `Mission` (`mission.ts`) is what only one vessel has: `dive.ts` runs the engine, air, suits, hunter, octopuses, sharks and salvage; `race.ts` the ship.
-  `World` runs what both share, and `World.choose()` changes from one to the other. `World.craft`, `air`, `hunter` and so on are the dive's.
-- `Sub.ship` is the ship's own state, or null on a dive. During a race the sub's fields are sent at rest.
+- A `Level` (`level.ts`) is a vessel: `SUB` there, `SHIP` in `ship.ts`, `PLANE` in `plane.ts`. Each has a `Hull` for its outer shape. `levels.ts` finds the one a crew is using
+  from its trip (`vesselOf`). `dock.ts` is the dock, which every level includes: three wings in a row, `DOCK`, `WING` and `FIELD`.
+- A `Mission` (`mission.ts`) is what only one vessel has: `dive.ts` runs the engine, air, suits, hunter, octopuses, sharks and salvage; `race.ts` the ship, and `raid.ts` the aeroplane.
+  `World` runs what they share, and `World.choose()` changes from one to another. `hearth.ts` is what any of them with a fire can use: stoking, burning things, scorching, beating and dousing. `World.craft`, `air`, `hunter` and so on are the dive's.
+- `Sub.ship` is the ship's own state and `Sub.plane` the aeroplane's, or null when it is not theirs. The sub's fields are then sent at rest.
+- `plane.ts` joins a body and two wings into one hull (`JOINED`). Her rooms are `dry`, so no water is ever looked for or stands in them, and `wide` says how far out the wings' room goes. She has no panels, so nothing leaks. `Ladder` has `fore` for climbers who face the bow, `low` where it comes out with only room to crawl, and `passed` where people walk by it.
+- `flying.ts` is the aeroplane in the air, a scene of its own like `aloft.ts`. `aircraft.ts` builds her outside and inside in plain shapes, from the same numbers as `plane.ts`, and `field.ts` is the flying wing of the dock. Two of the dock's lights are the boathouse's or the flying wing's, by where the player is, and the painted night keeps its distance from whoever walks along the wings.
 - `src/sim/hull.ts` is the sub's round shape (`ROUND`). Its walls, collision, leaks and windows all take it from there, and
   `art/grot/round.py` has a copy. Things on the hull have a `yaw` and a `tilt`.
 - `src/sim/level.ts` is the whole sub: boxes, rooms, hatches, ladders and their openings, and the hull panels that can leak.
@@ -318,6 +322,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
+- The aeroplane has only been walked about by simulated goblins and seen in pictures. The upper parts of her two tunnel ladders are only pegs beside the doorways, and climbing hands do not follow them.
 - Bots have only been tried beside simulated people: idle ones, and ones pressing keys at random. Three bots with an idle person brought 6 of 9 kinds of dive home, two brought 6 of 9, and one alone always lost the sub on the way. In the race three managed it twice in two tries, two never did. A bot leaves the guns, Mungo's wall and the bell to people, and never uses a trade.
 - Bots are forgotten when the server restarts.
 - Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest, and the simulated ones often leave the wreck with nothing.
@@ -351,7 +356,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-The third mission, the bombing run: stage B2 of `BOMBER.md`. B1, its city, clouds and explosions, is built and can be seen at `/bombing.html` on the dev server. Nothing in the game leads there yet.
+The third mission, the bombing run: stage B3 of `BOMBER.md`, which makes the aeroplane fly and go wrong. B1, its city, clouds and explosions, can be seen at `/bombing.html` on the dev server, and is not joined to her yet.
 The ship's clearer view, crosshair cannon, bolt throwers and bigger waves are on `main` but not released.
 
 No stage is planned after 27 of `PLAN.md`. v0.5.0 was released on 2026-12-26 with everything since v0.4.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.

@@ -4,12 +4,13 @@
  */
 import { BERTHS } from '../sim/dock.ts';
 import { ASHORE } from '../sim/hull.ts';
-import { BUTTON, SIGN_SHIFT, STEP } from '../sim/movement.ts';
+import { BUTTON } from '../sim/movement.ts';
 import { JOBS } from '../sim/salvage.ts';
 import type { Player, World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import { facing, type Keys } from './paths.ts';
 import { ERRANDS, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
+import { answers, Riders } from './riders.ts';
 import { Wreckers } from './wreckers.ts';
 
 const NAMES = ['Snotwick', 'Grubble', 'Mudge', 'Pickle', 'Wartle', 'Bogsworth', 'Nettie', 'Clag'];
@@ -24,7 +25,7 @@ const PLANS: Record<number, Stop[]> = {
 
 export class Bots {
   private readonly world: World;
-  private brain: Salvors | Wreckers | null = null;
+  private brain: Salvors | Wreckers | Riders | null = null;
   /** The dive it was made for. */
   private dive = 0;
   /** Something went wrong in it, and has been written to the log. */
@@ -78,9 +79,10 @@ export class Bots {
     }
   }
 
-  private muster(): Salvors | Wreckers {
+  private muster(): Salvors | Wreckers | Riders {
     const { world } = this;
     if (world.trip.mission === 'race') return new Wreckers(world, 1, TUNING.bots.stay);
+    if (world.trip.mission === 'raid') return new Riders(world);
     const job = JOBS[world.trip.job] ? world.trip.job : 0;
     const crew = new Salvors(world, 1, { job, stops: PLANS[job]! });
     crew.dither = TUNING.bots.dithers;
@@ -108,8 +110,6 @@ export class Bots {
     const friend = people.filter((q) => q.x > ASHORE).sort((a, b) => far(a) - far(b))[0];
     if (!friend) return still;
     if (Math.abs(friend.x - p.x) > 3 + index * 0.7) return along(friend.x);
-    // Half a second late, as if it had thought of it itself.
-    const answers = friend.signing > 0 && friend.signing * STEP < TUNING.goblin.signSeconds - 0.5 && !p.signing;
-    return facing(p, { x: friend.x, y: friend.y + 1, z: friend.z }, answers ? friend.sign << SIGN_SHIFT : 0);
+    return facing(p, { x: friend.x, y: friend.y + 1, z: friend.z }, answers(p, friend));
   }
 }

@@ -4,12 +4,13 @@ import type { Result } from '../sim/voyage.ts';
 import type { Loss, Player, Sub } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
 import { RACES } from '../sim/race.ts';
+import { RAIDS } from '../sim/raid.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
 import { awards, headline } from './awards.ts';
 import { prospects } from './learned.ts';
 import { called } from './names.ts';
 
-const place = (level: Level, room: number) => (room === OUTSIDE ? 'the open water' : level.rooms[room] ? `the ${ROOM_NAMES[level.rooms[room]!.name]}` : level.kind === 'ship' ? 'the rigging' : 'a doorway');
+const place = (level: Level, room: number) => (room === OUTSIDE ? 'the open water' : level.rooms[room] ? `the ${ROOM_NAMES[level.rooms[room]!.name]}` : level.kind === 'ship' ? 'the rigging' : level.kind === 'plane' ? 'the gun turret' : 'a doorway');
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
@@ -26,6 +27,7 @@ export function lasted(seconds: number): string {
 export function verdict(loss: Loss, level: Level = SUB): { title: string; why: string } {
   const last = loss.deaths.at(-1);
   if (level.kind === 'ship') return wrecked(loss, level);
+  if (level.kind === 'plane') return { title: 'Nobody was left to fly her', why: 'The barrel was empty, and she went on without you for a while.' };
   if (last?.cause === 'taken' || last?.cause === 'plucked') return { title: 'It took the last of you', why: 'Nobody was left aboard to wake another goblin.' };
   if (last?.room === OUTSIDE) return { title: 'Nobody came back in', why: 'The last goblin died outside, and nobody was left aboard to wake another.' };
   if (last?.cause === 'smoked') return { title: 'The sub burned', why: 'The smoke got the last of you. It is thinnest near the floor.' };
@@ -83,7 +85,7 @@ export class Fate {
     if (dead && !loss) {
       const left = Math.ceil(me.back);
       const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'torn' ? 'The lampjaws got you. They came to your lantern.' : me.dead === 'plucked' ? 'It picked you up. It goes for whatever moves.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : me.dead === 'smoked' ? 'The smoke got you. It was lower to the floor than you were.' : 'You ran out of air.';
-      const next = !canWake(sub) ? (sub.ship ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
+      const next = !canWake(sub) ? (sub.ship || sub.plane ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }
     $('loss').hidden = !loss;
@@ -132,7 +134,7 @@ export class Fate {
     const best = [...result.stowed].sort((a, b) => kinds[b]!.worth - kinds[a]!.worth);
     const rest = best.slice(6);
     const race = trip.mission === 'race';
-    const job = (race ? RACES : JOBS)[trip.job];
+    const job = { dive: JOBS, race: RACES, raid: RAIDS }[trip.mission][trip.job];
     const rows = [
       ...best.slice(0, 6).map((i) => line(`The ${kinds[i]!.name}`, String(kinds[i]!.worth))),
       ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + kinds[i]!.worth, 0)))] : []),

@@ -6,7 +6,7 @@ import { type Hull, type Mount, mountAt, ROUND } from './hull.ts';
 export type { Box, BoxKind } from './boxes.ts';
 
 /**
- * What a vessel is made of, and the sub. The ship is in ship.ts.
+ * What a vessel is made of, and the sub. The ship is in ship.ts, and the aeroplane in plane.ts.
  * The space goblins walk in. All coordinates are relative to the sub, never the world, so
  * walking is identical whether or not the sub is moving. Y is up from the middle deck; yaw 0
  * faces -Z. The bow is +X. Three decks inside a round hull (hull.ts):
@@ -37,6 +37,10 @@ export interface Room {
   ceiling: number;
   /** What rounds off its sides. */
   hull: Hull;
+  /** So far from any sea that no water ever stands in it. */
+  dry?: true;
+  /** How far out it goes to each side, if that is further than any body does. */
+  wide?: number;
 }
 
 /** A doorway between two rooms on one deck, with a hatch that shuts it. */
@@ -56,15 +60,20 @@ export interface Opening extends Omit<Box, 'kind'> {
 /** What shuts an opening: neither goblins nor water get past it. `opening` is which. */
 export interface Cover extends Omit<Box, 'kind'> { opening: number }
 
-/** A grating low in a wall with no door, which nobody can shut. `rooms` are aft and forward of it. */
+/** A grating low in a wall with no door, or a doorway without one, which nobody can shut. `rooms` are aft and forward of it. */
 export interface Drain extends Omit<Box, 'kind'> { rooms: [number, number] }
 
-/** A ladder along the aft edge of its openings. Climbers hang at (x, z) and face aft. */
+/** A ladder along the aft edge of its openings. Climbers hang at (x, z) and face aft, or towards the bow if `fore`. */
 export interface Ladder {
   x: number; z: number;
   y0: number; y1: number;
   /** Decks it passes or ends at, above its foot. */
   stops: number[];
+  fore?: true;
+  /** Does it stand in the way of people going past? Then nobody climbs it but by looking up or jumping. */
+  passed?: true;
+  /** Does it come out where there is only room to crawl? */
+  low?: true;
 }
 
 /** A stretch of outer hull that can spring a leak. `side` is -1 for port, 1 for starboard. */
@@ -91,9 +100,8 @@ interface Vessel {
   posts: Post[];
   /** The barrel that new goblins climb out of: the middle of its lid, its foot, and the way it faces. */
   spares: { x: number; y: number; z: number; foot: number; yaw: number };
-  /** Where each diving suit hangs, and the winch that hauls heavy salvage in. */
+  /** Where each diving suit hangs, if she carries any. */
   pegs: { x: number; y: number; z: number }[];
-  winch: { x: number; y: number; z: number };
   /** Where goblins land when they come aboard. */
   aboard: { x: number; y: number; z: number; yaw: number }[];
   /** Where it lies ashore, and where the crew gathers there. */
@@ -105,6 +113,8 @@ interface Vessel {
 
 export interface SubLevel extends Vessel {
   kind: 'sub';
+  /** What hauls heavy salvage in. */
+  winch: { x: number; y: number; z: number };
   /** The engine's flywheel, where it is stopped and started. */
   flywheel: { x: number; y: number; z: number };
   /** The foot of the sonar operator's chart stand. */
@@ -138,6 +148,8 @@ export interface SubLevel extends Vessel {
 /** See ship.ts. */
 export interface ShipLevel extends Vessel {
   kind: 'ship';
+  /** What hauls heavy salvage in. */
+  winch: { x: number; y: number; z: number };
   /** The middle of each cannon, two a side; the harpoon gun; and where what goes in them is kept. */
   cannons: { x: number; z: number }[];
   bowgun: { x: number; y: number; z: number };
@@ -154,7 +166,14 @@ export interface ShipLevel extends Vessel {
   mast: { x: number; z: number; top: number };
 }
 
-export type Level = SubLevel | ShipLevel;
+/** See plane.ts. */
+export interface PlaneLevel extends Vessel {
+  kind: 'plane';
+  /** Rung to give up and go home. */
+  bell: { x: number; y: number; z: number };
+}
+
+export type Level = SubLevel | ShipLevel | PlaneLevel;
 
 /** Floors of the three decks, and how thick a deck is. */
 export const LOW = -2.6;

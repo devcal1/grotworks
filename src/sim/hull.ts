@@ -62,8 +62,8 @@ export interface Hull {
 interface Slices {
   /** How far out it goes at a place along it, by the same measure as `across`. */
   size(x: number, y: number): number;
-  /** How far out a place is. */
-  across(y: number, z: number): number;
+  /** How far out a place is. Only a hull whose middle rises or falls along it needs `x`. */
+  across(y: number, z: number, x: number): number;
   /** The level part of the way in, not made to any length. */
   lean(x: number, y: number, z: number): [number, number];
 }
@@ -82,7 +82,7 @@ export function within({ size, across, lean }: Slices): Pick<Hull, 'confine' | '
           const steep = Math.hypot(gx, gz);
           if (steep < 1e-6) continue;
           const [nx, nz] = [gx / steep, gz / steep];
-          const room = size(x - nx * radius, y) - across(y, z - nz * radius);
+          const room = size(x - nx * radius, y) - across(y, z - nz * radius, x - nx * radius);
           if (room >= worst) continue;
           worst = room;
           const far = Math.min(-room / steep, 0.3);
@@ -100,7 +100,7 @@ export function within({ size, across, lean }: Slices): Pick<Hull, 'confine' | '
       for (const y of [low, high]) {
         const [gx, gz] = lean(x, y, z);
         const steep = Math.hypot(gx, gz) || 1;
-        if (size(x - (gx / steep) * radius, y) < across(y, z - (gz / steep) * radius)) return false;
+        if (size(x - (gx / steep) * radius, y) < across(y, z - (gz / steep) * radius, x - (gx / steep) * radius)) return false;
       }
       return true;
     },

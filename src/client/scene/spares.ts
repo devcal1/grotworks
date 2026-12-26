@@ -38,15 +38,18 @@ export class Spares {
 
     const t = new Timber(91);
     // Its sign, on two sticks behind it.
-    const [back, high] = [spares.z - 0.5, spares.foot + 1.32];
+    // Aboard the aeroplane that is the other side of it.
+    const turned = level.kind === 'plane';
+    const [back, high] = [turned ? spares.z + 0.47 : spares.z - 0.5, spares.foot + 1.32];
     t.block([spares.x - 0.36, high - 0.12, back], [spares.x + 0.36, high + 0.12, back + 0.03], '#8d7355');
-    for (const x of [-0.28, 0.27]) t.beam(new THREE.Vector3(spares.x + x, spares.foot + 0.7, back - 0.025), new THREE.Vector3(x * 0.1, 1, 0), new THREE.Vector3(0, 0, 1), [1.4, 0.04, 0.06], '#6b5642');
+    for (const x of [-0.28, 0.27]) t.beam(new THREE.Vector3(spares.x + x, spares.foot + 0.7, turned ? back + 0.055 : back - 0.025), new THREE.Vector3(x * 0.1, 1, 0), new THREE.Vector3(0, 0, 1), [1.4, 0.04, 0.06], '#6b5642');
     if (level.kind === 'sub') this.group.add(this.dial(level.gauge, t, prop));
     const fixed = new THREE.Mesh(t.geometry(), painted);
     fixed.castShadow = fixed.receiveShadow = true;
 
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.2), lettering('SPARE CREW'));
-    sign.position.set(spares.x, high, back + 0.037);
+    sign.position.set(spares.x, high, turned ? back - 0.007 : back + 0.037);
+    if (turned) sign.rotation.y = Math.PI;
     sign.rotation.z = -0.02;
     sign.receiveShadow = true;
     this.group.add(barrel, fixed, sign);

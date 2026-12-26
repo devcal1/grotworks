@@ -764,6 +764,16 @@ export const TUNING = {
     grace: 50,
   },
   /** The other mission, under sail. */
+  /** The bombing raid. */
+  raid: {
+    /** Goblins in the barrel at the start. */
+    spares: 6,
+    /** Seconds of ringing the bell to give up and go home. */
+    bellSeconds: 3,
+    /** Metres above the ground, among the clouds, and metres a second. */
+    height: 1500,
+    speed: 42,
+  },
   race: {
     /** Goblins in the barrel at the start. */
     spares: 6,

@@ -1,6 +1,6 @@
-/** Fires aboard the sub, and the smoke they make. Both use up the air that everyone breathes. */
+/** Fires aboard a vessel, and the smoke they make. In the sub, both use up the air that everyone breathes. */
 import { TUNING } from '../tuning.ts';
-import { type SubLevel, THICK } from './level.ts';
+import { type Level, THICK } from './level.ts';
 import { BURNT, type Loose, SHAPE } from './loose.ts';
 import { type Body, eyeHeight, groundBelow, hasRoom, STEP } from './movement.ts';
 import { capacity, covered, roomAt } from './water.ts';
@@ -17,13 +17,13 @@ export interface Fire {
 }
 
 /** How far down from its ceiling a room is full of smoke. */
-export function smokeLine(level: SubLevel, smoke: number[], room: number): number {
+export function smokeLine(level: Level, smoke: number[], room: number): number {
   const r = level.rooms[room];
   return r ? r.ceiling - (r.ceiling - r.floor) * smoke[room]! : Infinity;
 }
 
 /** Is this goblin's face in it? */
-export function inSmoke(level: SubLevel, smoke: number[], body: Body): boolean {
+export function inSmoke(level: Level, smoke: number[], body: Body): boolean {
   const eye = body.y + (body.down > 0 ? 0.3 : eyeHeight(body.crouched));
   const room = roomAt(level, body.x, eye, body.z);
   return room >= 0 && smoke[room]! > F.thin && eye > smokeLine(level, smoke, room);
@@ -34,10 +34,10 @@ export class Fires {
   /** How much of each room is smoke, 0 to 1, from the ceiling down. */
   readonly smoke: number[];
   private nextId = 1;
-  private readonly level: SubLevel;
+  private readonly level: Level;
   private readonly random: () => number;
 
-  constructor(level: SubLevel, random: () => number) {
+  constructor(level: Level, random: () => number) {
     this.level = level;
     this.random = random;
     this.smoke = level.rooms.map(() => 0);

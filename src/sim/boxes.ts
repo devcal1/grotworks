@@ -1,7 +1,8 @@
 /** Everything solid is an upright box. */
 export type BoxKind = 'shell' | 'crate' | 'barrel' | 'tabletop' | 'leg' | 'wheel'
   | 'engine' | 'firebox' | 'boiler' | 'console' | 'pump' | 'rack' | 'bunk' | 'rail' | 'hatch' | 'cover' | 'spares' | 'lever' | 'pot' | 'pen' | 'winch' | 'quay' | 'rope' | 'plank'
-  | 'mast' | 'cannon' | 'shot' | 'powder' | 'gun' | 'pins';
+  | 'mast' | 'cannon' | 'shot' | 'powder' | 'gun' | 'pins'
+  | 'bombs' | 'fuel';
 
 export interface Box {
   kind: BoxKind;

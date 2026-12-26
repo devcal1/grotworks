@@ -8,6 +8,7 @@ import type { Entry, Event, Moment } from '../src/server/recorder.ts';
 import type { MissionKind } from '../src/sim/dock.ts';
 import { LEVELS } from '../src/sim/levels.ts';
 import { RACES } from '../src/sim/race.ts';
+import { RAIDS } from '../src/sim/raid.ts';
 import { JOBS, LOOT } from '../src/sim/salvage.ts';
 
 const FOLDER = fileURLToPath(new URL('../recordings/', import.meta.url));
@@ -44,7 +45,7 @@ function words(e: Event, mission: MissionKind): string {
   if (e.what === 'bought') return `bought ${e.ware}, ${e.left} brass left`;
   if (e.what === 'rack empty') return `no ${(e.of as string[]).join(' or ')} left`;
   if (e.what === 'hunter') return `hunter: ${e.mood}`;
-  if (e.what === 'took job') return `took "${(missionOf(e) === 'race' ? RACES : JOBS)[e.job as number]?.title}"`;
+  if (e.what === 'took job') return `took "${{ dive: JOBS, race: RACES, raid: RAIDS }[missionOf(e)][e.job as number]?.title}"`;
   if (e.what === 'dials') return `TUNING leaks ${e.leaks}, water ${e.water}, air ${e.air}, hunter ${e.hunter}, fire ${e.fire}`;
   if (e.what === 'fire') return `fire in ${place(mission, e.room as number)}`;
   if (e.what === 'short' || e.what === 'rewired') return `${e.what}: ${e.circuit}`;
@@ -76,7 +77,7 @@ export function review(entries: Entry[], all = false): string {
     const under = over < 0 ? part : part.slice(0, over);
     const moments = under.filter((e): e is Moment => e.t === 'moment');
     const last = moments.at(-1) ?? { at: first.at };
-    lines.push(`\n${missionOf(first) === 'race' ? 'RACE' : 'DIVE'} ${first.dive}: ${clock(last.at - first.at)}, ${over < 0 ? 'unfinished' : (part[over] as Event).what}`);
+    lines.push(`\n${missionOf(first).toUpperCase()} ${first.dive}: ${clock(last.at - first.at)}, ${over < 0 ? 'unfinished' : (part[over] as Event).what}`);
     for (const e of part) if (e.t === 'event' && (all || !SMALL.has(e.what))) lines.push(`  ${clock(e.at - first.at).padStart(6)}  ${words(e, missionOf(first))}`);
     const count = (what: string) => under.filter((e) => e.t === 'event' && e.what === what).length;
     const calm = longest(moments, (m) => m.leaks === 0 && !m.hunter);

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { atan, cameraPosition, color, float, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
-import { ARCH, DOCK, MIRROR, WING, STALL } from '../../sim/dock.ts';
+import { ARCH, DOCK, FIELD, MIRROR, MISSIONS, STALL, WING } from '../../sim/dock.ts';
 import type { SubLevel } from '../../sim/level.ts';
 import { type Job, JOBS } from '../../sim/salvage.ts';
 import { PLACES } from '../../sim/sites.ts';
@@ -11,6 +11,7 @@ import { Lantern } from './lantern.ts';
 import { noiseTexture } from './noise.ts';
 import { paintedMaterial } from './painted.ts';
 import { Sign, slate, wrapped } from './signs.ts';
+import { Field } from './field.ts';
 import { fitOut } from './fitted.ts';
 import { Stall } from './stall.ts';
 import { TradesBoard } from './medals.ts';
@@ -22,7 +23,7 @@ const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 
 /** The lanterns by the gangplanks, which are bright only for the vessel that is going. */
-const GUIDES = { dive: 1, race: 3 } as const;
+const GUIDES = { dive: 1, race: 3, raid: 5 } as const;
 
 /** The water's height, how far off the painted night hangs, how high it goes, and how much of the way round. */
 const TIDE = -0.95;
@@ -32,10 +33,15 @@ const LAMPS = [
   { x: DOCK.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false },
   { x: WING.x - 0.6, y: 3.9, z: -1.5, rope: 0.7, live: false, power: 16 },
   { x: WING.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false, power: 9 },
+  { x: FIELD.x - 0.6, y: 3.9, z: -1.5, rope: 0.7, live: false, power: 16 },
+  { x: FIELD.plank + 1.0, y: 3.2, z: 2.7, rope: 0.5, live: false, power: 11 },
 ];
 
 /** Over Mungo's wall, on an arm. */
 const OVER = { x: DOCK.x0 + 1.05, y: 3.02, z: STALL[1]!.z, rope: 0.22, live: false, power: 8 };
+
+/** Where along the wings the boathouse's lights become the flying wing's. */
+const CHANGE = 228;
 
 const CANDLE = new THREE.Vector3(MIRROR.x + 0.55, 1.75, MIRROR.z + 0.3);
 
@@ -51,8 +57,11 @@ export class Dock {
   private readonly notes: Sign[];
   private readonly tin: Sign;
   private readonly time = uniform(0);
+  private sky!: THREE.Mesh;
+  private readonly about = uniform(DOCK.x);
   private readonly sub: THREE.Object3D;
   private readonly wing: Wing;
+  private readonly field: Field;
   private readonly stall: Stall;
   private readonly over: Lantern;
   private readonly trades: TradesBoard;
@@ -61,7 +70,7 @@ export class Dock {
     this.borrowed = borrowed.map((light) => ({ light, home: light.position.clone() }));
     this.lanterns = LAMPS.map((l, i) => new Lantern(l, i + 4, assets, painted));
     // Out here the bars of the cage would throw shadows as big as houses.
-    this.over = new Lantern(OVER, 9, assets, painted);
+    this.over = new Lantern(OVER, 10, assets, painted);
     for (const l of [...this.lanterns, this.over]) {
       l.light.removeFromParent();
       l.group.traverse((o) => { o.castShadow = false; });
@@ -181,6 +190,8 @@ export class Dock {
 
     this.wing = new Wing(assets, boards, lit, TIDE);
     this.group.add(this.wing.group);
+    this.field = new Field(boards, lit);
+    this.group.add(this.field.group);
 
     this.stall = new Stall(boards, lit);
     this.group.add(this.stall.group);
@@ -209,8 +220,8 @@ export class Dock {
       const up = way.y.div(way.xz.length().max(0.001)).mul(far).sub(low).div(high - low);
       return texture(picture, vec2(across, up.clamp(0.01, 0.995))).rgb;
     };
-    back.colorNode = view(positionWorld.sub(vec3(DOCK.x, 1, 0))).mul(1.15);
-    const sky = new THREE.Mesh(new THREE.CylinderGeometry(far, far, high * 1.3, 48, 1, true, -arc / 2, arc), back);
+    back.colorNode = view(positionWorld.sub(vec3(this.about, 1, 0))).mul(1.15);
+    const sky = this.sky = new THREE.Mesh(new THREE.CylinderGeometry(far, far, high * 1.3, 48, 1, true, -arc / 2, arc), back);
     sky.position.set(DOCK.x, low + high * 0.65, 0);
 
     const water = new THREE.MeshBasicNodeMaterial({ fog: false });
@@ -247,11 +258,14 @@ export class Dock {
     }
     this.time.value = time;
     for (const [i, l] of this.lanterns.entries()) {
-      // Taking a job lights that gangplank, and dims the other.
-      const dim = i === GUIDES[trip.mission === 'dive' ? 'race' : 'dive'];
+      // Taking a job lights that gangplank, and dims the others.
+      const dim = MISSIONS.some((m) => m !== trip.mission && i === GUIDES[m]);
       l.update(time, dim ? 0.15 : 1);
-      const { light } = this.borrowed[i]!;
-      light.intensity = l.light.intensity;
+      // The boathouse and the flying wing are never seen at once, so the same two lights do for both.
+      const beyond = i > 3;
+      if (i < 2 && eye.x >= CHANGE || beyond && eye.x < CHANGE) continue;
+      const { light } = this.borrowed[i % 4]!;
+      light.intensity = l.light.intensity * (i < 2 || beyond ? THREE.MathUtils.smoothstep(Math.abs(eye.x - CHANGE), 0, 3) : 1);
       light.position.copy(light.parent!.worldToLocal(l.flame.clone()));
     }
     // Nor can Mungo's lamp be seen from the far gangplank, so one light does for both.
@@ -269,6 +283,10 @@ export class Dock {
       light.position.copy(light.parent!.worldToLocal(CANDLE.clone()));
     }
     this.wing.update(trip, eye, time);
+    this.field.update(trip);
+    // The painted night keeps its distance from whoever walks out along the wings.
+    this.about.value = DOCK.x + Math.max(0, eye.x - WING.x);
+    this.sky.position.x = this.about.value;
     this.stall.update(trip);
     this.trades.update(practice);
     fitOut(this.sub, trip.owned);
