@@ -84,10 +84,11 @@ const AT_WRECK: typeof LINES = [
 /** And for the sailing ship, once she is out. */
 const ON_DECK: typeof LINES = [
   { key: 'ship', words: 'Set the sail, at the ropes either side of the mast. Then somebody takes the wheel, up at the stern.', when: ({ ship }) => !!ship && ship.sail < 0.3 && ship.passed < 1 },
+  { key: 'ship-bolts', words: 'There are bolt throwers on the rail, two a side. Take hold of one with E, hold Space to wind it, and click to shoot at the gnomes. They will shoot back.', when: ({ ship }) => !!ship?.gnomes && ship.sail > 0.3 && ship.storm < 0.6 && Math.hypot(ship.x - ship.gnomes.x, ship.z - ship.gnomes.z) < 85 },
   { key: 'ship-gates', words: 'Go between each pair of lantern buoys, round the great light at the far end, and home the same way. Miss a pair and you have to turn back for it.', when: ({ ship }) => (ship?.speed ?? 0) > 1 },
   { key: 'ship-gnomes', words: 'The spotless white ship is the gnomes. Whoever is home first with something from the wreck gets the purse. They are the green arrow on the chart in the cabin.', when: ({ ship }) => !!ship?.gnomes && ship.passed >= 1 },
-  { key: 'ship-guns', words: 'There are cannons on the gun deck, and a harpoon gun in the bow. The gnomes are peaceful until somebody shoots at them.', when: ({ ship }) => !!ship?.gnomes && ship.passed >= 1 && Math.hypot(ship.x - ship.gnomes.x, ship.z - ship.gnomes.z) < 90 },
-  { key: 'ship-ports', words: 'The sea is coming in at a gun port. Hold F at the gun to shut it.', when: (sub) => !!sub.ship?.guns.some((g) => g.port && !g.fuse) && (sub.ship.storm > 0.35 || sub.levels[1]! > 0.1) },
+  { key: 'ship-guns', words: 'For more than bolts, there are cannons on the gun deck, and a harpoon gun in the bow. The gnomes never fire first, but they have a cannon too.', when: ({ ship }) => !!ship?.gnomes && ship.passed >= 1 && Math.hypot(ship.x - ship.gnomes.x, ship.z - ship.gnomes.z) < 90 },
+  { key: 'ship-ports', words: 'The sea is coming in at a gun port. Hold F at the gun to shut it.', when: (sub) => !!sub.ship?.guns.some((g) => g.port) && (sub.ship.storm > 0.35 || sub.levels[1]! > 0.1) },
   { key: 'ship-gust', words: 'A gust is coming, as dark water. Take in sail before it gets here, or it will split.', when: ({ ship }) => !!ship?.gust && ship.clock < ship.gust.at && ship.sail > 0.5 },
   { key: 'ship-nest', words: 'The sail hides the way ahead from the wheel. Send somebody up the mast to look out and shout.', when: ({ ship }) => (ship?.passed ?? 0) >= 1 && ship?.anchor.is !== 'down' },
   { key: 'ship-storm', words: 'The weather is getting up. She slides about underfoot, so hold E to keep your feet, and turn her bow into the great waves.', when: ({ ship }) => (ship?.storm ?? 0) > 0.2 },

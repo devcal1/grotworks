@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { letGo } from './letgo.ts';
-import { alongBow, alongGun, type Cannon, flying, type Shot, toSea } from '../../sim/gunnery.ts';
+import { alongBow, alongGun, type Cannon, flying, fromSea, type Shot, tipped, toSea, untipped } from '../../sim/gunnery.ts';
 import type { LooseKind } from '../../sim/level.ts';
 import type { Ship } from '../../sim/race.ts';
 import { PORT, SHEER, SHIP } from '../../sim/ship.ts';
@@ -9,6 +9,7 @@ import type { Assets } from './assets.ts';
 import { ease } from './ease.ts';
 import { Glow } from './seamarks.ts';
 import type { Spray } from './spray.ts';
+import { Launcher } from './throwers.ts';
 import { Timber, WOOD } from './timber.ts';
 import { piece } from './vessel.ts';
 
@@ -25,7 +26,7 @@ const portAt = (x: number, side: number) => side * (Math.max(SHEER.halfAt(x, POR
 /** Point something built along +Z this way, without any roll. */
 const point = (o: THREE.Object3D, way: { x: number; y: number; z: number }) => o.rotation.set(-Math.asin(way.y / Math.hypot(way.x, way.y, way.z)), Math.atan2(way.x, way.z), 0, 'YXZ');
 
-interface Gun { carriage: THREE.Group; barrel: THREE.Group; lid: THREE.Group; rod: THREE.Mesh; spark: Glow; out: number; lift: number; bangs: number; x: number; side: number }
+interface Gun { carriage: THREE.Group; barrel: THREE.Group; lid: THREE.Group; rod: THREE.Mesh; out: number; lift: number; bangs: number; x: number; side: number }
 
 /** Her weapons as they are being used, in her coordinates, and in `sky` everything they have let off, in the sea's directions. */
 export class Battery {
@@ -43,11 +44,15 @@ export class Battery {
   private bangs = -1;
   private readonly flyers = new Map<number, { mesh: THREE.Mesh; trail: number; ended: boolean }>();
   private readonly painted: THREE.Material;
-  private readonly shape: (kind: LooseKind) => THREE.BufferGeometry;
+  private readonly shape: (kind: Shot['kind']) => THREE.BufferGeometry;
+  private readonly launchers: Launcher[];
+  /** Bolts left standing in either ship, where they went in and which way, in her own coordinates. */
+  private quills: { mesh: THREE.Mesh; ours: boolean; at: { x: number; y: number; z: number }; way: { x: number; y: number; z: number } }[] = [];
+  private clock = 0;
   private readonly spray: Spray;
 
   constructor(assets: Assets, painted: THREE.Material, shape: (kind: LooseKind) => THREE.BufferGeometry, spray: Spray) {
-    [this.painted, this.shape, this.spray] = [painted, shape, spray];
+    [this.painted, this.shape, this.spray] = [painted, (kind) => (kind === 'bolt' ? assets.tackle.get('bolt')! : shape(kind)), spray];
     const mesh = (name: string) => piece(assets, name, painted);
     this.guns = SHIP.cannons.map(({ x, z }, i) => {
       const side = Math.sign(z);
@@ -56,9 +61,7 @@ export class Battery {
       wood.rotation.y = side > 0 ? 0 : Math.PI;
       const iron = new THREE.Group();
       const rod = mesh('rammer');
-      const spark = new Glow('#ff9a40', 0.6);
-      spark.sprite.position.set(0, 0.22, -0.6);
-      iron.add(mesh(`our_gun_${i % 2}`), rod, spark.sprite);
+      iron.add(mesh(`our_gun_${i % 2}`), rod);
       // Hung from its hinge, so that the side it faces can be turned about without its swing.
       const flap = new THREE.Group();
       const boards = mesh('our_lid');
@@ -66,8 +69,10 @@ export class Battery {
       flap.add(boards);
       flap.position.set(x, PORT.top, portAt(x, side));
       this.group.add(wood, iron, flap);
-      return { carriage: wood, barrel: iron, lid: flap, rod, spark, out: 0, lift: 0, bangs: -1, x, side };
+      return { carriage: wood, barrel: iron, lid: flap, rod, out: 0, lift: 0, bangs: -1, x, side };
     });
+    this.launchers = SHIP.throwers.map((_, i) => new Launcher(assets, painted, 'our', i));
+    this.group.add(...this.launchers.map((l) => l.group));
     this.loaded = mesh('harpoon');
     this.loaded.rotation.y = -Math.PI / 2;
     this.loaded.position.z = 0.55;
@@ -84,8 +89,9 @@ export class Battery {
     this.sky.add(this.flash.sprite);
   }
 
-  update(ship: Ship, out: THREE.Matrix4, time: number, dt: number): void {
-    for (const [i, g] of ship.guns.entries()) this.gun(this.guns[i]!, g, time, dt);
+  update(ship: Ship, out: THREE.Matrix4, dt: number): void {
+    for (const [i, g] of ship.guns.entries()) this.gun(this.guns[i]!, g, dt);
+    for (const [i, t] of ship.throwers.entries()) this.launchers[i]!.update(t, dt);
     const { bow, tow } = ship;
     point(this.bow, alongBow(bow.aim, bow.lift));
     this.loaded.visible = bow.step > 0;
@@ -95,13 +101,14 @@ export class Battery {
     if (this.bangs >= 0 && bow.bangs > this.bangs) this.smoke(v3(SHIP.bowgun.x, SHIP.bowgun.y, 0).applyMatrix4(out), v3(1, 0.1, 0).transformDirection(out), 14, 0.7);
     this.bangs = bow.bangs;
     this.fly(ship);
+    this.bristle(ship);
     this.line(ship, out);
     this.lit *= Math.exp(-14 * dt);
     this.flash.sprite.visible = this.lit > 0.02;
     this.flash.set(this.lit * 2.2, 0, 0);
   }
 
-  private gun(own: Gun, g: Cannon, time: number, dt: number): void {
+  private gun(own: Gun, g: Cannon, dt: number): void {
     const { x, side } = own;
     if (own.bangs >= 0 && g.bangs > own.bangs) own.out = -KICK;
     own.bangs = g.bangs;
@@ -118,8 +125,6 @@ export class Battery {
     own.lid.rotation.x = -side * own.lift * 1.75;
     own.rod.visible = g.work > 0 && g.step < 4;
     own.rod.position.z = 0.35 - Math.abs(Math.sin(g.work * 9)) * 0.75;
-    own.spark.sprite.visible = g.fuse > 0;
-    if (g.fuse) own.spark.set(1.2 + Math.sin(time * 70) * 0.5, 0, 0);
   }
 
   /** What is in the air, what it trails, and what it does where it comes down. */
@@ -127,31 +132,35 @@ export class Battery {
     const seen = new Set<number>();
     for (const s of ship.shots) {
       seen.add(s.id);
+      const slim = s.kind === 'harpoon' || s.kind === 'bolt';
       let own = this.flyers.get(s.id);
       if (!own) {
         const mesh = new THREE.Mesh(this.shape(s.kind), this.painted);
         mesh.userData.wet = DRY;
-        mesh.scale.setScalar(s.kind === 'ball' ? 1.35 : s.kind === 'harpoon' ? 1 : 1.5);
+        mesh.scale.setScalar(s.kind === 'ball' ? 1.35 : s.kind === 'harpoon' ? 1 : s.kind === 'bolt' ? 1.6 : 1.5);
         this.sky.add(mesh);
         this.flyers.set(s.id, own = { mesh, trail: 0, ended: false });
-        if (s.kind !== 'harpoon' && ship.clock - s.at < 0.5) this.boom(s, ship);
+        if (!slim && ship.clock - s.at < 0.5) this.boom(s, ship);
       }
       const { mesh } = own;
       const p = flying(s, ship.clock);
       mesh.position.set(p.x - ship.x, p.y, p.z - ship.z);
       const age = ship.clock - s.at;
-      if (s.kind === 'harpoon') mesh.quaternion.setFromUnitVectors(v3(1, 0, 0), v3(s.vx, s.vy - G.falls * age, s.vz).normalize());
+      if (slim) mesh.quaternion.setFromUnitVectors(v3(1, 0, 0), v3(s.vx, s.vy - G.falls * age, s.vz).normalize());
       else mesh.rotation.set(age * 9, age * 3, age * 6);
       const down = !!s.end && ship.clock >= s.end.at;
       mesh.visible = !down && age >= 0;
-      if (mesh.visible && s.kind !== 'harpoon' && age - own.trail > 0.035) {
+      if (mesh.visible && !slim && age - own.trail > 0.035) {
         own.trail = age;
         this.spray.smoke({ x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }, { x: 0, y: 0.1, z: 0 }, 1, 0.35, 0.3);
       }
       if (!down || own.ended) continue;
       own.ended = true;
       const at = v3(s.end!.x - ship.x, s.end!.y, s.end!.z - ship.z);
-      if (s.end!.what === 'sea') this.spray.plume(at, s.kind === 'ball' ? 1 : 0.45);
+      if (s.end!.what === 'sea') this.spray.plume(at, s.kind === 'ball' ? 1 : s.kind === 'bolt' ? 0.25 : 0.45);
+      else if (s.kind === 'bolt') {
+        if (s.end!.what === 'hull') this.stick(s, ship, at);
+      }
       else if (s.kind !== 'harpoon') {
         this.spray.smoke(at, { x: -s.vx * 0.06, y: 1.5, z: -s.vz * 0.06 }, 16, 0.9, 1);
         if (s.end!.what === 'hull') this.splinters(at, s);
@@ -162,6 +171,35 @@ export class Battery {
       this.flyers.delete(id);
     }
   }
+  /** A bolt goes into her planks, and there it stays. */
+  private stick(s: Shot, ship: Ship, at: THREE.Vector3): void {
+    this.spray.bits(at, { x: -s.vx * 0.06, y: 2, z: -s.vz * 0.06 }, 7);
+    const ours = s.by === 'gnomes';
+    const hull = ours ? ship : ship.gnomes;
+    if (!hull) return;
+    const t = s.end!.at - s.at;
+    const mesh = new THREE.Mesh(this.shape('bolt'), this.painted);
+    mesh.userData.wet = DRY;
+    mesh.scale.setScalar(1.3);
+    this.quills.push({ mesh, ours, at: fromSea(hull, s.end!, ours ? 1 : TUNING.gnomes.size), way: untipped(hull, { x: s.vx, y: s.vy - G.falls * t, z: s.vz }) });
+    this.sky.add(mesh);
+    if (this.quills.length > 40) letGo(this.quills.shift()!.mesh);
+  }
+  private bristle(ship: Ship): void {
+    // Another race, and somebody has pulled them all out.
+    if (ship.clock < this.clock - 5) for (const q of this.quills.splice(0)) letGo(q.mesh);
+    this.clock = ship.clock;
+    for (const { mesh, ours, at, way } of this.quills) {
+      const hull = ours ? ship : ship.gnomes;
+      mesh.visible = !!hull;
+      if (!hull) continue;
+      const p = toSea(hull, at, ours ? 1 : TUNING.gnomes.size);
+      const w = tipped(hull, way);
+      mesh.position.set(p.x - ship.x, p.y, p.z - ship.z);
+      mesh.quaternion.setFromUnitVectors(v3(1, 0, 0), v3(w.x, w.y, w.z).normalize());
+    }
+  }
+
   private boom(s: Shot, ship: Ship): void {
     const at = v3(s.x - ship.x, s.y, s.z - ship.z);
     this.flash.sprite.position.copy(at);

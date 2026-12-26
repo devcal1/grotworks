@@ -113,6 +113,9 @@ const CANNONS = [-1.9, 4.3].flatMap((x) => [-1, 1].map((side) => ({ x, z: side *
 /** A gun port: half as wide as this twice over, from its sill to its top. */
 export const PORT = { half: 0.6, sill: 0.66, top: 1.5 };
 const BOWGUN = { x: 9.45, y: TOP + 0.85, z: 0 };
+/** Bolt throwers on her rail, two a side, and how far inboard of each its goblin stands. */
+const THROWERS = [-0.9, 6.9].flatMap((x) => [-1, 1].map((side) => ({ x, y: TOP + 0.86, z: side * (halfAt(x, TOP) - 0.3) })));
+const BEHIND = 0.95;
 const LAMPS = [
   { x: -7.6, y: WHEEL - THICK, z: 0.9, rope: 0.5, live: false },
   { x: -7.6, y: TOP - THICK, z: -0.8, rope: 0.3, live: false },
@@ -133,10 +136,9 @@ export const SHIP: ShipLevel = {
   pegs: [-1, 1].map((side) => ({ x: -10.35, y: TOP + 0.95, z: side * 1.6 })),
   cannons: CANNONS,
   bowgun: BOWGUN,
+  throwers: THROWERS,
   stores: [
     { of: 'charge', x: -7.7, y: GUN + 0.7, z: 0.3 }, { of: 'ball', x: 5.4, y: LOW + 0.5, z: 0 }, { of: 'harpoon', x: 9.2, y: GUN + 1.1, z: -0.9 },
-    // A match is lit at either lantern on the gun deck.
-    ...LAMPS.slice(2, 4).map((l) => ({ of: 'match' as const, x: l.x, y: l.y - l.rope, z: l.z })),
   ],
   bell: { x: -4.9, y: TOP + 1.15, z: -1.2 },
   boxes: [
@@ -160,11 +162,12 @@ export const SHIP: ShipLevel = {
     box('rail', 0.82, NEST, -0.83, 2.4, NEST + 0.6, -0.75),
     box('rail', 0.82, NEST, 0.75, 2.4, NEST + 0.6, 0.83),
 
-    standing('wheel', -7.2, WHEEL, 0, 0.3, 1.3, 0.7),
+    standing('wheel', -7.2, WHEEL, 0, 0.3, 1.1, 0.7),
     ...[-1, 1].map((side) => standing('pins', PINS.x, TOP, side * PINS.z, 0.9, 0.9, 0.24)),
     standing('winch', WINCH.x, TOP, WINCH.z, 0.7, 0.9, 0.6),
     standing('winch', WINDLASS.x, TOP, WINDLASS.z, 0.6, 0.8, 1.5),
     standing('gun', BOWGUN.x, TOP, 0, 0.3, 1.1, 0.3),
+    ...THROWERS.map(({ x, z }) => standing('gun', x, TOP, z, 0.2, 0.9, 0.2)),
     standing('tabletop', -9.6, TOP, 0, 0.9, 0.8, 1.6),
     standing('bunk', -6.9, TOP, 2.95, 1.7, 0.5, 0.7),
     ...CANNONS.map(({ x, z }) => standing('cannon', x, GUN, z, 0.75, 1.1, 1.5)),
@@ -210,12 +213,13 @@ export const SHIP: ShipLevel = {
   lines: [-1, 1].map((side) => ({ x: LINE, y: TOP + 0.62, z: side * (halfAt(LINE, TOP) - 0.1) })),
   pumps: [{ x: -3.6, y: LOW + 0.84, z: 0, yaw: -WEST, room: 0 }],
   posts: [
-    { kind: 'wheel', x: -8, y: WHEEL, z: 0, yaw: -WEST, at: { x: -7.05, y: WHEEL + 0.95, z: 0 } },
+    { kind: 'wheel', x: -8, y: WHEEL, z: 0, yaw: -WEST, at: { x: -7.05, y: WHEEL + 0.76, z: 0 } },
     // Beside the pins, looking forward at the sail.
     ...[-1, 1].map((side) => ({ kind: 'sails' as const, x: PINS.x, y: TOP, z: side * (PINS.z - 0.55), yaw: -WEST + side * 0.35, at: { x: PINS.x, y: TOP + 0.85, z: side * PINS.z } })),
     // Beside the breech, out of the way when it jumps back.
     ...CANNONS.map(({ x, z }, gun) => ({ kind: 'cannon' as const, gun, x: x + 0.72, y: GUN, z: Math.sign(z) * 2.3, yaw: z > 0 ? Math.PI : 0, at: { x, y: GUN + 0.92, z: Math.sign(z) * 1.95 } })),
     { kind: 'harpoon', gun: -1, x: BOWGUN.x - 0.8, y: TOP, z: 0, yaw: -WEST, at: BOWGUN },
+    ...THROWERS.map((at, thrower) => ({ kind: 'thrower' as const, thrower, x: at.x, y: TOP, z: at.z - Math.sign(at.z) * BEHIND, yaw: at.z > 0 ? Math.PI : 0, at })),
   ],
   spares: SPARES,
   dock: { ...BERTHS.race, spawns: GATHER },
@@ -223,9 +227,9 @@ export const SHIP: ShipLevel = {
     { kind: 'bucket', x: -4.4, y: GUN, z: -2.1 }, { kind: 'bucket', x: -4.0, y: GUN, z: -2.4 }, { kind: 'bucket', x: -4.4, y: GUN, z: -2.7 }, { kind: 'bucket', x: -3.6, y: GUN, z: -2.2 },
     { kind: 'cask', x: 7.2, y: GUN, z: -1.6 }, { kind: 'keg', x: 7.8, y: GUN, z: -0.9 }, { kind: 'crate', x: 1.2, y: GUN, z: 2.4 }, { kind: 'duck', x: 0.6, y: GUN, z: -1.6 }, { kind: 'boot', x: 3.1, y: GUN, z: 1.1 },
     { kind: 'crate', x: 3.2, y: LOW, z: -1.1 }, { kind: 'plank', x: 1.2, y: LOW, z: 0.8 }, { kind: 'plank', x: 1.5, y: LOW, z: 0.9 }, { kind: 'fish', x: -1.9, y: LOW, z: 0.7 },
-    { kind: 'cask', x: -0.7, y: TOP, z: 2.9 }, { kind: 'crate', x: 3.3, y: TOP, z: 2.7 }, { kind: 'buoy', x: -2.4, y: TOP, z: -2.8 }, { kind: 'bucket', x: 7.0, y: TOP, z: 1.9 },
+    { kind: 'cask', x: -4.3, y: TOP, z: 3.0 }, { kind: 'crate', x: 3.3, y: TOP, z: 2.7 }, { kind: 'buoy', x: -2.4, y: TOP, z: -2.8 }, { kind: 'bucket', x: 8.6, y: TOP, z: 1.6 },
     { kind: 'bottle', x: -6.2, y: TOP, z: 1.9 }, { kind: 'skull', x: -6.4, y: TOP, z: -1.6 }, { kind: 'keg', x: -9.4, y: GUN, z: -1.3 }, { kind: 'keg', x: -8.8, y: GUN, z: -1.5 },
-    ...(['charge', 'charge', 'charge', 'charge', 'ball', 'ball', 'ball', 'ball', 'match', 'match', 'match', 'harpoon', 'harpoon'] as const).map((kind) => ({ kind, x: 0, y: GUN, z: 0, stored: true })),
+    ...(['charge', 'charge', 'charge', 'charge', 'ball', 'ball', 'ball', 'ball', 'harpoon', 'harpoon'] as const).map((kind) => ({ kind, x: 0, y: GUN, z: 0, stored: true })),
   ],
   fittings: {
     portholes: [],

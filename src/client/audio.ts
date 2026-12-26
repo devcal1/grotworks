@@ -54,7 +54,7 @@ const SAID: Saying[] = ['hail', 'look', 'cheer', 'hush', 'taunt'];
 /** What each loose thing sounds like when it lands: the stuff, how small, and how loud. */
 const LANDS: Partial<Record<LooseKind, readonly [Stuff, number, number]>> = {
   cask: ['thump', 0.85, 1.4], crate: ['thump', 1.1, 1.3], keg: ['thump', 1.5, 1.1], box: ['knock', 1, 1], plank: ['knock', 1.3, 1], bucket: ['knock', 0.9, 0.9], buoy: ['thump', 1.8, 0.8],
-  bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], match: ['knock', 2.4, 0.3], drummer: ['clang', 1.9, 0.6], flare: ['knock', 1.7, 0.6], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
+  bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], drummer: ['clang', 1.9, 0.6], flare: ['knock', 1.7, 0.6], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
 };
 /** What a tin goblin plays, over and over: which of eight steps have a stroke in them. */
 const MARCH = [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1];
@@ -1376,7 +1376,7 @@ export class Sound {
   /** The guns: every job on them, the bang, and what comes of it. */
   private gunnery({ ship }: Sub): void {
     const was = this.armed;
-    this.armed = ship && { guns: ship.guns, bow: ship.bow, tow: ship.tow, clock: ship.clock, port: !!ship.gnomes?.gun, end: new Set(ship.shots.filter((s) => s.end).map((s) => s.id)), shots: new Set(ship.shots.map((s) => s.id)) };
+    this.armed = ship && { guns: ship.guns, bow: ship.bow, throwers: ship.throwers, tow: ship.tow, clock: ship.clock, port: !!ship.gnomes?.gun, end: new Set(ship.shots.filter((s) => s.end).map((s) => s.id)), shots: new Set(ship.shots.map((s) => s.id)) };
     if (!was || !ship || ship.clock < was.clock) return;
     const thump = (spot: Spot, loud: number) => this.cast(spot, 'thump', loud * 0.6);
     for (const [i, g] of ship.guns.entries()) {
@@ -1391,7 +1391,6 @@ export class Sound {
         else this.puff(spot, { pitch: g.step ? 520 : 900, to: 240, loud: 0.5, long: 0.16, q: 1.6 });
       }
       if (g.port !== old.port) { thump(spot, 1.6); this.creak(spot, 0.4); }
-      if (g.fuse && !old.fuse) this.puff(spot, { pitch: 3800, to: 6200, loud: 0.6, long: TUNING.guns.fuse, q: 0.8 });
     }
     const bow = { ...SHIP.bowgun };
     if (ship.bow.step > was.bow.step) thump(bow, 0.9);
@@ -1402,13 +1401,31 @@ export class Sound {
     const teeth = Math.floor((ship.tow?.long ?? 0) * 3) !== Math.floor((was.tow?.long ?? 0) * 3) || Math.floor(ship.bow.work * 12) > Math.floor(was.bow.work * 12);
     if (teeth) this.cast(bow, 'tooth', 0.4, { rate: 0.9 });
     if (was.tow && !ship.tow) this.puff(bow, { pitch: 700, to: 2800, loud: 1.2, long: 0.35 });
+    // Ratchets, and strings let go.
+    for (const [i, t] of ship.throwers.entries()) {
+      const old = was.throwers[i]!;
+      if (t.bangs > old.bangs) this.twang(SHIP.throwers[i]!, 1);
+      else if (Math.floor(t.wound * 14) > Math.floor(old.wound * 14)) this.cast(SHIP.throwers[i]!, 'tooth', 0.35, { rate: 1.1 + t.wound * 0.35 });
+      if (t.wound === 1 && old.wound < 1) this.cast(SHIP.throwers[i]!, 'clack', 0.6);
+    }
     const off = (x: number, z: number) => heardAt(ship, x, z);
     for (const s of ship.shots) {
-      if (s.by === 'gnomes' && !was.shots.has(s.id)) this.bang(off(s.x, s.z), 0.8);
+      if (s.by === 'gnomes' && !was.shots.has(s.id)) {
+        if (s.kind === 'bolt') this.twang(off(s.x, s.z), 0.8);
+        else this.bang(off(s.x, s.z), 0.8);
+      }
       if (!s.end || was.end.has(s.id)) continue;
       const at = off(s.end.x, s.end.z);
       const loud = 1.4 * Math.min(1, 45 / at.far);
-      if (s.end.what === 'sea') this.puff(at, { pitch: 900, to: 260, loud: loud * 1.5, long: 0.9, type: 'lowpass' });
+      if (s.kind === 'bolt') {
+        // In the water, through canvas, or a good solid thunk.
+        if (s.end.what === 'sea') this.puff(at, { pitch: 1300, to: 500, loud: loud * 0.6, long: 0.3 });
+        else if (s.end.what === 'sail') this.puff(at, { pitch: 2100, to: 900, loud: loud * 0.8, long: 0.2 });
+        else if (s.end.what !== 'rock') {
+          this.puff(at, { pitch: 420, to: 120, loud: loud * 1.6, long: 0.12, type: 'lowpass' });
+          this.ring(at, { pitch: 210, to: 170, loud: loud * 0.5, long: 0.35, type: 'triangle' });
+        }
+      } else if (s.end.what === 'sea') this.puff(at, { pitch: 900, to: 260, loud: loud * 1.5, long: 0.9, type: 'lowpass' });
       else if (s.end.what === 'sail') this.puff(at, { pitch: 1700, to: 500, loud: loud * 1.6, long: 0.4 });
       else {
         this.puff(at, { pitch: 260, to: 60, loud: loud * 2.4, long: 0.35, type: 'lowpass' });
@@ -1423,7 +1440,14 @@ export class Sound {
       thump(at, 1.2);
     }
   }
-  private armed: { guns: Ship['guns']; bow: Ship['bow']; tow: Ship['tow']; clock: number; port: boolean; end: Set<number>; shots: Set<number> } | null = null;
+  private armed: { guns: Ship['guns']; bow: Ship['bow']; throwers: Ship['throwers']; tow: Ship['tow']; clock: number; port: boolean; end: Set<number>; shots: Set<number> } | null = null;
+
+  /** A thick string let go, and what it threw going away. */
+  private twang(spot: Spot, loud: number): void {
+    this.puff(spot, { pitch: 1500, to: 300, loud: 1.3 * loud, long: 0.07 });
+    this.ring(spot, { pitch: 165, to: 118, loud: 0.9 * loud, long: 0.32, type: 'triangle' }, 3);
+    this.puff(spot, { pitch: 900, to: 2600, loud: 0.55 * loud, long: 0.3, after: 0.03 });
+  }
 
   private bang(spot: Spot, loud: number): void {
     this.duck = Math.max(this.duck, loud * 0.7);

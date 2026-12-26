@@ -19,7 +19,7 @@ export type { Box, BoxKind } from './boxes.ts';
  * HELM, and `npm run art --` with a room's name after changing anything in it.
  */
 /** Somewhere to take hold of controls: where to stand, which way to face, and what to look at. */
-export interface Post { kind: 'helm' | 'sonar' | 'ballast' | 'wheel' | 'sails' | 'cannon' | 'harpoon'; /** Which of the ship's guns it points, or -1 for the one in her bow. These are taken by way of the gun. */ gun?: number; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
+export interface Post { kind: 'helm' | 'sonar' | 'ballast' | 'wheel' | 'sails' | 'cannon' | 'harpoon' | 'thrower'; /** Which of the ship's guns it points, or -1 for the one in her bow. These are taken by way of the gun. */ gun?: number; /** Or which of her bolt throwers. */ thrower?: number; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
 export interface Fittings {
   /** Round windows, and the way each faces into the room. The great one in the bow is HELM.bow. */
@@ -70,7 +70,7 @@ export interface Ladder {
 /** A stretch of outer hull that can spring a leak. `side` is -1 for port, 1 for starboard. */
 export interface Panel { room: number; side: -1 | 1; x0: number; x1: number; y0: number; y1: number }
 
-export type LooseKind = 'cask' | 'crate' | 'keg' | 'box' | 'bucket' | 'bottle' | 'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match' | 'harpoon' | 'plate' | 'coil' | 'drummer' | 'flare';
+export type LooseKind = 'cask' | 'crate' | 'keg' | 'box' | 'bucket' | 'bottle' | 'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'harpoon' | 'plate' | 'coil' | 'drummer' | 'flare';
 
 /** What every vessel has, whichever mission it is for. */
 interface Vessel {
@@ -141,7 +141,9 @@ export interface ShipLevel extends Vessel {
   /** The middle of each cannon, two a side; the harpoon gun; and where what goes in them is kept. */
   cannons: { x: number; z: number }[];
   bowgun: { x: number; y: number; z: number };
-  stores: { of: 'charge' | 'ball' | 'match' | 'harpoon'; x: number; y: number; z: number }[];
+  /** What each bolt thrower on her rail turns on. */
+  throwers: { x: number; y: number; z: number }[];
+  stores: { of: 'charge' | 'ball' | 'harpoon'; x: number; y: number; z: number }[];
   /** Coils of rope at the rail, for whoever falls overboard. */
   lines: { x: number; y: number; z: number }[];
   /** What the anchor's cable is wound on, and the gap in the rail where divers go over the side. */

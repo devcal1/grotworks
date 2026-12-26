@@ -11,6 +11,7 @@ import { dreadOf, Watcher } from '../../sim/giant.ts';
 import { fromSub, Prowler } from '../../sim/hunter.ts';
 import type { Patch } from '../../sim/damage.ts';
 import type { Ship } from '../../sim/race.ts';
+import { lookOf, sightOf } from '../../sim/gunnery.ts';
 import { seaOn } from '../../sim/ship.ts';
 import { laid } from '../../sim/loose.ts';
 import { roomAt, waterAt, surfaceMid } from '../../sim/water.ts';
@@ -573,7 +574,8 @@ export class View {
     this.showHands(self, given, time, dt);
     this.wear(self, given, time, dt);
     const far = this.sailing ? FAR.aloft : this.abroad ? FAR.out : FAR.in;
-    const wide = this.still ? 75 : this.likes.wide;
+    // Narrowed a little along a gun.
+    const wide = this.still ? 75 : Math.round(this.likes.wide * (1 - 0.2 * this.aiming) * 10) / 10;
     if (this.camera.far !== far || this.camera.fov !== wide) {
       Object.assign(this.camera, { far, fov: wide });
       this.camera.updateProjectionMatrix();
@@ -702,9 +704,21 @@ export class View {
   }
 
   /** Aboard a ship the horizon stays nearly level, and it is she who tips. */
+  private lean(ship: Ship): void {
+    const much = (this.still ? 1 : this.likes.sway) * SEALEGS;
+    this.tilt.setFromEuler(new THREE.Euler(-ship.roll * much, 0, -ship.pitch * much));
+  }
+  /** Where the middle of the picture is, in the ship's own directions, for somebody who has sea legs. */
+  along(ship: Ship, look: { yaw: number; pitch: number }): { yaw: number; pitch: number } {
+    this.lean(ship);
+    const { x, y, z } = lookOf(look.yaw, look.pitch);
+    const way = new THREE.Vector3(x, y, z).applyQuaternion(this.tilt);
+    return { yaw: Math.atan2(-way.x, -way.z), pitch: Math.asin(THREE.MathUtils.clamp(way.y, -1, 1)) };
+  }
+
   private heave(ship: Ship, time: number, dt: number): void {
     const much = this.still ? 1 : this.likes.sway;
-    this.tilt.setFromEuler(new THREE.Euler(-ship.roll * SEALEGS * much, 0, -ship.pitch * SEALEGS * much));
+    this.lean(ship);
     this.camera.quaternion.premultiply(this.tilt);
     if (ship.jolt.id > (this.struck ?? ship.jolt.id)) this.shudder = Math.min(0.12, ship.jolt.hard * 0.04);
     const bangs = ship.guns.reduce((n, g) => n + g.bangs, 0);
@@ -850,11 +864,15 @@ export class View {
     }
     const home = this.abroad ? this.sea(sub).scene : this.sailing ? this.aloft.scene : this.scene;
     if (this.hands.group.parent !== home) home.add(this.hands.group);
-    this.hands.group.visible = !this.still && !self.dead && !this.primping;
+    this.hands.group.visible = !this.still && !self.dead && !this.primping && this.leaning < 0.3;
     this.hands.update(self, this.camera, this.moods.get(self.id) ?? this.moodOf(self, sub), this.doings, self.out ? -100 : waterAt(this.vessel, sub, self.x, self.y, self.z), this.kick.droop, time, dt);
   }
 
   private adrift = 0;
+  /** How far the player has settled to a gun, and how far out to a cannon's port, 0 to 1; and where that is. */
+  private aiming = 0;
+  private leaning = 0;
+  private readonly sighting = new THREE.Vector3();
   private placeEyes(self: Body, look: { yaw: number; pitch: number }, dt: number): void {
     const follow = 1 - Math.exp(-16 * dt);
     // Flat on one's back, the world lies on its side.
@@ -876,6 +894,13 @@ export class View {
     this.camera.position.x -= Math.sin(look.yaw) * shove * much;
     this.camera.position.z -= Math.cos(look.yaw) * shove * much;
     this.camera.position.y += dip * much;
+    const post = this.vessel.posts[self.post];
+    const gunning = post?.gun !== undefined || post?.thrower !== undefined;
+    this.aiming = ease(this.aiming, gunning ? 1 : 0, 11, dt);
+    // Out at the port, over the barrel, and back again.
+    if (post?.kind === 'cannon') Object.assign(this.sighting, sightOf(post));
+    this.leaning = ease(this.leaning, post?.kind === 'cannon' ? 1 : 0, 9, dt);
+    if (this.leaning > 0.002) this.camera.position.lerp(this.sighting, this.leaning);
     if (!self.out && !self.adrift) return;
     // Hung in the swell, never quite level.
     this.adrift += dt;

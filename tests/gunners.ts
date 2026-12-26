@@ -1,7 +1,7 @@
 /** Simulated goblins who, whenever they have a hand to spare, put it to a gun. One of three or four does; two have enough to do. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alongBow, alongGun, bowJob, gunJob, liftFor, tipped } from '../src/sim/gunnery.ts';
+import { bowJob, fromSea, gunJob, type Laid, layGun, sightOf } from '../src/sim/gunnery.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
 import { ROCKS } from '../src/sim/course.ts';
 import { DECKS, SHIP } from '../src/sim/ship.ts';
@@ -14,7 +14,6 @@ import { Wreckers } from '../src/bots/wreckers.ts';
 const store = (of: string) => SHIP.stores.find((s) => s.of === of)!;
 const POWDER = { at: { x: -6.95, y: DECKS.gun, z: 0.3 }, look: store('charge') };
 const BALL = { at: { x: 4.3, y: DECKS.low, z: 0 }, look: store('ball') };
-const MATCH = { at: { x: -1.5, y: DECKS.gun, z: -0.9 }, look: store('match') };
 const RACK = { at: { x: 8.5, y: DECKS.gun, z: -0.9 }, look: store('harpoon') };
 const BOW = { at: { x: 8.65, y: DECKS.top, z: 0 }, look: SHIP.bowgun };
 
@@ -81,19 +80,29 @@ export class Gunners extends Wreckers {
     return facing(p, look, buttons);
   }
 
-  /** Where a gun should point to hit them: how far off that it is now, along her and up. */
-  private laid(from: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, speed: number): { side: number; up: number; far: number } {
+  /** How far off they are, and how far the ship would have to turn for a gun that points this way across her to bear. */
+  private bearing(way: number): { off: number; far: number } {
     const { is } = this.world.racing;
     const g = is.gnomes!;
     const [dx, dz] = [g.x - is.x, g.z - is.z];
-    const far = Math.hypot(dx, dz);
-    const t = far / speed + 0.8;
-    const vx = Math.cos(g.heading) * g.speed - Math.cos(is.heading) * is.speed;
-    const vz = Math.sin(g.heading) * g.speed - Math.sin(is.heading) * is.speed;
-    const to = { x: dx + vx * t, z: dz + vz * t };
-    const points = tipped(is, way);
-    const off = Math.atan2(to.z, to.x) - Math.atan2(points.z, points.x);
-    return { side: Math.atan2(Math.sin(off), Math.cos(off)), up: (liftFor(Math.hypot(to.x, to.z) - 3, 0.6 - from.y, speed) ?? 0.4) - Math.asin(points.y), far };
+    const off = Math.atan2(dz, dx) - is.heading - way;
+    return { off: Math.atan2(Math.sin(off), Math.cos(off)), far: Math.hypot(dx, dz) };
+  }
+
+  /** At a gun, looking at the middle of them, or where that will be by the time a shot gets there. */
+  private sighted(p: Player, speed: number): { yaw: number; pitch: number; laid: Laid } {
+    const { is } = this.world.racing;
+    const g = is.gnomes!;
+    const post = SHIP.posts[p.post]!;
+    const t = this.bearing(0).far / speed;
+    const eye = sightOf(post);
+    const at = fromSea(is, {
+      x: g.x + (Math.cos(g.heading) * g.speed - Math.cos(is.heading) * is.speed) * t, y: g.y + 0.9,
+      z: g.z + (Math.sin(g.heading) * g.speed - Math.sin(is.heading) * is.speed) * t,
+    });
+    const [x, y, z] = [at.x - eye.x, at.y - eye.y, at.z - eye.z];
+    const look = { yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) };
+    return { ...look, laid: layGun(is, post, look.yaw, look.pitch) };
   }
 
   private cannon(p: Player): Keys {
@@ -110,38 +119,28 @@ export class Gunners extends Wreckers {
     const gun = { at: { x, y: DECKS.gun, z: side * 1.45 }, look: { x, y: 0.92, z: side * 1.95 } };
     const item = world.loose.find((l) => l.by === p.id);
     const down: Keys = { buttons: tap, yaw: p.yaw, pitch: -0.5 };
-    const off = this.laid({ x, y: 0.4, z }, alongGun(side, own.aim, own.lift), TUNING.guns.speed);
-    // Pointed as nearly at them as it will go. The wheel does the rest.
-    const most = TUNING.guns.wide - 0.06;
-    const need = Math.max(-most, Math.min(most, own.aim - side * off.side)) - own.aim;
+    const { off, far } = this.bearing((side * Math.PI) / 2);
     if (p.post >= 0) {
-      if (SHIP.posts[p.post]!.gun !== i || (Math.abs(need) < 0.03 && Math.abs(off.up) < 0.03)) return { ...down, pitch: 0 };
-      return { buttons: (need * side < -0.02 ? BUTTON.right : need * side > 0.02 ? BUTTON.left : 0) | (off.up > 0.02 ? BUTTON.forward : off.up < -0.02 ? BUTTON.back : 0), yaw: p.yaw, pitch: 0 };
-    }
-    if (item?.kind === 'match') {
       this.waited += STEP;
-      this.turn = off.far < 75 && off.far > 28 && this.paths.arrived(p, gun.at, 1.2) ? off.side : 0;
-      const good = off.far < 90 && Math.abs(off.side) < 6 / off.far && Math.abs(off.up) < 0.035;
-      return this.waited > 25 ? down : this.go(p, gun, good ? tap : 0);
+      this.turn = far < 75 && far > 20 && Math.abs(off) > TUNING.guns.wide - 0.1 ? off : 0;
+      if (SHIP.posts[p.post]!.gun !== i || gunJob(own) !== 'aim' || this.waited > 25) return { ...down, pitch: 0 };
+      const { yaw, pitch, laid } = this.sighted(p, TUNING.guns.speed);
+      return { buttons: laid.bears && far < 80 && world.tick % 6 < 3 ? BUTTON.throw : 0, yaw, pitch };
     }
     this.waited = this.turn = 0;
     if (item?.kind === 'charge') return own.step ? down : this.go(p, gun, tap);
     if (item?.kind === 'ball') return own.step !== 2 ? down : this.go(p, gun, tap);
     if (item) return down;
     const job = gunJob(own);
-    if (own.fuse) return this.go(p, { at: { x: x + 1.6, y: DECKS.gun, z: 0 }, look: gun.look }, 0);
     // An open port is a hole in her side. It is shut again unless there is something to shoot at.
-    const askew = off.far > 75 || !!g.home || is.anchor.is === 'down' || world.leaks.length > 1 || progress(is) - progress(g) > 60;
-    const wet = is.guns.findIndex((q, k) => q.port && !q.fuse && (k !== i || askew || is.storm > 0.5));
+    const askew = far > 75 || !!g.home || is.anchor.is === 'down' || world.leaks.length > 1 || progress(is) - progress(g) > 60;
+    const wet = is.guns.findIndex((q, k) => q.port && (k !== i || askew || is.storm > 0.5));
     if (wet >= 0 && wet < 2 && !item) {
       const s = Math.sign(SHIP.cannons[wet]!.z);
       return this.go(p, { at: { x, y: DECKS.gun, z: s * 1.45 }, look: { x, y: 0.92, z: s * 1.95 } }, BUTTON.lamp);
     }
     if (job === 'haul' && (askew || is.storm > 0.5)) return this.go(p, gun, 0);
-    if (job === 'aim') {
-      return Math.abs(need) < 0.08 && Math.abs(off.up) < 0.06 ? this.go(p, MATCH, tap) : this.go(p, gun, tap);
-    }
-    if (job) return this.go(p, gun, hold);
+    if (job) return this.go(p, gun, job === 'aim' ? tap : hold);
     return this.go(p, own.step === 2 ? BALL : POWDER, tap);
   }
 
@@ -151,17 +150,17 @@ export class Gunners extends Wreckers {
     const tap = world.tick % 6 < 3 ? BUTTON.use : 0;
     const item = world.loose.find((l) => l.by === p.id);
     const { bow } = is;
-    const off = this.laid({ x: 0, y: 2.6, z: 0 }, alongBow(bow.aim, bow.lift), TUNING.towing.speed);
+    const { off, far } = this.bearing(0);
     if (this.danger()) return p.post >= 0 ? { buttons: tap, yaw: p.yaw, pitch: 0 } : super.act(p);
     if (p.post >= 0) {
-      if (bow.step !== 3 || off.far > 88) return { buttons: tap, yaw: p.yaw, pitch: 0 };
-      const good = off.far < 72 && Math.abs(off.side) < 3 / off.far && Math.abs(off.up) < 0.025;
-      return { buttons: (good && world.tick % 6 < 3 ? BUTTON.throw : 0) | (off.side > 0.02 ? BUTTON.right : off.side < -0.02 ? BUTTON.left : 0) | (off.up > 0.02 ? BUTTON.forward : off.up < -0.02 ? BUTTON.back : 0), yaw: p.yaw, pitch: 0 };
+      if (bow.step !== 3 || far > 88) return { buttons: tap, yaw: p.yaw, pitch: 0 };
+      const { yaw, pitch, laid } = this.sighted(p, TUNING.towing.speed);
+      return { buttons: laid.bears && far < 72 && world.tick % 6 < 3 ? BUTTON.throw : 0, yaw, pitch };
     }
     if (item) return item.kind === 'harpoon' && !bow.step && !is.tow ? this.go(p, BOW, tap) : { buttons: tap, yaw: p.yaw, pitch: -0.5 };
     const job = bowJob(is);
     if (!job) return this.go(p, RACK, tap);
-    return this.go(p, BOW, job === 'aim' && (off.far > 85 || Math.abs(off.side + bow.aim) > 1.1) ? 0 : p.task ? BUTTON.use : tap);
+    return this.go(p, BOW, job === 'aim' && (far > 85 || Math.abs(off) > 1.1) ? 0 : p.task ? BUTTON.use : tap);
   }
 }
 

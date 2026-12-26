@@ -494,7 +494,7 @@ def fittings():
     trim_, dark = LOOK['trim'] if OURS else None, LOOK['dark']
     # What the wheel turns on.
     post = SHIP['posts'][0]['at']
-    put(kit.wheel_stand(rng).scale(0.95 / 0.76).turn('y', PI).scale(1, 1, 0.62).move(post['x'] - 0.02, WHEEL, 0))
+    put(kit.wheel_stand(rng).turn('y', PI).scale(1, 1, 0.62).move(post['x'] - 0.02, WHEEL, 0))
     # The post of the gun in her bow, bound with iron.
     b = SHIP['bowgun']
     put(lathe([(0.24, 0), (0.24, 0.05), (0.17, 0.08), (0.145, 0.3), (0.135, 0.5), (0.17, 0.55), (0.17, 0.62), (1e-4, 0.63)], 14).paint(LOOK['trim'], WOOD).move(b['x'], TOP, 0), more.hoop(lambda v: 0.155 - 0.03 * np.asarray(v), 0.2, 0.27, 0.012, 14, LOOK['band']).move(b['x'], TOP, 0))

@@ -169,6 +169,63 @@ shapes['harpoon_crank'] = join(lathe([(0.065, 0), (0.065, 0.02), (0.05, 0.03), (
                                lathe([(0.018, 0), (0.026, 0.03), (0.026, 0.1), (0.02, 0.12), (1e-4, 0.125)], 10).turn('z', PI / 2).move(-0.235, 0.21, 0).paint('#96784f', WOOD))
 
 
+# --- the bolt throwers on the rail, pointing along +Z about the pin they turn on ----------------------
+
+def thrower(wood, trim, metal, crew):
+    """A crossbow too big to carry. Its limbs, string and handle are separate, as they move."""
+    bits = [board(1.02, 0.1, 0.13, rng, chips=0.7 * crew, radius=0.012).turn('y', PI / 2).paint(wood, WOOD, 0.1 * crew + 0.02, rng).move(0, 0.05, -0.05)]
+    for s in (-1, 1):  # The trough a bolt lies in, and the yoke below it.
+        bits.append(board(0.86, 0.045, 0.03, rng, chips=0.5 * crew).turn('y', PI / 2).paint(trim, WOOD, 0.08 * crew, rng).move(s * 0.042, 0.118, 0.0))
+        bits.append(prism([(-0.05, -0.17), (0.05, -0.17), (0.06, 0.03), (0.03, 0.07), (-0.03, 0.07), (-0.06, 0.03)], 0.022, 0.005).turn('y', PI / 2).move(s * 0.09 - 0.011, 0.02, 0.0).paint(BLACK if crew else trim, metal))
+        bits.append(lathe([(0.03, 0), (0.026, 0.02), (1e-4, 0.024)], 10).turn('z', -s * PI / 2).move(s * 0.1, 0.05, 0.0).paint('#a8742f', BRASS))
+        # Handles at the tail to swing it by.
+        bits.append(tube(smooth_path([(s * 0.03, 0.04, -0.5), (s * 0.12, 0.03, -0.55), (s * 0.17, -0.02, -0.63), (s * 0.17, -0.09, -0.68)], 0.04), 0.019, 8, 0.4).paint(BLACK if crew else '#a8742f', metal))
+    bits.append(board(0.23, 0.035, 0.1, rng).paint(BLACK if crew else trim, metal).move(0, -0.15, 0.0))
+    bits.append(board(0.2, 0.13, 0.11, rng, chips=0.6 * crew, radius=0.014).paint(trim, WOOD, 0.08 * crew, rng).move(0, 0.05, 0.42))
+    for z in (0.28, -0.3):
+        bits.append(more.hoop(lambda v: np.full(np.shape(v), 0.078), -0.025, 0.025, 0.008, 14, BLACK if crew else '#a8742f').turn('x', PI / 2).move(0, 0.05, z))
+    if crew:  # Bound up where it split, with a grin at the end that does the biting.
+        bits.append(wound(2, (0, 0.05, 0.12), 0.082, 5, 0.026, 0.012))
+        for s in (-1, 1):
+            bits.append(more.ball(0.03, '#d8cba8', CLAY, 8).move(s * 0.05, 0.13, 0.46))
+            bits.append(more.ball(0.013, '#141216', CLAY, 6).move(s * 0.053, 0.139, 0.485))
+        for i in range(5):
+            bits.append(prism([(-0.016, 0), (0.016, 0), (0, -0.045)], 0.008).paint('#d8cba8', CLAY).move((i - 2) * 0.036, 0.06, 0.476))
+    else:
+        bits.append(more.ball(0.04, '#d0a23c', GILT, 10).move(0, 0.05, 0.5))
+    return join(bits)
+
+
+def limb(colour, metal, crew):
+    """One arm of its bow, out along +X from beside the stock. Turned half about Z it is the other."""
+    a = np.linspace(0, 1, 9)
+    p = np.column_stack([0.07 + a * 0.5, np.zeros(9), 0.02 - 0.1 * a ** 2 + 0.05 * np.maximum(0, a - 0.8) * 5])
+    bits = [tube(p, 0.034 - 0.017 * a, 9, 0.4).paint(colour, metal)]
+    for k in (0.12, 0.2, 0.28) if crew else (0.16,):
+        bits.append(wound(0, (0.07 + k * 0.5, 0, 0.02 - 0.1 * k ** 2), 0.034, 3, 0.012, 0.007, '#a58a5c' if crew else '#a8322a'))
+    return join(bits)
+
+
+def bolt_():
+    """Along +X, about its middle: short, fat, and seen easily in the air."""
+    bits = [tube([(-0.36, 0, 0), (0.24, 0, 0)], [0.018, 0.021], 8, 0.35).paint('#a98652', WOOD)]
+    bits.append(lathe([(0.026, 0), (0.026, 0.05), (0.045, 0.09), (0.036, 0.13), (1e-4, 0.24)], 6, wear=[0.4, 0.4, 1, 0.9, 1]).turn('z', -PI / 2).move(0.2, 0, 0).paint('#8d8c96', IRON))
+    for i in range(3):
+        bits.append(prism([(0, 0), (0.2, 0), (0.03, 0.075), (-0.04, 0.075)], 0.007).paint('#c2452c', CLOTH).move(-0.34, 0.015, -0.0035).turn('x', i * 2 * PI / 3))
+    return join(bits)
+
+
+shapes['our_thrower'] = thrower(OAK, DARK, IRON, 1)
+shapes['their_thrower'] = thrower('#efece0', '#a8322a', BRASS, 0)
+shapes['our_limb'] = limb('#6a5f58', IRON, 1)
+shapes['their_limb'] = limb('#b8863a', BRASS, 0)
+shapes['bolt'] = bolt_()
+shapes['thrower_crank'] = join(lathe([(0.04, 0), (0.04, 0.015), (0.028, 0.02), (0.024, 0.07), (1e-4, 0.072)], 12).turn('z', PI / 2).move(-0.07, 0, 0).paint('#8f6330', BRASS), board(0.15, 0.02, 0.03, rng).turn('z', PI / 2).paint(BLACK, IRON).move(-0.14, 0.06, 0), lathe([(0.014, 0), (0.019, 0.02), (0.019, 0.07), (1e-4, 0.085)], 9).turn('z', PI / 2).move(-0.15, 0.125, 0).paint('#96784f', WOOD))
+for who, wood, band in (('our', OAK, BLACK), ('their', '#efece0', '#a8742f')):
+    # From the deck up to the yoke.
+    shapes[who + '_thrower_post'] = join(lathe([(0.15, 0), (0.15, 0.04), (0.1, 0.06), (0.075, 0.2), (0.065, 0.5), (0.085, 0.62), (0.085, 0.67), (1e-4, 0.68)], 12).paint(wood, WOOD, 0.08, rng), more.hoop(lambda v: np.full(np.shape(v), 0.072), 0.34, 0.4, 0.01, 12, band), tube([(0, 0.66, 0), (0, 0.72, 0)], 0.03, 8, 0.4).paint(band, IRON))
+
+
 # --- sail, flag and wheel ----------------------------------------------------------------------------
 
 REACH = YARD['x'] - SHIP['mast']['x']

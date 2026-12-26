@@ -776,6 +776,8 @@ export const TUNING = {
     tips: 0.8,
     /** Metres she settles for each tonne of water in her. */
     settles: 0.0075,
+    /** Waves count for this much of their height when they come aboard or sweep goblins away. They were made a fifth higher to look at, not to drown in. */
+    felt: 0.88,
     /** How freely the sea comes over her low sides, how freely it runs off again, and through the slots at the deck's edge. */
     ships: 2.5,
     /** Metres higher than the sea itself that its splashing reaches in the worst weather. */
@@ -788,7 +790,7 @@ export const TUNING = {
     bursts: 1.1,
     seams: 0.12,
     /** The same by how many are aboard, one to four. */
-    crewed: [0.6, 0.7, 1, 1.1],
+    crewed: [0.45, 0.45, 0.8, 1.1],
     /** How often leaks come, against the sub, by how many are aboard. The storm strains her as depth does the sub. */
     leaks: [0.55, 0.64, 0.8, 0.8],
     /** Share of the gun deck that is full when she founders, how fast she then goes down, and seconds until she has gone. */
@@ -918,32 +920,55 @@ export const TUNING = {
     /** Metres a second out of the barrel, and how fast a shot falls. */
     speed: 42,
     falls: 9.8,
-    /** Seconds to swab, ram, run out, and shut the port again; and from match to bang. */
+    /** Seconds to swab, ram, run out, and shut the port again. */
     swabs: 3,
     rams: 1.8,
     hauls: 2.6,
     shuts: 1.6,
-    fuse: 1.1,
     /** How often powder goes off early in a barrel nobody swabbed, and how near it is then unwise to stand. */
     early: 0.4,
     near: 1.9,
     /** Seconds on the floor for whoever is behind one, and how hard it pushes them. */
     floors: 1.6,
     push: 4,
-    /** Seconds a match burns, and how deep the powder room may be under water before its powder is spoilt. */
-    matches: 45,
+    /** How deep the powder room may be under water before its powder is spoilt. */
     dry: 0.35,
-    /** Radians a second they are pointed, how far each way, how low and high, and where they start. */
-    points: 0.3,
+    /** Radians they point each way, how low and high, and where they start. */
     wide: 0.6,
-    low: -0.05,
-    high: 0.4,
+    low: -0.3,
+    high: 0.5,
     rests: 0.1,
+    /** Metres off that a gunner can pick a spot to hit. */
+    sees: 110,
+    /** How far over or under the gnomes, in radians, is still aimed at them. */
+    slack: 0.04,
     /** The barrel's height over the gun deck, and tonnes a second in through a port a metre under. */
     barrel: 0.95,
     pours: 1.1,
     /** A shot that comes down this near the gnomes is taken personally. */
     insults: 22,
+  },
+  /** The bolt throwers on her rail, and the gnomes', who answer bolts with bolts. */
+  throwers: {
+    /** Metres a second a bolt flies, seconds to wind one back, and how far to either side it points. */
+    speed: 46,
+    winds: 1.5,
+    wide: 1.15,
+    /** Seconds the gnomes keep their heads down after a hit, and their pace meanwhile. So many in her hull spring a leak, if she has none. */
+    ducks: 2.5,
+    dawdles: 0.86,
+    springs: 6,
+    /** Theirs: seconds they stay cross after our last bolt lands near them, before their first and between the rest, how near and far they try, and how far off they may point it, in radians. */
+    sulks: 25,
+    first: 3.5,
+    every: [3.5, 6.5],
+    near: 9,
+    far: 75,
+    errs: 0.03,
+    /** How near one must pass to knock a goblin down, for how many seconds, and how hard. */
+    hits: 0.42,
+    floors: 1,
+    push: 2.5,
   },
   /** The harpoon gun and its rope. */
   towing: {
@@ -1118,13 +1143,13 @@ export const TUNING = {
      * worst. They come mostly from ahead of a ship pointing along +X, and near lengths beat into sets.
      */
     waves: [
-      { way: 3.0, long: 88, calm: 0.55, storm: 3.1 },
-      { way: 3.45, long: 66, calm: 0.34, storm: 1.6 },
-      { way: 2.6, long: 41, calm: 0.17, storm: 0.7 },
-      { way: 3.7, long: 24, calm: 0.09, storm: 0.36 },
-      { way: 2.9, long: 13, calm: 0.05, storm: 0.2 },
-      { way: 2.2, long: 8.3, calm: 0.035, storm: 0.13 },
-      { way: 3.9, long: 5.1, calm: 0.02, storm: 0.07 },
+      { way: 3.0, long: 88, calm: 0.66, storm: 3.72 },
+      { way: 3.45, long: 66, calm: 0.408, storm: 1.92 },
+      { way: 2.6, long: 41, calm: 0.204, storm: 0.84 },
+      { way: 3.7, long: 24, calm: 0.108, storm: 0.432 },
+      { way: 2.9, long: 13, calm: 0.06, storm: 0.24 },
+      { way: 2.2, long: 8.3, calm: 0.042, storm: 0.156 },
+      { way: 3.9, long: 5.1, calm: 0.024, storm: 0.084 },
     ],
     peaked: 0.8,
     /** How briskly a ship answers in each way, in radians a second, and how soon she settles. */
@@ -1134,7 +1159,7 @@ export const TUNING = {
      * before it strikes one can be seen, how high, how long from front to back and side to side, how
      * fast, and how far to either side of dead ahead one may come from.
      */
-    rogue: { from: 0.5, first: 20, every: [55, 95], warning: 17, high: 5.2, long: 11, broad: 95, speed: 15, aside: 0.8 },
+    rogue: { from: 0.5, first: 20, every: [55, 95], warning: 17, high: 6.24, long: 11, broad: 95, speed: 15, aside: 0.8 },
     /** No flashes in weather milder than this. Then one at most in so many seconds, and how often there is one. */
     /** Thunder comes after it at `sound` metres a second, which is slower than it should be, and better. */
     lightning: { from: 0.45, every: 7, often: 0.8, sound: 210 },

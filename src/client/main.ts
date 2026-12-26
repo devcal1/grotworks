@@ -5,8 +5,11 @@ import { aboard } from '../sim/diving.ts';
 import { findTarget } from '../sim/use.ts';
 import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { cleanCode, cleanName, isCode } from '../net/protocol.ts';
+import type { Ship } from '../sim/race.ts';
 import { TUNING } from '../tuning.ts';
 import { rehearse, Sound } from './audio.ts';
+import { crosshair, pointed } from './aim.ts';
+import { layGun } from '../sim/gunnery.ts';
 import { Learned } from './learned.ts';
 import { Calls } from './calls.ts';
 import { Fate } from './fate.ts';
@@ -178,6 +181,17 @@ async function run(): Promise<void> {
   let frames = 0;
   let dive = 0;
   let wasDead = false;
+  let wasPost = -1;
+  /** The ship whose gun we are at, as last drawn. */
+  let aboardOf: Ship | null = null;
+  /** Which way the player is looking. At a gun that is where the crosshair is, whatever the sea does to the picture. */
+  const facing = (on = aboardOf): [yaw: number, pitch: number] => {
+    if (!on) return [controls.yaw, controls.pitch];
+    const { yaw, pitch } = view.along(on, controls);
+    return [yaw, pitch];
+  };
+  /** Still to be turned, to face along a gun. */
+  let turning = { yaw: 0, pitch: 0 };
   let wasOut = false;
   let wasAshore = false;
   /** In the sub one looks round relative to it, and outside, to the world. */
@@ -220,13 +234,22 @@ async function run(): Promise<void> {
         controls.pitch = 0;
         fate.blink();
       }
+      // Taking hold of a gun turns one to face out along it.
+      const at = latest?.ship ? level.posts[self.post] : undefined;
+      if (self.post !== wasPost && at && (at.gun !== undefined || at.thrower !== undefined)) turning = { yaw: Math.atan2(Math.sin(at.yaw - controls.yaw), Math.cos(at.yaw - controls.yaw)), pitch: -controls.pitch };
+      wasPost = self.post;
+      const share = 1 - Math.exp(-elapsed / 70);
+      for (const k of ['yaw', 'pitch'] as const) {
+        controls[k] += turning[k] * share;
+        turning[k] *= 1 - share;
+      }
       wasAshore = self.x > ASHORE;
       wasDead = !!self.dead;
       dive = latest?.dive ?? dive;
     }
     for (; owed >= STEP_MS; owed -= STEP_MS) {
       const crew = session.others(now).map((p) => p.guise);
-      session.step(mirror.step(controls.take(), atMirror, self && self.x > ASHORE && controls.captured ? self.guise : null, crew), controls.yaw, controls.pitch);
+      session.step(mirror.step(controls.take(), atMirror, self && self.x > ASHORE && controls.captured ? self.guise : null, crew), ...facing());
       turnWithSub();
     }
     turnWithSub();
@@ -240,6 +263,12 @@ async function run(): Promise<void> {
     const swimmer = session.self(part);
     const me = swimmer && scene ? aboard(scene.sub.craft, swimmer) : swimmer;
     const look = { yaw: controls.yaw + (me?.out ? scene?.sub.craft.heading ?? 0 : 0), pitch: controls.pitch };
+    // One's own gun points where one looks at once, and not when the server says so.
+    const post = me && scene?.sub.ship && !me.dead ? vesselOf(scene.sub).posts[me.post] : undefined;
+    const laid = post && (post.gun !== undefined || post.thrower !== undefined) ? layGun(scene!.sub.ship!, post, ...facing(aboardOf = scene!.sub.ship!)) : null;
+    if (!laid) aboardOf = null;
+    if (laid) scene!.sub = { ...scene!.sub, ship: pointed(scene!.sub.ship!, post!, laid) };
+    crosshair(laid, laid && scene!.sub.ship!, post);
     view.primping = mirror.open;
     view.code = session.crew;
     mirror.draw(me?.guise ?? null, scene?.others.map((p) => p.guise) ?? []);
@@ -260,7 +289,7 @@ async function run(): Promise<void> {
     const going = latest?.trip.going;
     const called = latest ? calls.say(latest, now, !!me?.out || !!scene?.others.some((p) => p.out && !p.dead)) : '';
     const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || keys.say(learned.say() || guide.say(latest, me, scene?.others ?? [], now));
-    prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, latest, mirror.open && !going ? '' : news, now);
+    prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, laid ? scene!.sub : latest, mirror.open && !going ? '' : news, now, laid);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
     if (!controls.captured) menu.setCrew(session.everyone, session.id);

@@ -1,7 +1,7 @@
 /** The crew's side of the weapons: fetching, loading, aiming, letting fly, and what it does to the gnomes and to whoever stands behind. */
-import { alongBow, alongGun, bowJob, FITS, type Shot, fromSea, gunJob, muzzleOf, stepShot, strikes, takes, tipped, toSea } from './gunnery.ts';
+import { alongBow, alongGun, bowJob, FITS, type Shot, fromSea, gunJob, layGun, muzzleOf, RAILING, stepShot, strikes, takes, tipped, toSea } from './gunnery.ts';
 import { BURNT, type Loose } from './loose.ts';
-import { BUTTON, STEP } from './movement.ts';
+import { bodyHeight, BUTTON, STEP } from './movement.ts';
 import { DECKS, GUNS, PORT, SHEER, SHIP, seaOn } from './ship.ts';
 import type { Ship } from './race.ts';
 import type { Rival } from './gnomes.ts';
@@ -12,6 +12,7 @@ import { TUNING } from '../tuning.ts';
 
 const G = TUNING.guns;
 const H = TUNING.towing;
+const B = TUNING.throwers;
 type Store = Extract<Target, { kind: 'store' }>['of'];
 
 export class Armoury {
@@ -25,41 +26,29 @@ export class Armoury {
   private readonly holed: (what: 'hull' | 'sail', on: { x: number; y: number; z: number }) => void;
   /** How many have ever been let off. */
   shots = 0;
-  /** Who has a hand to the rope this step, and when each match was lit. */
+  /** How many have a hand to the rope this step. */
   private heaving = 0;
-  private readonly lit = new Map<Loose, number>();
 
   constructor(world: World, is: Ship, rival: Rival, random: () => number, going: Armoury['going'], holed: Armoury['holed']) {
     [this.world, this.is, this.rival, this.random, this.going, this.holed] = [world, is, rival, random, going, holed];
   }
 
   reset(): void {
-    this.lit.clear();
     this.heaving = 0;
   }
 
   step(): void {
-    const { is } = this;
-    for (const [i, g] of is.guns.entries()) {
-      if (!g.fuse) continue;
-      g.fuse = Math.max(0, g.fuse - STEP);
-      if (!g.fuse) this.fire(i);
-    }
     this.perish();
     this.fly();
     this.drag();
   }
 
-  /** Powder that gets wet is spoilt, and a match is nothing without a hand round it. */
+  /** Powder that gets wet is spoilt. */
   private perish(): void {
-    const { world, is } = this;
+    const { world } = this;
     const state = world.flooding();
     const under = (l: Loose) => SHIP.rooms.some((r, i) => l.x > r.x0 && l.x < r.x1 && l.y > r.floor - 0.1 && l.y < r.ceiling && heightAt(SHIP, state, i, l.x, l.z) > l.y + 0.08);
-    for (const l of world.loose) {
-      if (l.by === BURNT || (l.kind !== 'charge' && l.kind !== 'match')) continue;
-      if (l.kind === 'charge') l.full ||= under(l);
-      else if (!l.by || under(l) || is.clock - (this.lit.get(l) ?? is.clock) > G.matches) l.by = BURNT;
-    }
+    for (const l of world.loose) if (l.by !== BURNT && l.kind === 'charge') l.full ||= under(l);
   }
 
   /** The sea coming in at open ports: tonnes this step. */
@@ -80,7 +69,7 @@ export class Armoury {
     this.is.shots.push({ id: ++this.shots, by, kind, at: this.is.clock, ...at, vx: way.x * speed + going.x, vy: way.y * speed, vz: way.z * speed + going.z, end: null });
   }
 
-  /** It goes off, jumps back inboard, and floors anyone who was standing behind it. */
+  /** It goes off, jumps back inboard, and floors anyone who was standing behind it. Whoever fired it knows better. */
   private fire(i: number): void {
     const { is } = this;
     const g = is.guns[i]!;
@@ -92,12 +81,11 @@ export class Armoury {
   private spend(i: number): void {
     const g = this.is.guns[i]!;
     Object.assign(g, { step: 0, foul: true, shot: null, out: false, work: 0, bangs: g.bangs + 1 });
-    for (const p of this.world.players.values()) if (p.post >= 0 && SHIP.posts[p.post]!.gun === i) p.post = -1;
   }
   private kick(i: number, caught: (p: Player, x: number) => boolean): void {
     const { x, z } = SHIP.cannons[i]!;
     for (const p of this.world.players.values()) {
-      if (p.out || p.adrift || p.y < DECKS.gun - 0.2 || p.y > DECKS.gun + 1 || !caught(p, x)) continue;
+      if (p.out || p.adrift || p.y < DECKS.gun - 0.2 || p.y > DECKS.gun + 1 || (p.post >= 0 && SHIP.posts[p.post]!.gun === i) || !caught(p, x)) continue;
       this.world.floor(p, G.floors, 0, -Math.sign(z) * G.push);
     }
   }
@@ -110,15 +98,22 @@ export class Armoury {
       const them = is.gnomes;
       const target = s.by === 'us' ? them : is;
       const size = s.by === 'us' ? TUNING.gnomes.size : 1;
-      stepShot(s, is, (from, to) => (target && strikes(target, from, to, size)?.what) || null);
+      const bolt = s.kind === 'bolt';
+      const over = bolt && s.by === 'us' ? RAILING : 0;
+      stepShot(s, is, (from, to) => (bolt && s.by === 'gnomes' && this.skewer(from, to, s)) || (target && strikes(target, from, to, size, over)?.what) || null);
       const end = s.end as Shot['end'];
       if (!end) continue;
       const { what } = end;
       if (s.by === 'gnomes') {
-        if (what === 'hull' || what === 'sail') this.holed(what, fromSea(is, end));
+        if (!bolt && (what === 'hull' || what === 'sail')) this.holed(what, fromSea(is, end));
         continue;
       }
       if (!them) continue;
+      if (bolt) {
+        if (what === 'hull' || what === 'sail') rival.prick(what);
+        else if (Math.hypot(end.x - them.x, end.z - them.z) < G.insults) rival.sulk();
+        continue;
+      }
       // They know when they are being shot at, however badly.
       if (Math.hypot(end.x - them.x, end.z - them.z) < G.insults) rival.provoke();
       if (what !== 'hull' && what !== 'sail') continue;
@@ -129,6 +124,24 @@ export class Armoury {
       }
     }
     is.shots = is.shots.filter((s) => !s.end || is.clock - s.end.at < 2.5);
+  }
+
+  /** Has one of their bolts caught anybody? It takes them off their feet, and that is all. Whoever crouches is a smaller mark. */
+  private skewer(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }, s: Shot): 'goblin' | null {
+    const { is, world } = this;
+    if (Math.hypot(to.x - is.x, to.z - is.z) > 16) return null;
+    const [a, b] = [fromSea(is, from), fromSea(is, to)];
+    const [dx, dy, dz] = [b.x - a.x, b.y - a.y, b.z - a.z];
+    for (const p of world.players.values()) {
+      if (p.out || p.adrift || p.dead || p.down || p.y < DECKS.top - 0.2) continue;
+      const chest = { x: p.x, y: p.y + bodyHeight(p.crouched) * 0.6, z: p.z };
+      const part = Math.max(0, Math.min(1, ((chest.x - a.x) * dx + (chest.y - a.y) * dy + (chest.z - a.z) * dz) / (dx * dx + dy * dy + dz * dz)));
+      if (Math.hypot(a.x + dx * part - chest.x, a.y + dy * part - chest.y, a.z + dz * part - chest.z) > B.hits) continue;
+      const flat = Math.hypot(dx, dz) || 1;
+      if (!world.floor(p, B.floors, (dx / flat) * B.push, (dz / flat) * B.push)) continue;
+      return 'goblin';
+    }
+    return null;
   }
 
   /** From our bow to their stern. */
@@ -171,8 +184,8 @@ export class Armoury {
   }
 
   /** The gnomes let fly. `way` is in the world. */
-  answer(at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, going: { x: number; z: number }): void {
-    this.launch('ball', 'gnomes', at, way, G.speed, going);
+  answer(at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, going: { x: number; z: number }, kind: 'ball' | 'bolt'): void {
+    this.launch(kind, 'gnomes', at, way, kind === 'ball' ? G.speed : B.speed, going);
   }
 
   /** Is what is kept in a store fit to take? Powder in a flooded powder room is not. */
@@ -191,13 +204,12 @@ export class Armoury {
     const item = all.find((l) => l.by === BURNT) ?? all.filter((l) => !l.by).sort((a, b) => far(b) - far(a))[0];
     if (!item) return;
     Object.assign(item, { by: player.id, full: of === 'charge' && this.wet(), still: false, afloat: false, x: player.x, y: player.y + 0.6, z: player.z, vx: 0, vy: 0, vz: 0, thrown: 0 });
-    if (of === 'match') this.lit.set(item, this.is.clock);
     player.task = 'carry';
   }
 
-  /** Into a gun with whatever is in its arms, or to the fuse. False if it will not go. */
+  /** Into a gun with whatever is in its arms. False if it will not go. */
   feed(player: Player, item: Loose, index: number): boolean {
-    const { is, world } = this;
+    const { is } = this;
     if (index < 0) {
       if (item.kind !== 'harpoon' || is.bow.step || is.tow) return false;
       Object.assign(is.bow, { step: 1, work: 0 });
@@ -206,11 +218,6 @@ export class Armoury {
     }
     const g = is.guns[index]!;
     if (!takes(g, item) || (item.kind === 'charge' && item.full)) return false;
-    if (item.kind === 'match') {
-      g.fuse = G.fuse;
-      world.did(player).fired++;
-      return true;
-    }
     if (FITS.has(item.kind)) g.shot = item.kind;
     g.step++;
     g.work = 0;
@@ -251,7 +258,6 @@ export class Armoury {
   private serve(player: Player, i: number, other: boolean): void {
     const { is, world } = this;
     const g = is.guns[i]!;
-    if (g.fuse) return world.rest(player);
     if (other) {
       if (!g.port) return world.rest(player);
       if (this.work(player, g, G.shuts)) Object.assign(g, { port: false, out: false });
@@ -291,21 +297,38 @@ export class Armoury {
     if (this.work(player, bow, job === 'tie' ? H.ties : H.cocks)) bow.step++;
   }
 
-  /** At one of the guns, pointing it. Only the harpoon gun has a trigger. */
-  man(player: Player, gun: number, on: (bit: number) => number): void {
+  /** At one of the guns: it points wherever its gunner looks, and a click lets fly. A bolt thrower is wound back from here too. */
+  man(player: Player, on: (bit: number) => number): void {
     const { is, world } = this;
-    const [side, up] = [on(BUTTON.right) - on(BUTTON.left), on(BUTTON.forward) - on(BUTTON.back)];
-    const { points, wide, low, high } = G;
-    const [g, most, turn] = gun < 0 ? [is.bow, H.wide, 1] as const : [is.guns[gun]!, wide, -Math.sign(SHIP.cannons[gun]!.z)] as const;
-    g.aim = Math.max(-most, Math.min(most, g.aim + side * turn * points * STEP));
-    g.lift = Math.max(low, Math.min(high, g.lift + up * points * 0.6 * STEP));
-    if (gun >= 0 || is.bow.step !== 3 || !on(BUTTON.throw)) return;
-    const { x, y } = SHIP.bowgun;
-    const way = alongBow(is.bow.aim, is.bow.lift);
-    this.launch('harpoon', 'us', toSea(is, { x: x + way.x * 0.9, y: y + way.y * 0.9, z: way.z * 0.9 }), tipped(is, way), H.speed, this.going());
+    const post = SHIP.posts[player.post]!;
+    const { gun, thrower } = post;
+    const own = thrower !== undefined ? is.throwers[thrower]! : gun! < 0 ? is.bow : is.guns[gun!]!;
+    const { aim, lift } = layGun(is, post, player.yaw, player.pitch, G.slack);
+    Object.assign(own, { aim, lift });
+    const click = on(BUTTON.throw);
+    if (thrower !== undefined) {
+      const t = is.throwers[thrower]!;
+      if (on(BUTTON.jump)) t.wound = Math.min(1, t.wound + STEP / B.winds);
+      if (!click || t.wound < 1) return;
+      const way = alongGun(Math.sign(post.at.z), aim, lift);
+      this.launch('bolt', 'us', toSea(is, along(post.at, way, 0.5)), tipped(is, way), B.speed, this.going());
+      Object.assign(t, { wound: 0, bangs: t.bangs + 1 });
+      return;
+    }
+    if (!click) return;
+    if (gun! >= 0) {
+      const g = is.guns[gun!]!;
+      if (gunJob(g) !== 'aim') return;
+      world.did(player).fired++;
+      return this.fire(gun!);
+    }
+    if (is.bow.step !== 3) return;
+    const way = alongBow(aim, lift);
+    this.launch('harpoon', 'us', toSea(is, along(SHIP.bowgun, way, 0.9)), tipped(is, way), H.speed, this.going());
     Object.assign(is.bow, { step: 0, work: 0, bangs: is.bow.bangs + 1 });
     world.did(player).fired++;
-    player.post = -1;
-    world.rest(player);
   }
 }
+
+/** So far along a way from somewhere. */
+const along = (at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, far: number) => ({ x: at.x + way.x * far, y: at.y + way.y * far, z: at.z + way.z * far });

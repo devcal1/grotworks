@@ -110,11 +110,13 @@ Gnomes can be seen at work on deck, shaking their fists.
 3. Ram it home.
 4. Fetch a ball, and ram that too. Other things fit down the barrel: ducks, boots, fish. They do less, and are funnier.
 5. Open the port and haul the gun out. An open port lets the sea in when she rolls.
-6. Aim, wait for the roll, and light it with a match from the lantern. It kicks back and floors anyone behind it.
+6. Take hold of it, put the crosshair on the gnomes and click. It kicks back and floors anyone behind it but its gunner. (There was a match to light until Todd's feedback of 2026-12-26.)
 
 A ball holes their hull, so they slow down to pump and mend. A high shot tears their sail.
 
-**Firing back.** The gnomes leave us alone until we fire on them, with either weapon. After that they answer with a small cannon of their own,
+**Bolt throwers.** Four small ones on the deck rail, two a side, so there is something to do from the start: wind one up, point and click. They sting and annoy, and do not decide a race. The gnomes answer bolts with bolts.
+
+**Firing back.** The gnomes leave us alone until we fire on them, with either big weapon. After that they answer with a small cannon of their own,
 slowly, and always with a warning: a port opens and a match glows. Their shots open leaks. Attacking is a choice with a price, and the weather stays the main enemy.
 
 **The harpoon gun** at the bow: fetch a harpoon, tie its rope to the post, wind the gun back, aim and fire. A hit ties
@@ -207,7 +209,7 @@ Done on 2026-12-24. Decided on the way:
 
 - **She sits lower than the approved drawing**, at Todd's request: the main deck is about 1.45 metres above a calm sea instead of 2.75. To fit, the gun deck's ceiling
   came down 0.35 metres, and the cannons and their ports went up, so that the ports are still just above the water. Her solid sides are only 0.2 metres high on deck, with posts and a rail above.
-- In the worst weather the longest waves are over six metres from trough to top. Crests reach the rail, and stand over it for a few hundredths of the time. R3 turns that into water aboard.
+- In the worst weather the longest waves are over six metres from trough to top. (A fifth higher since Todd's feedback of 2026-12-26, with less of each coming aboard.) Crests reach the rail, and stand over it for a few hundredths of the time. R3 turns that into water aboard.
 - On screen the horizon stays nearly level and the deck tips: the eye leans with her by only about a quarter. A player who feels sick would want that adjustable; it is `SEALEGS` in `view.ts`.
 - The deck drags goblins and loose things downhill. Holding E keeps one's feet, which R3's holding on can build on.
 - Until there is a course, the weather is fair for a minute after casting off and then takes four to reach its worst.
@@ -300,7 +302,6 @@ Both halves were built on 2026-12-25: first the race, then the weapons. Decided 
 Decided in the second half:
 
 - E with empty hands always does a gun's next job, and F shuts its port. Two goblins on one job are twice as quick. After firing, the port stays open until somebody shuts it.
-- A match burns for 45 seconds, only in somebody's hands. A second goblin with a match, while the first points the gun, is the quick way.
 - Cannons swing 34 degrees each way, so a crew that is behind has to turn off its course to fire. The text line gives the distance and the way to turn, because the port shows so little.
 - A ball makes four holes to mend, and the first two each take 7% off the gnomes' speed for good. Without that, they made up all they had lost, since they hurry when behind.
 - Skulls and bottles go down the barrel too. They, ducks, boots and fish make no holes.

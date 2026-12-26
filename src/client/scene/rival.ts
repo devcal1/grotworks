@@ -11,6 +11,7 @@ import { Gnome, STANCES, type Stance } from './gnomefolk.ts';
 import { fleshMaterial, paintedMaterial } from './painted.ts';
 import { glowMaterial } from './quarters.ts';
 import { Rigging } from './rigging.ts';
+import { Launcher } from './throwers.ts';
 import { aired, Glow } from './seamarks.ts';
 import { Timber, WOOD } from './timber.ts';
 import { hullOf, THEIRS } from './vessel.ts';
@@ -71,6 +72,10 @@ export class Rival {
   private stroke = 0;
   private readonly lamps: Glow[];
   private readonly retort: Retort;
+  private readonly launchers: Launcher[];
+  /** How far back the string of the one in use is, and how many they had shot when it was last looked at. */
+  private wound = 0;
+  private bolts = 0;
 
   constructor(assets: Assets) {
     const painted = aired(paintedMaterial(assets), this.turn);
@@ -93,7 +98,8 @@ export class Rival {
       return lamp;
     });
     this.retort = new Retort(assets, painted);
-    this.group.add(this.retort.group, hullOf(assets, THEIRS, painted, { shut: true, glow: aired(glowMaterial(), this.turn) }), this.rigging.group, ...this.crew.map((c) => c.gnome.group), ...this.oars, ...this.lamps.map((l) => l.sprite));
+    this.launchers = SHIP.throwers.map((_, i) => new Launcher(assets, painted, 'their', i));
+    this.group.add(...this.launchers.map((l) => l.group), this.retort.group, hullOf(assets, THEIRS, painted, { shut: true, glow: aired(glowMaterial(), this.turn) }), this.rigging.group, ...this.crew.map((c) => c.gnome.group), ...this.oars, ...this.lamps.map((l) => l.sprite));
     this.group.traverse((o) => { o.userData.wet = DRY; o.castShadow = false; });
     this.group.matrixAutoUpdate = false;
   }
@@ -109,8 +115,29 @@ export class Rival {
     this.rigging.update({ ...g, clock: ship.clock, storm: ship.storm, gust: ship.gust }, time, dt);
     for (const l of this.lamps) l.set(0.5 + ship.storm * 0.5, far, ship.storm);
     this.retort.update(g.gun, ship.clock, far, time, dt);
+    this.sling(g, ship, far, dt);
     this.row(g, dt);
     this.pose(g, ship, far, time, dt);
+  }
+
+  /** Which of their bolt throwers is next, if they are cross, and where it points. The rest are left as they were tidied. */
+  private next(g: Gnomes, ship: Ship): number {
+    if (!g.cross) return -1;
+    const side = (ship.z - g.z) * Math.cos(g.heading) - (ship.x - g.x) * Math.sin(g.heading) < 0 ? -1 : 1;
+    const ours = [...SHIP.throwers.keys()].filter((i) => Math.sign(SHIP.throwers[i]!.z) === side);
+    return ours[g.bolts % ours.length]!;
+  }
+  private sling(g: Gnomes, ship: Ship, far: number, dt: number): void {
+    if (g.bolts !== this.bolts) this.wound = 0;
+    this.bolts = g.bolts;
+    this.wound = g.cross ? Math.min(1, this.wound + dt / 3) : 0;
+    const next = this.next(g, ship);
+    const toUs = Math.atan2(ship.z - g.z, ship.x - g.x) - g.heading;
+    for (const [i, l] of this.launchers.entries()) {
+      const side = Math.sign(SHIP.throwers[i]!.z);
+      const aim = i === next ? THREE.MathUtils.clamp(Math.atan2(Math.cos(toUs), Math.sin(toUs) * side), -1.4, 1.4) : 0;
+      l.update({ wound: i === next ? this.wound : 0, aim, lift: i === next ? 0.03 + far * 0.0024 : 0.1 }, dt);
+    }
   }
 
   private row(g: Gnomes, dt: number): void {
@@ -166,6 +193,11 @@ export class Rival {
     if (hand === 'waist' && g.gun) {
       const x = SHIP.cannons[0]!.x;
       return [S.firing(time, i, THREE.MathUtils.clamp(1 - (g.gun.at - ship.clock) / TUNING.gnomes.gun.warns, 0, 1)), g.gun.side * Math.PI / 2, { x, y: top, z: by(x, g.gun.side, 0.5), yaw: 0 }];
+    }
+    const slinger = hand === 'bow' || hand === 'waist' ? this.next(g, ship) : -1;
+    if (slinger >= 0 && (slinger < 2) === (hand === 'waist')) {
+      const { x, z } = SHIP.throwers[slinger]!;
+      return [this.wound < 0.95 ? S.hauling(time * 2, i) : S.steering(time, i, 0), Math.sign(z) * Math.PI / 2, { x, y: top, z: z - Math.sign(z) * 0.85, yaw: 0 }];
     }
     if (g.torn && (hand === 'port' || hand === 'starboard')) return [S.sewing(time, i), 0, { x: 1.2, y: top, z: hand === 'port' ? -0.9 : 0.9, yaw: 0 }];
     if (hand === 'lookout') return [S.watching(time, i), near ? toUs : Math.sin(time * 0.23) * 1.6];

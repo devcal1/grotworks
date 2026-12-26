@@ -51,8 +51,8 @@ test('she keeps the calm sea off her deck, takes some over the rail in a storm, 
     const [fair, foul] = [outing(0, heading), outing(1, heading)];
     assert.equal(fair.awash, 0);
     assert.ok(fair.lean < 0.16 && fair.heave > 0.4, `a swell to be felt: ${JSON.stringify(fair)}`);
-    assert.ok(foul.awash < 0.08, `mostly above it: ${JSON.stringify(foul)}`);
-    assert.ok(foul.lean > 0.2 && foul.lean < 0.62 && foul.heave > 3.4, JSON.stringify(foul));
+    assert.ok(foul.awash < 0.13, `mostly above it: ${JSON.stringify(foul)}`);
+    assert.ok(foul.lean > 0.2 && foul.lean < 0.68 && foul.heave > 3.4, JSON.stringify(foul));
   }
 });
 

@@ -444,6 +444,7 @@ function blendShip(a: Sub, b: Sub, t: number): Sub['ship'] {
   const mix = (a: number, b: number) => a + (b - a) * t;
   mixed.guns = to.guns.map((g, i) => { const was = from.guns[i]!; return was.step === g.step ? { ...g, aim: mix(was.aim, g.aim), lift: mix(was.lift, g.lift), work: g.work < was.work ? g.work : mix(was.work, g.work) } : g; });
   mixed.bow = { ...to.bow, aim: mix(from.bow.aim, to.bow.aim), lift: mix(from.bow.lift, to.bow.lift) };
+  mixed.throwers = to.throwers.map((t2, i) => { const was = from.throwers[i]!; return was.bangs === t2.bangs ? { ...t2, wound: mix(was.wound, t2.wound), aim: mix(was.aim, t2.aim), lift: mix(was.lift, t2.lift) } : t2; });
   if (from.tow && to.tow) mixed.tow = { ...to.tow, long: mix(from.tow.long, to.tow.long) };
   if (from.gnomes && to.gnomes) {
     mixed.gnomes = { ...to.gnomes };

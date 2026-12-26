@@ -178,7 +178,7 @@ export class Aloft {
     this.tackle.update(sub, this.out, dt);
     this.pegs.update(sub.suits, crew);
     this.rigging.update(at, time, dt);
-    this.battery.update(at, this.out, time, dt);
+    this.battery.update(at, this.out, dt);
     this.chart.update(at);
     this.spares.update(sub, crew, time, dt);
     this.crank.rotation.z = sub.cranks[0]! * Math.PI * 2;

@@ -85,7 +85,7 @@ export type Target =
   | { kind: 'gun'; index: number }
   | { kind: 'bowgun' }
   /** Where powder, balls and the like are kept; and something in one's arms going into a gun, or -1 for the bow's. */
-  | { kind: 'store'; of: 'charge' | 'ball' | 'match' | 'harpoon' }
+  | { kind: 'store'; of: 'charge' | 'ball' | 'harpoon' }
   | { kind: 'feed'; index: number };
 
 /** The voyage as the goblin doing the looking knows it. */
@@ -189,7 +189,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     if (body.suit >= 0) consider({ kind: 'pot' }, level.side.x, level.side.y, level.side.z, 1.05, 0.6);
     for (const [index, { x, z }] of level.cannons.entries()) consider({ kind: 'gun', index }, x, 0.92, Math.sign(z) * 1.95, 1, 0.75);
     consider({ kind: 'bowgun' }, level.bowgun.x, level.bowgun.y, level.bowgun.z, 0.98, 0.8);
-    for (const s of level.stores) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.96, s.of === 'match' ? 0.93 : 0.8);
+    for (const s of level.stores) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.96, 0.8);
     for (const [index, l] of level.lines.entries()) consider({ kind: 'line', index }, l.x, l.y, l.z, 1.05, 0.6);
   } else {
     const { flywheel: f, board } = level;

@@ -16,6 +16,7 @@ import { HAWSE, SHIP } from './ship.ts';
 import { TUNING } from '../tuning.ts';
 
 const G = TUNING.gnomes;
+const B = TUNING.throwers;
 const S = TUNING.sailing;
 const A = TUNING.anchor;
 
@@ -37,6 +38,9 @@ export interface Gnomes extends Pose, Omit<Rig, 'gust'> {
   provoked: boolean;
   /** Their own gun, once its port is open: which side of her, and the clock when it goes off. */
   gun: { side: -1 | 1; at: number } | null;
+  /** Are they cross enough about our bolts to be sending some back? And how many they ever have. */
+  cross: boolean;
+  bolts: number;
   /** Are the oars out? */
   rowing: boolean;
 }
@@ -54,7 +58,7 @@ export const THEIR_DROP: Spot = (() => {
 /** Where she lies before the race, and where she goes when it is over. */
 const QUAY = { x: BERTH.x - Math.sin(BERTH.heading) * G.aside, z: BERTH.z + Math.cos(BERTH.heading) * G.aside, heading: BERTH.heading };
 
-const fresh = (): Afloat => ({ ...QUAY, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, doing: 'waiting', water: 0, holes: 0, anchor: null, loot: 0, home: 0, provoked: false, gun: null, rowing: false, clock: 0, storm: 0, rogue: null });
+const fresh = (): Afloat => ({ ...QUAY, y: 0, pitch: 0, roll: 0, ...rigged(), passed: 0, doing: 'waiting', water: 0, holes: 0, anchor: null, loot: 0, home: 0, provoked: false, gun: null, cross: false, bolts: 0, rowing: false, clock: 0, storm: 0, rogue: null });
 
 export class Rival {
   readonly is: Afloat = fresh();
@@ -85,7 +89,7 @@ export class Rival {
     Object.assign(this.is, fresh());
     Object.assign(this.sway, { y: 0, pitch: 0, roll: 0 });
     this.out = this.line = this.squall = this.drenched = this.mended = this.lain = this.stay = this.alone = 0;
-    this.loading = this.speechless = this.battered = 0;
+    this.loading = this.speechless = this.battered = this.ducking = this.pricks = this.temper = this.winding = 0;
     this.lined = -1;
     this.slipped = this.dived = false;
     this.struck = -Infinity;
@@ -128,12 +132,30 @@ export class Rival {
       this.battered = Math.min(G.battered, this.battered + 1);
     }
   }
+  /** One of our bolts has struck her. They keep their heads down for a moment, and enough of them spring a plank. */
+  prick(what: 'hull' | 'sail'): void {
+    this.sulk();
+    this.ducking = B.ducks;
+    if (what === 'hull' && ++this.pricks % B.springs === 0 && !this.is.holes) this.is.holes = 1;
+  }
+  /** Or only come near. Either way they send some back for a while. */
+  sulk(): void {
+    if (!this.temper) this.winding = B.first;
+    this.temper = B.sulks;
+  }
+  private ducking = 0;
+  private pricks = 0;
+  /** Seconds until they let it go, and until their next is wound back. */
+  private temper = 0;
+  private winding = 0;
   private speechless = 0;
   /** Balls that have gone through her side. She is never quite so quick again. */
   private battered = 0;
   private loading = 0;
   /** Lets fly: from where, which way, and how fast she was going. */
-  fires: (at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, going: { x: number; z: number }) => void = () => {};
+  fires: (at: { x: number; y: number; z: number }, way: { x: number; y: number; z: number }, going: { x: number; z: number }, kind: 'ball' | 'bolt') => void = () => {};
+  /** The goblins out where they can be seen, in our coordinates. */
+  sees: () => { x: number; y: number; z: number }[] = () => [];
 
   /** Provoked, they shoot back: slowly, only at something abeam and near, and never without a port opening first. */
   private retort(ours: Ship): void {
@@ -167,7 +189,34 @@ export class Rival {
     const err = () => (this.luck() + this.luck() - 1) * errs;
     const way = Math.atan2(to.z - at.z, to.x - at.x) + err();
     const lift = (liftFor(Math.hypot(to.x - at.x, to.z - at.z), ours.y + 0.9 - at.y, speed) ?? 0.4) + err() * 0.5;
-    this.fires(at, { x: Math.cos(way) * Math.cos(lift), y: Math.sin(lift), z: Math.sin(way) * Math.cos(lift) }, going);
+    this.fires(at, { x: Math.cos(way) * Math.cos(lift), y: Math.sin(lift), z: Math.sin(way) * Math.cos(lift) }, going, 'ball');
+  }
+
+  /** Bolts are answered with bolts: at some goblin on deck, or the ship if there is none, until they have got over it. */
+  private snipe(ours: Ship): void {
+    const { is } = this;
+    this.ducking = Math.max(0, this.ducking - STEP);
+    this.temper = is.home || is.anchor ? 0 : Math.max(0, this.temper - STEP);
+    is.cross = this.temper > 0;
+    if (!is.cross) return;
+    this.winding = Math.max(0, this.winding - STEP);
+    const away = Math.hypot(ours.x - is.x, ours.z - is.z);
+    if (this.winding || this.ducking > B.ducks - 1 || away < B.near || away > B.far) return;
+    const side = (ours.z - is.z) * Math.cos(is.heading) - (ours.x - is.x) * Math.sin(is.heading) < 0 ? -1 : 1;
+    const from = SHIP.throwers.filter((t) => Math.sign(t.z) === side);
+    const at = toSea(is, from[is.bolts % from.length]!, G.size);
+    const seen = this.sees();
+    const mark = seen[Math.floor(this.luck() * seen.length)];
+    const goal = toSea(ours, mark ? { x: mark.x, y: mark.y + 0.6, z: mark.z } : { x: this.luck() * 8 - 4, y: 1.2, z: 0 });
+    const going = { x: Math.cos(is.heading) * is.speed, z: Math.sin(is.heading) * is.speed };
+    const t = Math.hypot(goal.x - at.x, goal.z - at.z) / B.speed;
+    const [dx, dz] = [goal.x + (Math.cos(ours.heading) * ours.speed - going.x) * t - at.x, goal.z + (Math.sin(ours.heading) * ours.speed - going.z) * t - at.z];
+    const err = () => (this.luck() + this.luck() - 1) * B.errs;
+    const way = Math.atan2(dz, dx) + err();
+    const lift = (liftFor(Math.hypot(dx, dz), goal.y - at.y, B.speed) ?? 0.5) + err();
+    is.bolts++;
+    this.winding = B.every[0]! + this.luck() * (B.every[1]! - B.every[0]!);
+    this.fires(at, { x: Math.cos(way) * Math.cos(lift), y: Math.sin(lift), z: Math.sin(way) * Math.cos(lift) }, going, 'bolt');
   }
 
   step(ours: Ship, crew: number): void {
@@ -177,6 +226,7 @@ export class Rival {
     if (is.doing === 'waiting' && ours.speed < 0.8 && ours.passed === 0 && this.out < G.patience) return;
     this.toil(ours);
     this.retort(ours);
+    this.snipe(ours);
     this.speechless = Math.max(0, this.speechless - STEP);
     if (is.doing === 'home' && Math.hypot(is.x - QUAY.x, is.z - QUAY.z) < 14) return void Object.assign(is, { speed: 0, turning: 0, sail: 0, wheel: 0 });
     const from = { x: is.x, z: is.z };
@@ -240,7 +290,7 @@ export class Rival {
   /** Far ahead she takes it easy, and far behind she makes an effort. */
   private pace(ours: Ship, crew: number): number {
     const lead = Math.max(-1, Math.min(1, (progress(this.is) - progress(ours)) / G.within));
-    return G.pace[crew - 1]! * (this.speechless ? G.dawdles : 1) * (1 - this.battered * G.batters) * (1 - lead * (lead > 0 ? G.eases : G.hurries));
+    return G.pace[crew - 1]! * (this.speechless ? G.dawdles : this.ducking ? B.dawdles : 1) * (1 - this.battered * G.batters) * (1 - lead * (lead > 0 ? G.eases : G.hurries));
   }
 
   /** Our ship is one more thing to go round. She gives way, with a good deal of tutting. */
@@ -350,5 +400,5 @@ const round = (n: number, places = 1000) => Math.round(n * places) / places;
 export const gnomesSent = (g: Gnomes): Gnomes => ({
   x: round(g.x), z: round(g.z), y: round(g.y), heading: round(g.heading, 1e4), pitch: round(g.pitch, 1e4), roll: round(g.roll, 1e4),
   speed: round(g.speed), turning: round(g.turning), wheel: round(g.wheel), sail: round(g.sail), brace: round(g.brace), fray: round(g.fray, 100), torn: round(g.torn),
-  passed: g.passed, doing: g.doing, water: round(g.water, 10), holes: g.holes, anchor: g.anchor && { x: round(g.anchor.x, 100), z: round(g.anchor.z, 100), cable: round(g.anchor.cable, 100) }, loot: g.loot, home: round(g.home, 10), provoked: g.provoked, gun: g.gun && { side: g.gun.side, at: round(g.gun.at, 100) }, rowing: g.rowing,
+  passed: g.passed, doing: g.doing, water: round(g.water, 10), holes: g.holes, anchor: g.anchor && { x: round(g.anchor.x, 100), z: round(g.anchor.z, 100), cable: round(g.anchor.cable, 100) }, loot: g.loot, home: round(g.home, 10), provoked: g.provoked, gun: g.gun && { side: g.gun.side, at: round(g.gun.at, 100) }, cross: g.cross, bolts: g.bolts, rowing: g.rowing,
 });

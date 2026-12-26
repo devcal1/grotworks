@@ -7,7 +7,6 @@ import { ease } from './ease.ts';
 import { heldBefore } from './hands.ts';
 import { lureShape } from './lures.ts';
 import { coil, plate } from './parts.ts';
-import { Glow } from './seamarks.ts';
 import { carry } from './sight.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
@@ -22,8 +21,6 @@ export class Afloat {
   private readonly items: { mesh: THREE.Mesh; lift: number; by: number; slip: THREE.Vector3; last: THREE.Vector3; tumble: number; spin: number }[] = [];
   readonly shapes: Record<LooseKind, THREE.BufferGeometry>;
   private readonly painted: THREE.Material;
-  /** On the ends of lit matches. */
-  private readonly flames: Glow[] = [];
   /** What shows in a full bucket. */
   private readonly brim = new THREE.Mesh(new THREE.CircleGeometry(0.135, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#2b6a68', roughness: 0.12, metalness: 0.1 }));
 
@@ -35,7 +32,6 @@ export class Afloat {
 
   /** `self` is the player's own goblin, whose arms are in front of `camera`. */
   update(loose: Loose[], crew: Player[], self: Player | null, camera: THREE.Camera, wet: (x: number, y: number, z: number) => { y: number }, time: number, dt: number, level?: Level): void {
-    for (const f of this.flames) f.set(0.9 + Math.sin(time * 31) * 0.15, 0, 0);
     for (const [i, item] of loose.entries()) {
       let own = this.items[i];
       if (!own) {
@@ -49,18 +45,12 @@ export class Afloat {
           water.position.y = 0.215;
           mesh.add(water);
         }
-        if (item.kind === 'match') {
-          const flame = new Glow('#ff9a40', 0.5);
-          flame.sprite.position.y = 0.43;
-          mesh.add(flame.sprite);
-          this.flames.push(flame);
-        }
         this.group.add(mesh);
       }
       const { mesh } = own;
       mesh.visible = item.by !== BURNT;
       if (!mesh.visible) continue;
-      if (mesh.children[0]) mesh.children[0].visible = item.full || item.kind === 'match';
+      if (mesh.children[0]) mesh.children[0].visible = item.full;
       const mine = !!self && item.by === self.id;
       const holder = mine ? self : item.by ? crew.find((p) => p.id === item.by) : undefined;
       const spot = new THREE.Vector3(item.x, item.y, item.z);
@@ -104,7 +94,7 @@ export class Afloat {
 }
 
 /** The things simple enough to build here, all standing on y = 0. */
-function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'match' | 'plate' | 'coil' | 'drummer' | 'flare', THREE.BufferGeometry> {
+function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'plate' | 'coil' | 'drummer' | 'flare', THREE.BufferGeometry> {
   const m = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const ball = (r: number, x = 1, y = 1, z = 1) => new THREE.SphereGeometry(r, 18, 12).scale(x, y, z);
   const build = (seed: number, draw: (t: Timber) => void) => {
@@ -168,11 +158,6 @@ function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 's
       t.shape(ball(0.14, 1, 0.95, 1), m(0, 0.13, 0), '#c0ad84', WOOD, 0.3);
       t.shape(new THREE.CylinderGeometry(0.075, 0.045, 0.08, 12), m(0, 0.28, 0), '#a8946c', WOOD, 0.4);
       t.shape(new THREE.TorusGeometry(0.052, 0.014, 6, 14), m(0, 0.25, 0, Math.PI / 2), '#8a3a2a', WOOD, 0.4);
-    }),
-    match: build(310, (t) => {
-      t.shape(new THREE.CylinderGeometry(0.014, 0.018, 0.4, 8), m(0, 0.2, 0), '#96784f', WOOD, 0.5);
-      for (let i = 0; i < 3; i++) t.shape(new THREE.TorusGeometry(0.022, 0.009, 6, 12), m(0, 0.32 + i * 0.022, 0, Math.PI / 2 + 0.2), '#c4a468', WOOD, 0.4);
-      t.shape(ball(0.02), m(0, 0.41, 0), '#2a1a14', WOOD, 0);
     }),
     skull: build(307, (t) => {
       const bone = '#cbbd98';

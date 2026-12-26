@@ -49,7 +49,6 @@ export const SHAPE: Record<LooseKind, Shape> = {
   skull: { radius: 0.14, height: 0.2, draught: 0.15, throw: 9.5 },
   ball: { radius: 0.13, height: 0.26, draught: 9, throw: 5, heavy: true },
   charge: { radius: 0.14, height: 0.3, draught: 0.16, throw: 8 },
-  match: { radius: 0.05, height: 0.1, draught: 0.02, throw: 6 },
   harpoon: { radius: 0.16, height: 0.1, draught: 9, throw: 7 },
   plate: { radius: 0.2, height: 0.07, draught: 9, throw: 6 },
   coil: { radius: 0.13, height: 0.16, draught: 9, throw: 8 },

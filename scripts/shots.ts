@@ -28,7 +28,7 @@ import { type LooseKind, LOW, POT, SUB, TOP } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
 import type { Gnomes } from '../src/sim/gnomes.ts';
 import type { Ship } from '../src/sim/race.ts';
-import { armed, type Cannon } from '../src/sim/gunnery.ts';
+import { armed, type Cannon, type Thrower } from '../src/sim/gunnery.ts';
 import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
 import { DECKS, LADDER, NEST, SHIP } from '../src/sim/ship.ts';
 import { TUNING } from '../src/tuning.ts';
@@ -238,6 +238,9 @@ const moored = (storm: number, more: Partial<Ship> = {}, trip: Partial<Trip> = {
 /** Her guns, with these as they are said to be. */
 const battery = (said: Record<number, Partial<Cannon>>): Cannon[] => armed().guns.map((g, i) => ({ ...g, ...said[i] }));
 const thing = (kind: string) => SHIP.loose.findIndex((l) => l.kind === kind);
+const slings = (said: Record<number, Partial<Thrower>>): Thrower[] => armed().throwers.map((t, i) => ({ ...t, ...said[i] }));
+/** The post at the starboard bolt thrower aft. */
+const AT_BOLTS = SHIP.posts.findIndex((p) => p.thrower === 1);
 /** The post at the starboard cannon forward. The harpoon gun's is the next. */
 const AT_GUN = SHIP.posts.findIndex((p) => p.gun === 3);
 const HELM: Pick<Tour, 'at' | 'yaw' | 'pitch' | 'own' | 'me'> = { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-8, DECKS.wheel, 0], me: { post: 0 } };
@@ -680,10 +683,15 @@ const TOURS: Record<string, Tour> = {
   'guns-load': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.2, own: [4.3, DECKS.gun, 1.0], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, holds: [thing('charge'), -1] },
   'guns-ram': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.2, own: [4.3, DECKS.gun, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 3: { step: 1, work: 0.4 } }) } },
   'guns-aim': { at: [0, 0, 0], yaw: Math.PI + 0.35, pitch: -0.02, own: [5.02, DECKS.gun, 2.3], me: { post: AT_GUN }, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 3: { step: 4, port: true, out: true } }) }, gnomes: { x: 4, z: 34, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
-  'guns-match': { at: [0, 0, 0], yaw: Math.PI - 0.3, pitch: -0.1, own: [3.6, DECKS.gun, 1.0], holds: [thing('match'), -1], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 3: { step: 4, port: true, out: true } }) }, gnomes: { x: 4, z: 34, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
-  'guns-fire': { at: [-2, 2.6, 9], yaw: -1.05, pitch: -0.1, wait: 1250, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 1: { step: 4, port: true, out: true, shot: 'ball', fuse: 1 }, 3: { step: 4, port: true, out: true, shot: 'ball', fuse: 0.9 } }) } },
-  'guns-hit': { at: [0, 0, 0], yaw: Math.PI + 0.05, pitch: 0.02, own: [1.6, DECKS.top, 2.9], wait: 1500, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 1: { step: 4, port: true, out: true, shot: 'ball', fuse: 0.7, lift: 0.07 }, 3: { step: 4, port: true, out: true, shot: 'duck', fuse: 0.75, lift: 0.07 } }) }, gnomes: { x: 1, z: 30, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'guns-fire': { at: [-2, 2.6, 9], yaw: -1.05, pitch: -0.1, wait: 1250, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 1: { step: 4, port: true, out: true, shot: 'ball' }, 3: { step: 4, port: true, out: true, shot: 'ball' } }) } },
+  'guns-hit': { at: [0, 0, 0], yaw: Math.PI + 0.05, pitch: 0.02, own: [1.6, DECKS.top, 2.9], wait: 1500, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { guns: battery({ 1: { step: 4, port: true, out: true, shot: 'ball', lift: 0.07 }, 3: { step: 4, port: true, out: true, shot: 'duck', lift: 0.07 } }) }, gnomes: { x: 1, z: 30, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
   'guns-answer': { at: [0, 0, 0], yaw: Math.PI + 0.12, pitch: 0.04, own: [1.6, DECKS.top, 2.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, gnomes: { x: 4, z: 22, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing', provoked: true, gun: { side: -1, at: 36 } } },
+  // The bolt throwers: at rest, being wound, on the gnomes, from beside, and theirs.
+  thrower: { at: [0, 0, 0], yaw: -WEST - 0.9, pitch: -0.25, own: [4.6, DECKS.top, 0.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 } },
+  'thrower-wind': { at: [0, 0, 0], yaw: Math.PI, pitch: -0.1, own: [SHIP.posts[AT_BOLTS]!.x, DECKS.top, SHIP.posts[AT_BOLTS]!.z], me: { post: AT_BOLTS }, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { throwers: slings({ 1: { wound: 0.55 } }) }, gnomes: { x: 4, z: 34, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'thrower-aim': { at: [0, 0, 0], yaw: Math.PI - 0.1, pitch: -0.02, own: [SHIP.posts[AT_BOLTS]!.x, DECKS.top, SHIP.posts[AT_BOLTS]!.z], me: { post: AT_BOLTS }, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { throwers: slings({ 1: { wound: 1 } }) }, gnomes: { x: 4, z: 34, heading: 0, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
+  'thrower-side': { at: [1.2, DECKS.top + 1.5, 1.2], yaw: WEST + 0.95, pitch: -0.3, trip: { mission: 'race', job: 0 }, sea: { storm: 0.1, clock: 30 }, ship: { throwers: slings({ 1: { wound: 1, aim: 0.2 } }) }, crew: [{ x: SHIP.posts[AT_BOLTS]!.x, y: DECKS.top, z: SHIP.posts[AT_BOLTS]!.z, yaw: Math.PI, hold: { post: AT_BOLTS } }] },
+  'thrower-theirs': { at: [-2, 4.6, 4.5], yaw: Math.PI, pitch: -0.2, trip: { mission: 'race', job: 0 }, sea: { storm: 0.3, clock: 30 }, gnomes: { x: 0, z: 13, heading: 0, sail: 1, brace: 0.5, speed: 5, doing: 'sailing', cross: true } },
   harpooner: { at: [0, 0, 0], yaw: -WEST, pitch: -0.08, own: [8.4, DECKS.top, 0], me: { post: AT_GUN + 1 }, trip: { mission: 'race', job: 0 }, sea: { storm: 0.2, clock: 30 }, ship: { bow: { step: 3, aim: 0.15, lift: 0.08, work: 0, bangs: 0 } }, gnomes: { x: 48, z: 6, heading: 0.1, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
   'harpoon-rope': { at: [0, 0, 0], yaw: -WEST, pitch: -0.05, own: [7.2, DECKS.top, 0.9], trip: { mission: 'race', job: 0 }, sea: { storm: 0.4, clock: 30 }, ship: { tow: { long: 26, chop: 0.1, since: 29 } }, gnomes: { x: 45, z: 4, heading: 0.1, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
   'harpoon-out': { at: [16, 5, -13], yaw: Math.PI - 0.2, pitch: -0.12, trip: { mission: 'race', job: 0 }, sea: { storm: 0.4, clock: 30 }, ship: { tow: { long: 26, chop: 0.1, since: 29 } }, gnomes: { x: 45, z: 4, heading: 0.1, sail: 1, brace: 0.5, speed: 0, doing: 'sailing' } },
@@ -823,6 +831,8 @@ try {
     await page.waitForFunction('window.grotworks.session.status === "playing"');
     const crew = await page.evaluate('window.grotworks.session.crew') as string;
     await page.evaluate('document.getElementById("menu").style.display = "none"');
+    // The mark at a gun is part of the picture, though the mouse is not caught.
+    await page.evaluate('new MutationObserver(() => { const d = document.getElementById("dot"); const gun = d.classList.contains("gun"); if (d.hidden === gun) d.hidden = !gun; }).observe(document.getElementById("dot"), { attributes: true })');
     const { world } = server.crews.get(crew)!;
     world.leaking = world.mortal = world.prowling = world.teeming = false;
     world.clingy = world.undersea.sparking = false;
@@ -895,7 +905,7 @@ try {
       Object.assign(world.racing.is, { heading: tour.sea?.heading ?? 0, ...(tour.sea?.clock === undefined ? {} : { clock: tour.sea.clock }) });
       // The sea stays outside unless it is what the picture is of.
       Object.assign(world.racing, { breaking: !!tour.boards });
-      world.racing.is.rogue = tour.rogue === undefined ? null : { id: performance.now(), x: 0, z: 0, way: 3, at: world.racing.is.clock + tour.rogue, high: 5.2 };
+      world.racing.is.rogue = tour.rogue === undefined ? null : { id: performance.now(), x: 0, z: 0, way: 3, at: world.racing.is.clock + tour.rogue, high: TUNING.ocean.rogue.high };
       world.racing.is.gust = tour.gust === undefined ? null : { id: 1, at: world.racing.is.clock + tour.gust };
       if (tour.ship) {
         Object.assign(world.racing.is, tour.ship);

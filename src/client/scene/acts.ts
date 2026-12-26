@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { toLocal } from '../../sim/diving.ts';
 import { CHORES } from '../../sim/sites.ts';
-import { alongBow, bowJob, gunJob } from '../../sim/gunnery.ts';
+import { alongBow, alongGun, bowJob, gunJob } from '../../sim/gunnery.ts';
 import { outOf } from '../../sim/hull.ts';
 import type { Level } from '../../sim/level.ts';
 import { carriedAt, SHAPE } from '../../sim/loose.ts';
@@ -13,6 +13,7 @@ import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Grip, Grips } from './reach.ts';
 import { slamGrip } from './fitted.ts';
+import { HANDLE, TURNS } from './throwers.ts';
 import { BEATS, beating, mainGrip } from './levers.ts';
 
 /**
@@ -176,7 +177,6 @@ export class Doings {
   /** Both arms round something, or both hands under it. `foot` is the middle of its bottom. */
   around(foot: { x: number; y: number; z: number }, kind: LooseKind, { ahead, right }: { ahead: V3; right: V3 }): Grips {
     const middle = v3(foot.x, foot.y, foot.z);
-    if (kind === 'match') return [{ at: middle.clone().addScaledVector(UP, 0.1), bar: UP, palm: right.clone().negate() }, undefined];
     const [wide, up, under] = HOLDS[kind] ?? [SHAPE[kind].radius * 0.8, SHAPE[kind].height * 0.25];
     const hand = (s: number): Grip => {
       const side = right.clone().multiplyScalar(-s);
@@ -226,7 +226,7 @@ export class Doings {
     if (!ship) return null;
     if (post.kind === 'wheel') {
       const turned = ship.wheel * 2.6;
-      return { move: 'station', part: turned / 6, at, stand: 0.42, hands: [rim(at, 0.44, 1.02 + regrip(turned, 1.1), 1), rim(at, 0.44, -1.02 + regrip(turned, 1.1, 0.5), 1)] };
+      return { move: 'station', part: turned / 6, at, stand: 0.42, hands: [rim(at, 0.44, 1.95 + regrip(turned, 0.6), 1), rim(at, 0.44, -1.95 + regrip(turned, 0.6, 0.5), 1)] };
     }
     if (post.kind === 'sails') {
       const part = ship.sail * 11 + ship.brace * 7;
@@ -239,6 +239,20 @@ export class Doings {
       const stock = (back: number, low: number): V3 => v3(at.x, at.y - low, at.z).addScaledVector(along, -back);
       return { move: 'brace', part: ship.bow.aim, at: stock(0.7, 0), stand: 0.34, hands: [{ at: stock(0.82, 0.17), bar: along, palm: right.clone().negate() }, { at: stock(0.6, 0.1), bar: along, palm: right }] };
     }
+    if (post.kind === 'thrower') {
+      // By the handles at its tail, with one hand off to the crank while it is being wound.
+      const t = ship.throwers[post.thrower!]!;
+      const way = alongGun(Math.sign(post.at.z), t.aim, t.lift);
+      const own = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.asin(way.y), Math.atan2(way.x, way.z), 0, 'YXZ')).setPosition(at.x, at.y, at.z);
+      const spot = (x: number, y: number, z: number) => v3(x, y, z).applyMatrix4(own);
+      const back = v3(0, -0.35, -1).normalize().transformDirection(own);
+      // Built along +Z, so its own right is to our left.
+      const hand = (s: number): Grip => ({ at: spot(-s * 0.17, -0.06, -0.655), bar: back, palm: v3(s * 0.6, -1, 0.2).normalize().transformDirection(own) });
+      const winding = t.wound > this.wound(p.post, t.wound) && t.wound < 1;
+      const turned = -t.wound * TURNS;
+      const peg: Grip = { at: spot(HANDLE.x - 0.1, HANDLE.y + HANDLE.round * Math.cos(turned), HANDLE.z + HANDLE.round * Math.sin(turned)), bar: v3(1, 0, 0).transformDirection(own), palm: DOWN };
+      return { move: 'brace', part: t.aim, at: spot(0, 0, -0.5), stand: 0.45, hands: [winding ? peg : hand(1), hand(-1)] };
+    }
     // Shoulder to the breech of a cannon.
     const breech = v3(at.x, at.y + 0.02, at.z);
     const side = v3(p.x - at.x, 0, 0).normalize();
@@ -246,6 +260,15 @@ export class Doings {
     const hand = (s: number): Grip => ({ at: breech.clone().addScaledVector(side, 0.17).add(v3(0, 0, right.z * s * 0.15)), palm: flat, along: UP });
     return { move: 'brace', part: ship.guns[post.gun!]!.aim * 3, at: breech, stand: 0.5, hands: [hand(1), hand(-1)] };
   }
+
+  /** How far back a bolt thrower was a moment ago. */
+  private wound(post: number, now: number): number {
+    const own = this.winds.get(post) ?? { was: now, now, at: this.time };
+    if (this.time - own.at > 0.12) Object.assign(own, { was: own.now, now, at: this.time });
+    this.winds.set(post, own);
+    return own.was;
+  }
+  private readonly winds = new Map<number, { was: number; now: number; at: number }>();
 
   /** The knob on top of one of the sub's levers. */
   private lever(foot: { x: number; y: number; z: number }, set: number, palm: V3): Grip {

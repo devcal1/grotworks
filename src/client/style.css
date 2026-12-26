@@ -6,6 +6,24 @@ body { margin: 0; overflow: hidden; background: #0c0809; }
   position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px;
   border-radius: 50%; background: #ffe3b0; opacity: 0.55;
 }
+/* At a gun: a ring that fills as it is made ready, red on a gnome, and crossed out where it will not point. */
+#dot.gun { --ink: #ffe3b0; opacity: 0.95; background: var(--ink); box-shadow: 0 0 3px #000c; }
+#dot.gun::before {
+  content: ''; position: absolute; left: -16px; top: -16px; width: 36px; height: 36px; border-radius: 50%;
+  background: conic-gradient(var(--ink) calc(var(--wound) * 360deg), #0007 0);
+  -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 3.5px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(closest-side, #0000 calc(100% - 3.5px), #000 calc(100% - 2.5px));
+}
+#dot.gun::after {
+  content: ''; position: absolute; left: -24px; top: -24px; width: 52px; height: 52px; opacity: 0;
+  background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 2px 9px, linear-gradient(var(--ink), var(--ink)) 50% 100% / 2px 9px,
+    linear-gradient(var(--ink), var(--ink)) 0 50% / 9px 2px, linear-gradient(var(--ink), var(--ink)) 100% 50% / 9px 2px;
+  background-repeat: no-repeat;
+}
+#dot.gun.ready::after { opacity: 1; }
+#dot.gun.on { --ink: #ff5b3a; }
+#dot.gun.off { --ink: #b9b2a8; opacity: 0.6; }
+#dot.gun.off::after { opacity: 1; transform: rotate(45deg) scale(0.5); }
 #names { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 #names span {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 700; will-change: transform, opacity;

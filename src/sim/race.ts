@@ -61,6 +61,9 @@ const RAILS = Array.from({ length: 9 }, (_, i) => -4.1 + i * 1.75);
 const SPAN = 1.75;
 const SILL = DECKS.top + BULWARK;
 
+/** The sea against her side, as high as it counts for. */
+const felt = (sea: number): number => FLOAT + (sea - FLOAT) * R.felt;
+
 export class Racing implements Mission {
   readonly repair = holdToRepair;
   readonly is: Ship = afloat();
@@ -111,7 +114,8 @@ export class Racing implements Mission {
     this.rival = new Rival(luck);
     this.is.gnomes = this.rival.is;
     this.armoury = new Armoury(world, this.is, this.rival, random, () => this.going, (what, on) => this.holed(what, on));
-    this.rival.fires = (at, way, going) => this.armoury.answer(at, way, going);
+    this.rival.fires = (at, way, going, kind) => this.armoury.answer(at, way, going, kind);
+    this.rival.sees = () => [...world.players.values()].filter((p) => !p.out && !p.adrift && !p.dead && p.y > DECKS.top - 0.2);
   }
 
   /** Send the gnomes home, for tests and pictures. */
@@ -338,7 +342,7 @@ export class Racing implements Mission {
     const waves = R.ships * (1 - R.flare * met ** 2 * (is.anchor.is === 'down' ? 1 : Math.min(1, is.speed / TUNING.sailing.answers))) * R.crewed[world.crew() - 1]! * world.dials.water;
     for (const x of RAILS) for (const side of [-1, 1]) {
       const z = side * SHEER.halfAt(x, DECKS.top);
-      const sea = seaOn(is, x, z);
+      const sea = felt(seaOn(is, x, z));
       const inside = heightAt(SHIP, state, MAIN, x, z);
       // As it is over any weir: the depth above the sill to the power of one and a half.
       const over = Math.min(1.5, sea + R.splash * is.storm ** 2 - Math.max(SILL, inside));
@@ -361,7 +365,7 @@ export class Racing implements Mission {
     for (const p of world.players.values()) {
       if (p.adrift || p.out || p.climbing > 0 || p.x < SHIP.rooms[MAIN]!.x0 || p.x > SHIP.rooms[MAIN]!.x1 || p.y < DECKS.top - 0.1 || p.y > DECKS.top + 1.3) continue;
       const half = SHEER.halfAt(p.x, DECKS.top);
-      const [port, starboard] = [-1, 1].map((side) => seaOn(is, p.x, side * half) - SILL) as [number, number];
+      const [port, starboard] = [-1, 1].map((side) => felt(seaOn(is, p.x, side * half)) - SILL) as [number, number];
       const over = Math.max(port, starboard);
       const caught = this.swept.get(p.id);
       // The windlass's bars are as good a thing to hang on to as any.
@@ -559,8 +563,8 @@ export class Racing implements Mission {
   }
 
   man(player: Player, on: (bit: number) => number): void {
-    const { gun } = SHIP.posts[player.post]!;
-    if (gun !== undefined) return this.armoury.man(player, gun, on);
+    const { gun, thrower } = SHIP.posts[player.post]!;
+    if (gun !== undefined || thrower !== undefined) return this.armoury.man(player, on);
     const [side, ahead] = [on(BUTTON.right) - on(BUTTON.left), on(BUTTON.forward) - on(BUTTON.back)];
     if (SHIP.posts[player.post]!.kind === 'wheel') {
       this.steer = side;
