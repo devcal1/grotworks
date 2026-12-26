@@ -314,7 +314,7 @@ export class Sent {
 export const worried = (l: Lure): boolean => l.kind === 'drummer' && l.left + l.age < TUNING.lures.drummer.seconds - 0.6;
 
 /** The iron hoops the pulse runs round. */
-const HOOPS = [-10.2, -8.1, -5.9, -3.4, 1.0, 3.5, 5.9, 8.2, 10.3];
+const HOOPS = [-10.2, -8.1, -5.9, -3.4, 1.0, 3.5, 5.9, 8.2, 9.8];
 /** Lightning round every hoop of her, while the jars go through them. `skin` is how thick her planks are. */
 export function lightning(skin: number): { group: THREE.Group; update(): void } {
   const noise = noiseTexture();

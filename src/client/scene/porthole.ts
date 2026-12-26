@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, screenUV, sin, smoothstep, texture, uniform, vec2, vec3,
+  abs, attribute, Break, cameraPosition, color, exp, float, floor, Fn, fract, If, length, Loop, max, mix, positionLocal, positionWorld, screenUV, sin, smoothstep, texture, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { GIANT, GRID, tops } from '../../sim/seafloor.ts';
 import { type Craft, depthOf, MIDDLE } from '../../sim/craft.ts';
@@ -14,6 +14,8 @@ import { apparent, bowed, FRAME, gloaming, opened, reckon } from './giant.ts';
 import { ease } from './ease.ts';
 import { calmed, doing } from '../../sim/geysers.ts';
 import { CHORES, choresOf, GEYSERS, KETTLES } from '../../sim/sites.ts';
+import { HELM } from '../../sim/level.ts';
+import { bowGlass } from './bow.ts';
 import { noiseTexture } from './noise.ts';
 import { burns, FLARE, shock } from './lures.ts';
 import type { Lure } from '../../sim/lures.ts';
@@ -265,9 +267,19 @@ export class Porthole {
   }
 }
 
+/** The great window, which is her whole nose. Behind it is the same sea. */
+export class BowWindow {
+  readonly group = new THREE.Group();
+
+  constructor(giant: THREE.Texture) {
+    this.group.add(new THREE.Mesh(bowGlass(0.05, HELM.x1 + 0.05, HELM.bow), sea({ yaw: -Math.PI / 2, z: 0 }, giant)));
+  }
+}
+
 const hash = (p: Pair): Pair => fract(sin(vec2(p.dot(vec2(127.1, 311.7)), p.dot(vec2(269.5, 183.3)))).mul(43758.545));
 
-function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Material {
+/** What is seen through a round window, or, with no `radius`, through the bow. */
+function sea(p: { yaw: number; z: number; radius?: number }, giant: THREE.Texture): THREE.Material {
   const material = new THREE.MeshBasicNodeMaterial({ fog: false });
   const noise = noiseTexture();
   // Looking out: `right` and `out` in the room's axes.
@@ -281,7 +293,11 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     const start = vec2(positionWorld.dot(right), positionWorld.y).toVar();
     const past = vec2(slid.dot(right), slid.y).toVar();
     /** Where the line of sight crosses a plane this many metres outside. */
-    const at = (metres: number): Pair => start.add(drift.mul(metres));
+    // The bow's panes bend back along her sides, but what is beyond them must not break where they meet.
+    const short = p.radius ? float(0) : float(HELM.x1).sub(positionWorld.dot(out)).toVar();
+    const at = (metres: number): Pair => start.add(drift.mul(short.add(metres)));
+    /** Those flat layers smear when looked along, as they can be from inside the bow. */
+    const square = p.radius ? float(1) : smoothstep(0.14, 0.42, look.dot(out)).toVar();
 
     // Open water: teal overhead, blue-violet ahead, nearly black below.
     const wash = texture(noise, at(9).mul(vec2(0.021, 0.05)).add(vec2(time.mul(0.002), 0))).r.sub(0.5);
@@ -296,7 +312,7 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     const slant = beam.x.add(beam.y.mul(0.36));
     const shaft = smoothstep(0.52, 0.82, texture(noise, vec2(slant.mul(0.045).add(time.mul(0.0025)), time.mul(0.004))).r)
       .add(smoothstep(0.55, 0.8, texture(noise, vec2(slant.mul(0.13).sub(time.mul(0.004)), 0.37)).r).mul(0.5));
-    paint = paint.add(color('#3b867e').mul(shaft).mul(smoothstep(-0.2, 0.65, up)).mul(0.36).mul(day.mul(day)));
+    paint = paint.add(color('#3b867e').mul(shaft).mul(smoothstep(-0.2, 0.65, up)).mul(0.36).mul(day.mul(day)).mul(square));
 
     // The sea floor itself, found by walking along the line of sight until it goes into the ground.
     const swing = (v: Colour): Colour => vec3(v.x.mul(facing.x).sub(v.z.mul(facing.y)), v.y, v.x.mul(facing.y).add(v.z.mul(facing.x)));
@@ -364,7 +380,7 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
       return mix(color('#6f9a98'), color('#e2d3a0'), turn).mul(trunk.max(tail)).mul(crowd).mul(smoothstep(0.5, 0.56, hash(luck.mul(91)).x)).mul(turn.mul(0.7).add(0.3))
         .mul(day.mul(0.5).add(0.22)).mul(smoothstep(metres - 0.5, metres + 1, reach)).mul(shoaling);
     };
-    paint = paint.add(fish(4.2, 0.5, 0.9)).add(fish(7, 0.8, -0.7).mul(0.7)).toVar();
+    paint = paint.add(fish(4.2, 0.5, 0.9).add(fish(7, 0.8, -0.7).mul(0.7)).mul(square)).toVar();
 
     // Far out past the trench, something standing.
     const span = float(GIANT.z).sub(bowed).sub(from.z).div(max(ray.z, 0.05)).toVar();
@@ -515,7 +531,7 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
       return color('#8fd0cf').mul(exp(d.div(luck.x.mul(size).add(own)).pow(2).mul(-2.2))).mul(smoothstep(0.62, 1, luck.y).mul(bright * 0.75));
     };
     const snow = specks(0.45, 0.17, 0.007, 0.4).add(specks(1.4, 0.36, 0.016, 0.32)).add(specks(3.4, 0.7, 0.034, 0.22));
-    paint = paint.add(snow.mul(smoothstep(-0.9, 0.5, up).mul(0.8).add(0.3)).mul(day.mul(0.7).add(0.3)));
+    paint = paint.add(snow.mul(smoothstep(-0.9, 0.5, up).mul(0.8).add(0.3)).mul(day.mul(0.7).add(0.3)).mul(square));
     const motes = (metres: number, cell: number, tint: string): Colour => {
       const q = at(metres).add(past).add(vec2(sin(time.mul(0.13)).mul(0.5), sin(time.mul(0.17).add(1)).mul(0.3))).div(cell).toVar();
       const luck = hash(floor(q).add(metres * 3)).toVar();
@@ -524,14 +540,16 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
       const spot = exp(d.mul(d).mul(-900 / metres)).mul(1.5).add(exp(d.mul(-11)).mul(0.22));
       return color(tint).mul(spot).mul(pulse).mul(smoothstep(0.7, 0.74, luck.x)).mul(0.75);
     };
-    paint = paint.add(motes(5, 1.3, '#38e0d8')).add(motes(8.5, 1.9, '#7a78ff')).toVar();
+    paint = paint.add(motes(5, 1.3, '#38e0d8').add(motes(8.5, 1.9, '#7a78ff')).mul(square)).toVar();
 
     // The glass itself: thick, old and never cleaned.
-    const q = positionLocal.xy.div(p.radius).toVar();
-    const r = length(q).toVar();
+    // `q` is a place on it, and `r` how near its rim, which is 1. Each of the bow's panes has a rim of its own, a hand wide.
+    const pane = attribute<'vec4'>('pane', 'vec4');
+    const q = (p.radius ? positionLocal.xy.div(p.radius) : uv()).toVar();
+    const r = (p.radius ? length(q) : float(1).sub(abs(pane.x).oneMinus().mul(pane.z).mul(2.6).min(abs(pane.y).oneMinus().mul(pane.w).mul(2.6))).max(0)).toVar();
     const grime = texture(noise, q.mul(0.33).add(p.z * 0.37));
     const smear = texture(noise, vec2(q.x.mul(0.17).add(q.y.mul(0.1)), q.y.mul(0.22).sub(q.x.mul(0.16))).add(p.z * 0.71)).a;
-    paint = paint.mul(vec3(0.88, 1.0, 0.95)).add(color('#3d7078').mul(smoothstep(0.5, 0.8, smear)).mul(0.11));
+    paint = paint.mul(vec3(0.88, 1.0, 0.95)).add(color('#3d7078').mul(smoothstep(0.5, 0.8, smear)).mul(p.radius ? 0.11 : 0.03));
     const scratch = (turn: number, shift: number): Scalar => {
       const line = q.x.mul(Math.cos(turn)).add(q.y.mul(Math.sin(turn)));
       const along = q.y.mul(Math.cos(turn)).sub(q.x.mul(Math.sin(turn)));
@@ -544,13 +562,14 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     const luck = hash(floor(cell).add(p.z)).toVar();
     const inside = fract(cell).sub(luck.mul(0.5).add(0.25)).toVar();
     const size = luck.x.mul(0.13).add(0.05);
-    const bead = smoothstep(size, size.mul(0.75), length(inside.mul(vec2(1.15, 0.85)))).mul(smoothstep(0.76, 0.8, luck.y));
+    const bead = smoothstep(size, size.mul(0.75), length(inside.mul(vec2(1.15, 0.85)))).mul(smoothstep(0.76, 0.8, luck.y)).mul(p.radius ? 1 : 0.5);
     paint = mix(paint, paint.mul(0.72).add(color('#7fd0cc').mul(smoothstep(0.02, -0.1, inside.y)).mul(0.1)), bead);
     // Algae and shadow gathering at the rim.
     const growth = smoothstep(0.0, 0.07, r.add(grime.b.mul(0.3)).add(q.y.negate().mul(0.09)).sub(1.12));
     paint = mix(paint, mix(color('#0b1f16'), color('#24402a'), smoothstep(0.45, 0.6, grime.r)).mul(0.6), growth.mul(0.88));
     paint = paint.mul(smoothstep(1.12, 0.55, r).mul(0.75).add(0.25));
     // The lantern-lit room, caught faintly as a crescent that shifts with the viewer.
+    if (!p.radius) return paint.mul(float(0.76));
     const c = q.sub(vec2(drift.x.mul(0.12), drift.y.mul(0.12).add(0.06)));
     const crescent = smoothstep(0.05, 0.0, abs(length(c).sub(0.76)).sub(0.012)).mul(smoothstep(0.35, 0.75, c.y.sub(c.x.mul(0.7)).div(max(length(c), 0.1))));
     paint = paint.add(color('#ff9a4a').mul(crescent).mul(smoothstep(0.3, 0.75, grime.b)).mul(0.13));

@@ -360,7 +360,7 @@ const TOURS: Record<string, Tour> = {
   'names-decks': { at: [3.4, 1.35, 1.0], yaw: WEST - 0.2, pitch: -0.05, crew: [{ x: -5.5, y: LOW, z: 0.6, yaw: -1.2 }, { x: -0.5, y: 2.5, z: 0.6, yaw: -1.6 }] },
   'names-diver': { at: [5.6, 1.35, 0.2], yaw: WEST - 0.5, pitch: -0.05, craft: course(0.22, 45), crew: [{ x: -4, y: 0, z: -9, yaw: 0, out: true, hold: { suit: 0, lamp: true } }, { x: -30, y: -4, z: -22, yaw: 0, out: true, hold: { suit: 1, lamp: true } }], wait: 1500 },
   'names-outside': { at: [-2, 2, 16], yaw: -0.1, pitch: -0.05, out: true, craft: course(0.22, 45), crew: [{ x: 5.6, z: 0.1, yaw: 0 }, { x: -4, y: 0, z: 6, yaw: 0, out: true, hold: { suit: 0, lamp: true } }], wait: 1500 },
-  // Divers through the windows: close, a little way off, far, deep, two by the bow window, one carrying something, from a sub that leans, behind the ground, and behind a whale.
+  // Divers through the windows: close, a little way off, far, deep, two by the glass nose, one carrying something, from a sub that leans, behind the ground, and behind a whale.
   'diver-near': { at: [2.3, 1.35, -2.55], yaw: 0, pitch: -0.05, craft: course(0.22, 45), crew: [{ x: 2.5, y: 0.7, z: -5.6, yaw: Math.PI - 0.5, out: true, hold: { suit: 0, lamp: true } }], wait: 1500 },
   'diver-middle': { at: [2.3, 1.35, -2.7], yaw: 0, pitch: -0.05, craft: course(0.22, 45), crew: [{ x: 1.4, y: 0.6, z: -10, yaw: WEST, out: true, hold: { suit: 0, lamp: true } }, { x: 4.4, y: 1.8, z: -12, yaw: -1, out: true, hold: { suit: 1, lamp: true, armed: true } }], wait: 1500 },
   'diver-far': { at: [2.3, 1.35, -2.7], yaw: 0, pitch: -0.05, craft: course(0.22, 45), crew: [{ x: 1, y: 1, z: -24, yaw: WEST, out: true, hold: { suit: 0, lamp: true } }, { x: 6, y: 3, z: -40, yaw: -1, out: true, hold: { suit: 1, lamp: true } }], wait: 1500 },
@@ -404,6 +404,12 @@ const TOURS: Record<string, Tour> = {
   // Under way.
   pilot: { at: [0, 0, 0], yaw: -WEST, pitch: 0.12, own: [7.9, 0, 0], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6, wheel: -0.3, ballast: -0.3 } },
   'pilot-deep': { at: [7.9, 1.15, 0], yaw: -WEST, pitch: 0.1, craft: { x: 418, y: -178, z: 160, heading: 0.9, throttle: 0.5, ballast: 0.4, strain: 0.7 } },
+  // The glass nose: looking down and out of one cheek from the wheel, standing right up in it, and from the water ahead and abeam.
+  'pilot-cheek': { at: [0, 0, 0], yaw: -WEST - 0.7, pitch: -0.12, own: [7.9, 0, 0], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6 }, wait: 2500 },
+  'pilot-glance': { at: [0, 0, 0], yaw: -WEST + 0.4, pitch: -0.05, own: [7.9, 0, 0], me: { post: 0, task: 'station' }, craft: { x: 64, y: -36, z: 0, heading: -0.45, throttle: 0.6 }, wait: 2500 },
+  'nose-in': { at: [10.1, 1.0, 0], yaw: -WEST - 0.5, pitch: -0.1, craft: { x: 64, y: -36, z: 0, heading: -0.45 }, wait: 1500 },
+  'nose-ahead': { at: [19, 1.6, 3.5], ...toward([19, 1.6, 3.5], [10.5, 1.1, 0]), out: true, craft: course(0.22, 45), wait: 1500 },
+  'nose-beside': { at: [14, 1.8, 6.5], ...toward([14, 1.8, 6.5], [9.8, 1.1, 0]), out: true, craft: course(0.05, 20), wait: 1500 },
   levers: { at: [7.4, 1.5, 1.1], yaw: -WEST + 0.62, pitch: -0.3, craft: { throttle: 0.8, ballast: -0.7, wheel: 0.5 } },
   sonar: { at: [-5.6, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 3400, craft: { x: 70, y: -36, z: 0, heading: -0.4 } },
   'own-sonar': { at: [0, 0, 0], yaw: WEST, pitch: 0.05, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, craft: { x: 95, y: -38, z: -14, heading: -0.4 } },

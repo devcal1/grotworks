@@ -9,8 +9,8 @@ import numpy as np
 from grot import bake, cabin_kit, glb
 from grot.hull import (BEAM, FLOOR, WALL, backing, bays, beam_between, flat_boards, gauge, hung_coil, knee, patch, pipe, planking,
                        pole, porthole, rail, shelf, upright)
-from grot.round import HULL, across, half, mounted, on_hull, trim
-from grot.shape import COPPER, IRON, Shape, board, bolt, join, noise, rope, sheet, strap, tube
+from grot.round import BARS, HULL, across, bow_spot, half, mount_at, mounted, on_hull, trim
+from grot.shape import BRASS, COPPER, IRON, Shape, board, bolt, join, noise, rope, sheet, strap, tube
 try:
     from grot import props_kit as kit
 except ImportError:
@@ -22,6 +22,8 @@ with open(os.environ['GROTWORKS_LEVEL']) as f:
     LEVEL = json.load(f)
 BOXES, FIT, DOOR, HOLE = LEVEL['boxes'], LEVEL['fittings'], LEVEL['doorway'], LEVEL['opening']
 X0, X1, H = LEVEL['x0'], LEVEL['x1'], LEVEL['height']
+BOW = LEVEL['bow']
+NOSE = BOW['x0']
 parts = []
 # How far each kind of prop's wood greys, to sit with the hull around it.
 MUTE = {'table': 0.45, 'wheel_stand': 0.45, 'barrel': 0.25}
@@ -54,41 +56,47 @@ def prop(name, seed, *args, at=(0, 0, 0), turn=0.0, out=False, **more):
 
 # How each side is boarded between its frames, from stern to bow: colour, and whether boards stand.
 OLD, NEW, GREEN = '#413638', '#7d6c5c', '#4c5048'
-FRAMES = (4.36, 5.55, 7.35, 9.0, 10.15)
-PORT = ((X0, 5.55, OLD), (5.55, 7.35, WALL), (7.35, 9.0, '#6a5a55'), (9.0, X1, GREEN))
-STARBOARD = ((X0, 5.55, '#6a5a55'), (5.55, 7.35, NEW), (7.35, 9.0, GREEN), (9.0, X1, WALL))
+FRAMES = (4.36, 5.55, 7.35, 9.0, NOSE - 0.08)
+PORT = ((X0, 5.55, OLD), (5.55, 7.35, WALL), (7.35, 9.0, '#6a5a55'), (9.0, NOSE, GREEN))
+STARBOARD = ((X0, 5.55, '#6a5a55'), (5.55, 7.35, NEW), (7.35, 9.0, GREEN), (9.0, NOSE, WALL))
 
 
 def walls():
     rng = np.random.default_rng(21)
-    bow = next(p for p in FIT['portholes'] if p['x'] >= X1)
     sides = {-1: PORT, 1: STARBOARD}
     for side, spans in sides.items():
         flip = lambda a, b: (a, b) if side < 0 else (-b, -a)
         holes = []
         for p in FIT['portholes']:
-            if p is bow or p['z'] * side < 0:
+            if p['z'] * side < 0:
                 continue
             holes.append((p['x'] if side < 0 else -p['x'], p['y'], p['radius']))
             put(mounted(porthole(rng, p['radius']), p))
         for a, b, colour in spans:
             put(on_hull(planking(rng, *flip(a, b), 0, H, [h for h in holes if flip(a, b)[0] < h[0] < flip(a, b)[1]], colour), side))
+        # Under the great window, and over it.
+        for y0, y1 in ((0, BOW['y0']), (BOW['y1'], H)):
+            put(on_hull(planking(rng, *flip(NOSE, X1), y0, y1, colour='#5f5450'), side))
         # The dark behind must bend with the hull, so it is cut into strips.
-        us = np.linspace(*flip(X0 - 0.1, X1 + 0.1), 15)
-        for u0, u1 in zip(us, us[1:]):
-            for y0, y1 in zip(np.linspace(-0.1, H + 0.1, 7), np.linspace(-0.1, H + 0.1, 7)[1:]):
+        us = [*np.linspace(X0 - 0.1, NOSE, 13), 10.4, X1 + 0.1]
+        for u0, u1 in (flip(a, b) for a, b in zip(us, us[1:])):
+            glazed = min(abs(u0), abs(u1)) >= NOSE - 0.01
+            ys = [-0.1, BOW['y0'], BOW['y1'], H + 0.1] if glazed else np.linspace(-0.1, H + 0.1, 7)
+            for y0, y1 in zip(ys, ys[1:]):
+                if glazed and y0 == BOW['y0']:
+                    continue
                 if not any(u0 < h[0] + h[2] and u1 > h[0] - h[2] and y0 < h[1] + h[2] and y1 > h[1] - h[2] for h in holes):
                     put(on_hull(backing(u0, u1, y0, y1), side))
         for y, tall, out in ((0.07, 0.17, 0.035), (H - 0.08, 0.17, 0.05), (0.62, 0.11, 0.03)):
             if y == 0.62 and side > 0:
                 continue
-            put(on_hull(rail(rng, *flip(X0, X1), y, tall, out), side))
-    # The flat bow, all but filled by the great window.
-    b = (0.0, bow['y'], bow['radius'])
+            put(on_hull(rail(rng, *flip(X0, NOSE if y == 0.62 else X1), y, tall, out), side))
+    # The flat front of the bow is glass but for a sill and a lintel.
     wide = float(half(X1, HULL['axis'])) + 0.15
-    put(trim(across(planking(rng, -wide, wide, 0, H, [b], '#5f5450'), X1, -1)))
-    put(trim(across(backing(-wide, wide, -0.1, H + 0.1, [b]), X1, -1), 0.3))
-    put(across(porthole(rng, bow['radius']).move(0, bow['y'], 0), X1, -1))
+    for y0, y1 in ((0, BOW['y0']), (BOW['y1'], H)):
+        put(trim(across(planking(rng, -wide, wide, y0, y1, colour='#5f5450'), X1, -1)))
+        put(trim(across(backing(-wide, wide, *((y0 - 0.1, y1) if y0 == 0 else (y0, y1 + 0.1))), X1, -1), 0.3))
+    glazing(rng)
     # The way aft, and nothing in it: the game draws its frame and hatch.
     wide = float(half(X0, HULL['axis'])) + 0.1
     d0, d1 = -DOOR['z1'], -DOOR['z0']
@@ -100,6 +108,28 @@ def walls():
     for a, c in ((-wide + 0.2, d0 - 0.1), (d1 + 0.1, wide - 0.2)):
         for y in (0.07, H - 0.08):
             put(trim(across(rail(rng, a, c, y), X0, 1), 0.02))
+
+
+def glazing(rng):
+    """What holds the glass nose together: a brass rim all round it, and iron bars bent to the hull."""
+    y0, y1 = BOW['y0'], BOW['y1']
+    spot = lambda u, y, out=0.0: bow_spot(u, y, out, X1 + out, NOSE)
+    ys = np.linspace(y0, y1, 9)
+    us = np.concatenate([np.linspace(0, 1, 10), np.linspace(1, 2, 9)[1:], np.linspace(2, 3, 10)[1:]])
+    for y, down in ((y0, -1), (y1, 1)):
+        put(tube(np.array([spot(u, y) for u in us]), 0.042, 10, 0.5).paint('#9a6a2c', BRASS))
+        # An iron band outside that, bolted down.
+        put(tube(np.array([spot(u, y + down * 0.055) for u in us]), 0.03, 8, 0.5).paint('#2d2a30', IRON))
+        for u in np.linspace(0.06, 2.94, 28):
+            put(tube(np.array([spot(u, y, 0.02), spot(u, y, -0.056)]), 0.016, 6, 0.8).paint('#34323a', IRON))
+    for u in (0, 3):
+        put(tube(np.array([spot(u, y) for y in ys]), 0.042, 10, 0.5).paint('#9a6a2c', BRASS))
+    for u in BARS:
+        stout = u in (1, 2)
+        put(tube(np.array([spot(u, y) for y in ys]), 0.05 if stout else 0.026, 10, 0.6).paint('#2d2a30', IRON))
+        for y in (y0 + 0.02, y1 - 0.02):  # Collars where they meet the rim.
+            up = 0.05 if y < 1 else -0.05
+            put(tube(np.array([spot(u, y), spot(u, y + up)]), 0.075 if stout else 0.048, 10, 0.7).paint('#8a5d28', BRASS))
 
 
 def frames():
@@ -119,7 +149,7 @@ def frames():
         put(beam_between(rng, (x, H - 0.09, -reach), (x, H - 0.09, reach), 0.2, 0.24))
     # Lighter beams the length of the room, passing over the frames.
     for z in (-1.35, 1.35):
-        cut = [X0, *FRAMES[1:4], 10.2]
+        cut = [X0, *FRAMES[1:4], NOSE]
         for a, b in zip(cut, cut[1:]):
             put(beam_between(rng, (a, H - 0.05, z), (b, H - 0.05, z), 0.11, 0.15))
     # Hooks for the lanterns.
@@ -164,15 +194,15 @@ def plumbing():
     copper, black = '#6d6a50', '#33323a'
     # Along the port side under the beams, then down to the pilot's feet.
     r = 0.055
-    line = [(x, 1.98, -(float(half(x, 1.98)) - 0.17)) for x in np.linspace(X0 + 0.02, 9.9, 9)]
+    line = [(x, 1.98, -(float(half(x, 1.98)) - 0.17)) for x in np.linspace(X0 + 0.02, 9.6, 9)]
     put(tube(np.array(line), r, 14).paint(copper, COPPER))
     # Down the hull's own curve.
-    down = [line[-1]] + [(9.9, y, -(float(half(9.9, y)) - 0.17)) for y in np.linspace(1.8, 0.1, 9)]
+    down = [line[-1]] + [(9.6, y, -(float(half(9.6, y)) - 0.17)) for y in np.linspace(1.8, 0.1, 9)]
     put(tube(np.array(down), r, 14).paint(copper, COPPER))
     for i, p in enumerate(line):
         if i % 2 == 0 or i == len(line) - 1:
             put(tube(np.array([(p[0] - 0.03, *p[1:]), (p[0] + 0.03, *p[1:])]), r * 1.55, 14, 0.5).paint(copper, COPPER))
-    thin = [(x, 2.12, float(half(x, 2.12)) - 0.12) for x in np.linspace(X0 + 0.02, 10.6, 9)]
+    thin = [(x, 2.12, float(half(x, 2.12)) - 0.12) for x in np.linspace(X0 + 0.02, 9.6, 9)]
     put(tube(np.array(thin), 0.03, 10).paint(black, IRON))
     # A gauge fed from the copper pipe, and one on the thin line.
     x = 7.75
@@ -241,8 +271,8 @@ def fixtures():
         prop(name, 60 + i, at=(X0 + 0.1, 1.42, 1.75 - off), turn=i * 1.3)
     put(across(hung_coil(rng, 0.6, 0.32, 0.02).move(1.55, 1.72, 0), X0, 1))
     put(across(hung_coil(rng, 0.42, 0.24, 0.014).move(2.15, 1.6, 0), X0, 1))
-    put(on_hull(hung_coil(rng, 0.42, 0.24, 0.014).move(9.45, 1.72, 0.02), -1))
-    put(on_hull(hung_coil(rng, 0.5, 0.3, 0.018).move(-9.6, 1.75, 0.02), 1))
+    put(on_hull(hung_coil(rng, 0.42, 0.24, 0.014).move(9.3, 1.72, 0.02), -1))
+    put(on_hull(hung_coil(rng, 0.5, 0.3, 0.018).move(-9.4, 1.75, 0.02), 1))
     put(pole(rng, (4.4, 0, 2.2), (4.27, 2.0, 2.4)), pole(rng, (4.42, 0, 2.05), (4.27, 1.9, 2.22), False))
     put(pole(rng, (7.05, 0, -3.0), (7.15, 1.95, -3.62)))
     prop('bucket', 90, at=(4.6, 0, 1.45), turn=2.0)
@@ -261,8 +291,7 @@ def weather(s):
         k = np.ones(len(p))
         side = half(p[:, 0], p[:, 1]) - np.abs(p[:, 2])
         for hole in FIT['portholes']:  # Rust and drips under every window.
-            bow = hole['x'] >= X1
-            along, off = (p[:, 2] - hole['z'], np.abs(p[:, 0] - X1)) if bow else (p[:, 0] - hole['x'], np.where(p[:, 2] * hole['z'] > 0, np.abs(side), 9))
+            along, off = p[:, 0] - hole['x'], np.where(p[:, 2] * hole['z'] > 0, np.abs(side), 9)
             below = hole['y'] - hole['radius'] - p[:, 1]
             streak = np.clip(1 - np.abs(along) / hole['radius'], 0, 1) * np.clip(1 - below / 1.0, 0, 1) * (below > -0.1) * (off < 0.06)
             k -= 0.45 * streak * (0.7 + 0.3 * noise(along * 14, 8))
@@ -281,7 +310,10 @@ for build in (walls, frames, floors, repairs, plumbing, clutter, fixtures):
 room = weather(join(parts))
 SIZE = 2048 if bake.FAST else 4096
 uv = bake.unwrap(room, SIZE)
-seen = bake.bake(room, uv, SIZE, FIT, 'public/textures/room-light.webp', glows)
+# The sea's light through the glass nose: one lamp for the front of it, and one for each side.
+NOSE_LIGHT = [{'x': X1, 'y': 1.2, 'z': 0, 'yaw': -PI / 2, 'tilt': 0, 'radius': 1.05}]
+NOSE_LIGHT += [{**mount_at(10.4, 1.2, s), 'radius': 0.6} for s in (-1, 1)]
+seen = bake.bake(room, uv, SIZE, {**FIT, 'portholes': FIT['portholes'] + NOSE_LIGHT}, 'public/textures/room-light.webp', glows)
 seen |= room.mat[:, 1] > 0.99  # Blackness behind gaps stays.
 print(f'dropping {(~seen).sum() * 2:,} triangles nobody can see')
 room.keep(seen)

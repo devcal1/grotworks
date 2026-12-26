@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 27: a much bigger front window**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 26 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: nothing is planned after stage 27.** Ask Todd whether to release or to add a stage. Stages 1 to 9 and 11 to 27 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,7 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **Her whole nose is glass**, not a larger round window, which the height of the room does not allow. It cannot break or be boarded up. Added at stage 27.
 - **Divers can be made out through the windows** up to about 55 metres off, less in the murk, and their lanterns further. Creatures and rock hide them. Added at stage 26.
 - **Names show through everything**, walls, decks, hull and rock, up to 150 metres off, for the dead too. Behind something they are fainter. They are not shown between the sub and the dock. Added at stage 25.
 - **Drummers, flares and the pulse are there from the first dive**, two drummers and three flares each time, and Mungo sells none. Added at stage 24, with the next three.
@@ -612,9 +613,7 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [x] **24. Decoys, flares and the hull pulse.** Three ways to send a creature off, each at a price. Detailed plan below.
 - [x] **25. Names through walls.** Asked for by Todd on 2026-12-26. Detailed plan below.
 - [x] **26. Divers seen through the windows.** Asked for by Todd on 2026-12-26. Detailed plan below.
-- [ ] **27. A much bigger front window.** Asked for by Todd on 2026-12-26. The submarine's bow window becomes much bigger, so that the pilot sees far
-  more. It needs a detailed plan when it starts. The window is the first of `portholes` in `src/sim/level.ts`, 0.95 metres in radius now. Outside, `subshell.ts` builds
-  its glass and brass to sizes of its own, and the gauges and boards round the wheel may have to move.
+- [x] **27. A much bigger front window.** Asked for by Todd on 2026-12-26. Detailed plan below.
 
 #### [x] Stage 17: Power and fire
 
@@ -890,6 +889,22 @@ Whoever is aboard sees the others swimming about outside, as they really are: th
 into the sea it paints.
 
 **Done when** pictures show a diver close, far, deep, carrying, behind a creature and from a leaning sub, on both WebGPU and the fallback, and it costs no speed that can be felt.
+
+`/clear`
+
+#### [x] Stage 27: A much bigger front window
+
+The helm is 2.3 metres high, so a round window could hardly have grown. Instead the nose itself is glass: across the front and back along both
+sides, from just above the floor to just under the beams, in seven panes between iron bars. From the wheel it fills about 100 degrees, where the old window
+filled 35.
+
+- The sea behind it is one sea, which does not break from pane to pane.
+- The dials stay where they were, above it. The wheel's notice hangs beside them, and the lantern, pipes and beams that would have been in the way have moved.
+- From outside she has a mouth: an iron brow and chin, teeth above and below the glass, and the lamplit helm seen through it.
+- Nothing about it changes the rules. The two leaks nearest the bow moved aft to where there is still planking.
+- A pilot who looks aside lets go with the hand that would have reached across their face.
+
+**Done when** the pilot sees far more from the wheel, it looks right from inside, from the water and on the fallback, and it costs no speed that can be felt.
 
 `/clear`
 

@@ -97,3 +97,16 @@ class Girth:
             r = radius(x) - p[:, 2]
             return np.column_stack([x, HULL['axis'] + np.sin(turn) * r, -np.cos(turn) * r])
         return s.warp(fn)
+
+
+# As BARS in src/client/scene/bow.ts.
+BARS = (0.5, 1, 1.32, 1.68, 2, 2.5)
+
+
+def bow_spot(u, y, out, front, x0):
+    """A place on her glass nose, as `bowSpot` in bow.ts: `u` goes forward to port, across the front, and aft to starboard."""
+    wide = lambda x: math.sqrt(max(0.0, (float(radius(x)) + out) ** 2 - (y - HULL['axis']) ** 2))
+    if 1 <= u <= 2:
+        return np.array([front, y, (u * 2 - 3) * wide(front)])
+    x = x0 + (front - x0) * (u if u < 1 else 3 - u)
+    return np.array([x, y, (-1 if u < 1 else 1) * wide(x)])

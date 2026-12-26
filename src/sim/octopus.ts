@@ -23,7 +23,7 @@ export interface Octopus {
 }
 
 /** Where they take hold: every window but the great one in the bow. `out` is straight out from the hull. */
-export const SEATS = SUB.fittings.portholes.filter((p) => p.radius < 0.6).map((p) => {
+export const SEATS = SUB.fittings.portholes.map((p) => {
   const n = inwardAt(p.x, p.y, p.z);
   return { ...p, out: { x: -n.x, y: -n.y, z: -n.z } };
 });

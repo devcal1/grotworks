@@ -9,14 +9,15 @@ import numpy as np
 from grot import cabin_kit as more, props_kit as kit
 from grot.glb import write_glb
 from grot.hull import RAW, flange, hung_coil, patch, upright
-from grot.round import HULL, radius
+from grot.round import HULL, bow_spot, radius
 from grot.shape import BRASS, CLAY, CLOTH, COPPER, IRON, ROPE, WOOD, board, bolt, join, lathe, noise, prism, rivet, rope, sheet, smooth_path, strap, tube
 
 PI = math.pi
 SKIN = 0.3  # As in subshell.ts.
 AXIS = HULL['axis']
 with open(os.environ['GROTWORKS_LEVEL']) as f:
-    SUB = json.load(f)['sub']
+    LEVEL = json.load(f)
+SUB = LEVEL['sub']
 rng = np.random.default_rng(77)
 parts, glowing = [], []
 TIMBER, DARK, RUST, OCHRE, TEAL = '#7d6246', '#4d3b30', '#8c4326', '#b58a45', '#3f6a68'
@@ -95,17 +96,23 @@ def mending():
 
 
 def bow():
-    """She has a face: teeth round the great window, and two lamps for eyes under heavy lids."""
-    for i in range(17):
-        a = -PI / 2 + (i - 8) * 0.262  # Leaves a gap at the very top.
-        long = [0.78, 0.5, 0.64, 0.42, 0.7][i % 5] * (1.12 if abs(i - 8) > 5 else 0.9)
-        r = [0.15, 0.115, 0.135][i % 3]
-        t = np.linspace(0, 1, 7)
-        # Out ahead of the hull, then hooked in over the glass.
-        reach = 1.56 - 0.44 * t ** 1.8
-        line = np.column_stack([11.2 + long * np.sin(t * PI / 2) * 1.25, AXIS + 0.06 + np.sin(a) * reach, np.cos(a) * reach])
-        put(tube(line, np.maximum(r * (1 - t ** 1.5), 0.008), 8, 0.4).paint(['#efe2bc', '#dccb9e', '#f2e8c8'][i % 3], CLAY, 0.1, rng))
-        put(lathe([(r * 1.5, 0), (r * 1.45, 0.07), (r * 1.1, 0.09)], 10).paint('#34333b', IRON).turn('z', -PI / 2).move(11.14, line[0][1], line[0][2]))
+    """She has a face: teeth all round the glass of her nose, above and below, and two lamps for eyes under heavy lids."""
+    glass, front = LEVEL['bow'], 11.27
+    def spot(u, y, out):
+        side = np.clip((abs(u - 1.5) - 0.42) / 0.16, 0, 1) * np.sign(u - 1.5)  # Straight ahead in front, and swinging outwards past the corners.
+        return bow_spot(u, y, SKIN, front, glass['x0']) + out * np.array([1 - 0.45 * abs(side), 0, 0.85 * side])
+
+    for up, y, us in ((-1, glass['y1'] + 0.18, np.linspace(0.07, 2.93, 19)), (1, glass['y0'] - 0.18, np.linspace(0.14, 2.86, 16))):
+        for i, u in enumerate(us):
+            # Longest at the corners of the mouth, and short in front, where the pilot looks out.
+            corner = abs(abs(u - 1.5) - 0.62) < 0.2
+            long = [0.5, 0.34, 0.42, 0.3, 0.46][i % 5] * (1.45 if corner else 1.0) * (1.0 if up < 0 else 0.85)
+            r = [0.13, 0.1, 0.115][i % 3] * (1.2 if corner else 1.0)
+            t = np.linspace(0, 1, 7)
+            # Out ahead of the hull, then hooked in over the glass.
+            line = np.array([spot(u, y + up * long * k, 0.02 + 0.26 * math.sin(k * PI * 0.72)) for k in t])
+            put(tube(line, np.maximum(r * (1 - t ** 1.5), 0.008), 8, 0.4).paint(['#efe2bc', '#dccb9e', '#f2e8c8'][i % 3], CLAY, 0.1, rng))
+            put(tube(np.array([line[0] - (0, up * 0.06, 0), line[0] + (0, up * 0.05, 0)]), r * 1.4, 10, 0.6).paint('#34333b', IRON))
     for s in (-1, 1):
         x, turn = 9.85, s * 0.78
         eye = [upright(lathe([(0.2, -0.3), (0.34, -0.1), (0.44, 0.12), (0.47, 0.2), (0.45, 0.22), (0.41, 0.2), (0.38, 0.12), (1e-4, 0.1)], 24).paint('#a87434', BRASS))]

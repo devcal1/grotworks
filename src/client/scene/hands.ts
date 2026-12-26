@@ -207,10 +207,11 @@ export class Hands {
       grips = doings.around(spot, kind, { ahead: way(0, 0, -1), right: way(1, 0, 0) });
     }
     const turn = camera.quaternion.clone().invert();
-    // Nobody's arms reach behind them, nor right across their own face.
+    // Nobody's arms reach behind them, nor right across their own face. A pilot who looks aside has a sleeve in the way sooner than most.
+    const cross = self.post >= 0 ? 0.05 : 0.55;
     const seen = (g: Grips[number], side: number) => {
       const { x, z } = g ? g.at.clone().sub(camera.position).applyQuaternion(turn) : camera.position;
-      return z < -0.12 && x * side > z * 0.55 ? g : undefined;
+      return z < -0.12 && x * side > z * cross ? g : undefined;
     };
     this.arms.hold([grips[0] && seen(grips[0], 1), grips[1] && seen(grips[1], -1)], dt, (v, way) => (way ? v.applyQuaternion(turn) : v.sub(camera.position).applyQuaternion(turn).add(EYES)), (v, shoulder) => {
       const out = v.clone().sub(EYES);

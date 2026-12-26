@@ -22,7 +22,7 @@ export type { Box, BoxKind } from './boxes.ts';
 export interface Post { kind: 'helm' | 'sonar' | 'ballast' | 'wheel' | 'sails' | 'cannon' | 'harpoon'; /** Which of the ship's guns it points, or -1 for the one in her bow. These are taken by way of the gun. */ gun?: number; x: number; y: number; z: number; yaw: number; at: { x: number; y: number; z: number } }
 
 export interface Fittings {
-  /** Round windows, and the way each faces into the room. */
+  /** Round windows, and the way each faces into the room. The great one in the bow is HELM.bow. */
   portholes: (Mount & { radius: number })[];
   /** Hook on the ceiling, and how far below it the flame hangs. Live ones cast moving shadows. */
   lanterns: { x: number; y: number; z: number; rope: number; live: boolean; tint?: string; /** Candela, if not the usual. */ power?: number }[];
@@ -211,6 +211,8 @@ const LEDGE = -4.2;
 /** The first room, as the art scripts see it. */
 export const HELM = {
   x0: 4.2, x1: 11, height: TOP - THICK,
+  /** Her whole nose is glass: from `x0` on, between these heights, down one side, across the front and back up the other. */
+  bow: { x0: 9.87, y0: 0.2, y1: 2.14 },
   boxes: [
     standing('wheel', 8.65, 0, 0, 0.3, 1.3, 0.7),
     // Low enough underneath that only a crouching goblin fits.
@@ -226,14 +228,12 @@ export const HELM = {
   opening: { x0: FORE.x - GAP, x1: FORE.x + GAP, z0: FORE.z - GAP, z1: FORE.z + GAP },
   fittings: {
     portholes: [
-      // The great bow window.
-      { x: 11, y: 1.2, z: 0, yaw: -WEST, tilt: 0, radius: 0.95 },
       { ...mountAt(6.7, 1.35, -1), radius: 0.32 },
       { ...mountAt(8.3, 1.4, 1), radius: 0.28 },
     ],
     lanterns: [
       { x: 7.0, y: TOP - THICK, z: 0.35, rope: 0.72, live: true },
-      { x: 9.3, y: TOP - THICK, z: -1.4, rope: 0.6, live: false },
+      { x: 8.6, y: TOP - THICK, z: -1.95, rope: 0.6, live: false },
       { x: 4.9, y: TOP - THICK, z: 1.8, rope: 0.66, live: false },
     ],
     /** Middle of the ship's wheel. Its axle runs along X. */
@@ -337,8 +337,8 @@ export const SUB: SubLevel = {
   ],
   // Only where a goblin can stand in front and nothing hangs in the way.
   panels: [
-    { room: 0, side: -1, x0: 9.0, x1: 9.7, y0: 0.4, y1: 1.5 },
-    { room: 0, side: 1, x0: 9.5, x1: 10.0, y0: 0.4, y1: 1.4 },
+    { room: 0, side: -1, x0: 9.0, x1: 9.6, y0: 0.4, y1: 1.5 },
+    { room: 0, side: 1, x0: 9.1, x1: 9.6, y0: 0.4, y1: 1.4 },
     { room: 0, side: -1, x0: 5.6, x1: 6.3, y0: 0.4, y1: 1.5 },
     { room: 1, side: -1, x0: -0.9, x1: 1.9, y0: 0.4, y1: 1.6 },
     { room: 1, side: 1, x0: -0.5, x1: 1.8, y0: 0.4, y1: 1.6 },

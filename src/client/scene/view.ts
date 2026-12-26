@@ -51,7 +51,7 @@ import { Outside } from './outside.ts';
 import { Pot } from './pot.ts';
 import { innerNotices } from './notices.ts';
 import { Graspers, harpoon } from './raiders.ts';
-import { Porthole, setFires, setSea, setTilt } from './porthole.ts';
+import { BowWindow, Porthole, setFires, setSea, setTilt } from './porthole.ts';
 import { buildCrank, buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
 import { carry, roomLayer, settle, Sight } from './sight.ts';
 import { buildHelm } from './room.ts';
@@ -299,7 +299,7 @@ export class View {
     for (const { group, room } of notices) soak(group, room);
     this.scene.add(this.graspers.group, ...this.rack, ...notices.map((n) => n.group));
     const giantOutline = outline(assets);
-    const portholes = level.fittings.portholes.map((p) => new Porthole(p, giantOutline));
+    const portholes = [...level.fittings.portholes.map((p) => new Porthole(p, giantOutline)), new BowWindow(giantOutline)];
     this.flood = new Flood(level, this.lamps);
     this.dust = new Dust();
     this.scene.add(ladders, ...this.cranks, this.spares.group, this.bubbles.mesh, this.leaks.group, this.afloat.group, this.flood.group, this.dust.object, this.works.group, this.board.group, this.parts.group, this.bought.group, this.locker.group, this.blazes.group, this.pot.group, this.pegs.group, ...portholes.map((p) => p.group), ...this.lanterns.map((l) => l.group));

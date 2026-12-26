@@ -28,7 +28,7 @@ function aboard(level: SubLevel): (Notice & { room: number })[] {
   const [upper, lower] = pumps as [typeof pumps[0], typeof pumps[0]];
   const pump: Line[] = [['E', 'hold to pump'], 'Green: lifting water', 'Red: sucking air'];
   return [
-    { room: 0, title: 'WHEEL', lines: [['E', 'take hold'], ['A D', 'steer'], ['W S', 'speed']], x: helm.x + 1.42, y: 1.5, z: -1.02, yaw: -EAST, post: -0.6 },
+    { room: 0, title: 'WHEEL', lines: [['E', 'take hold'], ['A D', 'steer'], ['W S', 'speed']], x: helm.x + 1.42, y: 1.92, z: -1.02, yaw: -EAST },
     { room: 0, title: 'LOOSE THINGS', lines: [['E', 'pick up'], ['click', 'throw'], 'Wood burns'], x: 4.26, y: 1.08, z: 1.1, yaw: EAST },
     { room: 1, title: 'LEAKS', lines: [['E', 'hold: stuff in rags'], 'Fetch what it wants', 'from the stores, then', ['E', 'hold to hammer']], x: -2.04, y: 1.45, z: -2.2, yaw: EAST, wide: 0.54, high: 0.44 },
     { room: 1, title: 'PUMP', lines: pump, x: upper.x, y: 1.62, z: upper.z + 0.42, yaw: Math.PI, post: 0.7 },
