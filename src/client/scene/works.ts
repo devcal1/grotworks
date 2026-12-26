@@ -6,6 +6,8 @@ import { HULL, inwardAt, mountAt } from '../../sim/hull.ts';
 import { fromSub } from '../../sim/hunter.ts';
 import { BINNACLE, type SubLevel, LOW } from '../../sim/level.ts';
 import { live, SONAR } from '../../sim/power.ts';
+import { JOBS } from '../../sim/salvage.ts';
+import { voiceOf } from '../../sim/sites.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Assets } from './assets.ts';
@@ -225,7 +227,7 @@ export class Works {
       lamp.value.set(tint as string).multiplyScalar(bright as number);
     }
     const near = sonar && this.scope.mesh.position.distanceTo(eye) < 11;
-    if (near) this.scope.update(c, time);
+    if (near) this.scope.update(c, time, voiceOf(JOBS[sub.trip.job]?.site));
     this.chart.update(sub);
   }
 }
@@ -360,6 +362,9 @@ const BEAST: Partial<Record<Craft['heard'][number]['kind'], { tint: string; puls
   song: { tint: '90,235,190', pulse: (t) => 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.7)) },
   // Nor this: lampjaws, chattering in bursts.
   pack: { tint: '255,150,40', pulse: (t) => (Math.sin(t * 27) > 0 && Math.sin(t * 3.1) > -0.3 ? 1 : 0.2) },
+  // Two of the places she can be sent to: a street organ in waltz time, and a steam hammer.
+  organ: { tint: '255,130,205', pulse: (t) => [1, 0.45, 0.45][Math.floor(t * 2.2) % 3]! * (1 - ((t * 2.2) % 1) * 0.6) },
+  hammer: { tint: '255,120,60', pulse: (t) => Math.max(0.12, 1 - ((t / 2.6) % 1) * 2.6) },
   losing: { tint: '90,130,255', pulse: (t) => 1 - ((t * 0.3) % 1) * 0.85 },
 };
 
@@ -396,7 +401,8 @@ class Scope {
     return this.power.value;
   }
 
-  update(craft: Craft, time: number): void {
+  /** `bound` is the voice of the place they were sent to. */
+  update(craft: Craft, time: number, bound: Craft['heard'][number]['kind'] = 'bell'): void {
     if (time < this.next && this.next - time < 1) return;
     this.next = time + 1 / 20;
     const { range, speed } = TUNING.sonar;
@@ -428,10 +434,12 @@ class Scope {
       const bell = voice.kind === 'bell';
       const beast = BEAST[voice.kind];
       const pulse = bell ? Math.max(0, Math.sin(time * 2.2)) ** 3 : beast ? beast.pulse(time) : 0.55 + 0.25 * Math.sin(time * 7 + i);
+      // Wherever they are bound for stands out from the rest.
+      const strong = voice.kind === bound ? 1.6 : voice.kind === 'bell' || voice.kind === 'organ' || voice.kind === 'hammer' ? 0.45 : 1;
       const spread = 0.34 - Math.min(0.2, voice.loud * 0.4);
       const middle = voice.bearing + Math.sin(time * 0.7 + i * 2) * 0.07 - Math.PI / 2;
       for (let layer = 1; layer <= 4; layer++) {
-        c.strokeStyle = beast ? `rgba(${beast.tint},${(0.09 + Math.min(0.16, voice.loud * 0.25)) * pulse})` : bell ? `rgba(255,214,120,${(0.1 + Math.min(0.3, voice.loud)) * pulse})` : `rgba(90,200,190,${(0.06 + voice.loud * 0.5) * pulse})`;
+        c.strokeStyle = beast ? `rgba(${beast.tint},${(0.09 + Math.min(0.16, voice.loud * 0.25)) * pulse * strong})` : bell ? `rgba(255,214,120,${(0.1 + Math.min(0.3, voice.loud)) * pulse * strong})` : `rgba(90,200,190,${(0.06 + voice.loud * 0.5) * pulse})`;
         c.lineWidth = 17;
         c.beginPath();
         c.arc(0, 0, R + 14, middle - (spread * layer) / 4, middle + (spread * layer) / 4);

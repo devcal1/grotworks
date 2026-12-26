@@ -1,7 +1,8 @@
 /** The kinds of crew that come to a playtest, for playing many dives at once. */
 import { unpractised } from '../src/sim/trades.ts';
 import { WARES } from '../src/sim/yard.ts';
-import { BOTTOM, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
+import { JOBS } from '../src/sim/salvage.ts';
+import { BOTTOM, ERRANDS, Salvors, SHELF, type Stop, TRENCH } from './salvors.ts';
 
 export const TEMPERS = ['careful', 'careless', 'noisy', 'greedy'] as const;
 export type Temper = (typeof TEMPERS)[number];
@@ -9,11 +10,13 @@ export type Temper = (typeof TEMPERS)[number];
 /** Pieces left for later at each stop, so that nobody has to clear the whole shelf first. */
 const some = (stop: Stop, pieces: number[]): Stop => ({ ...stop, pieces });
 
-export function crewOf(temper: Temper, size: number, seed: number): Salvors {
+/** `job` sends a crew on one of JOBS away from the wreck instead. */
+export function crewOf(temper: Temper, size: number, seed: number, job = 0): Salvors {
   // Neighbouring seeds would otherwise begin with nearly the same numbers.
   const s = ((seed * 7919 + size * 104729) % 2147483646) + 1;
   let crew: Salvors;
-  if (temper === 'careful') crew = new Salvors(size, s, { job: 0, stops: [SHELF] });
+  if (JOBS[job]!.site !== 'wreck') crew = new Salvors(size, s, { job, stops: ERRANDS[job]!, habit: temper === 'noisy' ? 'loud' : 'sailing' });
+  else if (temper === 'careful') crew = new Salvors(size, s, { job: 0, stops: [SHELF] });
   else if (temper === 'careless') crew = new Salvors(size, s, { job: 0, stops: [SHELF] });
   else if (temper === 'noisy') crew = new Salvors(size, s, { job: 0, stops: [SHELF], habit: 'loud' });
   else crew = new Salvors(size, s, { job: 2, stops: [some(SHELF, [4, 5, 1, 7]), TRENCH, BOTTOM] });
@@ -39,10 +42,12 @@ export interface Outcome {
   /** How far one dive took whoever did most at each trade. */
   practice: number[];
   log: Record<string, number>;
+  /** Was the job done? */
+  paid: boolean;
 }
 
-export function play(temper: Temper, size: number, seed: number, { minutes = 60, owned = false, trained = false } = {}): Outcome {
-  const crew = crewOf(temper, size, seed);
+export function play(temper: Temper, size: number, seed: number, { minutes = 60, owned = false, trained = false, job = 0 } = {}): Outcome {
+  const crew = crewOf(temper, size, seed, job);
   const { world } = crew;
   // Everything Mungo sells, for seeing what it does to a dive.
   if (owned) world.trip.owned = WARES.map((w) => w.key);
@@ -62,6 +67,6 @@ export function play(temper: Temper, size: number, seed: number, { minutes = 60,
     brass: is.result ? is.result.worth + is.result.pay : 0, pieces: is.stowed.length,
     deaths: tally.reduce((sum, t) => sum + t.deaths, 0), causes: loss?.deaths.map((d) => d.cause) ?? [],
     rams: crew.rams.length, visits: crew.visits, mended: world.patches.length, dumped: is.result?.dumped ?? 0,
-    wettest, fires: crew.fires.size, dark: Math.round(crew.dark), shorts: crew.shorts, fitted: tally.reduce((sum, t) => sum + t.fitted, 0), wrecked: tally.reduce((sum, t) => sum + t.wrecked, 0), left: Math.min(...world.undersea.rack), packs: crew.packs, cracked: [...world.harm.values()].filter((h) => h.by === 'pack').length, ticks: crew.ticks.size, pried: tally.reduce((sum, t) => sum + t.pried, 0), practice: [...world.players.values()].reduce((most, p) => most.map((n, i) => Math.max(n, p.practice[i]!)), unpractised()), log: crew.log,
+    wettest, fires: crew.fires.size, dark: Math.round(crew.dark), shorts: crew.shorts, fitted: tally.reduce((sum, t) => sum + t.fitted, 0), wrecked: tally.reduce((sum, t) => sum + t.wrecked, 0), left: Math.min(...world.undersea.rack), packs: crew.packs, cracked: [...world.harm.values()].filter((h) => h.by === 'pack').length, ticks: crew.ticks.size, pried: tally.reduce((sum, t) => sum + t.pried, 0), practice: [...world.players.values()].reduce((most, p) => most.map((n, i) => Math.max(n, p.practice[i]!)), unpractised()), log: crew.log, paid: !!is.result?.pay,
   };
 }

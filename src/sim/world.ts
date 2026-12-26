@@ -1005,7 +1005,7 @@ export class World {
       this.mission.reach(player, target, (buttons & BUTTON.throw) !== 0);
     }
     if (raking && target?.kind !== 'fire' && !(target?.kind === 'engine' && this.can(player, 'stoker')) && target?.kind !== 'anchor' && target?.kind !== 'gun' && target?.kind !== 'bowgun') return this.rest(player);
-    if (!target || (player.out && target.kind !== 'pot' && target.kind !== 'tick')) {
+    if (!target || (player.out && target.kind !== 'pot' && target.kind !== 'tick' && target.kind !== 'chore')) {
       this.rest(player);
       if (player.load) player.task = 'carry';
       return;
@@ -1026,7 +1026,7 @@ export class World {
       this.spent.add(player.id);
       if (target.kind === 'note') {
         this.choose(target.mission);
-        this.trip.job = target.index;
+        this.trip.job = target.mission === 'dive' ? this.trip.offers[target.index]! : target.index;
       } else if (this.trip.job >= 0 && this.trip.mission === target.mission) this.board(player);
       return;
     }

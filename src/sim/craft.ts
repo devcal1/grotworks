@@ -1,5 +1,6 @@
 import { TUNING } from '../tuning.ts';
-import { BELL, clearance, driftAt, groundAt, START, tops, VOICES } from './seafloor.ts';
+import { clearance, driftAt, groundAt, START, tops, VOICES } from './seafloor.ts';
+import { PLACES, SITES, type Site } from './sites.ts';
 import { HULL, radiusAt } from './hull.ts';
 import { awayFrom, type Hunter, openWater, type Temper } from './hunter.ts';
 import { STEP } from './movement.ts';
@@ -60,9 +61,11 @@ export interface Craft {
   ping: Ping | null;
   jolt: Jolt;
   /** What passive listening makes of the sea: bearings from the bow, clockwise, and loudness. */
-  heard: { kind: 'bell' | 'vent' | 'song' | 'pack' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
-  /** Has the sub reached the bell? */
+  heard: { kind: (typeof VOICES)[number]['kind'] | 'song' | 'pack' | Exclude<Temper, 'away'>; bearing: number; loud: number }[];
+  /** Has the sub reached one of the places it can be sent to? */
   through: boolean;
+  /** Seconds since she cast off, which is what the Kettles go by. */
+  clock: number;
   /** Its ballast blown for good: it is going up, whatever anyone does. */
   blown: boolean;
   /** Seconds since she last leapt, up to as many as it takes before she can again. */
@@ -89,7 +92,7 @@ PROBES.push([HULL.long + SKIN, 0, 0], [-HULL.long - SKIN, 0, 0]);
 /** With no `fire` it lies dead in the water until somebody shovels coal. */
 export const launch = (y = START.y, fire = 0.7): Craft => ({
   ...START, y, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, fire, running: true, turns: 0, moored: true,
-  strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 }, heard: [], through: false, blown: false, leapt: L.rest, steam: 0,
+  strain: 0, noise: 0, ping: null, jolt: { id: 0, x: 0, y: 0, z: 0, hard: 0 }, heard: [], through: false, clock: 0, blown: false, leapt: L.rest, steam: 0,
 });
 
 /** What share of its strength the engine has: all of it over a good fire, and none over a dead one. */
@@ -185,9 +188,12 @@ export function stepCraft(craft: Craft, flooded: number, cargo = 0, nose = 0, he
     c.y = C.shallowest;
     c.vy = Math.min(0, c.vy);
   }
-  if (Math.hypot(c.x - BELL.x, c.z - BELL.z) < C.arrive) c.through = true;
+  if (SITES.some((s) => reached(c, s))) c.through = true;
   return scrape(c);
 }
+
+/** Is the sub at one of the places? */
+export const reached = (c: Pick<Craft, 'x' | 'z'>, site: Site): boolean => Math.hypot(c.x - PLACES[site].beacon.x, c.z - PLACES[site].beacon.z) < C.arrive;
 
 /** Keep the hull out of the rock. Returns the hardest knock. */
 function scrape(c: Craft): Strike | null {

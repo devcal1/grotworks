@@ -5,6 +5,7 @@ import { octopusAt } from '../src/sim/octopus.ts';
 import { tickAt } from '../src/sim/ticks.ts';
 import { LOW, MID, POT, SUB, TOP } from '../src/sim/level.ts';
 import { BUTTON, STEP } from '../src/sim/movement.ts';
+import { PLACES, type Site } from '../src/sim/sites.ts';
 import { TUNING } from '../src/tuning.ts';
 import { type Craft, type Hands } from '../src/sim/craft.ts';
 import type { Leak } from '../src/sim/damage.ts';
@@ -53,6 +54,8 @@ export class Crew {
   readonly ticks = new Set<number>();
   /** Times the hunter has come. */
   visits = 0;
+  /** Which of the places they are making for. */
+  protected bound: Site = 'wreck';
   protected helm: Hands = { wheel: 0, throttle: 0, ballast: 0 };
   /** Where the crew wants the ballast lever, as shouted down to the engine room. */
   protected trim = 0;
@@ -445,7 +448,7 @@ export class Crew {
         return { ...still, buttons: Math.abs(off) < 0.05 ? 0 : off > 0 ? BUTTON.jump : BUTTON.crouch };
       }
       if (job.post === 1) return { ...still, buttons: (this.world.craft.ping?.age ?? 99) > 7 ? BUTTON.jump : 0 };
-      if (this.world.tick % 6 === 0) this.helm = this.hush ? drift(this.world.craft) : steer(this.world.craft, this.stopping);
+      if (this.world.tick % 6 === 0) this.helm = this.hush ? drift(this.world.craft) : steer(this.world.craft, this.stopping, PLACES[this.bound].voice);
       const { wheel, throttle } = this.helm;
       const buttons = (wheel > 0 ? BUTTON.right : wheel < 0 ? BUTTON.left : 0) | (throttle > 0 ? BUTTON.forward : throttle < 0 ? BUTTON.back : 0);
       return { ...still, buttons };
@@ -481,10 +484,10 @@ export function depthWish(c: Craft, stop = false): number {
 }
 
 /**
- * A pilot being told what is on the sonar. Knows only the last ping, the bell's bearing, its own
+ * A pilot being told what is on the sonar. Knows only the last ping, the bearing of what it is making for, its own
  * speed and depth: never the sea floor itself.
  */
-export function steer(c: Craft, stop = false): Hands {
+export function steer(c: Craft, stop = false, voice: Craft['heard'][number]['kind'] = 'bell'): Hands {
   const lever = (now: number, want: number) => (Math.abs(want - now) < 0.06 ? 0 : Math.sign(want - now));
   if (!c.ping) return { wheel: 0, throttle: lever(c.throttle, 0), ballast: 0 };
   const { ping } = c;
@@ -506,7 +509,7 @@ export function steer(c: Craft, stop = false): Hands {
     }
     return far;
   };
-  const bell = c.heard.find((h) => h.kind === 'bell')?.bearing ?? 0;
+  const bell = c.heard.find((h) => h.kind === voice)?.bearing ?? 0;
   let best = 0;
   let most = -Infinity;
   for (let turn = -1.6; turn <= 1.6; turn += 0.08) {

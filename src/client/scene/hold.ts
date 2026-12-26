@@ -95,16 +95,16 @@ export class Hold {
 
   private chalk({ trip }: Sub): void {
     const job = JOBS[trip.job];
-    const done = !!job?.done(trip.stowed);
-    this.slate.write(`${trip.job},${trip.stowed}`, (g, w, h) => {
+    const done = !!job?.done(trip);
+    this.slate.write(`${trip.job},${trip.stowed},${trip.chores.map((n) => n >= 1)}`, (g, w, h) => {
       slate(g, w, h);
       g.font = `italic ${h * 0.12}px Georgia`;
       g.fillText(job ? job.title : 'Whatever you can carry', w / 2, h * 0.24);
       if (done) {
         g.fillStyle = '#9fe08a';
-        g.fillText('got it', w / 2, h * 0.39);
+        g.fillText(job?.sofar ? 'done' : 'got it', w / 2, h * 0.39);
         g.fillStyle = '#e9e4d2';
-      } else g.fillText(job ? 'not yet' : '', w / 2, h * 0.39);
+      } else g.fillText(job?.sofar?.(trip) ?? (job ? 'not yet' : ''), w / 2, h * 0.39);
       g.font = `bold ${h * 0.3}px Georgia`;
       g.fillText(String(worthOf(trip.stowed)), w / 2, h * 0.7);
       g.font = `italic ${h * 0.11}px Georgia`;

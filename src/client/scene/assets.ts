@@ -22,6 +22,9 @@ export interface Assets {
   gnomes: Map<string, THREE.BufferGeometry>;
   /** Where the sub goes: the ship on the shelf, and one of each thing that grows or creeps on the sea floor. See art/hulk.py and art/growth.py. */
   hulk: Map<string, THREE.BufferGeometry>;
+  /** The other two places it goes. See art/sunk.py. */
+  sump: Map<string, THREE.BufferGeometry>;
+  kettles: Map<string, THREE.BufferGeometry>;
   growth: Map<string, THREE.BufferGeometry>;
   /** The hunter in the pieces it moves in, and what stands past the trench. See art/monsters.py. */
   hunter: Map<string, THREE.BufferGeometry>;
@@ -129,10 +132,10 @@ export async function loadAssets(onProgress: (part: number) => void): Promise<As
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   };
-  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, growth, hunter, giant, goblins, heads, suit, moves, grain, dabs] = await Promise.all([
+  const [rooms, ours, theirs, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, sump, kettles, growth, hunter, giant, goblins, heads, suit, moves, grain, dabs] = await Promise.all([
     Promise.all([...SUB.rooms.map(async ({ name }) => [name, await cabin(name)] as const), ...SHIP.rooms.filter((r) => r.name !== 'deck').map(async ({ name }) => [name, await cabin(name, true)] as const)]),
     geometries('ship-ours'), geometries('ship-theirs'), geometries('tackle'), geometries('props'), geometries('rigging'),
-    geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'), geometries('hulk'), geometries('growth'), geometries('hunter'), geometries('giant'),
+    geometries('marks'), geometries('wreckage'), geometries('gnomes'), geometries('wing'), geometries('hulk'), geometries('sump'), geometries('kettles'), geometries('growth'), geometries('hunter'), geometries('giant'),
     Promise.all(FACES.map(async (_, i) => {
       const { scene: root } = await model(`goblin-${i}`);
       return { root, parts: partsOf(root) };
@@ -142,7 +145,7 @@ export async function loadAssets(onProgress: (part: number) => void): Promise<As
     picture('brush-grain', brush), picture('brush-dabs', brush),
   ]);
   return {
-    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, growth, hunter, giant, goblins, heads, suit, grain, dabs,
+    rooms: new Map(rooms), ships: { our: ours, their: theirs }, tackle, props, rigging, marks, wreckage, gnomes, wing, hulk, sump, kettles, growth, hunter, giant, goblins, heads, suit, grain, dabs,
     moves: new Map(moves.animations.map((clip) => [clip.name, clip])),
   };
 }

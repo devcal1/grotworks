@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 22: more dive sites and jobs**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 21 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 23: the giant**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 22 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -135,8 +135,8 @@ Todd has not ruled on these. They stand unless he says otherwise.
   Sonar shows a stalking hunter in sickly green.
 - **A dive ends at the surface**, anywhere at all, once the sub has been below 40 metres. Whatever is in the
   hold is banked. The bank is kept under the crew's code. Added at stage 9, changed at stage 19.
-- **Leaving the dock:** the sub goes 3 seconds after everyone is aboard, or 45 seconds after the first. There are three
-  jobs, paying 50, 90 and 160 brass on top of what the salvage is worth. Taking none is allowed.
+- **Leaving the dock:** the sub goes 3 seconds after everyone is aboard, or 45 seconds after the first. The board
+  has three jobs, one for each place, paying 50 to 180 brass on top of what the salvage is worth. Taking none is allowed. Changed at stage 22.
 - **Light salvage** takes one diver, who sends it up a chute from the hatch. **Heavy salvage** takes two divers, or one
   who brings the winch's rope (38 metres), which always hangs under the sub, and ties it on while somebody aboard winds. Air flasks refill the sub's tank a little.
 - **A full hold** slows the climb. The **red lever** in the hold drops all but a quarter of it and blows the ballast for good.
@@ -144,6 +144,13 @@ Todd has not ruled on these. They stand unless he says otherwise.
 - **Leaks** come about half as often as at stage 9, because simulated crews that hesitate like people did nothing but hammer.
   A ram opens three leaks against four players. Changed at stage 10.
 - **Hints** show only until a crew has come home once.
+- **Three places in one sea**, all there on every dive, whatever the job. The sonar's readings, the operator's ears and the chart are about the one the
+  job is at; the other two still smear the sonar's rim. The nine jobs come round by how many trips a crew has made. Added at stage 22.
+- **Geysers go by the clock**, so a crew can learn them. A blast floors a diver for under a second and never kills, and what was done to a valve is kept.
+  The Kettles hide half of the sub's noise from the hunter. Added at stage 22.
+- **The old wreck** was left alone, though careful simulated crews now come home from it 83 times in 100 instead of 91. That may be chance. Stage 22.
+- **Lit street lanterns** draw lampjaws and cannot be put out again. Added at stage 22.
+- **Mungo's nephew** is worth nothing but the job's pay, and the red lever never drops him. Added at stage 22.
 
 ## What makes it fun
 
@@ -588,9 +595,14 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [x] **20. Specialties.** Practice at a station unlocks new abilities, not bigger numbers. Detailed plan below.
 - [x] **21. Pack hunters and hull parasite.** Lights attract one; the other must be pried off
   by hand, outside. Detailed plan below.
-- [ ] **22. More dive sites and jobs.**
+- [x] **22. More dive sites and jobs.** Detailed plan below.
 - [ ] **23. The giant.** It cannot be hurt.
 - [ ] **24. Decoys, flares and the hull pulse.**
+- [ ] **25. Names through walls.** Asked for by Todd on 2026-12-26. A player's name shows even when their goblin is hidden behind a wall,
+  smaller and fainter the further off they are. It also shows where somebody outside is to those inside the sub.
+  This replaces the present rule in `src/client/names.ts`, where `inSight` hides names behind walls and `place` hides anyone who is not on the same side of the hull.
+- [ ] **26. Divers seen through the windows.** Asked for by Todd on 2026-12-26. Whoever is inside can see the others swimming about outside.
+  The windows are painted by a shader, `src/client/scene/porthole.ts`, which draws only two passing things at a time and no divers yet.
 
 #### [x] Stage 17: Power and fire
 
@@ -745,6 +757,36 @@ of one takes a diver, and a diver's lantern brings the other.
 
 **Done when** going dark sends the pack away and staying lit costs something; every place a tick can sit can be reached and cleared by one
 diver; both can be found by their signs alone; and simulated careful crews come home about as often as before.
+
+`/clear`
+
+#### [x] Stage 22: More dive sites and jobs
+
+Two more places in the same sea, each asking for something else, and six more jobs. All three places are there on every dive, so a crew can go
+where it likes. The board always has one job for each, and they change after every trip home.
+
+| Place | Where | What is different there |
+|---|---|---|
+| The wreck | 610 metres off, 160 deep | Rich, deep, and the trench beside it |
+| Nether Sump | 400 metres off, 74 deep | A drowned goblin village. Shallow and easy on the hull, but in lampjaw water, so it is searched in the dark |
+| The Kettles | 490 metres off, 172 deep | An abandoned steam works among geysers. They rumble for five seconds and then blow, throwing divers, salvage and the sub upwards |
+
+Each calls in its own voice on the sonar: a bell, a street organ, and a steam hammer that never stopped.
+
+**Jobs that are not fetching.** Lighting the village's four street lanterns, which lampjaws then come to. Shutting three valves beside
+geysers, which calms those three for good. And taking soundings: a ping at three crosses on the chart, for the pilot and the sonar.
+**Fetching.** Mungo's nephew, who is in a barrel in the chapel; the chapel's bell; and the heart of the steam works.
+
+- A geyser's blast lifts whatever is loose in it, so a heavy thing can be sent up to meet the rope.
+- The Kettles are loud, and the great hunter hears less of the sub there.
+
+**How it is built**
+1. Simulation: `sites.ts`, `ruins.ts` and `geysers.ts`, a larger sea floor, salvage, jobs and chores; targets; tests; simulated crews for each place.
+2. Models of the village and the works, geysers, lanterns, valves; the board, a chart for each place, sonar, prompts, hints, sounds.
+3. Balance by simulated dives, pictures and sound recordings.
+
+**Done when** simulated careful crews can do every job and mostly come home, each place can be told apart in pictures and by ear, and the old wreck
+is as hard as it was.
 
 `/clear`
 

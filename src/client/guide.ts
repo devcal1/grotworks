@@ -3,8 +3,15 @@ import { PARTS } from '../sim/parts.ts';
 import { priceOf, WARES } from '../sim/yard.ts';
 import { LAMPS, live } from '../sim/power.ts';
 import { JOBS } from '../sim/salvage.ts';
+import { type Chore, choresOf, doneOf, GEYSERS, type Site } from '../sim/sites.ts';
+import { calmed, doing } from '../sim/geysers.ts';
 import { WRECK } from '../sim/shallows.ts';
 import type { Player, Sub } from '../sim/world.ts';
+
+/** Where the crew's job is. */
+const bound = ({ trip }: Sub): Site => JOBS[trip.job]?.site ?? 'wreck';
+/** Is some of this still to be done for the job they took? */
+const owing = ({ trip }: Sub, kind: Chore['kind']) => JOBS[trip.job]?.chore === kind && doneOf(kind, trip.chores) < choresOf(kind).length;
 
 /** What a crew that has never been down is told, one line at a time, each when it first matters. The first that applies wins. */
 const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: Player[]) => boolean }[] = [
@@ -30,21 +37,31 @@ const LINES: { key: string; words: string; when: (sub: Sub, me: Player, others: 
   { key: 'leak', words: 'Water is coming in. Split wood wants a plank and torn iron a plate, from the rack in the stores on the lowest deck. Fit it, then hold E to hammer.', when: ({ leaks }) => leaks.length > 0 },
   { key: 'rags', words: 'With empty hands, hold E at a leak to stuff it with rags. They slow it for half a minute, while somebody fetches the part.', when: ({ leaks }, me) => !me.out && leaks.some((l) => l.needs) },
   { key: 'pump', words: 'Water runs down to the lowest deck. The pumps in the hold and the engine room throw it back out.', when: ({ leaks, levels }, me) => !leaks.length && levels[3]! > -2.45 && !me.out },
-  { key: 'job done', words: 'You have what you came for. Go up to the surface to get paid, or stay and get rich.', when: ({ trip }, me) => !me.out && !!JOBS[trip.job]?.done(trip.stowed) },
+  { key: 'job done', words: 'You have what you came for. Go up to the surface to get paid, or stay and get rich.', when: ({ trip }, me) => !me.out && !!JOBS[trip.job]?.done(trip) },
   { key: 'line', words: 'Something is tied to the rope. Somebody has to work the winch in the hold.', when: ({ trip }, me) => trip.rope.piece >= 0 && !me.out },
   { key: 'roped', words: 'Take the rope to something heavy and tie it on. Then somebody winds the winch.', when: ({ trip }, me) => trip.rope.by === me.id },
   { key: 'heavy', words: 'Too heavy for one. Get another diver, or fetch the rope that hangs under the sub and tie it on.', when: (_, me) => me.load === 3 },
   { key: 'carry', words: 'Carry it to the lit hatch under the sub. It goes up the chute into the hold.', when: (_, me) => me.load === 1 },
-  { key: 'look', words: 'Good salvage glints. The best of it is further down the trench.', when: (_, me) => me.out },
-  { key: 'suit', words: 'This is the wreck. Hang the sub over it, stop the engine, and get a suit on in the lock below the hold.', when: ({ craft }, me) => craft.through && me.suit < 0 && canLeave(craft) },
-  { key: 'wreck', words: 'You have reached the bell. The wreck is on the shelf below, and a trench beside it.', when: ({ craft }) => craft.through },
+  { key: 'geyser', words: 'The ground rumbles and glows before it blows. Swim clear when it does, or go in just after.', when: ({ craft, trip }, me) => me.out && GEYSERS.some((g, i) => !calmed(i, trip.chores) && doing(g, craft.clock).rumble > 0 && Math.hypot(g.x - me.x, g.z - me.z) < 16) },
+  { key: 'valves', words: 'Each red wheel is on the end of a pipe from the boiler. Swim to one and hold E until it is shut. If the blast throws you off, what you did still counts.', when: (sub, me) => me.out && owing(sub, 'valve') },
+  { key: 'lanterns', words: 'Swim up to a street lantern and hold E to light it. Mind that lampjaws like a lit street.', when: (sub, me) => me.out && owing(sub, 'lantern') },
+  { key: 'look', words: 'Good salvage glints. The best of it is further down the trench.', when: (sub, me) => me.out && bound(sub) === 'wreck' },
+  { key: 'look sump', words: 'Good salvage glints, in the houses and out in the street. The chapel is behind the tower, with a gap in its side.', when: (sub, me) => me.out && bound(sub) === 'sump' },
+  { key: 'look kettles', words: 'Good salvage glints. The best of it lies beside something that blows.', when: (sub, me) => me.out && bound(sub) === 'kettles' },
+  { key: 'soundings', words: 'There are three blue crosses on the chart by the sonar. Bring the sub over each, and ping. The chalk in the hold keeps count.', when: (sub, me) => !me.out && sub.craft.through && owing(sub, 'sounding') },
+  { key: 'suit', words: 'This is the place. Hang the sub over it, stop the engine, and get a suit on in the lock below the hold.', when: ({ craft }, me) => craft.through && me.suit < 0 && canLeave(craft) },
+  { key: 'wreck', words: 'You have reached the bell. The wreck is on the shelf below, and a trench beside it.', when: (sub) => sub.craft.through && bound(sub) === 'wreck' },
+  { key: 'village', words: 'You have reached the organ. This is Nether Sump, or was. Lampjaws live round here, so think before you show a light.', when: (sub) => sub.craft.through && bound(sub) === 'sump' },
+  { key: 'works', words: 'You have reached the hammer. The ground blows here, every half a minute or so. It throws the sub about, so do not hang right over a kettle.', when: (sub) => sub.craft.through && bound(sub) === 'kettles' },
   { key: 'coal', words: 'The engine is cold. Go aft and down the ladder, and shovel coal into the firebox.', when: ({ craft }, me) => craft.fire < 0.2 && me.post < 0 && !me.out },
   { key: 'steer', words: 'One of you takes the wheel, in the bow. Another works the sonar, at the very top of the ladder aft.', when: (_, me) => me.post < 0 && !me.out },
   { key: 'ballast', words: 'The lever beside the engine takes the sub up and down. Somebody has to hold it there.', when: ({ craft }) => craft.fire > 0.2 && !craft.moored },
   { key: 'throw', words: 'Anything lying about can be picked up with E and thrown with a click. Wood also burns.', when: ({ craft }, me) => craft.fire > 0.2 && me.post < 0 && !me.out },
   { key: 'board', words: 'The board on the gallery over the engine feeds the lamps, the sonar, the fan that cleans the air, and a motor on the pumps. There is never enough for all four.', when: ({ craft }, me) => craft.fire > 0.2 && me.post < 0 && !me.out && craft.running },
   { key: 'alone', words: 'You are not alone down here. Most of them mean no harm.', when: ({ wild, craft }) => wild.some((w) => Math.hypot(w.x - craft.x, w.y - craft.y, w.z - craft.z) < 20) },
-  { key: 'bell', words: 'Follow the bell on the sonar across the open sea. Silent water means nothing has heard you yet.', when: ({ craft }) => !!craft.ping },
+  { key: 'bell', words: 'Follow the bell on the sonar across the open sea. Silent water means nothing has heard you yet.', when: (sub) => !!sub.craft.ping && bound(sub) === 'wreck' },
+  { key: 'organ', words: 'Follow the organ, the pink voice on the sonar. The chart beside it shows the way to the village. Silent water means nothing has heard you yet.', when: (sub) => !!sub.craft.ping && bound(sub) === 'sump' },
+  { key: 'hammer', words: 'Follow the hammer, the orange voice on the sonar. The chart beside it shows the way to the Kettles. Silent water means nothing has heard you yet.', when: (sub) => !!sub.craft.ping && bound(sub) === 'kettles' },
 ];
 /** The same for the race's wreck. */
 const AT_WRECK: typeof LINES = [

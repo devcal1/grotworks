@@ -184,7 +184,9 @@ test('the crew takes a job, boards, casts off, and comes back to the dock with i
   assert.ok(a.x > ASHORE, 'nobody sails without a job');
   Object.assign(b, { x: notes[1]!.x, y: 0, z: notes[1]!.z + 1, yaw: 0, pitch: Math.atan2(notes[1]!.y - eyeHeight(false), 1) });
   tap(w, b);
-  assert.equal(w.voyage.is.job, 1);
+  assert.equal(w.voyage.is.job, w.voyage.is.offers[1]);
+  // The one this haul is for.
+  w.voyage.is.job = 1;
   tap(w, a);
   assert.ok(a.x < ASHORE, 'aboard');
   assert.ok(w.voyage.is.going! > TUNING.voyage.castOff, 'waiting for the other');

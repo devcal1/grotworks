@@ -150,6 +150,58 @@ const MAKE: Record<Shape, (t: Timber, rich: boolean) => void> = {
     // It did not shut properly the last time.
     for (let i = 0; i < 7; i++) t.shape(rod(0.05, 0.05, 0.012, 14), place(-0.2 + i * 0.07, 0.13, 0.33 + (i % 2) * 0.03, 1.2, i, 0), GOLD, BRASS, 0.8);
   },
+  nephew(t) {
+    // A barrel, with two eyes at the bung hole and a hat on the lid.
+    t.shape(lathe([[0, -0.36], [0.22, -0.36], [0.28, -0.16], [0.295, 0], [0.28, 0.16], [0.22, 0.34], [0, 0.34]], 22), place(0, 0, 0), '#7d5b3c', WOOD, 0.4);
+    for (const [y, r] of [[-0.28, 0.255], [-0.11, 0.292], [0.11, 0.292], [0.27, 0.255]] as const) t.shape(ring(r, 0.016), place(0, y, 0, Math.PI / 2), '#34333b', IRON, 0.6);
+    t.shape(ball(0.1, 1.5, 0.75, 0.4), place(0, 0.02, 0.275), '#0d0a0c', PEARL, 0);
+    for (const s of [-1, 1]) {
+      t.shape(ball(0.045), place(s * 0.06, 0.025, 0.3), '#f4e27a', PEARL, 0);
+      t.shape(ball(0.019), place(s * 0.055, 0.025, 0.34), '#120d10', PEARL, 0);
+      // His ears would not go in.
+      t.shape(new THREE.ConeGeometry(0.07, 0.34, 8).scale(1, 1, 0.35), place(s * 0.34, 0.33, 0, 0, 0, s * -1.05), '#6f9a4a', PEARL, 0.4);
+    }
+    t.shape(rod(0.24, 0.26, 0.03, 20), place(0.02, 0.37, 0, 0.05, 0, 0.09), '#8f3a30', PEARL, 0.4);
+    t.shape(rod(0.11, 0.15, 0.17, 16), place(0.03, 0.46, 0, 0.05, 0, 0.09), '#8f3a30', PEARL, 0.4);
+    t.shape(ring(0.145, 0.016), place(0.025, 0.4, 0, Math.PI / 2 + 0.05, 0.09), GOLD, BRASS, 0.5);
+  },
+  bell(t) {
+    // On its side, as it fell, with a bite out of the lip.
+    const lying = (g: THREE.BufferGeometry, x: number, y: number, z: number, colour: string, finish: Finish, worn: number) => t.shape(g, place(x, y, z, 0, 0, Math.PI / 2 - 0.12), colour, finish, worn);
+    lying(lathe([[0, 0.38], [0.2, 0.3], [0.24, -0.08], [0.3, -0.3], [0.39, -0.47], [0.45, -0.48], [0.45, -0.44], [0.36, -0.32], [0.29, -0.1], [0.26, 0.2], [0.22, 0.4], [0.13, 0.48], [0, 0.5]], 30), 0, 0.04, 0, '#9c7a3a', BRASS, 0.6);
+    for (const [along, r] of [[0.2, 0.268], [-0.14, 0.305], [-0.36, 0.395]] as const) t.shape(ring(r, 0.018), place(-along * 0.993, 0.04 + along * 0.12, 0, 0, Math.PI / 2, 0.12), '#b8923e', BRASS, 0.8);
+    t.shape(ring(0.1, 0.035), place(-0.58, 0.1, 0), '#8a6a34', BRASS, 0.6);
+    t.shape(rod(0.03, 0.03, 0.5), place(0.18, -0.08, 0.02, 0, 0, Math.PI / 2 + 0.2), '#34333b', IRON, 0.5);
+    t.shape(ball(0.09), place(0.44, -0.16, 0.02), '#34333b', IRON, 0.6);
+  },
+  heart(t) {
+    // What made it all go: a copper vessel with a glow at its seams, and the stumps of its pipes.
+    t.shape(ball(0.36, 1.05, 1.1, 0.9), place(0.06, -0.02, 0), '#b5613a', BRASS, 0.5);
+    t.shape(ball(0.28, 1, 1.15, 0.95), place(-0.2, 0.08, 0.05), '#a5553a', BRASS, 0.5);
+    t.shape(ball(0.2, 1.1, 1, 1), place(0.1, -0.28, 0.02), '#8c452f', BRASS, 0.5);
+    for (const [x, y, z, r, turn] of [[0.06, -0.02, 0, 0.37, 0.3], [-0.2, 0.08, 0.05, 0.29, -0.4]] as const) t.shape(ring(r, 0.026), place(x, y, z, 0, turn), '#ff9a4a', GEM, 0);
+    for (const [x, y, z, lean, long, r] of [[0.14, 0.42, 0, -0.25, 0.34, 0.09], [-0.12, 0.44, 0.06, 0.3, 0.26, 0.075], [-0.42, 0.22, 0.05, 1.1, 0.24, 0.07], [0.42, 0.16, -0.04, -1.2, 0.26, 0.08]] as const) {
+      t.shape(rod(r, r, long), place(x, y, z, 0, 0, lean), '#6a4a3a', IRON, 0.5);
+      t.shape(ring(r + 0.02, 0.025), place(x - Math.sin(lean) * long * 0.5, y + Math.cos(lean) * long * 0.5, z, Math.PI / 2, -lean), GOLD, BRASS, 0.7);
+    }
+    for (let i = 0; i < 9; i++) t.shape(ball(0.024), place(0.06 + Math.cos(i * 0.7) * 0.25, -0.02 + Math.sin(i * 0.7) * 0.26, 0.24), '#d9a24a', BRASS, 0.8);
+  },
+  pearl(t) {
+    // In the only oyster that would have it.
+    const shell = (tilt: number, y: number) => {
+      t.shape(ball(0.3, 1, 0.3, 0.85), place(0, y, 0, tilt), '#5d5a63', PEARL, 0.6);
+      // Ridges, each a slice of a slightly larger shell.
+      for (let i = -3; i <= 3; i++) {
+        const part = Math.sqrt(1 - (i * 0.27) ** 2);
+        t.shape(ball(0.3, 0.05, 0.33 * part, 0.88 * part), place(i * 0.081, y, 0, tilt), '#7d7884', PEARL, 0.5);
+      }
+    };
+    shell(0, -0.16);
+    shell(-0.75, 0.13);
+    t.shape(ball(0.24, 1, 0.2, 0.8), place(0, -0.09, 0.02), '#d9c6d4', PEARL, 0);
+    t.shape(ball(0.115), place(0, 0.02, 0.06), '#1c1930', GEM, 0);
+    t.shape(ball(0.03), place(-0.035, 0.1, 0.12), '#a99cff', GEM, 0);
+  },
   idol(t) {
     const jade = '#4fae86';
     t.shape(rod(0.4, 0.44, 0.14, 8), place(0, -0.4, 0), GOLD, BRASS, 0.6);

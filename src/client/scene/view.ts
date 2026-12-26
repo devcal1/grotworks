@@ -49,7 +49,7 @@ import { Outside } from './outside.ts';
 import { Pot } from './pot.ts';
 import { innerNotices } from './notices.ts';
 import { Graspers, harpoon } from './raiders.ts';
-import { Porthole, setSea, setTilt } from './porthole.ts';
+import { Porthole, setFires, setSea, setTilt } from './porthole.ts';
 import { buildCrank, buildLadders, buildQuarters, HatchDoor, setGlowTime } from './quarters.ts';
 import { carry, roomLayer, settle, Sight } from './sight.ts';
 import { buildHelm } from './room.ts';
@@ -469,6 +469,7 @@ export class View {
     for (const [i, crank] of this.cranks.entries()) crank.rotation.z = sub.cranks[i]! * Math.PI * 2;
     this.leaks.update(sub.leaks, racing ? [] : patches, surface, time, dt);
     setSea(sub.craft, sub.hunter, sub.wild, sub.pack.fish, time, dt);
+    setFires(sub.craft, sub.trip.chores);
     this.hold.update(sub, this.wet[1]!, dt);
     this.graspers.update(sub.octopuses, dt);
     const gone = (self?.armed ? 1 : 0) + others.filter((p) => p.armed).length;

@@ -26,9 +26,9 @@ export function scarcest({ rack, loose, leaks, boxes }: Stock): Part {
   return PARTS[left.indexOf(Math.min(...left))]!;
 }
 
-/** The piece aboard that would be missed least, or -1. */
+/** The piece aboard that would be missed least, or -1. Nobody takes a hammer to a barrel with somebody in it. */
 export const cheapest = (stowed: number[], kinds: Kind[] = SALVAGE): number =>
-  stowed.reduce((best, i) => (best < 0 || kinds[i]!.worth < kinds[best]!.worth ? i : best), -1);
+  stowed.filter((i) => kinds[i]!.shape !== 'nephew').reduce((best, i) => (best < 0 || kinds[i]!.worth < kinds[best]!.worth ? i : best), -1);
 
 /** How many parts a piece makes. */
 export const makes = (kind: Kind): number => (kind.heavy ? TUNING.parts.heavy : 1);

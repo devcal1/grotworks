@@ -4,7 +4,8 @@
  * Places along a half are `u`, metres from the ship's middle towards its bow, and `v`, metres round
  * its hull from one rail, under the keel, to the other.
  */
-import type { Place } from './diving.ts';
+import { Beads } from './beads.ts';
+import type { Gap, Place } from './diving.ts';
 
 interface Half {
   name: 'bow' | 'stern';
@@ -65,16 +66,13 @@ export const SPARS: [Place, Place, number][] = [
   [fromHalf(HALVES[1]!, 14, 5.6, 0), fromHalf(HALVES[1]!, 20, 7.6, 0), 0.22],
 ];
 
-const BEAD = 0.45;
-const CELL = 2;
-const key = (i: number, j: number, k: number) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
-let cells: Map<number, Place[]> | undefined;
-let all: Place[] = [];
+let solid: Beads | undefined;
 
 /** Its solid parts as many small balls. */
-export function beads(): Place[] {
-  if (cells) return all;
-  all = [];
+export const beads = (): Place[] => (solid ??= build()).all;
+
+function build(): Beads {
+  const all: Place[] = [];
   for (const h of HALVES) {
     for (let u = h.u0; u <= h.u1; u += 0.7) for (let v = 0; v <= SHIP.girth; v += 0.7) {
       if (!h.holes.some((q) => u > q.u0 && u < q.u1 && v > q.v0 && v < q.v1)) all.push(shipSkin(h, u, v));
@@ -87,30 +85,11 @@ export function beads(): Place[] {
     const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.6);
     for (let i = 0; i <= steps; i++) all.push({ x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, z: a.z + ((b.z - a.z) * i) / steps });
   }
-  cells = new Map();
-  for (const b of all) {
-    const k = key(Math.floor(b.x / CELL), Math.floor(b.y / CELL), Math.floor(b.z / CELL));
-    const cell = cells.get(k);
-    if (cell) cell.push(b);
-    else cells.set(k, [b]);
-  }
-  return all;
+  return new Beads(all, 0.45);
 }
 
 /** How far a place is from the wreck and which way is out, or null if it is not close. */
-export function wreckGap(x: number, y: number, z: number): { gap: number; nx: number; ny: number; nz: number } | null {
+export function wreckGap(x: number, y: number, z: number): Gap | null {
   if ((x - WRECK.x) ** 2 + (z - WRECK.z) ** 2 > (WRECK.reach + 8) ** 2 || Math.abs(y - WRECK.y) > 12) return null;
-  beads();
-  let least = CELL * CELL;
-  let best: Place | null = null;
-  const [ci, cj, ck] = [Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL)];
-  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (let k = ck - 1; k <= ck + 1; k++) {
-    for (const b of cells!.get(key(i, j, k)) ?? []) {
-      const d = (b.x - x) ** 2 + (b.y - y) ** 2 + (b.z - z) ** 2;
-      if (d < least) [least, best] = [d, b];
-    }
-  }
-  if (!best) return null;
-  const far = Math.sqrt(least) || 1e-6;
-  return { gap: far - BEAD, nx: (x - best.x) / far, ny: (y - best.y) / far, nz: (z - best.z) / far };
+  return (solid ??= build()).gap(x, y, z);
 }

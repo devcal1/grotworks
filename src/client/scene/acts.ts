@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { toLocal } from '../../sim/diving.ts';
+import { CHORES } from '../../sim/sites.ts';
 import { alongBow, bowJob, gunJob } from '../../sim/gunnery.ts';
 import { outOf } from '../../sim/hull.ts';
 import type { Level } from '../../sim/level.ts';
@@ -107,6 +109,7 @@ export class Doings {
 
   of(p: Player): Act | null {
     if (p.out && !p.dead && p.down <= 0 && p.at?.kind === 'tick' && p.task) return this.pry(p.at.index);
+    if (p.out && !p.dead && p.down <= 0 && p.at?.kind === 'chore' && p.task) return this.labour(p, p.at.index);
     if (p.dead || p.down > 0 || p.out || p.adrift || p.lock) return null;
     if (p.climbing > 0) return this.barrel(p);
     if (p.ladder >= 0) return this.rungs(p);
@@ -410,6 +413,23 @@ export class Doings {
   }
 
   /** Both arms round a tick, and heave. */
+  /** At a street lantern or a valve: both hands on the wheel, hauling it round, or up at the lamp. */
+  private labour(p: Player, index: number): Act {
+    const chore = CHORES[index]!;
+    const on = toLocal(this.sub.craft, chore);
+    const at = v3(on.x, on.y, on.z);
+    const { ahead, right } = this.toward(p, at);
+    if (chore.kind === 'lantern') return { move: 'station', part: this.time * 1.1, at, stand: 0.8, hands: this.press(at.clone().addScaledVector(ahead, -0.18).setY(at.y + Math.sin(this.time * 5) * 0.03), { ahead, right }, 0.16) };
+    const turn = this.sub.trip.chores[index]! * Math.PI * 7;
+    const hand = (s: number): Grip => {
+      // Each hand rides the rim a little way, and goes back for more.
+      const a = s * 1.25 + ((((turn * 1.4 + (s > 0 ? 0 : 0.5)) % 1) + 1) % 1 - 0.5) * 0.7;
+      const out = ahead.clone().multiplyScalar(-Math.cos(a)).addScaledVector(right, Math.sin(a));
+      return { at: at.clone().addScaledVector(out, 0.42).setY(at.y + 0.15), palm: v3(0, -1, 0), along: out.clone().negate() };
+    };
+    return { move: 'station', part: this.time * 1.75, at, stand: 0.8, hands: [hand(1), hand(-1)] };
+  }
+
   private pry(id: number): Act {
     const t = this.sub.ticks.find((k) => k.id === id);
     if (!t) return { move: 'station', hands: [undefined, undefined] };

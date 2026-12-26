@@ -7,7 +7,8 @@ import type { MissionKind } from './dock.ts';
 import { DEEP, type Place, type Pose, toWorld, WAIST, type Waters } from './diving.ts';
 import { type Body, STEP } from './movement.ts';
 import { fitted, type Ledger, priceOf, type Ware, WARES } from './yard.ts';
-import { JOBS, type Kind, LOOT, placeOf, RESTS, worthOf } from './salvage.ts';
+import { JOBS, type Kind, LOOT, offersAfter, placeOf, RESTS, worthOf } from './salvage.ts';
+import { CHORES } from './sites.ts';
 
 const S = TUNING.salvage;
 
@@ -62,6 +63,10 @@ export interface Trip {
   mission: MissionKind;
   /** Which of that mission's jobs the crew has taken, or -1: JOBS or RACES. */
   job: number;
+  /** The jobs pinned to the sub's board, by their places in JOBS. */
+  offers: number[];
+  /** How far on each of CHORES is, from 0 to 1. */
+  chores: number[];
   /** Seconds until casting off, once somebody is aboard. */
   going: number | null;
   /** All the brass this crew has ever banked, and how many dives have come home. */
@@ -87,7 +92,7 @@ const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z
 type Diver = Body & { id: number };
 
 export class Voyage {
-  readonly is: Trip = { phase: 'dive', mission: 'dive', job: -1, going: null, bank: 0, trips: 0, owned: [], pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
+  readonly is: Trip = { phase: 'dive', mission: 'dive', job: -1, offers: offersAfter(0), chores: [], going: null, bank: 0, trips: 0, owned: [], pieces: [], stowed: [], rope: coiled(), wound: 0, result: null };
   /** Pieces lying where they came to rest. */
   private readonly resting = new Set<number>();
   dumped = 0;
@@ -118,7 +123,7 @@ export class Voyage {
 
   /** Put everything back on the bottom. */
   reset(): void {
-    Object.assign(this.is, { going: null, stowed: [], rope: coiled(), wound: 0, result: null, pieces: this.kinds.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
+    Object.assign(this.is, { going: null, offers: offersAfter(this.is.trips), chores: CHORES.map(() => 0), stowed: [], rope: coiled(), wound: 0, result: null, pieces: this.kinds.map((k): Piece => ({ ...placeOf(k), at: 'sea', by: [] })) } satisfies Partial<Trip>);
     this.resting.clear();
     for (const i of this.kinds.keys()) this.resting.add(i);
     this.dumped = 0;
@@ -190,10 +195,12 @@ export class Voyage {
 
   /** Let the bottom of the hold fall out. What went in first is wedged in the corners, and stays. */
   dump(): void {
-    const kept = Math.ceil(this.is.stowed.length * S.keep);
-    for (const i of this.is.stowed.slice(kept)) this.is.pieces[i]!.at = 'lost';
-    this.dumped += this.is.stowed.length - kept;
-    this.is.stowed = this.is.stowed.slice(0, kept);
+    const many = Math.ceil(this.is.stowed.length * S.keep);
+    // Whoever is in a barrel hangs on.
+    const kept = this.is.stowed.filter((i, n) => n < many || this.kinds[i]!.shape === 'nephew');
+    for (const i of this.is.stowed) if (!kept.includes(i)) this.is.pieces[i]!.at = 'lost';
+    this.dumped += this.is.stowed.length - kept.length;
+    this.is.stowed = kept;
     this.is.rope.piece = -1;
   }
 
@@ -205,7 +212,11 @@ export class Voyage {
     for (const d of divers) if (d.load !== 4) d.load = 0;
     this.pay(c, by.get(rope.by), winding, sea);
     for (const [i, p] of pieces.entries()) {
-      if (p.at !== 'sea' || this.resting.has(i)) continue;
+      if (p.at !== 'sea') continue;
+      // Whatever nobody has hold of goes up with a geyser.
+      const jet = p.by.length || rope.piece === i ? 0 : sea.lift?.(p.x, p.y, p.z) ?? 0;
+      if (jet > 1) this.resting.delete(i);
+      if (this.resting.has(i)) continue;
       const near = p.by.filter((id) => {
         const d = by.get(id);
         return d && d.out && d.down === 0 && apart(heldAt(d), p) < S.part;
@@ -221,6 +232,7 @@ export class Voyage {
       const hauled = rope.piece === i && this.haul(c, p, winding && !p.by.length, sea);
       if (hauled) return this.stow(i);
       if (lifted) continue;
+      if (jet > 1) p.y += jet * (heavy ? 0.7 : 0.9) * STEP;
       const under = sea.clearance(p.x, p.y, p.z);
       if (under.gap > RESTS + 0.02) p.y -= Math.min(S.sink * STEP, under.gap - RESTS);
       else if (under.gap < RESTS) for (const [k, n] of [['x', under.nx], ['y', under.ny], ['z', under.nz]] as const) p[k] += n * Math.min(0.5, RESTS - under.gap);
@@ -286,7 +298,7 @@ export class Voyage {
   /** Back at the surface, or over the line. Count it up. `race` is what a race pays; otherwise it is the job's pay, if it was done. */
   finish(facts: Pick<Result, 'seconds' | 'mended' | 'woken' | 'left' | 'tally'>, race?: Pick<Result, 'pay' | 'purse' | 'gnomes'>): void {
     const { is } = this;
-    const paid = race ?? { pay: is.job >= 0 && JOBS[is.job]!.done(is.stowed) ? JOBS[is.job]!.pay : 0, purse: 0, gnomes: null };
+    const paid = race ?? { pay: is.job >= 0 && JOBS[is.job]!.done(is) ? JOBS[is.job]!.pay : 0, purse: 0, gnomes: null };
     is.result = { ...facts, ...paid, stowed: is.stowed, worth: this.worth, dumped: this.dumped, ready: [] };
     is.bank += this.worth + paid.pay + paid.purse;
     is.trips++;

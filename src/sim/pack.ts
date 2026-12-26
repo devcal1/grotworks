@@ -69,11 +69,11 @@ export class Lampjaws {
     }
   }
 
-  /** `lit` is whether the sub's lamps are burning, and `lanterns` the divers with a light. Returns the diver bitten and the window hit, if any. */
-  step(c: Craft, lit: boolean, lanterns: Diver[], crew: number, may: boolean): { bitten: number | null; window: number | null } {
+  /** `lit` is whether the sub's lamps are burning, and `lanterns` the divers with a light. `street` is light that nobody carries: it keeps them about, but there is nothing in it to bite. Returns the diver bitten and the window hit, if any. */
+  step(c: Craft, lit: boolean, lanterns: Diver[], crew: number, may: boolean, street = 0): { bitten: number | null; window: number | null } {
     const { is } = this;
     const none = { bitten: null, window: null };
-    const light = (lit ? 1 : 0) + lanterns.length * P.lantern;
+    const light = (lit ? 1 : 0) + lanterns.length * P.lantern + street;
     const depth = -c.y;
     if (is.mood === 'away') {
       // They do not come at all to those who go dark, nor into the deep.

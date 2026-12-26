@@ -24,6 +24,7 @@ It needs Blender 5.2 LTS, unpacked at `~/.local/opt/blender-5.2.6`, or its path 
 | `gnomes.py` | The gnomes, four looks in jointed pieces that the game poses, and what they hold |
 | `wreckage.py` | The race's wreck, on the bones and boards that divers bump into |
 | `hulk.py` | The sub's wreck, her bell, and what spilled out of her |
+| `sunk.py` | What stands at the two newer places, by name: `sump`, the drowned village, or `kettles`, the steam works. Built over the walls, beams and drums in `src/sim/ruins.ts` |
 | `growth.py` | Everything that grows or crawls on the sea floor. Corners hold sway, glow and beat, for `growth.ts` |
 | `monsters.py` | The `hunter`, in pieces the game moves, or the `giant` that stands past the trench. Corners hold thin skin, trailing and bone, for `beast.ts` and `giant.ts` |
 | `marks.py` | Buoys, the lighthouse, and their lamps |

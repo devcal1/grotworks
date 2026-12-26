@@ -82,4 +82,6 @@ test('the sub\'s wreck and everything that grows has a model', () => {
   assert.deepEqual(names('growth'), [...Object.keys(LOOKS), 'nautilus', 'seahorse'].sort());
   assert.deepEqual(names('hunter'), ['arm', 'frill', 'jaw', 'skull', 'trunk']);
   assert.deepEqual(names('giant'), ['eyes', 'giant']);
+  assert.deepEqual(names('sump'), ['crank', 'glass_0', 'glass_1', 'glass_2', 'glass_3', 'hub', 'life', 'village']);
+  assert.deepEqual(names('kettles'), ['hammer', 'life', 'wheel', 'works']);
 });

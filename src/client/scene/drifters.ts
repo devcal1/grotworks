@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, float, fract, length, mix, normalGeometry, normalView, positionGeometry, positionView, positionWorld, sin, smoothstep, transformNormalToView, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { groundAt, MARKS } from '../../sim/seafloor.ts';
+import { EVERY, groundAt, MARKS } from '../../sim/seafloor.ts';
 import { daylight, openSea, seaTime, through } from './sea.ts';
 
 const SPECKS = 1500;
@@ -61,7 +61,7 @@ export function jellies(): { x: number; y: number; z: number; size: number; lean
   let s = 4242;
   const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
   return Array.from({ length: JELLIES }, (_, i) => {
-    const m = MARKS[Math.floor(((i + random()) / JELLIES) * MARKS.length)]!;
+    const m = EVERY[Math.floor(((i + random()) / JELLIES) * EVERY.length)]!;
     const aside = (random() * 2 - 1) * m.half * 1.25;
     const [x, z] = [m.x - m.dz * aside, m.z + m.dx * aside];
     const ground = groundAt(x, z);
@@ -180,7 +180,7 @@ export class Shoals {
     const kinds = new Float32Array(SHOALS * EACH * 3);
     for (let i = 0; i < SHOALS; i++) {
       // Every sixth keeps to the wreck.
-      const m = MARKS[i % 6 ? Math.floor(((i + random()) / SHOALS) * MARKS.length) : MARKS.length - 1 - Math.floor(random() * 8)]!;
+      const m = (i % 6 ? EVERY[Math.floor(((i + random()) / SHOALS) * EVERY.length)] : MARKS[MARKS.length - 1 - Math.floor(random() * 8)])!;
       const aside = (random() * 2 - 1) * 58;
       const [turn, off] = [random() * 6.28, 6 + random() * 62];
       const [x, z] = about ? [about.x + Math.cos(turn) * off, about.z + Math.sin(turn) * off] : [m.x - m.dz * aside, m.z + m.dx * aside];
@@ -293,7 +293,7 @@ export class Floaters {
       return found;
     };
     const along = (from: number, wide: number) => () => {
-      const m = MARKS[Math.floor((from + random() * (1 - from)) * (MARKS.length - 1))]!;
+      const m = EVERY[Math.floor((from + random() * (1 - from)) * (EVERY.length - 1))]!;
       const aside = (random() * 2 - 1) * wide;
       return { x: m.x - m.dz * aside, z: m.z + m.dx * aside };
     };

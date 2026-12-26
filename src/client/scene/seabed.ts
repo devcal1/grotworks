@@ -3,6 +3,8 @@ import { attribute, cameraProjectionMatrix, cameraViewMatrix, color, exp, float,
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clearance, GRID, groundAt, heights, nearest, VOICES } from '../../sim/seafloor.ts';
 import * as shelf from '../../sim/shallows.ts';
+import { ruinGap } from '../../sim/ruins.ts';
+import { KETTLES, SUMP } from '../../sim/sites.ts';
 import { wreckGap } from '../../sim/wreck.ts';
 import { growthMaterial, LOOKS, watcher } from './growth.ts';
 import { noiseTexture } from './noise.ts';
@@ -32,8 +34,8 @@ interface Land {
 const TRENCH: Land = {
   ...GRID, heights, groundAt, clearance,
   bare: (x, z) => { const { index, away } = nearest(x, z); return away > 88 || index < 1; },
-  taken: (x, y, z) => { const under = wreckGap(x, y, z); return !!under && under.gap <= 0.4; },
-  low: (x) => x > SITE,
+  taken: (x, y, z) => { const under = wreckGap(x, y, z) ?? ruinGap(x, y, z); return !!under && under.gap <= 0.4; },
+  low: (x, z) => x > SITE || Math.hypot(x - SUMP.x, z - SUMP.z) < 44 || Math.hypot(x - KETTLES.x, z - KETTLES.z) < 44,
 };
 const SHELF: Land = {
   x0: shelf.WRECK.x - 150, z0: shelf.WRECK.z - 150, cell: 1.5, wide: 201, deep: 201, groundAt: shelf.groundAt, clearance: shelf.clearance,
@@ -255,7 +257,7 @@ function sow(beds: Record<Kind, Bed>, land: Land): void {
     const vent = Math.min(...VOICES.filter((v) => v.kind === 'vent').map((v) => Math.hypot(v.x - x, v.z - z)));
     const wood = land === TRENCH && vent < 20 ? -1 : Math.sin(x * 0.043 + 1) + Math.sin(z * 0.051 + Math.sin(x * 0.03) * 2);
     drop(wood > 0.55 ? 0.42 : 0, (at, n) => {
-      if (n.y < 0.5 || at.y < -88 || at.y > -6 || (low && land === SHELF)) return;
+      if (n.y < 0.5 || at.y < -88 || at.y > -6 || (low && land === SHELF) || Math.hypot(x - SUMP.x, z - SUMP.z) < 38) return;
       beds.forest.plant({ ...at, turn: stand(n, 0), size: Math.min(9 + random() * 13, land === SHELF ? -at.y - 2.5 : Infinity), luck: random() });
     });
     // Fans and whips crowd wherever the rock is steep, for the current.

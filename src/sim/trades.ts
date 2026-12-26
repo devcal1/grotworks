@@ -7,7 +7,9 @@ import type { Craft } from './craft.ts';
 import type { LooseKind } from './level.ts';
 import { middleOf } from './pack.ts';
 import { type Part, isPart } from './parts.ts';
+import { JOBS } from './salvage.ts';
 import { VOICES } from './seafloor.ts';
+import { voiceOf } from './sites.ts';
 import type { Sub } from './world.ts';
 
 const T = TUNING.trades;
@@ -67,16 +69,18 @@ function going(c: Craft, at: { x: number; z: number }, way: number): string {
 }
 
 /** What trained ears make of what the sonar hears, most pressing first. Nothing that it does not hear at all. */
-export function readings({ craft: c, hunter: h, wild, pack }: Pick<Sub, 'craft' | 'hunter' | 'wild' | 'pack'>): string[] {
+export function readings({ craft: c, hunter: h, wild, pack, trip }: Pick<Sub, 'craft' | 'hunter' | 'wild' | 'pack' | 'trip'>): string[] {
+  const bound = voiceOf(JOBS[trip.job]?.site);
   const said: { first: number; words: string }[] = [];
   const from = (at: { x: number; z: number }) => ({ far: Math.hypot(at.x - c.x, at.z - c.z), bearing: turn(Math.atan2(at.z - c.z, at.x - c.x) - c.heading) });
   const singers = wild.filter((w) => w.species === 'whale');
   for (const v of c.heard) {
     const closest = <P extends { x: number; z: number }>(all: P[]) => [...all].sort((a, b) => Math.abs(turn(from(a).bearing - v.bearing)) - Math.abs(turn(from(b).bearing - v.bearing)))[0];
-    if (v.kind === 'bell' || v.kind === 'vent') {
+    if (v.kind === 'bell' || v.kind === 'organ' || v.kind === 'hammer' || v.kind === 'vent') {
       const at = closest(VOICES.filter((o) => o.kind === v.kind));
       // A vent is only worth a word when there is some danger of hitting its chimney.
-      if (at && (v.kind === 'bell' || from(at).far < 60)) said.push({ first: v.kind === 'bell' ? 3 : 4, words: `${v.kind === 'bell' ? 'The bell' : 'A hot vent'}, ${off(from(at).bearing)}, ${near(from(at).far)}` });
+      // Nor are the places nobody asked them to go.
+      if (at && (v.kind === bound || (v.kind === 'vent' && from(at).far < 60))) said.push({ first: v.kind === 'vent' ? 4 : 3, words: `${v.kind === 'vent' ? 'A hot vent' : `The ${v.kind}`}, ${off(from(at).bearing)}, ${near(from(at).far)}` });
     } else if (v.kind === 'song') {
       const w = closest(singers);
       if (w) said.push({ first: 2, words: `A whale, ${off(from(w).bearing)}, ${near(from(w).far)}, ${going(c, w, w.heading)}` });

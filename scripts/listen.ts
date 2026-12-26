@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true });
 /** Runs in the browser. Everything it needs, it imports there. */
 const record = async (name: string): Promise<{ samples: string; rate: number; crowd: number }> => {
   const load = (path: string) => import(/* @vite-ignore */ path);
-  const [{ Sound }, { World }, { SUB }] = await Promise.all(['/src/client/audio.ts', '/src/sim/world.ts', '/src/sim/level.ts'].map(load));
+  const [{ Sound }, { World }, { SUB }, sites, { NEPHEW }] = await Promise.all(['/src/client/audio.ts', '/src/sim/world.ts', '/src/sim/level.ts', '/src/sim/sites.ts', '/src/sim/salvage.ts'].map(load));
   const world = new World();
   const crew = [0, 1, 2, 3].map(() => world.addPlayer());
   const sub = structuredClone(world.sub());
@@ -50,6 +50,12 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     return [b];
   };
   const done = new Set<number>();
+  /** Out in the water this far from something, at this time of the dive. */
+  const abroad = (at: { x: number; y: number; z: number }, far: number, t: number, from = 20) => {
+    Object.assign(sub.craft, { x: at.x + far, y: at.y + 14, z: at.z, heading: 0, clock: from + t });
+    Object.assign(self, { x: 0, y: -14, z: 0, out: true, suit: 0, grounded: false });
+    seen.abroad = true;
+  };
   const scenes: Record<string, (t: number) => void> = {
     still: () => {},
     'engine-beside': (t) => { stand(self, 'engine', 1); steam(t); },
@@ -95,6 +101,21 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
     'flat-out': (t) => { stand(self, 'engine', 1); steam(t); sub.craft.steam = t > 0.6 ? Math.max(0, 5 - t) : 0; },
     learned: (t) => { stand(a, 'helm', 0.8); self.practice = self.practice.map((_: number, i: number) => (i === 0 && t > 0.6 ? 1 : 0)); a.practice = a.practice.map((_: number, i: number) => (i === 1 && t > 3 ? 1 : 0)); },
     thrown: (t) => { Object.assign(self, { out: true, suit: 0, grounded: false }); seen.abroad = true; sub.darts = t > 0.6 && t < 1.5 ? [{ id: 1, x: sub.craft.x + 3, y: sub.craft.y, z: sub.craft.z + 5, vx: 17, vy: 0, vz: 0, age: 0 }] : []; },
+    // The village and the Kettles. Each is heard from a diver a few metres off, with the sub overhead.
+    organ: (t) => abroad(sites.PLACES.sump.beacon, 6, t),
+    'organ-far': (t) => abroad(sites.PLACES.sump.beacon, 45, t),
+    hammer: (t) => abroad(sites.PLACES.kettles.beacon, 9, t),
+    geyser: (t) => abroad({ ...sites.GEYSERS[0], y: sites.KETTLES.floor + 1 }, 9, t, 101),
+    'geyser-aboard': (t) => { abroad({ ...sites.GEYSERS[0], y: sites.KETTLES.floor + 1 }, 9, t, 101); stand(self, 'helm'); self.out = seen.abroad = false; },
+    'valve-turning': (t) => { abroad(sites.CHORES[4], 1.2, t, 112); sub.trip.chores[4] = Math.min(1, t / 4); },
+    'lantern-lit': (t) => { abroad(sites.CHORES[0], 1.2, t); sub.trip.chores[0] = Math.min(1, t / 2.5); },
+    nephew: (t) => { abroad(sub.trip.pieces[NEPHEW], 3, t); },
+    'nephew-aboard': (t) => { stand(self, 'hold'); sub.craft.clock = t; sub.trip.stowed = [NEPHEW]; },
+    ...Object.fromEntries([['bell', 0], ['organ', 3], ['hammer', 7]].map(([kind, job]) => [`ears-${kind}`, (t: number) => {
+      Object.assign(self, { ...SUB.posts.find((p: { kind: string }) => p.kind === 'sonar').at, post: SUB.posts.findIndex((p: { kind: string }) => p.kind === 'sonar') });
+      sub.trip.job = job;
+      Object.assign(sub.craft, { clock: t, heard: [{ kind, bearing: 0.4, loud: 0.5 }] });
+    }])),
     ping: (t) => { if (t > 0.4) sub.craft.ping = { id: 1, age: 0, x: 0, y: 0, z: 0, echoes: [30, 45, 80], shape: null }; },
     rammed: (t) => { sub.craft.jolt = { id: t > 0.5 ? 1 : 0, x: 6, y: 0, z: 2, hard: 2 }; },
     strained: () => { sub.craft.strain = 0.9; },

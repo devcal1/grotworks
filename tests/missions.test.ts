@@ -100,7 +100,7 @@ test('taking a job on the other board changes vessels, and clears whoever was ab
   assert.ok(crew[0]!.x < ASHORE);
   assert.ok(walk(crew[1]!, DOCK.x, -2.1));
   use(crew[1]!, BERTHS.dive.notes[1]!);
-  assert.deepEqual([world.voyage.is.mission, world.voyage.is.job], ['dive', 1]);
+  assert.deepEqual([world.voyage.is.mission, world.voyage.is.job], ['dive', world.voyage.is.offers[1]]);
   assert.equal(world.level, SUB);
   assert.ok(crew[0]!.x > ASHORE && crew[0]!.z < DOCK.z1, 'nobody is left in a ship that is not going');
   assert.equal(world.loose.length, SUB.loose.length);

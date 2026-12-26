@@ -1,7 +1,7 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 21 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
-across a deep, dark, open sea to a wreck, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
+Stages 1 to 9 and 11 to 22 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+across a deep, dark, open sea to a wreck, a drowned village or a steam works among geysers, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
 
@@ -14,7 +14,7 @@ across a deep, dark, open sea to a wreck, dives for salvage while mending what b
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers, `--owned` with everything Mungo sells, and `--trained` with every trade learned. The last columns are how far one dive takes the best goblin in each trade |
-| `npm run listen` | Records 49 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
+| `npm run listen` | Records 61 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
 | `npm run soak` | A simulated dive by a crew of four, seen through one goblin's eyes in a real Chrome window, sampled in about a minute: frame rate, slow pictures, memory and browser errors. `-- --whole` plays all of it in real time. `--race`, `--webgl`, `--load`, `--profile` for where the time goes, `--memory` for what is never let go. With `--whole --profile --looks=1` it says what each stutter was spent on; the top of the script lists the rest |
@@ -65,6 +65,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   In 36 races against the gnomes, unarmed crews that stopped at the wreck took the purse in 20. With somebody on the cannon, crews of three and four took it in 12 of 20.
 - The wreck lies on a shelf at about 160 metres beside a bell with a green lantern, and a trench drops away beside it.
   Salvage glints from far off, and the best is deepest. There are 20 pieces, two of them crates of parts, set out in `salvage.ts`.
+- There are two more places in the same sea, always there. Nether Sump is a drowned goblin village 400 metres off and 74 deep, in lampjaw water: a street of houses, washing on lines, four lanterns, a chapel with its tower, and an organ that something keeps turning.
+  The Kettles are a steam works 490 metres off and 172 deep, with a boiler still alight, a steam hammer still going, and five geysers. A geyser glows and rumbles for five seconds, then blows for four, throwing divers, loose salvage and the sub upwards. The hunter hears less of the sub there.
+- The board has one job for each place, and they change after every trip. Six are for fetching something, one of them somebody in a barrel. The others are to light the village's lanterns, to shut three valves, which stops three geysers for good, and to ping over three crosses on the chart. The slate in the hold says how much is done.
 - E picks a piece up. At the hatch, E sends it up the chute into a pen in the hold, where it piles up beside a slate
   with the total. Heavy pieces need two divers, or the rope.
 - The winch's rope hangs from a block under the hold, with a glowing hook. A diver takes the end with E, swims it up to 38 metres (62 with the longer rope), and ties
@@ -102,8 +105,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - In the engine room, bottom deck aft: E at the firebox shovels coal, F rakes some out. The fire burns down in minutes, and the
   sub slows with it; a roaring fire is fast and loud, and water puts it out. The ballast levers beside it take the sub up and
   down (Space and C) and drift back to level when let go. The engineer has dials for depth, water under the keel, and the fire.
-- At the sonar: a chart with the bell, the track so far and inked echoes, and a compass. Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
-  smears round the rim are sounds. The gold one is the bell at the wreck. Our own noise hides them.
+- At the sonar: a chart of wherever the job is, with a red cross on it, the track so far and inked echoes, and a compass. Space pings. Solid echoes are walls, amber rings are rock low enough to rise over, and
+  smears round the rim are sounds. The gold one is the bell at the wreck, the pink one the village's organ, and the orange one the hammer at the Kettles. Our own noise hides them.
 - E at the flywheel stops or starts the engine.
 - The engine also makes current, and a row of glass jars on the gallery stores it. The board above them has a big red main lever, a dial for the jars, one for current in or out, and a switch and lamp
   each for the lamps, the sonar, the fan that cleans the air, and a motor on the pumps. All four want more than is made. Flat jars drop the main, and holding E at the lever puts it back.
@@ -129,7 +132,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Whales, rays, oarfish, squid and anglers come out of the dark every half minute or so, pass close or stop to look, and leave. All players
   see the same ones, from the windows, outside, and as soft green marks on a ping. Whales sing. None does harm. They flee a ping or a
   hard knock, and all of them, and the shoals of small fish, vanish while the hunter is about.
-- The portholes show the real sea floor. The camera, lanterns and water sway with the sub.
+- The portholes show the real sea floor, with the wreck, the houses and the works as dark shapes on it, and the glow of lit street lanterns and geysers. The camera, lanterns and water sway with the sub.
 - Leaks start as drips and grow in about two minutes to jets that knock goblins flat. In the sub each wants a part first: split planking a plank, torn iron an iron plate. E puts it on, then holding E hammers it home;
   two goblins are twice as fast, and the patch stays. With empty hands, holding E stuffs a leak with rags, which slows it for half a minute unless it is already too big. On the ship planks are always to hand.
 - A rack in the stores holds 8 planks, 8 plates and 3 coils of wire, and shows exactly what is left. Parts can be dropped, thrown, and put back.
@@ -202,6 +205,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   and visits. `prowling` in `world.ts` switches the hunter off. Its shape is drawn inside `porthole.ts`'s shader.
 - `power.ts` is the board, jars and boxes, and `fire.ts` the fires and smoke. `dive.ts` joins them to the rest, and `sparking` there switches off trouble. They are sent as `Sub.grid`, `fires` and `smoke`.
   `board.ts` draws the first, `blazes.ts` the second. The rack is `Diving.rack`, sent as `Sub.rack` and drawn by `parts.ts` in `scene/`. Parts in it are loose things that are nowhere, and `make` in `dive.ts` never uses up the ones it has promised. `hearth.ts` is firelight on walls, worked out for each room so that it does not shine through them.
+- `sites.ts` is where the three places are and what there is to do at the newer two (`CHORES`, how far on each is being `trip.chores`); `ruins.ts` is what is solid there, over which `art/sunk.py` builds them, so rebuild `sump` and `kettles` after changing it; `geysers.ts` is when the ground blows, worked out from `craft.clock` alone.
+  `ROADS` in `seafloor.ts` is the way to each. `scene/sunk.ts` draws both and their steam. `trip.offers` is which of `JOBS` are on the board.
 - `octopus.ts`, `sharks.ts`, `pack.ts` (lampjaws) and `ticks.ts` are those; `stepArms`, `stepPack` and `stepTicks` in `dive.ts` join them to the sub and the divers. `clingy` switches off octopuses, sharks and ticks, and `teeming` lampjaws with the other wildlife.
   `Lampjaws.step` is told what is alight and nothing else. A tick's spots are `SPOTS`, worked out from the hull. What it drinks is `Grid.leech`, and `swallow` in `board.ts` is the beat that the lamps, the tick and its sound all keep. In `porthole.ts` lampjaws take the place of other creatures at the windows.
   `raiders.ts` draws them all, the arms on the glass, and the harpoon. `Sub.pumps` is how each pump is doing.
@@ -299,6 +304,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - From inside, sharks, ticks, divers and their lanterns cannot be seen through the windows, and only the two nearest lampjaws can.
 - How long a dive takes real people is a guess. The aim is 30 to 40 minutes; the playtest will tell.
 - The salvage and the dock are shapes made in code.
+- The old wreck may have become slightly harder at stage 22: careful simulated crews got home from it in 100 of 120 dives, against 109 of 120 before. That could be chance, and nothing was changed for it.
+- How the geysers feel to real divers is not known. Simulated ones wait for a blast to pass, and never use one to lift anything.
 - Simulated crews hardly ever get to fire the harpoon gun, so what it is worth in a race is not known.
 - The gnomes have one gun a side, in the after port. When they pump or mend, they do it below, out of sight.
 - Crews' files are never cleared away, and nothing shows how many there are. Only the last crew is remembered by the menu.
@@ -316,9 +323,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 22 in `PLAN.md`: more dive sites and jobs. It needs a detailed plan when it starts.
+Stage 23 in `PLAN.md`: the giant, which cannot be hurt. It needs a detailed plan when it starts.
 
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws and ticks are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village and the Kettles are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

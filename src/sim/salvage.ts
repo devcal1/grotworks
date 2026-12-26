@@ -1,14 +1,15 @@
 /**
- * What there is to bring up, and what the crew was asked for. Every piece is placed by hand: the
- * poorest lies on the shelf round the wreck, and it gets better all the way down the trench.
+ * What there is to bring up, and what the crew was asked for. Every piece is placed by hand. At the wreck
+ * the poorest lies on the shelf, and it gets better all the way down the trench.
  */
 import { groundAt } from './seafloor.ts';
 import type { Place } from './diving.ts';
 import type { MissionKind } from './dock.ts';
 import { groundAt as shelfAt, onWreck } from './shallows.ts';
+import { type Chore, choresOf, doneOf, from, KETTLES, type Site, SUMP } from './sites.ts';
 import { fromHalf, HALVES } from './wreck.ts';
 
-export type Shape = 'kettle' | 'lamp' | 'clock' | 'plates' | 'boot' | 'flask' | 'cup' | 'skull' | 'crown' | 'capstan' | 'figurehead' | 'cannon' | 'strongbox' | 'idol' | 'fittings';
+export type Shape = 'kettle' | 'lamp' | 'clock' | 'plates' | 'boot' | 'flask' | 'cup' | 'skull' | 'crown' | 'capstan' | 'figurehead' | 'cannon' | 'strongbox' | 'idol' | 'fittings' | 'nephew' | 'bell' | 'heart' | 'pearl';
 
 export interface Kind {
   shape: Shape;
@@ -22,6 +23,9 @@ export interface Kind {
   x: number; z: number; y?: number;
 }
 
+/** Somewhere in one of the two newer places. */
+const sump = (u: number, w: number) => { const { x, z } = from(SUMP, u, w); return { x, z }; };
+const works = (u: number, w: number) => { const { x, z } = from(KETTLES, u, w); return { x, z }; };
 const on = (half: 0 | 1, along: number, up: number, aside: number) => fromHalf(HALVES[half]!, along, up, aside);
 
 export const SALVAGE: Kind[] = [
@@ -50,6 +54,31 @@ export const SALVAGE: Kind[] = [
   // Parts to mend with, which spill out as it lands in the hold.
   { shape: 'fittings', name: 'crate of fittings', worth: 4, x: 588, z: 127 },
   { shape: 'fittings', name: 'crate of fittings', worth: 4, x: 584, z: 147 },
+  // Nether Sump: the chapel and its yard, the street, and what people left at home.
+  { shape: 'nephew', name: "Mungo's nephew", worth: 0, ...sump(29.4, -0.6) },
+  { shape: 'bell', name: 'chapel bell', worth: 70, heavy: true, ...sump(18.4, 5.8) },
+  { shape: 'skull', name: "mayor's skull", worth: 34, ...sump(25.2, 1.1) },
+  { shape: 'strongbox', name: 'parish chest', worth: 85, heavy: true, ...sump(24.5, 6.6) },
+  { shape: 'clock', name: "station clock", worth: 26, ...sump(-24.5, -2.5) },
+  { shape: 'plates', name: 'wedding plates', worth: 16, ...sump(-16.3, -10.2) },
+  { shape: 'kettle', name: 'whistling kettle', worth: 13, ...sump(-5.6, -11) },
+  { shape: 'cup', name: 'darts cup', worth: 24, ...sump(5.4, -10.4) },
+  { shape: 'boot', name: 'other left boot', worth: 3, ...sump(1.5, 2.6) },
+  { shape: 'lamp', name: 'reading lamp', worth: 17, ...sump(-13.8, 11.2) },
+  { shape: 'flask', name: 'air flask', worth: 6, ...sump(-2.4, 12) },
+  { shape: 'fittings', name: 'crate of fittings', worth: 4, ...sump(9, 7.4) },
+  // The Kettles. The best of it lies beside what blows.
+  { shape: 'heart', name: 'steam heart', worth: 110, heavy: true, ...works(23.9, 1.8) },
+  { shape: 'idol', name: 'scowling idol', worth: 160, heavy: true, ...works(-10.5, -21) },
+  { shape: 'crown', name: "foreman's crown", worth: 80, ...works(16.8, 14.8) },
+  { shape: 'pearl', name: 'black pearl', worth: 64, ...works(-17.2, 8.6) },
+  { shape: 'capstan', name: 'iron capstan', worth: 42, heavy: true, ...works(-3.6, 9.5) },
+  { shape: 'skull', name: "miner's skull", worth: 30, ...works(12.6, -16.2) },
+  { shape: 'lamp', name: "miner's lamp", worth: 22, ...works(6.2, 7.8) },
+  { shape: 'cup', name: 'tin mug', worth: 8, ...works(-9.6, -5.6) },
+  { shape: 'boot', name: 'iron boot', worth: 5, ...works(7.6, -0.6) },
+  { shape: 'flask', name: 'air flask', worth: 6, ...works(-6.5, 3.6) },
+  { shape: 'fittings', name: 'crate of fittings', worth: 4, ...works(0.5, -11.6) },
 ];
 
 /** Half the height each lies above the ground at, near enough. */
@@ -82,12 +111,44 @@ const SUNKEN: Kind[] = Object.values(SIDES).flat().map(({ at: [u, w], ...kind })
 /** What lies in each mission's sea. */
 export const LOOT: Record<MissionKind, Kind[]> = { dive: SALVAGE, race: SUNKEN };
 
-const has = (shape: Shape) => (stowed: number[]) => stowed.some((i) => SALVAGE[i]!.shape === shape);
+/** Which of them can be heard knocking. */
+export const NEPHEW = SALVAGE.findIndex((k) => k.shape === 'nephew');
 
-export interface Job { title: string; ask: string; from: string; pay: number; done(stowed: number[]): boolean }
+/** What a crew has done towards a job: what is in the hold, and how far on each of the chores is. */
+export interface Doings { stowed: number[]; chores: number[] }
+export interface Job {
+  title: string; ask: string; from: string; pay: number;
+  /** Where it is to be done. */
+  site: Site;
+  done(d: Doings): boolean;
+  /** What sort of chore it is, if it is one. */
+  chore?: Chore['kind'];
+  /** How much of it is, in a few words, where there is a number to it. */
+  sofar?(d: Doings): string;
+}
+const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six'];
+/** A job that is one shape to be fetched. */
+const fetch = (shape: Shape, name?: string) => ({ done: ({ stowed }: Doings) => stowed.some((i) => SALVAGE[i]!.shape === shape && (!name || SALVAGE[i]!.name === name)) });
+/** Or all of one kind of chore. */
+const all = (kind: Chore['kind']) => ({
+  chore: kind,
+  done: ({ chores }: Doings) => doneOf(kind, chores) === choresOf(kind).length,
+  sofar: ({ chores }: Doings) => `${NUMBERS[doneOf(kind, chores)]} of ${NUMBERS[choresOf(kind).length]}`,
+});
 export const JOBS: Job[] = [
-  { title: 'Scrap wanted', ask: 'Six pieces of anything at all. Not fussy.', from: 'Mungo, Scrap & Sundries', pay: 50, done: (s) => s.length >= 6 },
-  { title: 'My figurehead', ask: 'The lady off the front of my ship. Do not drop her.', from: 'Capt. Brack (ret.)', pay: 90, done: has('figurehead') },
-  { title: 'A strongbox', ask: 'It went down the trench. Do not ask what is in it.', from: 'A friend', pay: 160, done: has('strongbox') },
+  { title: 'Scrap wanted', ask: 'Six pieces of anything at all. Not fussy.', from: 'Mungo, Scrap & Sundries', pay: 50, site: 'wreck', done: ({ stowed }) => stowed.length >= 6, sofar: ({ stowed }) => `${NUMBERS[Math.min(6, stowed.length)]} of six` },
+  { title: 'My figurehead', ask: 'The lady off the front of my ship. Do not drop her.', from: 'Capt. Brack (ret.)', pay: 90, site: 'wreck', ...fetch('figurehead') },
+  { title: 'A strongbox', ask: 'It went down the trench. Do not ask what is in it.', from: 'A friend', pay: 160, site: 'wreck', ...fetch('strongbox', 'strongbox') },
+  { title: 'My nephew', ask: 'Went back for his hat. He is in the chapel, in a barrel. Knock first.', from: 'Mungo, uncle', pay: 100, site: 'sump', ...fetch('nephew') },
+  { title: 'Light the street', ask: 'All four street lanterns. We mean to move back in.', from: 'Nether Sump Parish Council', pay: 120, site: 'sump', ...all('lantern') },
+  { title: 'The chapel bell', ask: 'It fell out of the tower. The new chapel is very quiet.', from: 'Sister Grub', pay: 110, site: 'sump', ...fetch('bell') },
+  { title: 'Take soundings', ask: 'Ping once at each cross on the chart. Do not wake anything.', from: 'The Geological Goblins', pay: 100, site: 'kettles', ...all('sounding') },
+  { title: 'Shut the valves', ask: 'Three of them. We left in a hurry. Mind the blasts.', from: 'Kettle & Sons, in debt', pay: 170, site: 'kettles', ...all('valve') },
+  { title: 'The steam heart', ask: 'Out of the works, still warm. It lies by the biggest kettle.', from: 'An engineer', pay: 180, site: 'kettles', ...fetch('heart') },
 ];
+/** What is pinned to the board after so many trips: one job for each place, and seldom the same three twice. */
+export function offersAfter(trips: number): number[] {
+  const round = Math.floor(trips / 3);
+  return [trips % 3, 3 + ((trips + round) % 3), 6 + ((trips + round * 2) % 3)];
+}
 export const worthOf = (stowed: number[], kinds = SALVAGE) => stowed.reduce((sum, i) => sum + kinds[i]!.worth, 0);

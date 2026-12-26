@@ -11,6 +11,8 @@ import type { Creature, Species } from '../../sim/wildlife.ts';
 import { bearing, type Bearing } from './beast.ts';
 import { apparent, FRAME, gloaming, opened, tick } from './giant.ts';
 import { ease } from './ease.ts';
+import { calmed, doing } from '../../sim/geysers.ts';
+import { CHORES, choresOf, GEYSERS, KETTLES } from '../../sim/sites.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -86,6 +88,28 @@ const guests = Array.from({ length: 2 }, () => ({
   as: '' as string,
   parts: Array.from({ length: PARTS }, () => ({ at: uniform(new THREE.Vector3()), r: uniform(new THREE.Vector3(0.01, 0.01, 0.01)), tint: uniform(new THREE.Color()), glow: uniform(0), halo: uniform(0), arms: uniform(0) })),
 }));
+/** Whatever is alight at the village or the Kettles: where, how bright, and of what colour. There are never more than five about. */
+const fires = Array.from({ length: 5 }, () => ({ at: uniform(new THREE.Vector3(0, -900, 0)), power: uniform(0), tint: uniform(new THREE.Color()) }));
+const alight = uniform(0);
+const [AMBER, EMBER] = [new THREE.Color(1, 0.62, 0.26), new THREE.Color(1, 0.36, 0.1)];
+/** Everything there that could be. */
+const HEARTHS = [
+  ...choresOf('lantern').map((i) => ({ at: new THREE.Vector3(CHORES[i]!.x, CHORES[i]!.y, CHORES[i]!.z), tint: AMBER, power: (_: number, chores: number[]) => (chores[i]! >= 1 ? 1 : 0) })),
+  ...GEYSERS.map((g, i) => ({
+    at: new THREE.Vector3(g.x, KETTLES.floor + 2, g.z), tint: EMBER,
+    power: (clock: number, chores: number[]) => { const { rumble, blast } = doing(g, clock); return calmed(i, chores) ? 0.12 : 0.4 + rumble * 0.6 + blast * 1.6; },
+  })),
+];
+export function setFires(c: Craft, chores: number[]): void {
+  const near = HEARTHS.map((h) => ({ h, far: Math.hypot(h.at.x - c.x, h.at.y - c.y, h.at.z - c.z) })).filter((n) => n.far < 80).sort((a, b) => a.far - b.far);
+  for (const [i, f] of fires.entries()) {
+    const n = near[i];
+    f.power.value = n ? n.h.power(c.clock, chores) * THREE.MathUtils.smoothstep(80 - n.far, 0, 25) : 0;
+    if (n) { f.at.value.copy(n.h.at); f.tint.value.copy(n.h.tint); }
+  }
+  alight.value = near.length;
+}
+
 /** Shoals of small fish going by: how many, which comes and goes. */
 const shoaling = uniform(0);
 
@@ -110,7 +134,9 @@ function setGuests(c: Craft, wild: Creature[], pack: Lampjaw[], hunted: boolean,
     const as = !w ? '' : jaw ? `jaw${w.id}` : String(w.id);
     // Whatever was there has faded from sight before a lampjaw takes its place, or it one of theirs.
     if (as !== g.as && g.here.value > 0.02 && (as + g.as).includes('jaw')) g.here.value = ease(g.here.value, 0, 9, dt);
-    else [g.as, g.here.value] = [as, as.startsWith('jaw') || g.here.value < 0.99 ? ease(g.here.value, as ? 1 : 0, 6, dt) : 1];
+    else [g.as, g.here.value] = [as, !as || as.startsWith('jaw') || g.here.value < 0.99 ? ease(g.here.value, as ? 1 : 0, 6, dt) : 1];
+    // Quite gone, not nearly, so that the windows can leave it out.
+    if (!as && g.here.value < 0.004) g.here.value = 0;
     if (!w || g.as !== as) continue;
     g.at.value.set(w.x, w.y, w.z);
     // A squid leaves tail first.
@@ -275,6 +301,21 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
     paint = paint.add(mix(color('#23d6dc'), color('#8a63ff'), smoothstep(0.35, 0.65, lumps.r)).mul(buds).mul(smoothstep(0.42, 0.6, colony)).mul(abyss)
       .mul(exp(reach.div(sight.mul(1.5)).negate())).mul(smoothstep(0.9, 0.3, gap)).mul(sin(time.mul(0.8).add(colony.mul(60))).mul(0.25).add(0.75)).mul(0.85)).toVar();
 
+    // Street lanterns and geysers, each a small heart in a wide haze, behind whatever is nearer.
+    // Nearly every dive is spent where there are none, so nothing is worked out for them there.
+    const glow = vec3(0).toVar();
+    If(alight.greaterThan(0), () => {
+      const behind = reach.add(3).add(smoothstep(0.3, 0.9, gap).mul(200)).toVar();
+      for (const f of fires) If(f.power.greaterThan(0), () => {
+        const to = f.at.sub(from).toVar();
+        const along = to.dot(ray).toVar();
+        const off = to.dot(to).sub(along.mul(along)).max(0.0001).toVar();
+        const seen = smoothstep(0.5, 3, along).mul(smoothstep(-4, 1, behind.sub(along))).div(along.mul(along).mul(0.0007).add(1));
+        glow.addAssign(f.tint.mul(exp(off.sqrt().mul(-0.55)).mul(0.55).add(float(1.6).div(off.mul(off).mul(60).add(1)))).mul(seen).mul(f.power));
+      });
+    });
+    paint = paint.add(glow).toVar();
+
     // A shoal: small fish in the middle distance, all going one way.
     const fish = (metres: number, cell: number, pace: number): Colour => {
       const q = at(metres).add(past).add(vec2(time.mul(pace), sin(time.mul(0.3).add(metres)).mul(0.5))).toVar();
@@ -302,7 +343,8 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
       .add(color('#ffb45e').mul(shape.g).mul(framed).mul(opened(shape.b as unknown as Scalar)).mul(clear).mul(0.85))).toVar();
 
     // Whatever else is passing: seen by the light of the windows, or its own, or as a darkness.
-    for (const g of guests) {
+    const passing = paint.toVar();
+    for (const g of guests) If(g.here.greaterThan(0), () => {
       const into = (v: Colour): Colour => vec3(v.x.mul(g.way.x).add(v.z.mul(g.way.y)), v.y, v.z.mul(g.way.x).sub(v.x.mul(g.way.y)));
       const [eyeAt, line] = [into(from.sub(g.at)).toVar(), into(ray).toVar()];
       for (const b of g.parts) {
@@ -321,11 +363,12 @@ function sea(p: Mount & { radius: number }, giant: THREE.Texture): THREE.Materia
         const mottled = texture(noise, near.xz.mul(0.24).add(near.y.mul(0.1))).level(float(0)).a.add(0.45);
         const flesh = b.tint.mul(mottled).mul(round.mul(0.75).add(0.25)).mul(vec3(1, 0.82, 0.62).mul(lamp).mul(0.42).add(vec3(0.3, 0.62, 0.66).mul(near.y.mul(0.4).add(0.6)).mul(day.mul(1.6).add(0.05))));
         const fade = exp(t.div(sight.mul(1.5)).pow(2).negate());
-        paint = mix(paint, mix(haze.mul(0.35), flesh, fade), solid.mul(fade.mul(0.5).add(0.45)));
+        passing.assign(mix(passing, mix(haze.mul(0.35), flesh, fade), solid.mul(fade.mul(0.5).add(0.45))));
         const halo = exp(m.sub(1).max(0).mul(-0.42)).mul(b.halo).mul(0.16).add(exp(m.sub(1).max(0).mul(-0.1)).mul(b.halo).mul(0.035));
-        paint = paint.add(b.tint.mul(b.glow).mul(solid.mul(round.mul(0.7).add(0.3)).add(halo.mul(seen))).mul(exp(t.div(sight.mul(1.4)).negate()))).toVar();
+        passing.addAssign(b.tint.mul(b.glow).mul(solid.mul(round.mul(0.7).add(0.3)).add(halo.mul(seen))).mul(exp(t.div(sight.mul(1.4)).negate())));
       }
-    }
+    });
+    paint = passing;
 
     // The hunter: a long shape between us and what light there is. Never lit enough to be sure of.
     const back = vec3(beastWay.x.negate(), 0, beastWay.y.negate());

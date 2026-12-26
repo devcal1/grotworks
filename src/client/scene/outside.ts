@@ -15,6 +15,7 @@ import { Raiders } from './raiders.ts';
 import type { Seabed } from './seabed.ts';
 import { SubShell } from './subshell.ts';
 import { fitOut } from './fitted.ts';
+import { Sunk } from './sunk.ts';
 import { Treasures } from './treasure.ts';
 
 /** Everything beyond the sub's hull. */
@@ -28,6 +29,7 @@ export class Outside extends Depths {
   private readonly spills: { light: THREE.PointLight; power: number }[] = [];
   private readonly shell: SubShell;
   private readonly hulk: Hulk;
+  private readonly sunk: Sunk;
   private readonly treasures: Treasures;
 
   constructor(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: SubLevel, assets: Assets, painted: THREE.Material, seabed: Seabed) {
@@ -35,6 +37,7 @@ export class Outside extends Depths {
     this.painted = painted;
     this.shell = new SubShell(level, assets, painted);
     this.hulk = new Hulk(assets, painted);
+    this.sunk = new Sunk(assets, painted);
     this.beast = new Beast(assets);
     this.giant = new Giant(assets);
     this.treasures = new Treasures(painted, SALVAGE);
@@ -45,7 +48,7 @@ export class Outside extends Depths {
       this.scene.add(spill);
       this.spills.push({ light: spill, power });
     }
-    this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.giant.group, this.hulk.group, this.raiders.sharks);
+    this.world.add(new Jellies().group, new Floaters(assets.growth).group, this.shoals.mesh, this.creatures.group, this.beast.group, this.giant.group, this.hulk.group, this.sunk.group, this.raiders.sharks);
     this.scene.add(this.treasures.group, this.raiders.clingers, outerNotices(painted), this.shell.group);
   }
 
@@ -59,6 +62,7 @@ export class Outside extends Depths {
     const { craft } = sub;
     this.surround(craft, divers, camera, lampAt, 1, time, dt);
     this.hulk.update(time);
+    this.sunk.update(sub, this.eye, time, dt);
     this.treasures.update(craft, sub.trip, divers, self, camera, BLOCK);
     this.giant.update(this.eye, time);
     this.beast.update(sub.hunter, dt, time);

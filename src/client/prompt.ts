@@ -12,6 +12,7 @@ import { priceOf, WARES } from '../sim/yard.ts';
 import { takesRags } from '../sim/repair.ts';
 import { canLeave } from '../sim/diving.ts';
 import { JOBS, LOOT } from '../sim/salvage.ts';
+import { CHORES, choresOf, doneOf, PLACES } from '../sim/sites.ts';
 import { knows, readings } from '../sim/trades.ts';
 import { live } from '../sim/power.ts';
 import { hasSteam } from '../sim/craft.ts';
@@ -302,6 +303,11 @@ export class Prompt {
       const t = sub!.ticks.find((k) => k.id === target.id);
       words = (t?.fat ?? 0) > 0.7 ? 'Hold to pull off the tick. It is fat, and two would be quicker' : 'Hold to pull off the tick';
       done = t?.loose ?? 0;
+    } else if (target?.kind === 'chore') {
+      const { chores } = sub!.trip;
+      const { kind } = CHORES[target.index]!;
+      words = `${kind === 'lantern' ? 'Hold to light the lantern' : 'Hold to shut the valve'}. ${doneOf(kind, chores)} of ${choresOf(kind).length} done`;
+      done = chores[target.index]!;
     } else if (target?.kind === 'harpoon') {
       use = !!me?.armed || TUNING.harpoon.count - [...taken.armed].length > 0;
       words = me?.armed ? 'Put the harpoon back' : use ? 'Take a harpoon' : 'Both harpoons are taken';
@@ -311,8 +317,9 @@ export class Prompt {
       words = `${why}Let go`;
     } else if (target?.kind === 'note') {
       const { job, mission } = sub!.trip;
-      use = job !== target.index || mission !== target.mission;
-      words = use ? `Take the job: ${(target.mission === 'race' ? RACES : JOBS)[target.index]!.title}` : 'This is the job you took';
+      const at = target.mission === 'race' ? target.index : sub!.trip.offers[target.index]!;
+      use = job !== at || mission !== target.mission;
+      words = use ? `Take the job: ${target.mission === 'race' ? RACES[at]!.title : `${JOBS[at]!.title}, at ${PLACES[JOBS[at]!.site].title}`.replace('at The', 'at the')}` : 'This is the job you took';
     } else if (target?.kind === 'mirror') words = 'Look in the mirror, and change your looks';
     else if (target?.kind === 'plank') {
       use = sub!.trip.job >= 0 && sub!.trip.mission === target.mission;

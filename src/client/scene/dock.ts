@@ -3,6 +3,7 @@ import { atan, cameraPosition, color, float, mix, normalize, positionWorld, refl
 import { ARCH, DOCK, MIRROR, WING, STALL } from '../../sim/dock.ts';
 import type { SubLevel } from '../../sim/level.ts';
 import { type Job, JOBS } from '../../sim/salvage.ts';
+import { PLACES } from '../../sim/sites.ts';
 import { type Practice, unpractised } from '../../sim/trades.ts';
 import type { Trip } from '../../sim/voyage.ts';
 import type { Assets } from './assets.ts';
@@ -274,8 +275,10 @@ export class Dock {
     this.sub.position.y = -4.1 + Math.sin(time * 0.6) * 0.035;
     this.sub.rotation.x = Math.sin(time * 0.47) * 0.008;
     for (const [i, note] of this.notes.entries()) {
-      const taken = trip.mission === 'dive' && trip.job === i;
-      note.write(`${taken}`, (g, w, h) => paintNote(g, w, h, JOBS[i]!, i, taken));
+      const at = trip.offers[i]!;
+      const job = JOBS[at]!;
+      const taken = trip.mission === 'dive' && trip.job === at;
+      note.write(`${at},${taken}`, (g, w, h) => paintNote(g, w, h, { ...job, place: PLACES[job.site].title }, i, taken));
     }
     this.tin.write(`${trip.bank},${trip.trips},${code}`, (g, w, h) => {
       slate(g, w, h);
@@ -291,7 +294,7 @@ export class Dock {
 }
 
 /** A job on a torn piece of paper. `index` says which of the papers. */
-export function paintNote(g: CanvasRenderingContext2D, w: number, h: number, job: Pick<Job, 'title' | 'ask' | 'from' | 'pay'> & { purse?: number }, index: number, taken: boolean): void {
+export function paintNote(g: CanvasRenderingContext2D, w: number, h: number, job: Pick<Job, 'title' | 'ask' | 'from' | 'pay'> & { purse?: number; place?: string }, index: number, taken: boolean): void {
   // Paper with torn edges.
   g.fillStyle = ['#e6d3a4', '#efe2c0', '#c9b48a'][index]!;
   g.beginPath();
@@ -316,7 +319,12 @@ export function paintNote(g: CanvasRenderingContext2D, w: number, h: number, job
   y += w * 0.03;
   for (const line of wrapped(g, job.ask, w * 0.82)) { g.fillText(line, w / 2, y); y += w * 0.103; }
   g.font = `italic ${w * 0.066}px Georgia`;
-  g.fillText(job.from, w / 2, h * 0.755);
+  g.fillText(job.from, w / 2, h * (job.place ? 0.73 : 0.755));
+  if (job.place) {
+    // Where it is, as that is what the crew has to steer by.
+    g.font = `bold ${w * 0.078}px Georgia`;
+    g.fillText(job.place, w / 2, h * 0.805);
+  }
   g.font = `bold ${w * 0.13}px Georgia`;
   g.fillStyle = '#8c3b17';
   g.fillText(job.purse ? `${job.pay} + ${job.purse} brass` : `${job.pay} brass`, w / 2, h * 0.91);

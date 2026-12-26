@@ -2,8 +2,9 @@
 import { TUNING } from '../tuning.ts';
 import { burn, type Craft, type Hands, handle, hasSteam, launch, leap, listen, openValve, MIDDLE, powerOf, sendPing, stepCraft, type Strike } from './craft.ts';
 import { Director } from './director.ts';
-import { aboard, canLeave, DEEP, LOCK_STEPS, hullGap, splash, toLocal, toWorld, WAIST } from './diving.ts';
+import { aboard, canLeave, DEEP, deepAt, type Waters, LOCK_STEPS, hullGap, splash, toLocal, toWorld, WAIST } from './diving.ts';
 import { Fires, inSmoke } from './fire.ts';
+import { calmed, countOf, doing, jetAt } from './geysers.ts';
 import { fromSub, type Hunter, Prowler, type Quarry } from './hunter.ts';
 import { ASHORE } from './hull.ts';
 import { BURNT, carriedAt, type Loose } from './loose.ts';
@@ -19,6 +20,7 @@ import { SALVAGE } from './salvage.ts';
 import { Lampjaws, middleOf, type Pack } from './pack.ts';
 import { Sharks } from './sharks.ts';
 import { SPOTS, Ticks } from './ticks.ts';
+import { CHORES, choresOf, GEYSERS, KETTLES, SUMP } from './sites.ts';
 import type { Target } from './use.ts';
 import { Wildlife } from './wildlife.ts';
 import { fitted, type Ware } from './yard.ts';
@@ -93,6 +95,7 @@ export class Diving implements Mission {
     this.nextFray = TUNING.power.frays[1]!;
     this.hands = null;
     this.darts = [];
+    this.sea = DEEP;
   }
 
   private has(ware: Ware): boolean {
@@ -109,7 +112,8 @@ export class Diving implements Mission {
     for (const [i, many] of TUNING.parts.crate.entries()) for (let n = 0; n < many; n++) this.make(PARTS[i]!);
   }
 
-  readonly sea = DEEP;
+  /** Made again each step, because the Kettles go by the clock. */
+  sea: Waters = DEEP;
   get pose(): Craft {
     return this.craft;
   }
@@ -119,6 +123,9 @@ export class Diving implements Mission {
   }
 
   step(): void {
+    this.craft.clock += STEP;
+    this.sea = deepAt(this.craft.clock, this.world.trip.chores);
+    this.stepGround();
     this.stepCurrent();
     this.stepFires();
     this.stepSub();
@@ -175,7 +182,7 @@ export class Diving implements Mission {
     } else if (target?.kind === 'throw') {
       this.world.spent.add(player.id);
       this.hurl(player);
-    } else if (target?.kind !== 'tick') this.world.divers.handle(player, target);
+    } else if (target?.kind !== 'tick' && target?.kind !== 'chore') this.world.divers.handle(player, target);
   }
 
   /** The salvage, and whether the sub has brought it home. */
@@ -194,6 +201,62 @@ export class Diving implements Mission {
     this.world.racket += TUNING.noise.thump * (heavy ? 2 : 1);
     if (shape === 'flask') this.tank = Math.min(1, this.tank + TUNING.salvage.flask);
     if (shape === 'fittings') this.tip();
+  }
+
+  /** The Kettles: what a blast does to a sub over it, and to a diver at the mouth of it. */
+  private stepGround(): void {
+    const { craft: c, world } = this;
+    const G = TUNING.geyser;
+    if (Math.hypot(c.x - KETTLES.x, c.z - KETTLES.z) > G.near) return;
+    const { chores } = world.trip;
+    const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+    let most = 0;
+    let where = 0;
+    for (const x of [-9, -6, -3, 0, 3, 6, 9]) {
+      const up = jetAt(c.x + x * cos, c.y - 2, c.z + x * sin, c.clock, chores)?.y ?? 0;
+      if (up > most) [most, where] = [up, x];
+    }
+    if (most > 0.8) {
+      const share = most / G.speed;
+      c.moored = false;
+      c.vy += share * G.lifts * STEP * 2;
+      if (this.knockRest === 0) this.knock({ x: where, y: MIDDLE.y - 3, z: 0, hard: G.knock * Math.min(1, 0.35 + share * 1.4) });
+    }
+    for (const [i, g] of GEYSERS.entries()) {
+      if (calmed(i, chores) || doing(g, c.clock).blast < 0.3) continue;
+      for (const p of world.players.values()) {
+        if (!p.out || p.dead || Math.hypot(p.x - g.x, p.z - g.z) > G.scalds || p.y > KETTLES.floor + 5) continue;
+        if (this.blown.get(p.id) === `${i},${countOf(g, c.clock)}`) continue;
+        this.blown.set(p.id, `${i},${countOf(g, c.clock)}`);
+        world.voyage.letGo(p.id);
+        Object.assign(p, { load: 0, down: Math.round(G.downSeconds / STEP), jab: 0 });
+        world.did(p).floored++;
+        world.rest(p);
+      }
+    }
+  }
+  /** The last blast that knocked each goblin about. */
+  private readonly blown = new Map<number, string>();
+
+  /** Two hands on a lamp or a valve, for as long as it takes. */
+  private labour(p: Player, index: number): void {
+    const { trip } = this.world;
+    const { kind } = CHORES[index]!;
+    if (kind === 'sounding' || p.load) return this.world.rest(p);
+    p.task = 'station';
+    this.world.bustle += TUNING.chores.noise;
+    const now = Math.min(1, trip.chores[index]! + STEP / TUNING.chores[kind]);
+    trip.chores = trip.chores.map((n, i) => (i === index ? now : n));
+    p.work = now;
+    if (now < 1) return;
+    this.world.spent.add(p.id);
+    this.world.rest(p);
+  }
+
+  /** What the hunter makes out of the sub's noise. Near the Kettles, less. */
+  private get heardAs(): number {
+    const { craft: c } = this;
+    return c.noise * (Math.hypot(c.x - KETTLES.x, c.z - KETTLES.z) < TUNING.geyser.near ? TUNING.geyser.hides : 1);
   }
 
   /** The sub's own movement, what it runs into, and what the sea hears of it. */
@@ -346,8 +409,8 @@ export class Diving implements Mission {
     const { craft, hunter } = this;
     const { id } = hunter.call;
     const divers = [...this.world.players.values()].filter((p) => p.out && !p.dead)
-      .map((p): Quarry => ({ id: p.id, x: p.x, y: p.y + WAIST, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, noise: splash(p, craft, DEEP) }));
-    const blow = this.prowler.step(craft, this.world.loss || !this.world.dials.hunter ? 0 : craft.noise, this.director.welcome && !this.world.loss && this.world.dials.hunter > 0, this.world.dials.hunter ? divers : [], this.world.dials.hunter);
+      .map((p): Quarry => ({ id: p.id, x: p.x, y: p.y + WAIST, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, noise: splash(p, craft, this.sea) }));
+    const blow = this.prowler.step(craft, this.world.loss || !this.world.dials.hunter ? 0 : this.heardAs, this.director.welcome && !this.world.loss && this.world.dials.hunter > 0, this.world.dials.hunter ? divers : [], this.world.dials.hunter);
     if (blow) this.knock(blow, 'beast');
     const caught = this.prowler.caught !== null && this.world.players.get(this.prowler.caught);
     if (caught && this.world.mortal) this.world.kill(caught, 'taken');
@@ -407,7 +470,9 @@ export class Diving implements Mission {
     const coming = lampjaws.is.mood !== 'away';
     // Not on top of everything else, and never within reach of what hunts them.
     const may = !world.loss && !craft.blown && this.hunter.mood === 'away' && (coming || this.director.tension < TUNING.director.tooMuch);
-    const { bitten, window } = lampjaws.step(craft, live(this.grid, LAMPS), lanterns, world.crew(), may);
+    // A lit street draws them too, and there is no switching that off.
+    const street = Math.hypot(craft.x - SUMP.x, craft.z - SUMP.z) < TUNING.chores.near ? choresOf('lantern').filter((i) => world.trip.chores[i]! >= 1).length * TUNING.chores.glow : 0;
+    const { bitten, window } = lampjaws.step(craft, live(this.grid, LAMPS), lanterns, world.crew(), may, street);
     const victim = bitten === null ? undefined : world.players.get(bitten);
     if (victim && world.mortal) this.bite(victim, K.rips, 'torn', K.downSeconds);
     if (window === null) return;
@@ -567,7 +632,7 @@ export class Diving implements Mission {
 
   craftSent(): Craft {
     const c = this.craft;
-    const fine = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, turns: 0, fire: 0, strain: 0, noise: 0, leapt: 0, steam: 0 };
+    const fine = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0, wheel: 0, throttle: 0, ballast: 0, turns: 0, fire: 0, strain: 0, noise: 0, leapt: 0, steam: 0, clock: 0 };
     for (const k of Object.keys(fine) as (keyof typeof fine)[]) fine[k] = round(c[k], 1e4);
     return { ...c, ...fine, ping: c.ping && { ...c.ping, age: round(c.ping.age) }, heard: c.heard.map((h) => ({ ...h, bearing: round(h.bearing, 100), loud: round(h.loud, 100) })) };
   }
@@ -579,11 +644,14 @@ export class Diving implements Mission {
     if (craft.ping && craft.ping.age < TUNING.sonar.restSeconds) return false;
     craft.ping = sendPing(craft, this.hunter, this.wildlife.all);
     this.world.racket += TUNING.noise.ping;
+    const { trip } = this.world;
+    trip.chores = trip.chores.map((n, i) => (CHORES[i]!.kind === 'sounding' && Math.hypot(CHORES[i]!.x - craft.x, CHORES[i]!.z - craft.z) < TUNING.chores.sounding ? 1 : n));
     return true;
   }
 
   use(player: Player, target: Target, raking: boolean): void {
     if (target.kind === 'tick') return this.pry(player, target.id);
+    if (target.kind === 'chore') return this.labour(player, target.index);
     if (target.kind === 'pot') {
       this.world.rest(player);
       if (player.suit < 0 || this.potTaken || (!player.out && !canLeave(this.craft))) return;

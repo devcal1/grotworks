@@ -10,7 +10,9 @@ import { HULL } from '../src/sim/hull.ts';
 import { WING } from '../src/sim/dock.ts';
 import { HELM, SUB } from '../src/sim/level.ts';
 import { LOOT } from '../src/sim/salvage.ts';
+import { BEAMS, DRUMS, HOUSES, WALLS } from '../src/sim/ruins.ts';
 import { BELL, groundAt as deepAt } from '../src/sim/seafloor.ts';
+import { CHORES, GEYSERS, KETTLES, SUMP } from '../src/sim/sites.ts';
 import { BOARDS, BONES, groundAt, WRECK } from '../src/sim/shallows.ts';
 import { BLOCK, BULWARK, DECKS, ENDS, FLOAT, HAWSE, KEEL, LADDER, NEST, PINS, PORT, RAIL, SHIP, WIDEST, YARD } from '../src/sim/ship.ts';
 import * as deep from '../src/sim/wreck.ts';
@@ -36,6 +38,8 @@ const SCRIPTS: Record<string, string[]> = {
   marks: ['marks.py'],
   // Where the sub goes: the ship on the shelf, and what grows and creeps down there.
   hulk: ['hulk.py'],
+  // The drowned village, and the works at the Kettles.
+  ...Object.fromEntries(['sump', 'kettles'].map((n) => [n, ['sunk.py', '--', n]])),
   growth: ['growth.py'],
   // And what is out there with it: the hunter in pieces, and something much larger.
   ...Object.fromEntries(['hunter', 'giant'].map((n) => [n, ['monsters.py', '--', n]])),
@@ -65,7 +69,9 @@ writeFileSync(level, JSON.stringify({ hull: HULL, ...HELM, sub: SUB, ship: SHIP,
   wreck: { ...WRECK, bones: BONES, boards: BOARDS, sand: Array.from({ length: 49 }, (_, i) => Array.from({ length: 49 }, (_, k) => groundAt(WRECK.x + i - 24, WRECK.z + k - 24))), loot: LOOT.race.map(({ x, z }) => [x - WRECK.x, z - WRECK.z]) },
   // The sub's wreck, and the sea floor round it and down the trench, as heights a metre apart from `corner`.
   hulk: { mid: deep.WRECK, ship: deep.SHIP, halves: deep.HALVES, decks: deep.DECKS, spars: deep.SPARS, bell: BELL, corner: [560, 80],
-    sand: Array.from({ length: 81 }, (_, i) => Array.from({ length: 101 }, (_, k) => deepAt(560 + i, 80 + k))), loot: LOOT.dive.map(({ x, z }) => [x, z]) } }));
+    sand: Array.from({ length: 81 }, (_, i) => Array.from({ length: 101 }, (_, k) => deepAt(560 + i, 80 + k))), loot: LOOT.dive.map(({ x, z }) => [x, z]) },
+  sunk: { walls: WALLS, beams: BEAMS, drums: DRUMS, houses: HOUSES, chores: CHORES, geysers: GEYSERS, loot: LOOT.dive.map(({ x, z }) => [x, z]),
+    ...Object.fromEntries(Object.entries({ sump: SUMP, kettles: KETTLES }).map(([n, s]) => [n, { mid: s, sand: Array.from({ length: 89 }, (_, i) => Array.from({ length: 89 }, (_, k) => deepAt(s.x + i - 44, s.z + k - 44))) }])) } }));
 
 const build = (name: string) => new Promise<boolean>((done) => {
   const started = performance.now();

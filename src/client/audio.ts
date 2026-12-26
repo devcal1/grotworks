@@ -21,6 +21,9 @@ import type { Player, Sub } from '../sim/world.ts';
 import type { Ship } from '../sim/race.ts';
 import type { Breath } from './breathing.ts';
 import { powerOf } from '../sim/craft.ts';
+import { calmed, HAMMER } from '../sim/geysers.ts';
+import { JOBS, NEPHEW } from '../sim/salvage.ts';
+import { CHORES, GEYSERS, KETTLES, PLACES, voiceOf } from '../sim/sites.ts';
 import { TUNING } from '../tuning.ts';
 import { moodOf, Music } from './music.ts';
 import { heardAt, SeaSounds } from './seasounds.ts';
@@ -57,6 +60,9 @@ const takes = new Map<Stuff, Float32Array[]>();
 export function rehearse(): void {
   for (const stuff of STUFF) if (!takes.has(stuff)) takes.set(stuff, Array.from({ length: TAKES }, () => take(stuff)));
 }
+
+/** The street organ's tune, in half tones from A, a beat at a time. */
+const WALTZ: (number | null)[] = [-5, 0, 4, 7, 7, null, 7, 11, 11, null, 7, 4, -5, 0, 4, 5, 5, null, 5, 9, 9, null, 5, 2, -7, -2, 2, 5, 4, 2, 0, 4, 7, 12, 11, 9, 7, 5, 4, 2, 7, -1, 0, null, null, null, null, null];
 
 /** Every sound in the game, made from noise and tones as it plays. Listens to state, changes nothing. */
 export class Sound {
@@ -481,6 +487,7 @@ export class Sound {
       this.burning(sub, dt);
       this.hunter(self, sub);
       this.wild(self, sub);
+      this.places(self, sub);
       this.raiders(self, others, sub);
       this.trades(self, others, sub, dt);
       this.pot([self, ...others], now);
@@ -771,15 +778,19 @@ export class Sound {
     }
     this.seaward = false;
     this.pinged = c.ping?.id ?? 0;
-    // In the operator's ears: the bell, far away.
-    const bell = c.heard.find((h) => h.kind === 'bell');
+    // In the operator's ears: whatever they are steering by, far away.
+    const bound = voiceOf(JOBS[sub.trip.job]?.site);
+    const bell = c.heard.find((h) => h.kind === bound);
     if (bell && self.post >= 0 && this.level.posts[self.post]?.kind === 'sonar' && (this.toll -= dt) <= 0) {
-      this.toll = 2.85;
+      this.toll = { bell: 2.85, organ: 0.45, hammer: HAMMER.every }[bound];
       const ahead = bell.bearing;
       // The bow is +X, so a bearing becomes a place to the side it comes from.
       const spot = { x: self.x + Math.cos(ahead) * 3, y: self.y + 1, z: self.z + Math.sin(ahead) * 3 };
       this.seaward = true;
-      this.ring(spot, { pitch: 740, to: 732, loud: 0.06 + bell.loud * 0.3, long: 2.2, attack: 0.02 }, 4);
+      const loud = 0.06 + bell.loud * 0.3;
+      if (bound === 'bell') this.ring(spot, { pitch: 740, to: 732, loud, long: 2.2, attack: 0.02 }, 4);
+      else if (bound === 'organ') this.pipe(spot, Math.floor(c.clock / 0.45), loud * 0.7, 4);
+      else this.stroke(spot, loud * 1.6, 4);
       this.seaward = false;
     }
 
@@ -813,6 +824,89 @@ export class Sound {
       this.levers[i] = tooth;
     }
   }
+
+  /** One beat of the organ's waltz, a little flat, from a tune that never gets to the end. */
+  private pipe(spot: Spot, beat: number, loud: number, reach: number): void {
+    const note = WALTZ[beat % WALTZ.length]!;
+    const pitch = (n: number) => 440 * 2 ** ((n + Math.sin(beat * 1.7) * 0.12) / 12);
+    if (note !== null) for (const [up, part] of [[0, 1], [12.1, 0.4], [19, 0.15]] as const) this.ring(spot, { pitch: pitch(note + up), loud: loud * part, long: beat % 3 ? 0.42 : 0.75, type: 'triangle', attack: 0.04 }, reach);
+    if (beat % 3 === 0) this.ring(spot, { pitch: pitch(beat % 6 ? -22 : -17), loud: loud * 0.7, long: 0.5, type: 'triangle', attack: 0.03 }, reach);
+  }
+  /** One blow of the steam hammer. */
+  private stroke(spot: Spot, loud: number, reach: number): void {
+    this.ring(spot, { pitch: 92, to: 38, loud: loud * 1.6, long: 0.5, type: 'triangle' }, reach);
+    this.ring(spot, { pitch: 1370, to: 1350, loud: loud * 0.3, long: 0.9 }, reach);
+    this.ring(spot, { pitch: 2210, to: 2180, loud: loud * 0.12, long: 0.5 }, reach);
+    this.puff(spot, { pitch: 900, to: 3200, loud: loud * 0.5, long: 0.5, q: 0.6, after: 0.35 });
+  }
+
+  /** What is heard of the village and of the Kettles from close by, through the hull or in the water. */
+  private places(self: Player, sub: Sub): void {
+    const { craft: c, trip } = sub;
+    const was = this.site;
+    this.site = { clock: c.clock, chores: trip.chores, dive: sub.dive };
+    if (!was || was.dive !== sub.dive || c.clock <= was.clock || c.clock - was.clock > 1) return;
+    const ears = this.ears;
+    /** Something out in the world, brought near enough to hear and made as soft as it should be. */
+    const from = (at: { x: number; y: number; z: number }, most: number): { spot: Spot; near: number } | null => {
+      const l = toLocal(c, at);
+      const [dx, dy, dz] = [l.x - ears.x, l.y - ears.y, l.z - ears.z];
+      const far = Math.hypot(dx, dy, dz);
+      if (far > most) return null;
+      const k = Math.min(1, 5 / Math.max(far, 0.1));
+      return { spot: { x: ears.x + dx * k, y: ears.y + dy * k, z: ears.z + dz * k }, near: (1 - far / most) ** 1.6 * (self.out ? 1 : 0.55) };
+    };
+    const passed = (every: number, start = 0) => Math.floor((c.clock - start) / every) !== Math.floor((was.clock - start) / every);
+    this.seaward = true;
+    if (passed(0.45)) {
+      const o = from(PLACES.sump.beacon, 75);
+      if (o) this.pipe(o.spot, Math.floor(c.clock / 0.45), 0.04 + o.near * 0.2, 7);
+    }
+    if (passed(HAMMER.every)) {
+      const h = from(PLACES.kettles.beacon, 90);
+      if (h) this.stroke(h.spot, 0.06 + h.near * 0.75, 8);
+    }
+    for (const [i, g] of GEYSERS.entries()) {
+      if (calmed(i, trip.chores)) continue;
+      const at = { x: g.x, y: KETTLES.floor + 1, z: g.z };
+      const { warns, blows } = TUNING.geyser;
+      if (passed(g.every, g.start - warns)) {
+        const r = from(at, 50);
+        if (r) for (let k = 0; k < 6; k++) this.ring(r.spot, { pitch: 38 + k * 5, to: 46 + k * 7, loud: (0.1 + k * 0.05) * (0.3 + r.near), long: 1.1, type: 'triangle', attack: 0.3, after: k * 0.8 }, 6);
+      }
+      if (passed(g.every, g.start)) {
+        const b = from(at, 80);
+        if (!b) continue;
+        this.puff(b.spot, { pitch: 160, to: 60, loud: 0.4 + b.near * 2.6, long: 0.8, type: 'lowpass' });
+        this.puff(b.spot, { pitch: 500, to: 1500, loud: 0.15 + b.near * 1.5, long: blows, q: 0.4 });
+        this.puff(b.spot, { pitch: 240, to: 110, loud: 0.2 + b.near * 1.6, long: blows, type: 'lowpass' });
+        for (let k = 0; k < 14; k++) this.blip(b.spot, Math.random() * blows, b.near * 0.4);
+        this.duck = Math.max(this.duck, b.near * 0.7);
+      }
+    }
+    for (const [i, now] of trip.chores.entries()) {
+      const before = was.chores[i] ?? 0;
+      if (now <= before) continue;
+      const { kind } = CHORES[i]!;
+      const at = kind === 'sounding' ? { spot: SUB.posts.find((p) => p.kind === 'sonar')!.at, near: 1 } : from(CHORES[i]!, 30);
+      if (!at) continue;
+      if (now >= 1) {
+        // Done: two notes going up, for the lamp, the valve and the sounding alike.
+        for (const [k, pitch] of [523, 784].entries()) this.ring(at.spot, { pitch, loud: 0.16, long: 0.9, attack: 0.01, after: k * 0.13 }, 6);
+        if (kind === 'valve') this.cast(at.spot, 'clack', 0.8, { rate: 0.6, reach: 5 });
+        if (kind === 'lantern') this.puff(at.spot, { pitch: 300, to: 900, loud: 0.5, long: 0.35 });
+      } else if (Math.floor(now * 14) !== Math.floor(before * 14)) this.cast(at.spot, kind === 'valve' ? 'creak' : 'tooth', kind === 'valve' ? 0.45 : 0.3, { rate: kind === 'valve' ? 0.7 : 1.5, reach: 4 });
+    }
+    // Somebody in a barrel, who has heard them coming.
+    if (passed(3.4) || passed(3.4, 0.22) || passed(3.4, 0.44)) {
+      const n = trip.pieces[NEPHEW];
+      const aboard = trip.stowed.includes(NEPHEW);
+      const at = aboard ? { spot: { x: (SUB.pen.x0 + SUB.pen.x1) / 2, y: (SUB.pen.y0 + SUB.pen.y1) / 2, z: (SUB.pen.z0 + SUB.pen.z1) / 2 }, near: 0.35 } : n && from(n, 22);
+      if (at) this.cast(at.spot, 'knock', 0.12 + at.near * 0.5, { rate: 0.8, reach: 4 });
+    }
+    this.seaward = false;
+  }
+  private site: { clock: number; chores: number[]; dive: number } | null = null;
 
   /** What the hunter says, through the hull, from the side it is on. The sonar operator hears it best. */
   private hunter(self: Player, sub: Sub): void {

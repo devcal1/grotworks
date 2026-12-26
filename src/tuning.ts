@@ -537,6 +537,40 @@ export const TUNING = {
     /** Seconds until one that is leaving is forgotten. */
     gone: 6,
   },
+  /** What blows out of the ground at the Kettles. See geysers.ts. */
+  geyser: {
+    /** Seconds it rumbles first, and blows. */
+    warns: 5,
+    blows: 4,
+    /** Metres a second in the middle of it, how high it reaches, how wide it is where it comes out, and how much wider with each metre up. */
+    speed: 7.5,
+    high: 25,
+    wide: 2.4,
+    spreads: 0.06,
+    /** How near the mouth it knocks a diver silly, and for how long. */
+    scalds: 2.2,
+    downSeconds: 0.9,
+    /** What it does to a sub that is over it: metres a second upwards for each second, and how hard it knocks. */
+    lifts: 2.6,
+    knock: 0.85,
+    /** Share of the sub's noise that the hunter hears over them all, this near. */
+    hides: 0.5,
+    near: 75,
+  },
+  /** Things to be done out in the sea by hand. */
+  chores: {
+    /** How near a diver must be, and seconds with E held for a street lantern and a valve. What is done of a valve stays done. */
+    reach: 1.9,
+    lantern: 2.5,
+    valve: 7,
+    /** How near a ping must be sent to one of the crosses on the chart. */
+    sounding: 24,
+    /** What the noise of it adds. */
+    noise: 0.05,
+    /** How much of a sub's lamps one street lantern is worth to a lampjaw, and how near she must be to them. */
+    glow: 0.25,
+    near: 60,
+  },
   /** Lampjaws, which come to light. The lists of four are for one to four aboard. See pack.ts. */
   pack: {
     /** Seconds with lights showing until the first visit, and between the rest. */

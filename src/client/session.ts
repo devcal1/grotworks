@@ -3,7 +3,7 @@ import { unpackLoose } from '../sim/loose.ts';
 import { type Practice, unpractised } from '../sim/trades.ts';
 import { type ClientMessage, type Hello, PROTOCOL, type Refusal, type ServerMessage, SOCKET_PATH } from '../net/protocol.ts';
 import type { Patch } from '../sim/damage.ts';
-import { ahead, DEEP, type Waters } from '../sim/diving.ts';
+import { ahead, deepAt, type Waters } from '../sim/diving.ts';
 import { vesselOf } from '../sim/levels.ts';
 import { type Body, type Input, STEP, stepBody, type Surroundings } from '../sim/movement.ts';
 import { shallows } from '../sim/shallows.ts';
@@ -259,10 +259,10 @@ export class Session {
   /** Step a body as the server will, with the sub as far on as it will be by then. */
   private advance(body: Body, input: Input, later: number): void {
     const around = this.around!;
-    const { craft, ship } = this.latest!;
+    const { craft } = this.latest!;
     if (body.out || body.lock) around.craft = ahead(craft, later);
-    // The race's sea goes up and down as it will by then.
-    if (body.out && ship) around.sea = seaOf(this.latest!, later);
+    // And the sea as it will be by then: the race's goes up and down, and the Kettles blow.
+    if (body.out) around.sea = seaOf(this.latest!, later);
     stepBody(body, input, around);
   }
 
@@ -354,7 +354,7 @@ export class Session {
 }
 
 /** The sea a crew's vessel is in, some steps from now. */
-export const seaOf = ({ ship }: Pick<Sub, 'ship'>, later = 0): Waters => (ship ? shallows({ ...ship, clock: ship.clock + later * STEP }) : DEEP);
+export const seaOf = ({ ship, craft, trip }: Pick<Sub, 'ship' | 'craft' | 'trip'>, later = 0): Waters => (ship ? shallows({ ...ship, clock: ship.clock + later * STEP }) : deepAt(craft.clock + later * STEP, trip.chores));
 
 function bodyOf(p: Body): Body {
   const { x, y, z, vx, vy, vz, yaw, pitch, crouched, grounded, down, climbing, post, ladder, out, adrift, lock, suit, load } = p;
@@ -464,7 +464,7 @@ function blendCraft(a: Sub, b: Sub, t: number): Sub['craft'] {
   if (a.dive !== b.dive) return b.craft;
   const [from, to] = [a.craft, b.craft];
   const mixed = { ...to };
-  for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'heading', 'turning', 'wheel', 'throttle', 'ballast', 'turns', 'fire', 'strain', 'noise'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'heading', 'turning', 'wheel', 'throttle', 'ballast', 'turns', 'fire', 'strain', 'noise', 'clock'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
   if (to.ping && from.ping?.id === to.ping.id) mixed.ping = { ...to.ping, age: from.ping.age + (to.ping.age - from.ping.age) * t };
   return mixed;
 }

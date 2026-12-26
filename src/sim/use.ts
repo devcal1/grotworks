@@ -14,6 +14,7 @@ import type { Lampjaw } from './pack.ts';
 import type { Shark } from './sharks.ts';
 import { knows, type Practice, willDo } from './trades.ts';
 import { LOOT } from './salvage.ts';
+import { CHORES } from './sites.ts';
 import type { Craft } from './craft.ts';
 import { type Octopus, octopusAt } from './octopus.ts';
 import { type Tick, tickAt } from './ticks.ts';
@@ -55,6 +56,8 @@ export type Target =
   /** Take the end of the rope, or let go of it. */
   | { kind: 'rope' | 'slack' }
   | { kind: 'octopus'; id: number }
+  /** Something to be done out there, by its place in CHORES. */
+  | { kind: 'chore'; index: number }
   /** What drinks the current, to be pulled off by hand. */
   | { kind: 'tick'; id: number }
   /** Something out of reach of a stab, for whoever can throw. */
@@ -236,7 +239,7 @@ function aimed(body: Body & { armed?: boolean; jab?: number }, eye: number, { pr
 
 function outside(body: Body & { armed?: boolean; jab?: number }, eye: number, on?: Outlook): Target | null {
   if (!on) return null;
-  const { trip: { pieces, rope, mission }, pose, sea: { mouth } } = on;
+  const { trip: { pieces, rope, mission, chores }, pose, sea: { mouth } } = on;
   const home = Math.hypot(mouth.x - body.x, mouth.y - eye, mouth.z - body.z);
   const near = home < TUNING.diver.reach;
   const away = (at: Place) => Math.hypot(at.x - body.x, at.y - body.y - WAIST, at.z - body.z);
@@ -263,6 +266,7 @@ function outside(body: Body & { armed?: boolean; jab?: number }, eye: number, on
   if (loose) consider({ kind: 'rope' }, away(toLocal(pose, rope)), reach);
   for (const o of on.octopuses) if (o.mood === 'clinging') consider({ kind: 'octopus', id: o.id }, away(octopusAt(o)), TUNING.harpoon.reach);
   for (const t of on.ticks ?? []) if (t.mood === 'feeding') consider({ kind: 'tick', id: t.id }, away(tickAt(t)), TUNING.tick.reach);
+  if (mission === 'dive') for (const [index, c] of CHORES.entries()) if (c.kind !== 'sounding' && chores[index]! < 1) consider({ kind: 'chore', index }, away(toLocal(pose, c)), TUNING.chores.reach);
   if (near) consider({ kind: 'pot' }, home, Infinity);
   return best ?? aimed(body, eye, on);
 }

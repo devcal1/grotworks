@@ -4,6 +4,7 @@
  * the hatch in the lock that holds one suited goblin while it floods or drains.
  */
 import { TUNING } from '../tuning.ts';
+import { jetAt } from './geysers.ts';
 import { clearance, driftAt } from './seafloor.ts';
 import type { Craft } from './craft.ts';
 import { HULL, radiusAt } from './hull.ts';
@@ -22,7 +23,9 @@ export interface Waters {
   /** Rock, sand and wreck, in the world. */
   clearance(x: number, y: number, z: number): Gap;
   /** How the water moves, in the world. */
-  driftAt(x: number, z: number): { x: number; z: number };
+  driftAt(x: number, z: number, y?: number): { x: number; y?: number; z: number };
+  /** How hard the water goes up at a place, if anything makes it. */
+  lift?(x: number, y: number, z: number): number;
   /** The outside of the vessel's hull. */
   hullGap(p: Place, thick?: number): Gap;
   /** How high a diver's middle can come over a place in the world. */
@@ -97,6 +100,17 @@ export function hullGap(p: Place, thick = 0): Gap {
 /** The sub's own sea. */
 export const DEEP: Waters = { clearance, driftAt: (x, z) => driftAt(x, z, C.drift), hullGap, ceilingAt: () => -D.ceiling, mouth: MOUTH, block: BLOCK, hangs: S.hangs };
 
+/** The same with the Kettles blowing in it, as they do at this moment of a dive. */
+export const deepAt = (clock: number, chores: number[]): Waters => ({
+  ...DEEP,
+  driftAt(x, z, y = 0) {
+    const drift = driftAt(x, z, C.drift);
+    const jet = jetAt(x, y, z, clock, chores);
+    return jet ? { x: drift.x + jet.x, y: jet.y, z: drift.z + jet.z } : drift;
+  },
+  lift: (x, y, z) => jetAt(x, y, z, clock, chores)?.y ?? 0,
+});
+
 /** Is there water enough under the hatch to swim out into? */
 export function canLeave(c: Pose): boolean {
   const out = toWorld(c, { ...MOUTH, y: MOUTH.y - 0.7 });
@@ -111,14 +125,15 @@ export function splash(body: Body, c: Pose, sea: Waters): number {
 
 /** How the water round a diver moves: with the sea's current, or dragged along by the hull. */
 function waterRound(body: Place, c: Pose, sea: Waters): Place {
-  const drift = sea.driftAt(body.x, body.z);
+  const { x, y = 0, z } = sea.driftAt(body.x, body.z, body.y + WAIST);
+  const drift = { x, y, z };
   const { gap } = sea.hullGap(toLocal(c, { x: body.x, y: body.y + WAIST, z: body.z }));
   const t = Math.min(1, Math.max(0, (D.wakeTo - gap) / (D.wakeTo - D.wakeFrom)));
   const drag = t * t * (3 - 2 * t);
-  if (!drag) return { x: drift.x, y: 0, z: drift.z };
+  if (!drag) return drift;
   const [rx, rz] = [body.x - c.x, body.z - c.z];
   return {
-    x: drift.x + (c.vx - c.turning * rz - drift.x) * drag, y: c.vy * drag, z: drift.z + (c.vz + c.turning * rx - drift.z) * drag,
+    x: drift.x + (c.vx - c.turning * rz - drift.x) * drag, y: drift.y + (c.vy - drift.y) * drag, z: drift.z + (c.vz + c.turning * rx - drift.z) * drag,
   };
 }
 

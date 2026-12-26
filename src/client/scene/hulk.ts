@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, exp, length, mix, normalView, positionLocal, positionViewDirection, positionWorld, sin, smoothstep, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, exp, length, mix, positionLocal, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { BELL } from '../../sim/seafloor.ts';
 import { SPARS, WRECK } from '../../sim/wreck.ts';
 import type { Assets } from './assets.ts';
-import { openSea, seaTime, through } from './sea.ts';
+import { openSea, through } from './sea.ts';
+import { settled } from './sunk.ts';
 import { DRY } from './treasure.ts';
 
 /** The wreck, in the world's coordinates, as art/hulk.py planked it over the same shape goblins bump into; and its bell, which still rings. */
@@ -29,11 +30,7 @@ export class Hulk {
     const glass = new THREE.MeshBasicNodeMaterial({ fog: false });
     glass.colorNode = mix(openSea(off.div(far)), ink.xyz.mul(ink.xyz).mul(2.6), through(far, 0.6));
     put('lamp', glass);
-    // What has settled along her edges brightens and dims in waves that run the length of her, so that she shows from far off as a drawing of a ship.
-    const life = new THREE.MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const wave = sin(ink.w.mul(Math.PI * 2).sub(seaTime.mul(0.9))).mul(0.42).add(0.58).toVarying();
-    life.colorNode = ink.xyz.mul(ink.xyz).mul(wave).mul(normalView.dot(positionViewDirection).max(0).pow(1.5)).mul(2.4).mul(exp(far.mul(-0.045))).mul(smoothstep(1, 5, far));
-    put('life', life).renderOrder = 6;
+    put('life', settled()).renderOrder = 6;
 
     // Someone's lantern hangs by the bell, and has not gone out.
     const light = new THREE.PointLight('#6fffc4', 30, 30, 1.3);

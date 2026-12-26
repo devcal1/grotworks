@@ -41,7 +41,7 @@ test('two players leave the dock together and see each other carry', async () =>
     Object.assign(world.players.get(a.session.id)!, { x: notes[2]!.x, y: 0, z: notes[2]!.z + 1 });
     a.pitch = Math.atan2(notes[2]!.y - eyeHeight(false), 1);
     await press(a);
-    await until(() => b.session.latest?.trip.job === 2);
+    await until(() => b.session.latest?.trip.job === 6);
     for (const p of [a, b]) {
       Object.assign(world.players.get(p.session.id)!, { x: plank.x, y: 1.2, z: plank.z - 1.3 });
       await press(p);

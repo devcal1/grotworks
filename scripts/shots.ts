@@ -19,6 +19,7 @@ import { spotOn } from '../src/sim/damage.ts';
 import { type Hunter, Prowler } from '../src/sim/hunter.ts';
 import { groundAt, MARKS, VOICES } from '../src/sim/seafloor.ts';
 import type { Shark } from '../src/sim/sharks.ts';
+import { CHORES, from, GEYSERS, KETTLES, SUMP } from '../src/sim/sites.ts';
 import type { Lampjaw } from '../src/sim/pack.ts';
 import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
@@ -196,6 +197,20 @@ const afield = (x: number, z: number, up: number, yaw: number, pitch: number, wi
   at: [0, 0, 0] as [number, number, number], own: [40, 0, 0] as [number, number, number], out: true, me: { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 }, wait: 1500, yaw, pitch, wild,
   craft: { x: x - 40, y: groundAt(x, z) + up, z, heading: 0, running: false },
 });
+/** A swimmer at the village or at the Kettles, given along and across it and up from its floor, looking at another such place. The sub hangs over the middle unless it is put elsewhere. */
+const inside = (site: typeof SUMP, eye: [number, number, number], to: [number, number, number], { sub = [0, 0, 19], clock = 12, chores = [], ...more }: { sub?: [number, number, number]; clock?: number; chores?: number[] } & Partial<Tour> = {}): Tour => {
+  const [e, t, c] = [eye, to, sub].map((p) => from(site, ...p)) as [ReturnType<typeof from>, ReturnType<typeof from>, ReturnType<typeof from>];
+  return {
+    at: [0, 0, 0], own: [e.x - c.x, e.y - c.y + 0.9, e.z - c.z], out: true, me: swimmer, wait: 1500,
+    yaw: Math.atan2(e.x - t.x, e.z - t.z), pitch: Math.atan2(t.y - e.y - 1, Math.hypot(t.x - e.x, t.z - e.z)),
+    craft: { ...c, heading: 0, running: false, moored: false, clock }, ...more,
+    trip: { job: site === SUMP ? 4 : 7, chores: CHORES.map((_, i) => (chores.includes(i) ? 1 : 0)), ...more.trip },
+  };
+};
+/** A place there as the sub hanging over the middle has it, for whoever is out in the water. */
+const hung = (site: typeof SUMP, eye: [number, number, number]) => { const [e, c] = [from(site, ...eye), from(site, 0, 0, 19)]; return { x: e.x - c.x, y: e.y - c.y + 0.9, z: e.z - c.z }; };
+/** A moment when a geyser has been blowing for this long. */
+const blowing = (i: number, into: number) => GEYSERS[i]!.start + GEYSERS[i]!.every * 3 + into;
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
 const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
@@ -419,6 +434,32 @@ const TOURS: Record<string, Tour> = {
   'hunter-fear': { at: [3.3, 1.3, 1.1], yaw: WEST - 0.25, pitch: -0.08, craft: { x: 20, y: -26, z: 0 }, hunter: { x: 27, y: -26, z: 10, heading: 0, mood: 'hunting', act: 'pass' }, wait: 3500, crew: [{ x: 0.6, z: -0.6, yaw: -1.2 }, { x: 0.9, z: 1.5, yaw: -1.4 }] },
   'hunter-sonar': { at: [-5.7, 3.65, 0], yaw: WEST, pitch: 0.05, ping: true, wait: 2600, craft: { x: 70, y: -30, z: 0, heading: -0.2, running: false }, hunter: { x: 105, y: -30, z: -12, heading: 2, mood: 'hunting', act: 'circle' } },
   // Out of the sub: three depths, through the helmet and from beside.
+  'sump-street': inside(SUMP, [-25, 0.8, 3.2], [4, 0, 3]),
+  'sump-lit': inside(SUMP, [-25, 0.8, 3.2], [4, 0, 3], { chores: [0, 1, 2, 3] }),
+  'sump-lit-dark': inside(SUMP, [-13, 1.5, 4], [10, 0, 3], { chores: [0, 1, 2], me: { ...swimmer, lamp: false }, jaws: [[9, -15, 4, 2, 'circling'], [12, -14, -3, 1, 'darting'], [6, -13.5, -5, 3, 'circling']] }),
+  'sump-organ': inside(SUMP, [-3.6, 2.4, 1.2], [0, 0, 1.2]),
+  'sump-lantern': inside(SUMP, [-19.4, 3.2, 1.9], [-20, 5, 2.9], { chores: [0] }),
+  'sump-chapel': inside(SUMP, [13, 13, 8], [23, 0, 3.5]),
+  'sump-nephew': inside(SUMP, [29.8, 1.6, 0.5], [29.4, -0.6, 0.35]),
+  'sump-bell': inside(SUMP, [16.8, 8.2, 0.9], [18.6, 5.6, 0.6]),
+  'sump-house': inside(SUMP, [-15.2, -5.4, 1.2], [-16.4, -10.6, 0.7]),
+  'sump-above': inside(SUMP, [-14, 22, 21], [4, 0, 0], { sub: [2, 0, 21] }),
+  'kettles-works': inside(KETTLES, [-12, 5, 3.4], [0, -4, 3.2]),
+  'kettles-blast': inside(KETTLES, [-7, 14, 2.5], [-15, 7, 5], { clock: blowing(0, 2.2) }),
+  'kettles-great': inside(KETTLES, [14, 7, 3], [28, 1, 7], { clock: blowing(4, 2.4) }),
+  'kettles-valve': inside(KETTLES, [-10.6, 4.4, 0.9], [-12.9, 5.9, 1.1], { chores: [4] }),
+  'kettles-turning': inside(KETTLES, [-10.1, 6.9, 1.1], [-12.7, 5.7, 0.9], { crew: [{ x: 0, z: 0, yaw: 0 }] }),
+  'kettles-mate': inside(KETTLES, [-10.2, 7.8, 2.2], [-12.6, 5.9, 0.7], { crew: [{ ...hung(KETTLES, [-11.9, 5.4, 0.55]), yaw: Math.atan2(...((a, b) => [a.x - b.x, a.z - b.z] as const)(from(KETTLES, -11.9, 5.4), from(KETTLES, -12.9, 5.9))), pitch: -0.2, out: true, buttons: BUTTON.use, hold: { suit: 1, lamp: true } }] }),
+  'kettles-heart': inside(KETTLES, [23, 3.4, 1.1], [25.6, 1.2, 0.5]),
+  'kettles-hammer': inside(KETTLES, [8, 8, 2.4], [2, 3, 3]),
+  'kettles-pearl': inside(KETTLES, [-18.4, 9.6, 0.9], [-17.2, 8.6, 0.2]),
+  'kettles-above': inside(KETTLES, [6, 26, 24], [2, -2, 0], { sub: [2, 0, 24] }),
+  'window-sump': { at: [9.2, 1.45, 0], yaw: -WEST, pitch: -0.05, wait: 1500, trip: { job: 4, chores: CHORES.map(() => 1) }, craft: { ...from(SUMP, -44, 1, 6), heading: SUMP.turn, running: false } },
+  'window-kettles': { at: [9.2, 1.45, 0], yaw: -WEST, pitch: -0.05, wait: 1500, trip: { job: 7 }, craft: { ...from(KETTLES, -33, 4, 7), heading: KETTLES.turn, running: false, clock: blowing(0, 2) } },
+  'window-kettles-side': { at: [2.3, 1.35, -2.4], yaw: 0, pitch: -0.05, wait: 1500, trip: { job: 7 }, craft: { x: KETTLES.x + 8, y: KETTLES.floor + 9, z: KETTLES.z + 32, heading: 0, running: false, clock: 12 } },
+  'chart-sump': { at: [0, 0, 0], yaw: WEST - 1.0, pitch: 0.03, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, trip: { job: 3 }, craft: { x: 180, y: -80, z: -160, heading: -0.7, running: false } },
+  'chart-kettles': { at: [0, 0, 0], yaw: WEST - 1.0, pitch: 0.03, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, trip: { job: 6 }, craft: { x: 250, y: -80, z: 178, heading: 0.6, running: false } },
+  'chart-wreck': { at: [0, 0, 0], yaw: WEST - 1.0, pitch: 0.03, own: [-5.62, 2.5, 0], me: { post: 1, task: 'station' }, ping: true, wait: 3000, trip: { job: 1 }, craft: { x: 250, y: -110, z: 10, heading: 0.1, running: false } },
   'sea-shallow': { at: [0, 0, 0], yaw: -0.9, pitch: 0.05, out: true, own: [-7, -4.5, 9], me: swimmer, craft: course(0.02, 13), wait: 1300, crew: [{ x: -4.2, y: -3.6, z: 5.6, yaw: -1.9, out: true, hold: { suit: 1, lamp: true } }] },
   'sea-middle': { at: [0, 0, 0], yaw: -0.8, pitch: -0.05, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.22, 62), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
   'sea-deep': { at: [0, 0, 0], yaw: -0.8, pitch: 0.0, out: true, own: [-9, -3.4, 9], me: swimmer, craft: course(0.78, 178), wait: 1300, crew: [{ x: -5.6, y: -3.0, z: 5.4, yaw: -1.4, out: true, hold: { suit: 1, lamp: true } }] },
