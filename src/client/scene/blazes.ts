@@ -4,7 +4,7 @@ import {
   positionGeometry, positionView, positionWorld, screenUV, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, viewportDepthTexture,
 } from 'three/tsl';
 import { type Fire, smokeLine } from '../../sim/fire.ts';
-import type { SubLevel } from '../../sim/level.ts';
+import type { Level } from '../../sim/level.ts';
 import { live } from '../../sim/power.ts';
 import type { Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
@@ -31,7 +31,7 @@ export class Blazes {
   readonly group = new THREE.Group();
   /** What burns in each room, for the walls to be lit by. */
   readonly hearths: Hearth[];
-  private readonly level: SubLevel;
+  private readonly level: Level;
   private readonly burning: Burning[] = [];
   private readonly spots: THREE.InstancedBufferAttribute;
   private readonly kinds: THREE.InstancedBufferAttribute;
@@ -42,7 +42,7 @@ export class Blazes {
   /** How much smoke is about the eye, 0 to 1. */
   choking = 0;
 
-  constructor(level: SubLevel) {
+  constructor(level: Level) {
     this.level = level;
     this.hearths = level.rooms.map(noHearth);
     const g = new THREE.InstancedBufferGeometry();
@@ -63,7 +63,7 @@ export class Blazes {
     this.group.add(this.flames);
 
     this.palls = level.rooms.map((r, i) => {
-      const half = Math.min(4.1, Math.sqrt(Math.max(1, 4.1 ** 2 - Math.min(Math.abs(r.ceiling - 0.9), Math.abs(r.floor - 0.9)) ** 2)));
+      const half = level.kind === 'plane' ? r.wide ?? 1.95 : Math.min(4.1, Math.sqrt(Math.max(1, 4.1 ** 2 - Math.min(Math.abs(r.ceiling - 0.9), Math.abs(r.floor - 0.9)) ** 2)));
       const pall = { low: new THREE.Vector3(r.x0, r.ceiling, -half), high: new THREE.Vector3(r.x1, r.ceiling, half), thick: { value: 0 } };
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), smokeMaterial());
       Object.assign(mesh.userData, { pall, hearth: this.hearths[i] });
@@ -178,8 +178,9 @@ export class Blazes {
   /** The two worst fires in each room light it, and whichever matters most to the eye lights whoever is near. */
   private shine(sub: Sub, eye: THREE.Vector3, sees: (room: number) => boolean, now: number): void {
     const waver = (id: number) => 1 + Math.sin(now * 11 + id * 2) * 0.1 + Math.sin(now * 17.3 + id) * 0.08 + Math.sin(now * 5.1 + id * 3) * 0.1;
-    const sparks = sub.grid.boxes.flatMap((box, i) => {
-      const { x, y, z, yaw, room } = this.level.junctions[i]!;
+    const { level } = this;
+    const sparks = level.kind !== 'sub' ? [] : sub.grid.boxes.flatMap((box, i) => {
+      const { x, y, z, yaw, room } = level.junctions[i]!;
       const going = box.sparks > 0 ? 1 : box.damp > 0.05 && live(sub.grid, i) ? 0.45 : 0;
       // An arc is on or it is off.
       const on = going && Math.sin(now * 43 + i) * Math.sin(now * 29) > 0.1 ? going : 0;

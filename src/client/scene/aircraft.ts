@@ -70,7 +70,7 @@ const onWing = (side: number, z: number, along: number, over: number) => {
   return v3(x0 + (x1 - x0) * along, 1.15 + over * thick * Math.sin(Math.PI * along) ** 0.25, side * z);
 };
 
-export interface Airframe { group: THREE.Group; props: THREE.Object3D[] }
+export interface Airframe { group: THREE.Group; /** Whole engines, which may fall off. */ engines: THREE.Object3D[]; props: THREE.Object3D[] }
 
 /** All of her outside. `props` turn about X, and `night` keeps her glass from shining. */
 export function airframe(painted: THREE.Material, night = false): Airframe {
@@ -88,12 +88,6 @@ export function airframe(painted: THREE.Material, night = false): Airframe {
   for (const s of [-1, 1]) t.shape(flat([[-9.95, 1.3], [-11.2, 5.3], [-13.3, 5.3], [-13.9, 0.78]].map(([x, z]) => [x!, s * z!]), 0.12).rotateX(Math.PI / 2), place(0, 1.05, 0), '#6a5b40', WOOD);
   t.shape(flat([[-9.8, 1.94], [-12.1, 6], [-13.7, 6], [-14.1, 1.7]], 0.14), place(0, 0, -0.07), '#8a5f3f', WOOD);
 
-  for (const { x, y, z } of ENGINES) {
-    t.shape(new THREE.CylinderGeometry(0.62, 0.74, 3.1, 18).rotateZ(-Math.PI / 2), place(x - 0.05, y, z), '#4c4740', IRON, 0.5);
-    t.shape(new THREE.TorusGeometry(0.62, 0.07, 8, 24).rotateY(Math.PI / 2), place(x + 1.5, y, z), '#a8742f', BRASS, 0.6);
-    // A stovepipe, as there is a fire in there.
-    pole(t, v3(x - 0.5, y + 0.6, z), v3(x - 0.8, y + 1.35, z), 0.12, '#2f2d33');
-  }
   // Her wheels, and what holds them.
   for (const [x, z, r] of [[6.9, 0, 0.5], [0.6, -3.2, 0.62], [0.6, 3.2, 0.62]] as const) {
     t.shape(new THREE.CylinderGeometry(r, r, 0.34, 24).rotateX(Math.PI / 2), place(x, -3.2, z), '#2a2726', WOOD, 0.6);
@@ -126,14 +120,25 @@ export function airframe(painted: THREE.Material, night = false): Airframe {
     p.beam(v3(0, Math.sin(a) * 0.85, Math.cos(a) * 0.85), v3(0, Math.sin(a), Math.cos(a)), v3(1, Math.cos(a) * 0.5, -Math.sin(a) * 0.5), [1.6, 0.06, 0.24], '#7d6246');
   }
   const prop = p.geometry();
-  const props = ENGINES.map(({ x, y, z }, i) => {
-    const mesh = new THREE.Mesh(prop, painted);
-    mesh.position.set(x + 1.66, y, z);
-    mesh.rotation.x = i;
-    return mesh;
+  const n = new Timber(813);
+  // It ends at the wall of the crawlway, or whoever crawled past would find it in the way.
+  n.shape(new THREE.CylinderGeometry(0.62, 0.74, 1.35, 18).rotateZ(-Math.PI / 2), place(0.83, 0, 0), '#4c4740', IRON, 0.5);
+  n.shape(new THREE.TorusGeometry(0.62, 0.07, 8, 24).rotateY(Math.PI / 2), place(1.5, 0, 0), '#a8742f', BRASS, 0.6);
+  // A stovepipe, as there is a fire in there.
+  pole(n, v3(-0.5, 0.6, 0), v3(-0.8, 1.35, 0), 0.12, '#2f2d33');
+  const nacelle = n.geometry();
+  const props: THREE.Object3D[] = [];
+  const engines = ENGINES.map(({ x, y, z }, i) => {
+    const [whole, body, blades] = [new THREE.Group(), new THREE.Mesh(nacelle, painted), new THREE.Mesh(prop, painted)];
+    body.castShadow = body.receiveShadow = true;
+    whole.position.set(x, y, z);
+    blades.position.x = 1.66;
+    blades.rotation.x = i;
+    props.push(blades);
+    return whole.add(body, blades);
   });
-  group.add(wood, ...panes, ...props);
-  return { group, props };
+  group.add(wood, ...panes, ...engines);
+  return { group, engines, props };
 }
 
 /** All of her inside but her ladders, her barrel and her lamps. */
@@ -193,6 +198,14 @@ export function innards(painted: THREE.Material): THREE.Mesh {
     t.block([CRAWL.x0, FLOORS.wing, s > 0 ? b : a - 0.05], [CRAWL.x1, CRAWL.top, s > 0 ? b + 0.05 : a], '#5a4a3a');
     for (let z = 2.2; z < CRAWL.out; z += 1.3) for (const x of [CRAWL.x0 + 0.02, CRAWL.x1 - 0.06]) t.block([x, FLOORS.wing, s * z - 0.03], [x + 0.04, CRAWL.top, s * z + 0.03], '#5a4a3a');
   }
+  // Behind the seams of the crawlways, so that no daylight comes through them.
+  for (const s of [-1, 1]) {
+    const [a, b] = [Math.min(s * 2.1, s * CRAWL.out), Math.max(s * 2.1, s * CRAWL.out)];
+    for (const x of [CRAWL.x0 - 0.075, CRAWL.x1 + 0.055]) t.block([x, FLOORS.wing - 0.14, a], [x + 0.02, CRAWL.top + 0.02, b], '#3a2f28');
+    t.block([CRAWL.x0 - 0.06, FLOORS.wing - 0.14, a], [CRAWL.x1 + 0.06, FLOORS.wing - 0.1, b], '#3a2f28');
+    t.block([CRAWL.x0 - 0.06, CRAWL.top + 0.045, a], [CRAWL.x1 + 0.06, CRAWL.top + 0.065, b], '#3a2f28');
+    t.block([CRAWL.x0 - 0.06, FLOORS.wing - 0.14, s * CRAWL.out + (s > 0 ? 0.055 : -0.075)], [CRAWL.x1 + 0.06, CRAWL.top + 0.06, s * CRAWL.out + (s > 0 ? 0.075 : -0.055)], '#3a2f28');
+  }
   // Each engine's firebox, in the forward wall of the crawlway.
   for (const { z } of ENGINES) {
     t.block([CRAWL.x1 - 0.05, FLOORS.wing + 0.1, z - 0.3], [CRAWL.x1 + 0.02, FLOORS.wing + 0.62, z + 0.3], '#33323a', IRON);
@@ -210,13 +223,18 @@ export function innards(painted: THREE.Material): THREE.Mesh {
     for (const dx of [-0.66, 0.6]) t.block([x + dx, -1.0, side * 0.76 - 0.03], [x + dx + 0.06, 0.48, side * 0.76 + 0.03], '#7d6246');
   }
   for (const [y, z] of [[-1.14, 0.9], [-0.8, 0.98], [-1.1, 1.2]] as const) bomb(place(-6.1, y, z, 0, 0, Math.PI / 2), 0.17, 1.75);
-  // Coal.
-  for (let i = 0; i < 60; i++) t.shape(new THREE.DodecahedronGeometry(t.random(0.07, 0.15)), place(-5.4 + t.random(-0.4, 0.4), FLOORS.works + t.random(0.02, 0.55), -0.98 + t.random(-0.18, 0.2), i, i * 2), '#1c1a1d', WOOD, 0.3);
+  // Shelves for boards on two walls, and a bin for fuel.
+  for (const s of PLANE.stores) if (s.of === 'plank') {
+    const wall = s.x > 0 ? WALLS.fore[1] : WALLS.works[0];
+    const [a, b] = [Math.min(wall, wall + Math.sign(s.x) * 0.22), Math.max(wall, wall + Math.sign(s.x) * 0.22)];
+    for (const z of [s.z - 0.36, s.z + 0.3]) t.block([a, s.y - 0.42, z], [b, s.y - 0.36, z + 0.05], '#4a4a52', IRON);
+  } else {
+    t.block([s.x - 0.46, FLOORS.works, s.z + 0.24], [s.x + 0.46, FLOORS.works + 0.34, s.z + 0.28], '#7d6246');
+    for (const dx of [-0.48, 0.44]) t.block([s.x + dx, FLOORS.works, s.z - 0.3], [s.x + dx + 0.04, FLOORS.works + 0.5, s.z + 0.28], '#7d6246');
+  }
 
   // The pilot's wheel on its stand, the bomb sight, and the bell.
-  t.block([WHEEL.x - 0.06, FLOORS.flight, -0.09], [WHEEL.x + 0.06, WHEEL.y - 0.05, 0.09], '#7d6246');
-  t.shape(new THREE.TorusGeometry(0.3, 0.03, 8, 26).rotateY(Math.PI / 2), place(WHEEL.x - 0.1, WHEEL.y, 0), '#a8742f', BRASS, 0.6);
-  for (let k = 0; k < 6; k++) pole(t, v3(WHEEL.x - 0.1, WHEEL.y, 0), v3(WHEEL.x - 0.1, WHEEL.y + Math.sin((k * Math.PI) / 3) * 0.4, Math.cos((k * Math.PI) / 3) * 0.4), 0.018, '#8f6330', WOOD);
+  t.block([WHEEL.x - 0.06, FLOORS.flight, -0.09], [WHEEL.x + 0.06, YOKE.y + 0.05, 0.09], '#7d6246');
   t.block([SIGHT.x - 0.22, FLOORS.nose, -0.28], [SIGHT.x + 0.22, FLOORS.nose + 0.75, 0.28], '#6b5642');
   pole(t, v3(SIGHT.x - 0.16, FLOORS.nose + 1.05, 0), v3(SIGHT.x + 0.12, FLOORS.nose + 0.7, 0), 0.07, '#a8742f', BRASS);
   const { bell } = PLANE;
@@ -232,6 +250,19 @@ export function innards(painted: THREE.Material): THREE.Mesh {
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
+
+/** The pilot's wheel, which turns about X. */
+export function buildWheel(painted: THREE.Material): THREE.Mesh {
+  const t = new Timber(822);
+  t.shape(new THREE.TorusGeometry(YOKE.round, 0.03, 8, 26).rotateY(Math.PI / 2), HERE, '#a8742f', BRASS, 0.6);
+  for (let k = 0; k < 6; k++) pole(t, v3(0, 0, 0), v3(0, Math.sin((k * Math.PI) / 3) * 0.4, Math.cos((k * Math.PI) / 3) * 0.4), 0.018, '#8f6330', WOOD);
+  const mesh = new THREE.Mesh(t.geometry(), painted);
+  mesh.position.set(YOKE.x, YOKE.y, 0);
+  mesh.castShadow = true;
+  return mesh;
+}
+/** Where its rim is, and how far round it goes at most. */
+export const YOKE = { x: WHEEL.x - 0.1, /** Below the eye, for a clear view over it. */ y: 0.16, round: 0.3, turns: 2.4 };
 
 /** The solid parts of her ladders, for `buildLadders`: all of the bubble's, and only what is not across a doorway of the others. */
 export const RUNGS = {

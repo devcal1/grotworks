@@ -71,7 +71,8 @@ export class Beats {
     const beats: Beat[] = [];
     if (dt <= 0) return beats;
     const of = `${sub.dive} ${level.kind} ${sub.trip.phase === 'dock'}`;
-    const jolt = sub.ship?.jolt ?? sub.craft.jolt;
+    // Whatever shakes the aeroplane shakes all of her.
+    const jolt = sub.ship?.jolt ?? (sub.plane ? { x: 0, y: 0, z: 0, ...sub.plane.jolt } : sub.craft.jolt);
     const now = { of, open: [...sub.open], fire: sub.craft.fire, leaks: new Map(sub.leaks.map((l) => [l.id, !!l.needs])), rack: [...sub.rack], hooks: [...sub.hooks], sent: Math.max(0, ...sub.lures.map((l) => l.id)), pulses: sub.grid.pulses, wired: sub.grid.boxes.map((b) => b.wired), stowed: sub.trip.stowed.length, jolt: jolt.id, cranks: sub.cranks.map((c) => Math.floor(c * 2)), wound: Math.floor(sub.trip.wound * 4), main: sub.grid.main, on: [...sub.grid.on], broken: sub.grid.boxes.map((b) => b.broken), fires: new Map(sub.fires.map((f) => [f.id, f])) };
     const { was } = this;
     this.was = now;
@@ -107,6 +108,8 @@ export class Beats {
         if (now.stowed < was.stowed && !sub.craft.blown) beats.push({ what: 'smash', at: { x: level.pen.x0 + 0.1, y: level.pen.y1 + 0.1, z: (level.pen.z0 + level.pen.z1) / 2 }, hard: 1, who: worker('wreck', 0) });
         if (now.main !== was.main) beats.push({ what: 'main', at: board.main, hard: 1, who: worker('main', 0), open: !now.main });
         for (const [i, on] of now.on.entries()) if (on !== was.on[i]) beats.push({ what: 'flip', at: board.switches[i]!, hard: 1, who: worker('switch', i), index: i, open: !on });
+      }
+      if (level.kind !== 'ship') {
         for (const [id, f] of now.fires) if (!was.fires.has(id)) beats.push({ what: 'flare', at: f, hard: 1, who: 0 });
         for (const [id, f] of was.fires) if (!now.fires.has(id)) beats.push({ what: 'out', at: f, hard: Math.max(0.3, f.size), who: worker('blaze', id) });
       }

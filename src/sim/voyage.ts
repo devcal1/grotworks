@@ -6,6 +6,7 @@ import { TUNING } from '../tuning.ts';
 import type { MissionKind } from './dock.ts';
 import { DEEP, type Place, type Pose, toWorld, WAIST, type Waters } from './diving.ts';
 import { type Body, STEP } from './movement.ts';
+import type { Touch } from './flight.ts';
 import { fitted, type Ledger, priceOf, type Ware, WARES } from './yard.ts';
 import { JOBS, type Kind, LOOT, offersAfter, placeOf, RESTS, worthOf } from './salvage.ts';
 import { CHORES } from './sites.ts';
@@ -45,6 +46,8 @@ export interface Result {
   /** For beating the gnomes home with something to show, or 0; and how they did, if they were racing: when they got home, or 0, and how much they had. */
   purse: number;
   gnomes: { home: number; loot: number } | null;
+  /** How the aeroplane came down, and what that took off the pay. */
+  down?: { how: Exclude<Touch, 'crash'>; cost: number; /** Had she been to the city? */ been: boolean };
   /** Pieces thrown away to get home. */
   dumped: number;
   mended: number;
@@ -295,8 +298,8 @@ export class Voyage {
     return winding && far < 1.6;
   }
 
-  /** Back at the surface, or over the line. Count it up. `race` is what a race pays; otherwise it is the job's pay, if it was done. */
-  finish(facts: Pick<Result, 'seconds' | 'mended' | 'woken' | 'left' | 'tally'>, race?: Pick<Result, 'pay' | 'purse' | 'gnomes'>): void {
+  /** Back at the surface, over the line, or on the ground. Count it up. `race` is what a race or a raid pays; otherwise it is the job's pay, if it was done. */
+  finish(facts: Pick<Result, 'seconds' | 'mended' | 'woken' | 'left' | 'tally'>, race?: Pick<Result, 'pay' | 'purse' | 'gnomes' | 'down'>): void {
     const { is } = this;
     const paid = race ?? { pay: is.job >= 0 && JOBS[is.job]!.done(is) ? JOBS[is.job]!.pay : 0, purse: 0, gnomes: null };
     is.result = { ...facts, ...paid, stowed: is.stowed, worth: this.worth, dumped: this.dumped, ready: [] };

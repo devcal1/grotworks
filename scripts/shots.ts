@@ -28,6 +28,8 @@ import { type LooseKind, LOW, POT, SUB, TOP } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
 import type { Gnomes } from '../src/sim/gnomes.ts';
 import type { Ship } from '../src/sim/race.ts';
+import { RUNWAY, START } from '../src/sim/flight.ts';
+import type { Plane } from '../src/sim/raid.ts';
 import { armed, type Cannon, type Thrower } from '../src/sim/gunnery.ts';
 import { bestBrace, windAt, windFrom } from '../src/sim/sails.ts';
 import { DECKS, LADDER, NEST, SHIP } from '../src/sim/ship.ts';
@@ -125,6 +127,9 @@ interface Tour extends Spot {
   boards?: boolean;
   /** How she is sailing and where, held so. */
   ship?: Partial<Ship>;
+  /** The same for the aeroplane, and who is out behind her, and how far: -1 for the player. */
+  plane?: Partial<Plane>;
+  tows?: [who: number, long: number][];
   /** The gnomes' ship, held where it is. Without this there is none. */
   gnomes?: Partial<Gnomes>;
   /** Seconds until a gust strikes. */
@@ -258,6 +263,13 @@ const AFLOAT = { trip: { mission: 'race' as const, job: 0 }, sea: { storm: 0.1, 
 /** Everything Mungo sells. */
 const ALL = WARES.map((w) => w.key);
 const RAID = { trip: { mission: 'raid', job: 0 } } as const;
+const burning = (...fires: number[]): Plane['engines'] => fires.map((fire) => ({ fire, heat: 0.4, fit: false, blaze: 0, gone: false }));
+/** In the air on the way to the city, unless it is told otherwise. */
+const ALOFT: Partial<Plane> = { phase: 'flies', x: -2600, y: 1500, z: 240, heading: -0.08, speed: 42, climb: 0, bank: 0, turning: 0, clock: 40, engines: burning(0.6, 0.6, 0.6, 0.6) };
+const STOOD: Partial<Plane> = { ...START, phase: 'stands', heading: 0, speed: 0, climb: 0, engines: burning(0, 0.6, 0.6, 0) };
+/** One engine alight, one racing, and one that has gone. */
+const WOES: Partial<Plane> = { ...ALOFT, bank: 0.2, engines: [{ fire: 0.5, heat: 1, fit: false, blaze: 0.8, gone: false }, { fire: 0.6, heat: 0.4, fit: false, blaze: 0, gone: false }, { fire: 0.6, heat: 0.95, fit: true, blaze: 0, gone: false }, { fire: 0, heat: 0, fit: false, blaze: 0, gone: true }] };
+const TORN = [{ panel: 0, along: 0.5, up: 0.5, size: 0.9 }, { panel: 1, along: 0.4, up: 0.5, size: 0.3 }, { panel: 6, along: 0.5, up: 0.5, size: 0.55 }, { panel: 10, along: 0.5, up: 0.5, size: 1 }, { panel: 3, along: 0.5, up: 0.5, size: 0.8 }];
 const FLIERS = [{ x: 7.3, y: -0.45, z: 0.1, yaw: -Math.PI / 2 }, { x: 6.0, y: -0.45, z: 0.75, yaw: -2.2 }];
 const TOURS: Record<string, Tour> = {
   // The aeroplane, from the quay and then from end to end.
@@ -279,6 +291,20 @@ const TOURS: Record<string, Tour> = {
   'plane-works': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [-2.7, -1.35, 0.1], ...RAID, crew: [{ x: -4.4, y: -1.35, z: -0.5, yaw: -1.5 }, { x: -9.2, y: -0.55, z: 0, yaw: -1.5 }] },
   'plane-forward': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.05, own: [-7.2, -0.75, 0], ...RAID, crew: [{ x: -4.2, y: -1.35, z: 0.2, yaw: 0.6 }, FLIERS[0]!] },
   'plane-aft': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [-8.6, -0.55, 0], ...RAID, crew: [{ x: -11.8, y: -0.12, z: 0, yaw: -1.5 }, FLIERS[0]!] },
+  // What there is to see from her, and what goes wrong with her.
+  'fly-stands': { at: [-19, 5, 13], yaw: -0.95, pitch: -0.1, ...RAID, crew: FLIERS, plane: STOOD, wait: 2500 },
+  'fly-ready': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [7.4, -0.45, 0.1], me: { post: 0 }, ...RAID, crew: [FLIERS[1]!], plane: STOOD },
+  'fly-off': { at: [-14, 9, 17], yaw: -0.75, pitch: -0.25, ...RAID, crew: FLIERS, plane: { ...ALOFT, x: RUNWAY.edge + 70, y: 134, z: 0, heading: 0, speed: 25, climb: -4 } },
+  'fly-home': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.08, own: [7.4, -0.45, 0.1], me: { post: 0 }, ...RAID, crew: [FLIERS[1]!], plane: { ...ALOFT, x: RUNWAY.edge + 900, y: 262, z: 20, heading: Math.PI, climb: -4, been: true } },
+  'fly-city': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.12, own: [10, -1.35, 0.6], ...RAID, crew: FLIERS, plane: { ...ALOFT, x: -1500, z: 100 } },
+  'fly-bank': { at: [-20, 7, 12], yaw: -1.0, pitch: -0.2, ...RAID, crew: FLIERS, plane: { ...ALOFT, x: -900, bank: 0.42 } },
+  'fly-woes': { at: [-15, 6, -17], yaw: -2.35, pitch: -0.2, ...RAID, crew: FLIERS, plane: WOES, leaks: TORN },
+  'fly-engine': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.1, own: [1.35, 0.72, -8.8], me: { crouched: true }, ...RAID, crew: [FLIERS[0]!, FLIERS[1]!], plane: WOES },
+  'fly-hole': { at: [0, 0, 0], yaw: Math.PI + 0.4, pitch: -0.1, own: [5.2, -0.45, 0.5], me: { x: 5.2, y: -0.45, z: 0.5 }, ...RAID, crew: [FLIERS[0]!], plane: ALOFT, leaks: [{ panel: 6, along: 0.5, up: 0.5, size: 0.9 }] },
+  'fly-holes': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [-3.2, -1.35, 0.1], ...RAID, crew: [{ x: -9, y: -0.55, z: 0, yaw: -1.5 }, FLIERS[0]!], plane: ALOFT, leaks: TORN, mended: [{ panel: 8, along: 0.6, up: 0.6, iron: false }] },
+  'fly-smoke': { at: [0, 0, 0], yaw: Math.PI - 0.3, pitch: 0, own: [1.6, 0.72, 2], me: { crouched: true }, ...RAID, crew: FLIERS, plane: WOES, fires: [[1.8, 0.73, 4.8, 0.7]], smoke: { wings: 0.35 } },
+  'fly-line': { at: [-18, 1.5, 6], yaw: -0.2, pitch: 0, ...RAID, crew: [{ x: -20, y: -0.9, z: 0.4, yaw: -1.5, hold: { adrift: true, x: -20, y: -0.9, z: 0.4 } }, { x: -12.4, y: 0.1, z: 0, yaw: Math.PI / 2 }], plane: ALOFT, tows: [[0, 7]] },
+  'fly-out': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.05, own: [-24, -0.9, 0.5], me: { adrift: true, x: -24, y: -0.9, z: 0.5 }, ...RAID, crew: FLIERS, plane: ALOFT, tows: [[-1, 10]] },
   // Everybody's hands on what they are working.
   ...both('helm', [7.6, 1.25, -1.5], [8.1, 0.75, 0], [doing(7.9, 0, 0, [8.5, 1, 0], { post: 0 })], { craft: { ...course(0.05, 20), wheel: 0.5, throttle: 0.6 } }),
   ...both('sonar', [-5.0, 3.6, 1.5], [-5.9, 3.3, 0], [doing(-5.62, 2.5, 0, [-6.35, 3.4, 0], { post: 1 })]),
@@ -687,6 +713,7 @@ const TOURS: Record<string, Tour> = {
   'light-far': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [1.9, NEST, 0.3], ...sailing(-1, 230, 0.6, { sail: 0.6 }) },
   gust: { at: [0, 0, 0], yaw: -WEST, pitch: -0.12, own: [1.9, NEST, 0.3], ...sailing(1, 150, 0.35, { heading: 0.2 }), gust: 5.5 },
   'sea-chart': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-8.4, DECKS.top, 0], ...sailing(3, 130, 0.4), gnomes: { x: GATES[2]!.x, z: GATES[2]!.z, heading: 0.9, sail: 0.8, speed: 5, passed: 3 } },
+  'home-raid': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [5.7, -0.45, 0.3], wait: 4000, crew: FLIERS, plane: { ...STOOD, phase: 'down', been: true }, world: { lostAt: Infinity }, trip: { mission: 'raid', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 918, stowed: [], worth: 0, pay: 84, purse: 0, gnomes: null, down: { how: 'rough', cost: 36, been: true }, dumped: 0, mended: 11, woken: 0, left: [], ready: [], tally: [tally(0, { steered: 840 }), tally(1, { stoked: 12 }), tally(2, { hammered: 90, floored: 2 })] } } },
   'home-race': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2, DECKS.top, 1], ...sailing(0, -6, 0.9), wait: 5000, world: { lostAt: Infinity }, trip: { mission: 'race', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 702, stowed: [], worth: 0, pay: 120, purse: 0, gnomes: { home: 655, loot: 6 }, dumped: 0, mended: 12, woken: 1, left: [], ready: [], tally: [tally(0, { steered: 640 }), tally(1, { hoisted: 210, fired: 0, floored: 2 }), tally(2, { bailed: 38, hammered: 90 })] } } },
   covers: { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [3] },
   'covers-shut': { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [2, 3, 1] },
@@ -889,6 +916,7 @@ try {
     }
     // The player's own goblin waits out of shot.
     for (const [i, bot] of bots.entries()) bot.rename(['Grizelda', 'Sir Bilgewater'][i]!);
+    const me = await page.evaluate('window.grotworks.session.id') as number;
     for (const [name, asked] of Object.entries(TOURS).filter(([name]) => !chosen || chosen.includes(name))) {
       // The world alters what it is given, and two pictures may be given the same.
       const tour = structuredClone(asked);
@@ -903,6 +931,12 @@ try {
       for (const i of tour.trip?.stowed ?? []) world.voyage.is.pieces[i]!.at = 'hold';
       Object.assign(world.craft, launch(), tour.craft);
       if (tour.craft) held.push([world.craft, tour.craft]);
+      if (level.kind === 'plane' && world.voyage.is.phase !== 'dock') {
+        const from = performance.now();
+        const plane = tour.plane ?? ALOFT;
+        // The clock has to go on, or the clouds would not drift nor anything be fed.
+        held.push([world.raiding.is, { ...plane, get clock() { return (plane.clock ?? 0) + (performance.now() - from) / 1000; }, get engines() { return structuredClone(plane.engines); }, get lines() { return (tour.tows ?? []).map(([who, long]) => ({ id: who < 0 ? me : bots[who]!.id, long, part: 0.3 })); } }]);
+      }
       Object.assign(world.hunter, new Prowler(Math.random).is, tour.hunter);
       if (tour.hunter) held.push([world.hunter, tour.hunter]);
       const [cos, sin] = [Math.cos(world.craft.heading), Math.sin(world.craft.heading)];
@@ -911,14 +945,15 @@ try {
       }));
       Object.assign(giant.is, new Watcher().is, tour.giant);
       if (tour.giant) held.push([giant.is, tour.giant]);
-      const { grid, fires } = world.undersea;
+      const { grid } = world.undersea;
+      const { fires } = level.kind === 'plane' ? world.raiding : world.undersea;
       Object.assign(grid, freshGrid(), tour.grid);
       if (tour.grid) held.push([grid, tour.grid]);
       for (const [i, box] of Object.entries(tour.boxes ?? {})) held.push([grid.boxes[Number(i)]!, box]);
       fires.all.length = 0;
       fires.smoke.fill(0);
       for (const [x, y, z, size] of tour.fires ?? []) held.push([fires.light(x, y, z, size)!, { size }]);
-      for (const [name, much] of Object.entries(tour.smoke ?? {})) held.push([fires.smoke, { [SUB.rooms.findIndex((r) => r.name === name)]: much }]);
+      for (const [name, much] of Object.entries(tour.smoke ?? {})) held.push([fires.smoke, { [level.rooms.findIndex((r) => r.name === name)]: much }]);
       if (tour.ping) world.ping();
       world.racing.hold();
       world.racing.reset();

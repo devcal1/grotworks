@@ -6,7 +6,7 @@
  *   tail walk |  the works  |====== crawl tunnel ======| flight deck \
  *             |             | bomb bay and catwalk     |             | glass nose
  *
- * One body and two wings, which are crawled along, joined into one hull. There is no water anywhere aboard.
+ * One body and two wings, which are crawled along, joined into one hull. There is no water anywhere aboard. How she flies is in flight.ts.
  */
 import { type Box, box, standing } from './boxes.ts';
 import { BERTHS, GATHER, shoreFor } from './dock.ts';
@@ -128,6 +128,13 @@ const BELL = { x: 5.32, y: 0.55, z: 0.95 };
 /** From the catwalk past the flight deck to the tunnel, from the works to the tunnel, and up into the bubble. */
 const LADDERS = { bay: { x: 4.68, z: 0 }, works: { x: -2.72, z: 0 }, dome: { x: DOME.x, z: DOME.z } };
 const SPARES = { x: -3.6, y: FLOORS.works + 0.95, z: 0.86, foot: FLOORS.works, yaw: WEST };
+/** Boards hang on two walls, one at each end of her, and fuel is piled in the works. */
+const STORES = [{ of: 'brick', x: -5.4, y: FLOORS.works + 0.6, z: -0.98 }, { of: 'plank', x: -2.42, y: -0.25, z: -1.1 }, { of: 'plank', x: 5.32, y: 0.55, z: -1.05 }] as const;
+/** How many of each there can be lying about at once. */
+const LYING = { brick: 8, plank: 6 };
+/** Where her skin tears. */
+const tears = [-1, 1].flatMap((side) => ([[1, 5.7, 7.7, 0.15, 0.95], [0, 9.2, 10.0, -0.7, 0.1], [5, -7.3, -6.0, -0.5, 0.5], [5, -4.4, -2.8, -0.4, 0.6], [6, -9.9, -8.3, 0.1, 0.9], [6, -11.2, -10.3, 0.4, 1.0]] as const)
+  .map(([room, x0, x1, y0, y1]) => ({ room, side: side as -1 | 1, x0, x1, y0, y1 })));
 const places = [[5.8, -0.55], [6.6, 0.55], [6.6, -0.55], [5.9, 0.4]] as const;
 const spots = places.map(([x, z]) => ({ x, y: FLOORS.flight, z, yaw: -WEST }));
 const room = (name: string, x0: number, x1: number, floor: number, ceiling: number, wide?: number): Room => ({ name, x0, x1, floor, ceiling, hull: JOINED, dry: true, ...(wide && { wide }) });
@@ -140,6 +147,9 @@ export const PLANE: PlaneLevel = {
   kind: 'plane',
   hull: JOINED,
   bell: BELL,
+  motors: ENGINES.map(({ z }) => ({ x: CRAWL.x1, y: FLOORS.wing + 0.36, z })),
+  stores: [...STORES],
+  stern: { x: -13.3, y: 1.0, z: 0 },
   boxes: [
     // Floors: nose, steps up, flight deck, the bay's doors and the catwalk over them, the works, and the tail walk.
     box('shell', 8.6, -2.2, -WIDE, 12, FLOORS.nose, WIDE),
@@ -198,9 +208,9 @@ export const PLANE: PlaneLevel = {
     { ...LADDERS.works, y0: FLOORS.works, y1: FLOORS.tunnel, stops: [FLOORS.tunnel], fore: true, low: true, passed: true },
     { ...LADDERS.dome, y0: FLOORS.works, y1: 1.2, stops: [1.2], passed: true },
   ],
-  panels: [],
+  panels: tears,
   pumps: [],
-  posts: [],
+  posts: [{ kind: 'yoke', x: 7.58, y: FLOORS.flight, z: 0, yaw: -WEST, at: { ...WHEEL, x: 8.0 } }],
   spares: SPARES,
   pegs: [],
   dock: { ...BERTHS.raid, spawns: GATHER },
@@ -208,6 +218,7 @@ export const PLANE: PlaneLevel = {
     { kind: 'crate', x: 7.6, y: FLOORS.flight, z: 1.05 }, { kind: 'boot', x: 5.6, y: FLOORS.flight, z: -1.0 }, { kind: 'bottle', x: 7.2, y: FLOORS.flight, z: -1.1 }, { kind: 'duck', x: 9.7, y: FLOORS.nose, z: 0.45 },
     { kind: 'pan', x: -3.4, y: FLOORS.works, z: -0.85 }, { kind: 'plank', x: -4.4, y: FLOORS.works, z: -0.7 }, { kind: 'keg', x: -6.6, y: FLOORS.works, z: -0.75 }, { kind: 'bucket', x: -4.7, y: FLOORS.works, z: 0.9 },
     { kind: 'box', x: -9.2, y: FLOORS.tail, z: 0.6 }, { kind: 'fish', x: -9.9, y: FLOORS.tail, z: -0.5 },
+    ...(['brick', 'plank'] as const).flatMap((kind) => Array.from({ length: LYING[kind] }, () => ({ kind, x: 0, y: 0, z: 0, stored: true }))),
   ],
   fittings: {
     portholes: [],

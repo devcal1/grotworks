@@ -114,7 +114,18 @@ export class Overcity {
     this.sun.shadow.needsUpdate = true;
   }
 
+  /** All of it, as light, before anything is done to the picture. */
+  get picture(): THREE.Texture {
+    return this.whole.texture;
+  }
+
   draw(clock: number): void {
+    this.paint(clock);
+    this.pipeline.render();
+  }
+
+  /** Everything up to `picture`, which others may draw things in front of. */
+  paint(clock: number): void {
     const { renderer, camera } = this;
     time.value = clock;
     setCamera(camera);
@@ -133,6 +144,5 @@ export class Overcity {
     renderer.setRenderTarget(this.whole);
     this.sheet.render(renderer);
     renderer.setRenderTarget(null);
-    this.pipeline.render();
   }
 }

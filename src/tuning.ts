@@ -763,17 +763,90 @@ export const TUNING = {
     /** Seconds before the first leak. */
     grace: 50,
   },
-  /** The other mission, under sail. */
   /** The bombing raid. */
   raid: {
     /** Goblins in the barrel at the start. */
     spares: 6,
     /** Seconds of ringing the bell to give up and go home. */
     bellSeconds: 3,
-    /** Metres above the ground, among the clouds, and metres a second. */
+    /** Metres above the ground, among the clouds, where she means to fly, and how high she can. */
     height: 1500,
-    speed: 42,
+    ceiling: 2300,
+    /** The best she can climb, in metres a second, on no engines, one, two, three and four. */
+    climbs: [-10, -5, -1.6, 0.4, 8],
+    /** How fast everything goes wrong, by how many are aboard. */
+    crewed: [0.4, 0.55, 0.8, 1],
+    fly: {
+      /** On the runway: metres a second each second from each engine, and how hard she brakes. */
+      rolls: 0.29,
+      brakes: 4.5,
+      /** Metres a second below which her wings do not hold her, and how hard she then drops. */
+      lifts: 34,
+      drops: 22,
+      /** Metres a second on no engines, and more for each. */
+      glides: 28,
+      each: 3.5,
+      /** How far she banks, in radians, and seconds to do it. */
+      bank: 0.42,
+      leans: 1.2,
+      /** Metres a second down with the wheel pushed, and the height near the ground at which that is halved. */
+      dives: 8,
+      cushion: 16,
+      /** How hard dead engines drag her round. */
+      drags: 0.045,
+      /** Metres a second down for a good landing, a rough one, and one in a field. More is a crash. */
+      smooth: 2.6,
+      rough: 6,
+      astray: 4.6,
+    },
+    engine: {
+      /** Seconds a full firebox lasts, and how fast it burns before she sets off. */
+      lasts: 300,
+      idles: 0.08,
+      /** Power falls away below this much. */
+      sags: 0.18,
+      /** Seconds to warm up, or cool down by itself. */
+      warms: 30,
+      /** How much hotter or cooler a second of a goblin's attention makes it. It is over its fit once this cool. */
+      cools: 0.13,
+      cooled: 0.45,
+      /** Seconds from the first flame until it is all alight, and how long it then hangs on. */
+      burns: 42,
+      hangs: 16,
+      /** Seconds between fits, for a crew of four. */
+      fits: [38, 75],
+    },
+    /** Fuel bricks and boards she sets out with. */
+    bricks: 60,
+    boards: 26,
+    hole: {
+      /** How often she tears, against how often the sub leaks. */
+      pace: 0.62,
+      /** What a full one costs her, in engines. */
+      sinks: 0.4,
+      /** How far off one pulls, in metres, how hard at its edge, in metres a second, and the most that several do together. */
+      reach: 2.8,
+      pull: 3,
+      most: 2.1,
+      /** How big it is before a goblin goes out through it, how near, and after how many seconds. */
+      takes: 0.5,
+      near: 0.85,
+      seconds: 0.35,
+    },
+    /** What throwing out something heavy, something light, or losing an engine is worth, in engines. */
+    lighter: { heavy: 0.06, light: 0.025, engine: 0.12 },
+    line: {
+      /** Metres of line a goblin dangles on, how fast each pair of hands hauls it, and seconds until it parts. */
+      long: 11,
+      haul: 1.8,
+      lasts: 75,
+    },
+    /** Share of the pay that a rough landing costs. */
+    dents: 0.3,
+    /** How near the city's middle counts as having been there. */
+    there: 1200,
   },
+  /** The other mission, under sail. */
   race: {
     /** Goblins in the barrel at the start. */
     spares: 6,

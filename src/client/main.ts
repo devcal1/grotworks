@@ -279,7 +279,7 @@ async function run(): Promise<void> {
     // Bots give up their places.
     const taken = new Set(scene?.others.filter((p) => !p.bot).map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));
-    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), practice: latest.trip.mission === 'dive' ? me.practice : undefined, sharks: latest.sharks, ticks: latest.ticks, lampjaws: latest.pack.fish, gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
+    const target = able && me.post < 0 && !mirror.open ? findTarget(vesselOf(latest), latest.leaks, me, { trip: latest.trip, craft: scene!.sub.craft, pose: scene!.sub.craft, sea: seaOf(scene!.sub), practice: latest.trip.mission === 'dive' ? me.practice : undefined, sharks: latest.sharks, ticks: latest.ticks, lampjaws: latest.pack.fish, gone: latest.ship?.anchor.is === 'gone', arms: latest.ship, id: session.id, loose: latest.loose, octopuses: latest.octopuses, crew: scene!.others, torn: (latest.ship?.torn ?? 0) > 0, engines: latest.plane?.engines, fires: latest.ship ? [] : latest.fires, boxes: latest.ship ? [] : latest.grid.boxes }) : null;
     atMirror = target?.kind === 'mirror';
     prompt.show(target, latest, me, { posts: taken, suits: worn, pot: !!scene?.others.some((p) => p.lock), armed: new Set(scene?.others.filter((p) => p.armed).map((p) => p.id)) }, !!scene?.others.some((p) => p.adrift && !p.dead));
     // What it learned in another crew is told to the next, and to this one if the server starts afresh.
@@ -288,7 +288,7 @@ async function run(): Promise<void> {
     session.practice = learned.practice;
     const going = latest?.trip.going;
     const called = latest ? calls.say(latest, now, !!me?.out || !!scene?.others.some((p) => p.out && !p.dead)) : '';
-    const news = !able ? (me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || keys.say(learned.say() || guide.say(latest, me, scene?.others ?? [], now));
+    const news = !able ? (me?.adrift && !me.dead && latest?.plane ? 'You are out on the end of a line! Shout for somebody to haul you in from the tail.' : me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || keys.say(learned.say() || guide.say(latest, me, scene?.others ?? [], now));
     prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, laid ? scene!.sub : latest, mirror.open && !going ? '' : news, now, laid);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);

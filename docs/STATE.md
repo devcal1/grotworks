@@ -10,15 +10,16 @@ across a deep, dark, open sea to a wreck, a drowned village or a steam works amo
 | `npm install` | Once, after cloning. Needs Node 24 or newer |
 | `npm run dev` | Development server at http://localhost:5173, reloading on changes |
 | `npm run build`, then `npm start` | The built game. `PORT` and `HOST` can be set; it only listens to this computer by default |
-| `npm run check` | Types, build and all tests at once, about two minutes. Run it alone: some tests measure smoothness |
+| `npm run check` | Types, build and all tests, in two to three minutes. The long simulations go first, and tests that play in real time after them. Run it alone: some of those measure smoothness |
 | `npm run playtest` | Builds if needed, runs the game with a temporary public link and opens the host's page. `-- --icon` puts it in the app menu. Uses the `cloudflared` in `~/.local/opt`, or the system's. See `PLAYTEST.md` |
 | `node scripts/bang.ts shots/bang` | Pictures of the bomber's city and explosions. `speed` or `film` after the folder for those, `--webgl` for the fallback |
 | `npm run review` | Sums up the newest recording; `-- --all` lists every event |
 | `npm run dives` | 72 simulated dives in about four minutes, as a table; `--each=2` is 24. `--each`, `--temper`, `--size`, `--list`, and `--set=air.minutes=50` to try other numbers, `--owned` with everything Mungo sells, `--trained` with every trade learned, and `--meek` for crews who never use the decoys or the pulse. The last columns are how far one dive takes the best goblin in each trade |
 | `npm run listen` | Records 68 scenes of sound to `shots/sounds/` as WAV files that can be played, and prints how loud each is, in under a minute. `-- --only=ping,jet` for some |
 | `npm run races` | 24 simulated races against the gnomes in about a minute, as a table. `--each`, `--size`, `--stay` (seconds at the wreck), `--arm=cannon` or `--arm=harpoon` for crews who shoot, `--list`, and `--set=gnomes.eases=0.3` |
+| `npm run raids` | 72 simulated flights in the aeroplane in about 20 seconds, by crews who look after her and crews who only steer, as a table. `--each`, `--size`, `--stay` (seconds before they turn for home), `--list`, and `--set=raid.hole.pace=1` |
 | `npm run shots -- <folder>` | Pictures, frame rate and browser errors from a real Chrome window. `--sub` tours every room dry, leaking and flooded, then the sea, the wreck, the dock and the sailing ship; `--room` is the helm alone; `--goblins` poses the crew. `do-pump` and the like show somebody at each job, and `own-do-pump` the same through its eyes. Name views to take only those: `--sub=jets,under`. `--webgl` tests the fallback |
-| `npm run soak` | A simulated dive by a crew of four, seen through one goblin's eyes in a real Chrome window, sampled in about a minute: frame rate, slow pictures, memory and browser errors. `-- --whole` plays all of it in real time. `--race`, `--webgl`, `--load`, `--profile` for where the time goes, `--memory` for what is never let go. With `--whole --profile --looks=1` it says what each stutter was spent on; the top of the script lists the rest |
+| `npm run soak` | A simulated dive by a crew of four, seen through one goblin's eyes in a real Chrome window, sampled in about a minute: frame rate, slow pictures, memory and browser errors. `-- --whole` plays all of it in real time. `--race` or `--raid`, `--shots=folder` for a picture of each look, `--webgl`, `--load`, `--profile` for where the time goes, `--memory` for what is never let go. With `--whole --profile --looks=1` it says what each stutter was spent on; the top of the script lists the rest |
 | `npm run art` | Rebuilds every model, texture and light bake. Needs Blender; see `art/README.md` |
 
 Add to the address: `lag=80&jitter=40` for a pretend slow connection (milliseconds each way),
@@ -39,7 +40,11 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - Through an archway is the sailing wing, with a board of its own, a boat being tarred, a sail being mended, the gnomes' cup in a locked case, and a gnome behind a little fence who watches whoever is about. The board a job was taken from decides the vessel for the whole crew:
   its gangplank is lit and the others are roped off. Taking a job on another board changes it, and clears anyone aboard back to the quay.
 - Through a second archway, past the ship, is the flying wing, with the raid's board and a stair up to the *Flying Fortnight*, a patchwork bomber on a cliff top. She is in plain shapes. A crew can board her, walk from the glass nose by the flight deck, bomb bay, works and tail walk,
-  climb to the crawl tunnel over the bombs, crawl out along each wing to its engines, and look out of the top turret. She only flies straight on through an open sky: nothing aboard works yet but the spares barrel and the bell at the back of the flight deck, held for three seconds to go home unpaid. Bots come aboard, look at people and wave back.
+  climb to the crawl tunnel over the bombs, crawl out along each wing to its engines, and look out of the top turret. Bots come aboard, look at people and wave back, but do no work on her yet.
+- She flies. Two of her engines are cold at first: E at the pile in the works takes a fuel brick, and E at an engine out along the wing puts it in. At the wheel, W lets the brakes go, then S climbs, W dives, and A and D turn. She drops off the end of the runway before she flies.
+  Clouds are all round her, and Grand Pompington is far below. Once she has been over it she can go home and be paid. A line of text at the wheel says how high she is and which way the runway is.
+  Three engines hold her up and two do not. Each burns its fuel in five minutes, runs hot, has fits, catches fire, and falls off if it is left burning. E with empty hands cools or beats out. The wind tears holes, which pull at whoever is near, and a big one takes them out: hold E to hang on, and nail a board from a wall over it.
+  Whoever falls out dangles on a line until somebody holds E at the back of the tail to haul them in, or it parts after 75 seconds. Things thrown out of the tail make her lighter. Sinking slower than 2.6 metres a second is a good landing, and a rough one costs 30% of the pay. The bell at the back of the flight deck, held for three seconds, still goes home unpaid.
 - The sailing ship: an old, patched pirate ship with a main deck, wheel deck, cabin, gun deck, powder room, bottom room and crow's nest, all furnished. Daylight below follows the weather, the lightning, and what is open. She lies low in a real swell.
   A minute after casting off the weather turns, and over nine minutes later it is night, with waves of over seven metres, foam, spray, rain and lightning. She heaves and tips, and slides goblins about; hold E to stay put. Holding E at the bell by the
   cabin door gives the race up, for nothing. Her barrel holds six spare goblins, and uses no air.
@@ -209,7 +214,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   `World` runs what they share, and `World.choose()` changes from one to another. `hearth.ts` is what any of them with a fire can use: stoking, burning things, scorching, beating and dousing. `World.craft`, `air`, `hunter` and so on are the dive's.
 - `Sub.ship` is the ship's own state and `Sub.plane` the aeroplane's, or null when it is not theirs. The sub's fields are then sent at rest.
 - `plane.ts` joins a body and two wings into one hull (`JOINED`). Her rooms are `dry`, so no water is ever looked for or stands in them, and `wide` says how far out the wings' room goes. She has no panels, so nothing leaks. `Ladder` has `fore` for climbers who face the bow, `low` where it comes out with only room to crawl, and `passed` where people walk by it.
-- `flying.ts` is the aeroplane in the air, a scene of its own like `aloft.ts`. `aircraft.ts` builds her outside and inside in plain shapes, from the same numbers as `plane.ts`, and `field.ts` is the flying wing of the dock. Two of the dock's lights are the boathouse's or the flying wing's, by where the player is, and the painted night keeps its distance from whoever walks along the wings.
+- `flight.ts` is how the aeroplane flies, a pure step with no crew in it, and `raid.ts` runs her engines, holes, lines and landing. `Sub.holes` is where the wind pulls, which browsers need to predict their own goblin. `fliers.ts` is the simulated crews for her, used by `npm run raids` and the tests.
+- `flying.ts` is the aeroplane in the air, a scene of its own like `aloft.ts`. She lies still in it. `overcity.ts` with `aerodrome.ts` is drawn first, by a camera posed as she flies, and laid behind her. It is made when a crew first takes the raid. `airstream.ts` is the flames off her engines, the dust at holes, and the lines. `airsounds.ts` is her engines and the wind. `aircraft.ts` builds her outside and inside in plain shapes, from the same numbers as `plane.ts`, and `field.ts` is the flying wing of the dock. Two of the dock's lights are the boathouse's or the flying wing's, by where the player is, and the painted night keeps its distance from whoever walks along the wings.
 - `src/sim/hull.ts` is the sub's round shape (`ROUND`). Its walls, collision, leaks and windows all take it from there, and
   `art/grot/round.py` has a copy. Things on the hull have a `yaw` and a `tilt`.
 - `src/sim/level.ts` is the whole sub: boxes, rooms, hatches, ladders and their openings, and the hull panels that can leak.
@@ -322,7 +328,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Known limits
 
-- The aeroplane has only been walked about by simulated goblins and seen in pictures. The upper parts of her two tunnel ladders are only pegs beside the doorways, and climbing hands do not follow them.
+- The aeroplane has only been flown by simulated goblins and seen in pictures. Her sounds have been measured, not heard. Bots only ride along, so one person with bots has all the work. Clouds close by show faint ripples at their edges. Choosing the raid stalls the picture for about half a second, once, while the city is made. The upper parts of her two tunnel ladders are only pegs beside the doorways, and climbing hands do not follow them.
 - Bots have only been tried beside simulated people: idle ones, and ones pressing keys at random. Three bots with an idle person brought 6 of 9 kinds of dive home, two brought 6 of 9, and one alone always lost the sub on the way. In the race three managed it twice in two tries, two never did. A bot leaves the guns, Mungo's wall and the bell to people, and never uses a trade.
 - Bots are forgotten when the server restarts.
 - Bots steer by knowing where everything is, so real crews will hit more rocks. Pairs find the race hardest, and the simulated ones often leave the wreck with nothing.
@@ -356,7 +362,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-The third mission, the bombing run: stage B3 of `BOMBER.md`, which makes the aeroplane fly and go wrong. B1, its city, clouds and explosions, can be seen at `/bombing.html` on the dev server, and is not joined to her yet.
+The third mission, the bombing run: stage B4 of `BOMBER.md`: the city's six targets, the bomb sight, doors, racks, four bombs, searchlights and flak. B1's explosions can be seen at `/bombing.html` on the dev server, and nothing sets them off in the game yet.
 The ship's clearer view, crosshair cannon, bolt throwers and bigger waves are on `main` but not released.
 
 No stage is planned after 27 of `PLAN.md`. v0.5.0 was released on 2026-12-26 with everything since v0.4.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.

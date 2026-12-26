@@ -356,7 +356,7 @@ export class World {
   }
 
   flooding(): Flooding {
-    return { open: this.open, slope: { x: round(this.slope.x, 1e4), z: round(this.slope.z, 1e4) }, levels: this.level.rooms.map((r, i) => round(levelOf(r, this.volumes[i]!), 1e4)), ...(this.trip.mission === 'race' && { drift: this.racing.drift }) };
+    return { open: this.open, slope: { x: round(this.slope.x, 1e4), z: round(this.slope.z, 1e4) }, levels: this.level.rooms.map((r, i) => round(levelOf(r, this.volumes[i]!), 1e4)), ...(this.trip.mission === 'race' && { drift: this.racing.drift }), ...(this.trip.mission === 'raid' && { holes: this.raiding.holes }) };
   }
 
   /** What browsers are sent. Rounded, because most of a long number is wasted on the wire. */
@@ -399,7 +399,7 @@ export class World {
 
   private planeSent(): Plane {
     const { is } = this.raiding;
-    return { ...is, x: round(is.x), y: round(is.y), z: round(is.z), heading: round(is.heading, 1e4), speed: round(is.speed), clock: round(is.clock) };
+    return { ...is, x: round(is.x), y: round(is.y), z: round(is.z), heading: round(is.heading, 1e4), speed: round(is.speed), climb: round(is.climb), bank: round(is.bank, 1e4), turning: round(is.turning, 1e4), wheel: round(is.wheel), clock: round(is.clock), engines: is.engines.map((e) => ({ ...e, fire: round(e.fire), heat: round(e.heat), blaze: round(e.blaze) })), lines: is.lines.map((l) => ({ ...l, long: round(l.long), part: round(l.part) })) };
   }
 
   private shipSent(): Ship {
@@ -568,7 +568,7 @@ export class World {
       item.by = target.id;
       // Whatever E was doing for its new owner, it is not putting this down.
       this.spent.add(target.id);
-    } else if (target?.kind === 'fit' || target?.kind === 'rack' || target?.kind === 'hook' || target?.kind === 'tube') {
+    } else if (target?.kind === 'dump' || target?.kind === 'fit' || target?.kind === 'rack' || target?.kind === 'hook' || target?.kind === 'tube') {
       this.mission.fit?.(player, item, target);
       // Keep holding, and the hammering begins.
       if (target.kind === 'fit') this.spent.delete(player.id);
@@ -578,7 +578,7 @@ export class World {
 
   /** What one goblin knows of everything it might lay hands on. */
   private outlook(player: Player): Outlook {
-    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, ticks: this.ticks.all, lampjaws: this.undersea.lampjaws.is.fish, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, fires: this.mission.fires?.all ?? [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
+    return { trip: this.trip, craft: this.craft, pose: this.pose, sea: this.sea, id: player.id, loose: this.loose, octopuses: this.octopuses.all, sharks: this.sharks.all, ticks: this.ticks.all, lampjaws: this.undersea.lampjaws.is.fish, practice: this.trip.mission === 'dive' ? player.practice : undefined, crew: [...this.players.values()], torn: this.trip.mission === 'race' && this.racing.is.torn > 0, gone: this.racing.is.anchor.is === 'gone', arms: this.trip.mission === 'race' ? this.racing.is : null, engines: this.trip.mission === 'raid' ? this.raiding.is.engines : undefined, fires: this.mission.fires?.all ?? [], boxes: this.trip.mission === 'dive' ? this.undersea.grid.boxes : [] };
   }
 
   /** When each goblin last filled or emptied a bucket. */
@@ -670,7 +670,7 @@ export class World {
   }
 
   /** Home. Whoever is `astray` is left out there. */
-  finish(astray: (p: Player) => boolean, race?: Pick<Result, 'pay' | 'purse' | 'gnomes'>): void {
+  finish(astray: (p: Player) => boolean, race?: Pick<Result, 'pay' | 'purse' | 'gnomes' | 'down'>): void {
     const everyone = [...this.players.values()];
     this.lostAt = this.tick;
     this.voyage.finish({
@@ -851,7 +851,7 @@ export class World {
     }
     for (const leak of this.leaks) {
       // Hammering at a leak also keeps it from getting worse.
-      if (leak.fixed === 0 || !this.workedOn.has(leak.id)) leak.size = Math.min(1, leak.size + (STEP / L.growSeconds) * (this.level.kind === 'sub' ? (leak.rags > 0.3 ? R.grows : 1) / TUNING.parts.slower : 1));
+      if (leak.fixed === 0 || !this.workedOn.has(leak.id)) leak.size = Math.min(1, leak.size + (STEP / L.growSeconds) * (this.level.kind === 'ship' ? 1 : (leak.rags > 0.3 ? R.grows : 1) / TUNING.parts.slower));
       if (leak.rags) leak.rags = takesRags(leak) ? Math.max(0, leak.rags - STEP / R.lasts) : 0;
     }
     this.workedOn.clear();
@@ -879,6 +879,8 @@ export class World {
   }
 
   private stepWater(): void {
+    // Only the wind comes in through her.
+    if (this.level.kind === 'plane') return this.lean();
     const { rooms } = this.level;
     const { volumes } = this;
     for (const leak of this.leaks) {
@@ -963,7 +965,7 @@ export class World {
         continue;
       }
       const water = this.around.waterAt(player.x, player.y, player.z);
-      const leak = this.leaks.find((l) => inJet(l, water, player));
+      const leak = this.level.kind === 'plane' ? undefined : this.leaks.find((l) => inJet(l, water, player));
       if (!leak) continue;
       const n = outOf(leak);
       this.did(player).floored++;

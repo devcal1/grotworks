@@ -14,6 +14,7 @@
     "playtest": "node scripts/playtest.ts",
     "dives": "node scripts/dives.ts",
     "races": "node scripts/races.ts",
+    "raids": "node scripts/raids.ts",
     "review": "node scripts/review.ts",
     "listen": "node scripts/listen.ts",
     "soak": "node scripts/soak.ts",

@@ -1,17 +1,19 @@
-/** Type checking, a browser build, and every test file, all at once. Fails if any fail. */
+/** Type checking, a browser build, and every test file. Fails if any fail. Long simulations go side by side. Tests that play in real time, some of which measure smoothness, wait until those have finished. */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const scratch = mkdtempSync(join(tmpdir(), 'grotworks-check-'));
+const files = readdirSync('tests').filter((f) => f.endsWith('.test.ts')).map((f) => join('tests', f));
+const live = files.filter((f) => /startServer|setTimeout/.test(readFileSync(f, 'utf8')));
 const jobs: Record<string, string[]> = {
   types: ['node_modules/typescript/bin/tsc'],
   build: ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn', '--outDir', scratch, '--emptyOutDir'],
-  tests: ['--test', '--test-timeout=40000', 'tests/*.test.ts'],
+  tests: ['--test', '--test-timeout=40000', ...files.filter((f) => !live.includes(f))],
 };
 
-const results = await Promise.all(Object.entries(jobs).map(([name, args]) => new Promise<boolean>((resolve) => {
+const run = (name: string, args: string[]) => new Promise<boolean>((resolve) => {
   const started = performance.now();
   let output = '';
   const child = spawn(process.execPath, args);
@@ -23,6 +25,8 @@ const results = await Promise.all(Object.entries(jobs).map(([name, args]) => new
     if (code !== 0) console.log(output);
     resolve(code === 0);
   });
-})));
+});
+const results = await Promise.all(Object.entries(jobs).map(([name, args]) => run(name, args)));
+results.push(await run('live tests', ['--test', '--test-timeout=40000', ...live]));
 rmSync(scratch, { recursive: true, force: true });
 process.exit(results.every(Boolean) ? 0 : 1);

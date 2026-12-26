@@ -4,7 +4,8 @@ import type { LooseKind, Post } from '../sim/level.ts';
 import { ROOM_NAMES, vesselOf } from '../sim/levels.ts';
 import { canAnchor, RACES, type Ship } from '../sim/race.ts';
 import { bowJob, type Cannon, gunJob, type Laid } from '../sim/gunnery.ts';
-import { RAIDS } from '../sim/raid.ts';
+import { type Plane, RAIDS } from '../sim/raid.ts';
+import { bestClimb, powerOf, RUNWAY, running, STANDS } from '../sim/flight.ts';
 import { SHIP } from '../sim/ship.ts';
 import { TUNING } from '../tuning.ts';
 import type { Target } from '../sim/use.ts';
@@ -42,7 +43,7 @@ const HELP: Record<string, string> = {
 };
 
 const NAMES: Record<LooseKind, string> = {
-  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', harpoon: 'harpoon', plate: 'iron plate', coil: 'coil of wire', drummer: 'tin drummer', flare: 'flare',
+  cask: 'barrel', crate: 'crate', keg: 'keg', box: 'box', bucket: 'bucket', bottle: 'bottle', plank: 'plank', brick: 'fuel brick', pan: 'pan', boot: 'boot', duck: 'duck', buoy: 'life ring', fish: 'fish', skull: 'skull', ball: 'cannonball', charge: 'powder', harpoon: 'harpoon', plate: 'iron plate', coil: 'coil of wire', drummer: 'tin drummer', flare: 'flare',
 };
 const a = (kind: LooseKind) => `${/^[aeiou]/.test(NAMES[kind]) ? 'an' : 'a'} ${NAMES[kind]}`;
 
@@ -74,6 +75,38 @@ function sailing(ship: Ship): string {
   return [key('W', 'set more'), key('S', 'take it in'), key('A', '') + key('D', 'swing it'), key('E', 'let go'), `Sail ${Math.round(ship.sail * 20) * 5}%. ${how}.`].join(' &ensp; ');
 }
 
+/** At the aeroplane's wheel: which keys, how she is doing, and which way to what matters next. */
+function flying(is: Plane): string {
+  const keysNow = [key('A', '') + key('D', 'turn'), key('S', 'climb'), key('W', 'dive'), key('E', 'let go')];
+  if (is.phase === 'stands') return is.engines.some((e) => powerOf(e) > 0) ? [key('W', 'let the brakes go'), key('E', 'let go'), `${lit(is)} of 4 engines lit. She needs three to climb.`].join(' &ensp; ') : 'Every engine is out. Somebody has to put fuel in them, out in the wings.';
+  if (is.phase === 'runs') return [key('A', '') + key('D', 'keep her straight'), `${Math.round(is.speed)} metres a second. She drops off the end before she flies. Hold S as she does.`].join(' &ensp; ');
+  if (is.phase === 'down') return 'Down. Hang on until she stops.';
+  // The city first, and then a place in line with the runway, so that she comes at it straight.
+  const home = is.been;
+  const far = home ? Math.hypot(is.x - RUNWAY.edge, is.z) : Math.hypot(is.x, is.z);
+  const lined = Math.abs(is.z) < 60 + Math.max(0, is.x - RUNWAY.edge) * 0.12;
+  const aim = home ? { x: RUNWAY.edge + (lined ? -120 : Math.min(2500, far * 0.6)), z: 0 } : { x: 0, z: 0 };
+  const way = Math.atan2(aim.z - is.z, aim.x - is.x) - is.heading;
+  const off = Math.atan2(Math.sin(way), Math.cos(way));
+  const turn = Math.abs(off) < 0.08 ? 'dead ahead' : Math.abs(off) > 2.4 ? 'behind us' : `${Math.round((Math.abs(off) * 180) / Math.PI / 5) * 5}° to ${off > 0 ? 'starboard' : 'port'}`;
+  const over = Math.round((is.y - STANDS - (home ? RUNWAY.high : 0)) / 10) * 10;
+  const rate = Math.round(is.climb);
+  const how = `${over} metres above the ${home ? 'runway' : 'city'}, ${rate > 0 ? `climbing ${rate}` : rate < 0 ? `sinking ${-rate}` : 'level'}`;
+  const where = `The ${home ? 'runway' : 'city'} is ${turn}, ${far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 50) * 50} metres`} off`;
+  const best = bestClimb(is, 0, 0);
+  const worry = home && far < 2600 ? 'Touch down slower than 3 a second, wings level' : best < 0 ? `Only ${lit(is)} engines. She cannot stay up` : '';
+  return [...keysNow, `${where}. ${how}.${worry ? ` ${worry}.` : ''}`].join(' &ensp; ');
+}
+const lit = (is: Plane) => is.engines.filter(running).length;
+
+/** At an engine with empty hands: how it is, and what may be done about it. */
+function motor(e: Plane['engines'][number]): string {
+  const fuel = e.fire <= 0 ? 'It is out. It wants fuel, from the works' : `Fuel ${Math.round(e.fire * 20) * 5}%`;
+  if (e.blaze) return `Hold to beat out the engine${e.blaze > 0.75 ? '. It is about to fall off!' : ''}`;
+  if (e.fit) return `Hold to calm it down. It is racing. ${fuel}`;
+  return e.heat > TUNING.raid.engine.cooled ? `Hold to cool it${e.heat > 0.75 ? '. It is about to catch!' : ''} ${fuel}`.replace('it Fuel', 'it. Fuel') : `${fuel}. It is cool enough`;
+}
+
 /** At a gun: what the mouse would do, and what is under the crosshair. */
 function aiming(ship: Ship, { gun = 0, thrower }: Post, laid: Laid): string {
   const own = thrower !== undefined ? ship.throwers[thrower]! : null;
@@ -94,7 +127,7 @@ function gunner(g: Cannon): string {
   return g.step === 2 ? `It wants a cannonball, from the bottom of the ship${shut}` : `Cannon. It wants powder first, from aft on this deck${shut}`;
 }
 const BOW = { tie: 'Hold to tie its rope on', wind: 'Hold to wind it back', aim: 'Point it', heave: 'Hold to wind in the rope. Hold F to cut it' };
-const STORES = { charge: 'Take some powder', ball: 'Take a cannonball', harpoon: 'Take a harpoon' };
+const STORES = { charge: 'Take some powder', ball: 'Take a cannonball', harpoon: 'Take a harpoon', brick: 'Take a fuel brick', plank: 'Take a plank' };
 
 /** The one line of help on screen: what E would do to the thing in front of you. */
 export class Prompt {
@@ -121,9 +154,15 @@ export class Prompt {
     const post = me && !me.dead ? me.post : -1;
     if (post !== this.post) [this.post, this.keysUntil] = [post, post >= 0 ? now + 7000 : 0];
     // The sail wants watching the whole time, and the state of it is the news.
-    const at = sub?.ship && post >= 0 ? vesselOf(sub).posts[post] : undefined;
+    const at = (sub?.ship || sub?.plane) && post >= 0 ? vesselOf(sub).posts[post] : undefined;
     if (sub?.ship && at && (at.kind === 'sails' || laid)) {
       const words = laid ? aiming(sub.ship, at, laid) : sailing(sub.ship);
+      if (words !== this.helpFor) this.help.innerHTML = keys.mark(this.helpFor = words);
+      this.help.hidden = false;
+      return;
+    }
+    if (sub?.plane && at?.kind === 'yoke') {
+      const words = flying(sub.plane);
       if (words !== this.helpFor) this.help.innerHTML = keys.mark(this.helpFor = words);
       this.help.hidden = false;
       return;
@@ -163,7 +202,7 @@ export class Prompt {
     if (target?.kind === 'leak') {
       const leak = sub?.leaks.find((l) => l.id === target.id);
       const rags = !!leak?.needs && takesRags(leak);
-      words = !leak?.needs ? 'Hold to hammer' : `${rags ? 'Hold to stuff it with rags' : 'Too big for rags'}. It wants ${a(leak.needs)}, from the stores${me && knows(me.practice, 'carpenter') ? `, or ${MAKESHIFT[leak.needs]}` : ''}`;
+      words = !leak?.needs ? 'Hold to hammer' : `${rags ? 'Hold to stuff it with rags' : 'Too big for rags'}. It wants ${a(leak.needs)}, ${sub!.plane ? 'off a wall' : 'from the stores'}${me && knows(me.practice, 'carpenter') ? `, or ${MAKESHIFT[leak.needs]}` : ''}`;
       use = !leak?.needs || rags;
       done = (leak?.needs ? leak.rags : leak?.fixed) ?? 0;
     } else if (target?.kind === 'fit') {
@@ -173,7 +212,7 @@ export class Prompt {
       use = target.to === 'leak' || !(sub!.grid.boxes[target.index]!.sparks > 0);
     } else if (target?.kind === 'wrong') {
       const wants = target.to === 'box' ? 'coil' : sub!.leaks.find((l) => l.id === target.index)?.needs;
-      words = wants ? `Wrong thing. It wants ${a(wants)}, from the stores` : '';
+      words = wants ? `Wrong thing. It wants ${a(wants)}, ${sub!.plane ? 'off a wall' : 'from the stores'}` : '';
       use = false;
     } else if (target?.kind === 'rack') {
       const kind = PARTS[target.index]!;
@@ -248,13 +287,16 @@ export class Prompt {
     else if (target?.kind === 'sew') {
       words = 'Hold to sew up the sail';
       done = 1 - (sub!.ship?.torn ?? 0);
+    } else if (target?.kind === 'line' && sub!.plane) {
+      const worst = Math.max(0, ...sub!.plane.lines.map((l) => l.part));
+      words = `Hold to haul them in${worst > 0.6 ? '. The line is parting!' : ''}`;
     } else if (target?.kind === 'line') {
       const { to = 0, part = 0 } = sub!.ship?.lines[target.index] ?? {};
       words = to ? (part < 1 ? 'Throwing the rope' : 'Hold to haul them in') : overboard ? 'Hold to throw them the rope' : 'A rope, for when somebody goes overboard';
       use = !!to || overboard;
     }
     else if (target?.kind === 'post') {
-      if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast', wheel: 'Take the wheel', sails: 'Work the sail', cannon: '', harpoon: '', thrower: 'Take hold of the bolt thrower' }[vesselOf(sub!).posts[target.index]!.kind];
+      if (!taken.posts.has(target.index)) words = { helm: 'Take the wheel', sonar: 'Work the sonar', ballast: 'Work the ballast', wheel: 'Take the wheel', sails: 'Work the sail', cannon: '', harpoon: '', thrower: 'Take hold of the bolt thrower', yoke: 'Take the wheel' }[vesselOf(sub!).posts[target.index]!.kind];
     } else if (target?.kind === 'suit') {
       if (!taken.suits.has(target.index)) {
         const air = Math.round((sub?.suits[target.index] ?? 0) * 100);
@@ -285,6 +327,12 @@ export class Prompt {
       use = !owned.includes(key) && bank >= price;
       words = owned.includes(key) ? `${title}. It is fitted already` : use ? `Hold to buy: ${title}, ${price} brass of the crew's ${bank}` : `${title}, ${price} brass. There is only ${bank} in the tin`;
       done = use ? work : 0;
+    } else if (target?.kind === 'dump' && sub!.plane) words = `Throw the ${NAMES[sub!.loose.find((l) => l.by === me?.id)?.kind ?? 'crate']} out. She flies better light`;
+    else if (target?.kind === 'motor') {
+      const e = sub!.plane!.engines[target.index]!;
+      words = motor(e);
+      use = e.blaze > 0 || e.fit || e.heat > TUNING.raid.engine.cooled;
+      done = e.blaze ? 1 - Math.min(1, e.blaze) : 0;
     } else if (target?.kind === 'dump') {
       const { stowed } = sub!.trip;
       const kept = Math.ceil(stowed.length * TUNING.salvage.keep);
@@ -344,10 +392,19 @@ export class Prompt {
       words = job ? BOW[job] : 'Harpoon gun. It wants a harpoon, from the fore end of the gun deck';
       use = !!job;
       done = job === 'heave' ? 0 : ship!.bow.work;
+    } else if (target?.kind === 'store' && (target.of === 'brick' || target.of === 'plank')) {
+      const back = sub!.loose.some((l) => l.by === me?.id);
+      const left = sub!.plane![target.of === 'brick' ? 'bricks' : 'boards'];
+      use = back || left > 0;
+      words = back ? `Put the ${NAMES[target.of]} back` : left ? `${STORES[target.of]}, ${left} left` : `No ${NAMES[target.of]}s left`;
     } else if (target?.kind === 'store') words = sub!.loose.some((l) => l.by === me?.id) ? 'Change it for dry powder' : STORES[target.of];
     else if (target?.kind === 'feed') {
       const { kind } = sub!.loose.find((l) => l.by === me?.id) ?? { kind: 'ball' as const };
-      words = target.index < 0 ? 'Load the harpoon' : kind === 'charge' && ship!.guns[target.index]!.foul ? 'Put the powder in. It has not been swabbed' : `Put the ${NAMES[kind]} in`;
+      const e = sub!.plane?.engines[target.index];
+      if (e) {
+        use = e.fire < 1;
+        words = use ? `Put the ${NAMES[kind]} in. Fuel ${Math.round(e.fire * 20) * 5}%${e.fire > 0.55 ? '. Any fuller and it will run hot' : ''}` : 'The firebox is full';
+      } else words = target.index < 0 ? 'Load the harpoon' : kind === 'charge' && ship!.guns[target.index]!.foul ? 'Put the powder in. It has not been swabbed' : `Put the ${NAMES[kind]} in`;
     } else if (target?.kind === 'bell') {
       words = `Hold to ring the bell, give up the ${sub!.plane ? 'raid' : 'race'} and go home`;
       done = work;

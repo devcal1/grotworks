@@ -438,7 +438,11 @@ function blendPlane(a: Sub, b: Sub, t: number): Sub['plane'] {
   const [from, to] = [a.plane, b.plane];
   if (!from || !to || a.dive !== b.dive) return to;
   const mixed = { ...to };
-  for (const k of ['x', 'y', 'z', 'heading', 'speed', 'clock'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  for (const k of ['x', 'y', 'z', 'heading', 'speed', 'clock', 'climb', 'bank', 'turning', 'wheel'] as const) mixed[k] = from[k] + (to[k] - from[k]) * t;
+  mixed.engines = to.engines.map((e, i) => {
+    const was = from.engines[i]!;
+    return { ...e, heat: was.heat + (e.heat - was.heat) * t, blaze: was.blaze + (e.blaze - was.blaze) * t };
+  });
   return mixed;
 }
 

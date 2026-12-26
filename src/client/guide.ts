@@ -102,9 +102,15 @@ const ON_DECK: typeof LINES = [
 const AT_SEA = [...AT_WRECK, ...ON_DECK.map((l): typeof l => ({ ...l, when: (sub, me, others) => !me.out && l.when(sub, me, others) }))];
 /** And for the aeroplane. */
 const ALOFT: typeof LINES = [
-  { key: 'plane', words: 'Walk about her. The nose is forward and down the steps, and the ladder behind the flight deck goes down to the bombs and up to the tunnel.', when: ({ plane }) => !!plane },
-  { key: 'plane-wings', words: 'Halfway along the tunnel is a crossing. Crawl out along either wing to reach its engines.', when: ({ plane }, me) => !!plane && me.crouched },
-  { key: 'plane-bell', words: 'She only flies straight on, so far. Ring the bell at the back of the flight deck to go home.', when: ({ plane }) => (plane?.clock ?? 0) > 20 },
+  { key: 'fly-out', words: 'Somebody has fallen out! Hold E at the very back of the tail to haul them in, before the line parts.', when: (_, me, others) => !me.adrift && others.some((p) => p.adrift && !p.dead) },
+  { key: 'fly-fire', words: 'An engine is on fire! Crawl out along the wing and hold E at it with empty hands. Left alone, it falls off.', when: ({ plane }) => !!plane?.engines.some((e) => e.blaze > 0) },
+  { key: 'fly-hole', words: 'The wind has torn a hole in her. It pulls, and a big one pulls you out. Hold E near it to hang on. Fetch a plank off a wall and nail it over.', when: ({ leaks, plane }) => plane?.phase === 'flies' && leaks.some((l) => l.size > 0.15) },
+  { key: 'fly-hot', words: 'An engine is running hot. Hold E at it with empty hands to cool it. The fuller the firebox, the hotter it gets.', when: ({ plane }) => !!plane?.engines.some((e) => e.heat > 0.72 || e.fit) },
+  { key: 'fly-start', words: 'Two of the engines are cold. Take fuel bricks from the pile in the works, crawl through the tunnel, and put one in each engine out along the wings.', when: ({ plane }) => plane?.phase === 'stands' && plane.engines.some((e) => !e.fire) },
+  { key: 'fly-go', words: 'All four are lit. Take the wheel, and hold W to let the brakes go. Then hold S to climb.', when: ({ plane }) => plane?.phase === 'stands' && plane.engines.every((e) => e.fire > 0) },
+  { key: 'fly-fuel', words: 'An engine is nearly out of fuel. Three keep her up, and two do not.', when: ({ plane }) => plane?.phase === 'flies' && plane.engines.some((e) => !e.gone && e.fire < 0.2) },
+  { key: 'fly-over', words: 'That is Grand Pompington. There are no bombs to drop on it yet, so take her home. The wheel says which way the runway is.', when: ({ plane }) => plane?.phase === 'flies' && plane.been },
+  { key: 'fly-heavy', words: 'She is sinking. Whatever is thrown out of the tail makes her lighter.', when: ({ plane }) => plane?.phase === 'flies' && plane.climb < -1.5 && plane.engines.filter((e) => e.fire > 0).length < 3 },
 ];
 const STAYS = 11_000;
 const REST = 2500;

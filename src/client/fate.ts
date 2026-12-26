@@ -15,7 +15,7 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What `Loss` calls it when someone dies out of the sub. */
 const OUTSIDE = -2;
-const ENDS = { drowned: 'drowned', choked: 'ran out of air', smoked: 'was overcome by smoke', taken: 'was taken', eaten: 'was eaten by a shark', torn: 'was torn up by lampjaws', plucked: 'was picked up, and not put down', swept: 'was carried off by the sea', sunk: 'went down with the ship', left: 'was left behind' };
+const ENDS = { drowned: 'drowned', choked: 'ran out of air', smoked: 'was overcome by smoke', taken: 'was taken', eaten: 'was eaten by a shark', torn: 'was torn up by lampjaws', plucked: 'was picked up, and not put down', swept: 'was carried off by the sea', sunk: 'went down with the ship', left: 'was left behind', fell: 'fell out', crashed: 'was aboard when she came down' };
 
 export function lasted(seconds: number): string {
   const [m, s] = [Math.floor(seconds / 60), seconds % 60];
@@ -27,7 +27,11 @@ export function lasted(seconds: number): string {
 export function verdict(loss: Loss, level: Level = SUB): { title: string; why: string } {
   const last = loss.deaths.at(-1);
   if (level.kind === 'ship') return wrecked(loss, level);
-  if (level.kind === 'plane') return { title: 'Nobody was left to fly her', why: 'The barrel was empty, and she went on without you for a while.' };
+  if (level.kind === 'plane') {
+    if (last?.cause === 'crashed') return { title: 'She came down', why: 'All of a sudden, and in more than one piece. Three good engines hold her up, and holes drag her down.' };
+    if (last?.cause === 'fell') return { title: 'The last of you fell out', why: 'Nobody was left aboard to haul on the line, and the barrel was empty.' };
+    return { title: 'Nobody was left to fly her', why: 'The barrel was empty, and she went on without you for a while.' };
+  }
   if (last?.cause === 'taken' || last?.cause === 'plucked') return { title: 'It took the last of you', why: 'Nobody was left aboard to wake another goblin.' };
   if (last?.room === OUTSIDE) return { title: 'Nobody came back in', why: 'The last goblin died outside, and nobody was left aboard to wake another.' };
   if (last?.cause === 'smoked') return { title: 'The sub burned', why: 'The smoke got the last of you. It is thinnest near the floor.' };
@@ -84,7 +88,7 @@ export class Fate {
     $('waiting').hidden = !dead || !!loss || gone < 1;
     if (dead && !loss) {
       const left = Math.ceil(me.back);
-      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'torn' ? 'The lampjaws got you. They came to your lantern.' : me.dead === 'plucked' ? 'It picked you up. It goes for whatever moves.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : me.dead === 'smoked' ? 'The smoke got you. It was lower to the floor than you were.' : 'You ran out of air.';
+      const died = me.dead === 'taken' ? 'It took you.' : me.dead === 'eaten' ? 'A shark ate you.' : me.dead === 'torn' ? 'The lampjaws got you. They came to your lantern.' : me.dead === 'plucked' ? 'It picked you up. It goes for whatever moves.' : me.dead === 'swept' ? 'The sea carried you off.' : me.dead === 'left' ? 'The ship left without you.' : me.dead === 'fell' ? 'The line parted. It is a long way down.' : me.dead === 'sunk' ? 'You went down with the ship.' : me.dead === 'drowned' ? 'You drowned.' : me.dead === 'smoked' ? 'The smoke got you. It was lower to the floor than you were.' : 'You ran out of air.';
       const next = !canWake(sub) ? (sub.ship || sub.plane ? 'The barrel is empty.' : 'No air is left to wake another goblin.') : left > 0 ? `Your next goblin is ready in ${left}.` : 'Your next goblin is waiting for the barrel.';
       this.write('waiting', `${died} ${next}`);
     }
@@ -94,14 +98,14 @@ export class Fate {
     const { title, why } = verdict(loss, vesselOf(sub!));
     this.write('loss-title', title);
     this.write('loss-why', why);
-    this.write('loss-facts', `You lasted ${lasted(loss.seconds)} and mended ${count(loss.mended, 'leak')}.${loss.sunk ? ` ${loss.sunk} brass went down with you.` : ''}${loss.bill ? ` Raising her and putting her right cost ${loss.bill} brass, which leaves ${sub!.trip.bank} in the tin.` : ''}`);
+    this.write('loss-facts', `You lasted ${lasted(loss.seconds)} and mended ${count(loss.mended, sub!.plane ? 'hole' : 'leak')}.${loss.sunk ? ` ${loss.sunk} brass went down with you.` : ''}${loss.bill ? ` ${sub!.plane ? 'Sweeping her up and building her again' : 'Raising her and putting her right'} cost ${loss.bill} brass, which leaves ${sub!.trip.bank} in the tin.` : ''}`);
     const list = JSON.stringify([loss.deaths, me.look]);
     if (list !== this.written) {
       this.written = list;
       const recent = loss.deaths.slice(-6);
       $('loss-deaths').replaceChildren(...recent.map((d) => {
         const item = document.createElement('li');
-        item.textContent = `${this.who(d.look, me)} ${ENDS[d.cause]}${d.cause === 'swept' || d.cause === 'sunk' ? '' : ` in ${place(vesselOf(sub!), d.room)}`}`;
+        item.textContent = `${this.who(d.look, me)} ${ENDS[d.cause]}${d.cause === 'swept' || d.cause === 'sunk' || d.cause === 'crashed' || d.cause === 'fell' ? '' : ` in ${place(vesselOf(sub!), d.room)}`}`;
         return item;
       }));
     }
@@ -121,7 +125,7 @@ export class Fate {
     this.write('home-ready', asked ? 'Waiting for the rest of the crew.' : result.ready.length ? `${result.ready.length} ready` : '');
     if (this.counted === trip.trips) return;
     this.counted = trip.trips;
-    this.write('home-title', headline(result, trip.mission === 'race'));
+    this.write('home-title', headline(result, trip.mission));
     const line = (what: string, brass: string, kind = '') => {
       const row = document.createElement('li');
       const [a, b] = [document.createElement('span'), document.createElement('b')];
@@ -138,15 +142,16 @@ export class Fate {
     const rows = [
       ...best.slice(0, 6).map((i) => line(`The ${kinds[i]!.name}`, String(kinds[i]!.worth))),
       ...(rest.length ? [line(`${rest.length} other ${rest.length === 1 ? 'thing' : 'things'}`, String(rest.reduce((sum, i) => sum + kinds[i]!.worth, 0)))] : []),
-      ...(job ? [line(`${job.title}, ${result.pay ? 'paid by' : 'not done for'} ${job.from}`, result.pay ? `+${result.pay}` : '0', result.pay ? '' : 'none')] : []),
+      ...(job ? [line(`${job.title}, ${result.pay ? 'paid by' : 'not done for'} ${job.from}`, result.pay ? `+${result.pay + (result.down?.cost ?? 0)}` : '0', result.pay ? '' : 'none')] : []),
+      ...(result.down?.cost ? [line('Putting the wheels back on', `-${result.down.cost}`)] : []),
       ...(job && 'purse' in job && result.gnomes ? [result.purse ? line('The purse, for being first home from the wreck', `+${result.purse}`) : line(result.gnomes.home ? 'The purse. The gnomes have it' : 'The purse. Nothing from the wreck, so the gnomes have it', '0', 'none')] : []),
       ...(result.dumped ? [line(`${count(result.dumped, 'piece')} dropped to get home`, 'gone', 'none')] : []),
       line('In the tin', String(trip.bank), 'sum'),
     ];
     for (const [i, row] of rows.entries()) row.style.animationDelay = `${0.4 + i * 0.22}s`;
     $('home-haul').replaceChildren(...rows);
-    this.write('home-facts', `${race ? 'Out' : 'Down'} for ${lasted(result.seconds)}. ${count(result.mended, 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.${rivals(result)}${race ? '' : prospects(me.practice)}`);
-    $('home-awards').replaceChildren(...awards(result, race).map((a, i) => {
+    this.write('home-facts', `${result.down ? 'Up' : race ? 'Out' : 'Down'} for ${lasted(result.seconds)}. ${count(result.mended, result.down ? 'hole' : 'leak')} mended, ${result.woken ? `${count(result.woken, 'spare goblin')} used up` : 'and nobody used up'}.${rivals(result)}${trip.mission === 'dive' ? prospects(me.practice) : ''}`);
+    $('home-awards').replaceChildren(...awards(result, trip.mission).map((a, i) => {
       const item = document.createElement('li');
       const title = document.createElement('b');
       title.textContent = a.title;

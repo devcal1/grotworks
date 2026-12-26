@@ -57,6 +57,10 @@ export interface Surroundings {
   waterAt(x: number, y: number, z: number): number;
   /** How the open sea carries whoever has fallen in it. */
   drift: { x: number; z: number };
+  /** Is whoever is out of the vessel towed behind her on a line, with no sea to float in? */
+  towed: boolean;
+  /** How the wind pulls towards any holes. */
+  windAt(x: number, y: number, z: number): { x: number; z: number };
   /** Which way is downhill: metres down for each metre towards the bow, and to starboard. */
   slope: { x: number; z: number };
   /** How fast the water there is moving. */
@@ -209,6 +213,12 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
     wantX += slope.x * TUNING.lean.pull * loose;
     wantZ += slope.z * TUNING.lean.pull * loose;
   }
+  if (around.towed && (ahead || side || !on(BUTTON.use))) {
+    // Both hands on something, and the wind can do nothing.
+    const wind = around.windAt(body.x, body.y, body.z);
+    wantX += wind.x;
+    wantZ += wind.z;
+  }
   body.vx += (wantX - body.vx) * grip;
   body.vz += (wantZ - body.vz) * grip;
   if (body.down > 0) body.down--;
@@ -230,8 +240,11 @@ export function stepBody(body: Body, input: Input, around: Surroundings): void {
   } else moveVertically(body, height, boxes, hull, true);
 }
 
+/** How high whoever dangles behind the aeroplane rides. */
+export const TOWED = -0.9;
+
 /** Carried off by the sea, and paddling against it, which only buys time. How high it floats is for whoever knows the waves. */
-function stepAdrift(body: Body, input: Input, { hull, drift }: Surroundings): void {
+function stepAdrift(body: Body, input: Input, { hull, drift, towed }: Surroundings): void {
   const on = (bit: number) => Number(body.down === 0 && (input.buttons & bit) !== 0);
   body.yaw = input.yaw;
   body.pitch = input.pitch;
@@ -239,6 +252,17 @@ function stepAdrift(body: Body, input: Input, { hull, drift }: Surroundings): vo
   body.grounded = body.crouched = false;
   if (body.down > 0) body.down--;
   const [ahead, side] = [on(BUTTON.forward) - on(BUTTON.back), on(BUTTON.right) - on(BUTTON.left)];
+  if (towed) {
+    // On the end of a line behind her tail, to swing about on. How much line there is, whoever hauls it knows.
+    const [lift, aside] = [ahead * Math.sin(body.pitch), -Math.cos(body.yaw) * ahead - Math.sin(body.yaw) * side];
+    const sway = 1 - Math.exp(-2 * STEP);
+    body.vx = 0;
+    body.vy += ((TOWED - body.y) * 1.8 + lift * 2.5 - body.vy) * sway;
+    body.vz += (-body.z * 1.8 + aside * 3 - body.vz) * sway;
+    body.y += body.vy * STEP;
+    body.z += body.vz * STEP;
+    return;
+  }
   const paddle = (ahead && side ? Math.SQRT1_2 : 1) * TUNING.race.paddle;
   const [sin, cos] = [Math.sin(body.yaw), Math.cos(body.yaw)];
   const grip = 1 - Math.exp(-1.6 * STEP);

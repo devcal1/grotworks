@@ -30,7 +30,9 @@ import { JOBS, NEPHEW } from '../sim/salvage.ts';
 import { CHORES, GEYSERS, KETTLES, PLACES, voiceOf } from '../sim/sites.ts';
 import { TUNING } from '../tuning.ts';
 import { moodOf, Music } from './music.ts';
-import { heardAt, SeaSounds } from './seasounds.ts';
+import { AirSounds } from './airsounds.ts';
+import { heardAt, type Kit, SeaSounds } from './seasounds.ts';
+import { ENGINES } from '../sim/plane.ts';
 import { DRY_AT } from './prompt.ts';
 import { clearness, Echo, loudThrough, pitchThrough, placeOf } from './acoustics.ts';
 import { RATE, STUFF, type Stuff, take, TAKES } from './foley.ts';
@@ -53,7 +55,7 @@ const HEAVY = new Set(['pump', 'winch', 'anchor', 'hatch', 'cover', 'line', 'gun
 const SAID: Saying[] = ['hail', 'look', 'cheer', 'hush', 'taunt'];
 /** What each loose thing sounds like when it lands: the stuff, how small, and how loud. */
 const LANDS: Partial<Record<LooseKind, readonly [Stuff, number, number]>> = {
-  cask: ['thump', 0.85, 1.4], crate: ['thump', 1.1, 1.3], keg: ['thump', 1.5, 1.1], box: ['knock', 1, 1], plank: ['knock', 1.3, 1], bucket: ['knock', 0.9, 0.9], buoy: ['thump', 1.8, 0.8],
+  cask: ['thump', 0.85, 1.4], crate: ['thump', 1.1, 1.3], keg: ['thump', 1.5, 1.1], box: ['knock', 1, 1], plank: ['knock', 1.3, 1], brick: ['knock', 0.7, 1.1], bucket: ['knock', 0.9, 0.9], buoy: ['thump', 1.8, 0.8],
   bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], drummer: ['clang', 1.9, 0.6], flare: ['knock', 1.7, 0.6], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
 };
 /** What a tin goblin plays, over and over: which of eight steps have a stroke in them. */
@@ -108,6 +110,7 @@ export class Sound {
   private lit: boolean | null = null;
   private music!: Music;
   private sea!: SeaSounds;
+  private sky!: AirSounds;
   /** How loud the player wants the music, 0 to 1. */
   tunes = 0.7;
   /** And everything else, 0 to 1. */
@@ -227,7 +230,9 @@ export class Sound {
     this.rush = this.torrent({ x: POT.x, y: LOW + 1, z: POT.z });
 
     this.music = new Music(c, this.noise, this.band);
-    this.sea = new SeaSounds({ context: c, noise: this.noise, out: this.out, puff: (at, o) => this.puff(at, o), ring: (at, o, reach) => this.ring(at, o, reach), creak: (at, loud) => this.creak(at, loud) });
+    const kit: Kit = { context: c, noise: this.noise, out: this.out, puff: (at, o) => this.puff(at, o), ring: (at, o, reach) => this.ring(at, o, reach), creak: (at, loud) => this.creak(at, loud) };
+    this.sea = new SeaSounds(kit);
+    this.sky = new AirSounds(kit);
 
     // The engine's drone. Its beat is struck separately, turn by turn.
     const drone = c.createOscillator();
@@ -503,6 +508,10 @@ export class Sound {
     if (sub.trip.phase === 'dock') this.sea.dock(ears, dt);
     else if (sub.ship) this.sea.sail(sub.ship, ears, under || abroad, dt);
     else this.sea.hush();
+    if (sub.plane && sub.trip.phase !== 'dock' && !sub.loss) {
+      this.sky.fly(sub.plane, sub.holes ?? [], ears, self.adrift, dt);
+      this.burning({ ...sub, fires: [...sub.fires, ...sub.plane.engines.flatMap((e, i) => (e.blaze > 0 && !e.gone ? [{ id: -1 - i, ...ENGINES[i]!, room: 2, size: Math.min(1, e.blaze) }] : []))] }, dt);
+    } else this.sky.hush();
     if (level.kind === 'sub') this.groan(self, sub, dt);
     this.water(sub, dt);
     this.pouring(sub);
@@ -880,7 +889,7 @@ export class Sound {
       this.seaward = false;
     }
 
-    const jolt = sub.ship?.jolt ?? c.jolt;
+    const jolt = sub.ship?.jolt ?? (sub.plane ? { x: this.ears.x, y: this.ears.y - 1, z: this.ears.z, id: sub.plane.jolt.id, hard: sub.plane.jolt.hard * 2 } : c.jolt);
     if (this.jolted !== null && jolt.id && jolt.id !== this.jolted) {
       const { hard, ...spot } = jolt;
       const loud = Math.min(1, hard / 2);

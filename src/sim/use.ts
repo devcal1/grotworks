@@ -5,6 +5,7 @@ import { BERTHS, MIRROR, type MissionKind, MISSIONS, STALL } from './dock.ts';
 import { type Level, LOW, POT } from './level.ts';
 import { canCarry, type Loose, SHAPE } from './loose.ts';
 import type { Fire } from './fire.ts';
+import type { Engine } from './flight.ts';
 import { type Arms, takes } from './gunnery.ts';
 import { graspable, NEST } from './ship.ts';
 import type { Box } from './boxes.ts';
@@ -85,11 +86,13 @@ export type Target =
   | { kind: 'gun'; index: number }
   | { kind: 'bowgun' }
   /** Where powder, balls and the like are kept; and something in one's arms going into a gun, or -1 for the bow's. */
-  | { kind: 'store'; of: 'charge' | 'ball' | 'harpoon' }
-  | { kind: 'feed'; index: number };
+  | { kind: 'store'; of: 'charge' | 'ball' | 'harpoon' | 'brick' | 'plank' }
+  | { kind: 'feed'; index: number }
+  /** One of the aeroplane's engines, at its firebox, with nothing in one's arms: to cool, or to put out. */
+  | { kind: 'motor'; index: number };
 
 /** The voyage as the goblin doing the looking knows it. */
-export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; ticks?: Tick[]; lampjaws?: Lampjaw[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
+export interface Outlook { trip: Trip; craft: Craft; /** Where the vessel is, and her sea, for those outside. */ pose: Pose; sea: Waters; id: number; loose: Loose[]; octopuses: Octopus[]; sharks?: Shark[]; ticks?: Tick[]; lampjaws?: Lampjaw[]; /** What this goblin has learned, where that counts. */ practice?: Practice; /** Whoever might be handed something. */ crew?: (Body & { id: number; dead: unknown })[]; /** Has the ship's sail split? */ torn?: boolean; /** Is her anchor gone for good? */ gone?: boolean; /** The aeroplane's engines. */ engines?: Engine[]; /** Her guns. */ arms?: Pick<Arms, 'guns' | 'bow' | 'tow'> | null; /** What burns aboard, and which of her circuits' boxes are broken. */ fires: Fire[]; boxes: { broken: boolean; wired: boolean }[] }
 
 /**
  * What is this goblin looking at, close enough to touch? The server uses this to decide what E
@@ -131,14 +134,20 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     // Hands full.
     const f = level.kind === 'sub' && level.firebox;
     if (f && SHAPE[on!.loose[mine]!.kind].burns && on!.craft.fire < 1) consider({ kind: 'burn', index: mine }, f.x, f.y, f.z, 1, 0.75);
+    if (level.kind !== 'ship') for (const { id, needs, x, y, z } of leaks) {
+      if (!needs) continue;
+      const fits = willDo(on!.loose[mine]!, needs, knows(on!.practice, 'carpenter'));
+      consider({ kind: fits ? 'fit' : 'wrong', to: 'leak', index: id }, x, y, z, 1.15, fits ? 0.72 : 0.85);
+    }
+    if (level.kind === 'plane') {
+      const { kind } = on!.loose[mine]!;
+      if (SHAPE[kind].burns) for (const [index, m] of level.motors.entries()) if (on!.engines?.[index]?.gone === false) consider({ kind: 'feed', index }, m.x, m.y, m.z, 1, 0.65);
+      for (const s of level.stores) if (s.of === kind) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.95, 0.8);
+      consider({ kind: 'dump' }, level.stern.x, level.stern.y, level.stern.z, 1, 0.7);
+    }
     if (level.kind === 'sub') {
       const item = on!.loose[mine]!;
       const { kind } = item;
-      for (const { id, needs, x, y, z } of leaks) {
-        if (!needs) continue;
-        const fits = willDo(item, needs, knows(on!.practice, 'carpenter'));
-        consider({ kind: fits ? 'fit' : 'wrong', to: 'leak', index: id }, x, y, z, 1.15, fits ? 0.72 : 0.85);
-      }
       for (const [index, j] of level.junctions.entries()) {
         const b = on!.boxes[index];
         if (b?.broken && !b.wired) consider({ kind: kind === 'coil' ? 'fit' : 'wrong', to: 'box', index }, j.x, j.y, j.z, 1.08, kind === 'coil' ? 0.75 : 0.85);
@@ -155,7 +164,7 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
         consider({ kind: 'tube' }, level.tube.x, level.tube.y, level.tube.z, 1.1, 0.7);
       }
     }
-    if (level.kind === 'ship') for (const p of on!.crew ?? []) {
+    if (level.kind !== 'sub') for (const p of on!.crew ?? []) {
       if (p.id === on!.id || !canCarry(p) || on!.loose.some((l) => l.by === p.id)) continue;
       const chest = { x: p.x, y: p.y + 0.75, z: p.z };
       // A leg reached for will do, or a head, if the edge of a deck is in the way.
@@ -191,8 +200,12 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     consider({ kind: 'bowgun' }, level.bowgun.x, level.bowgun.y, level.bowgun.z, 0.98, 0.8);
     for (const s of level.stores) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.96, 0.8);
     for (const [index, l] of level.lines.entries()) consider({ kind: 'line', index }, l.x, l.y, l.z, 1.05, 0.6);
-  } else if (level.kind === 'plane') consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
-  else {
+  } else if (level.kind === 'plane') {
+    consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
+    for (const [index, m] of level.motors.entries()) if (on?.engines?.[index]?.gone === false) consider({ kind: 'motor', index }, m.x, m.y, m.z, 1.05, 0.65);
+    for (const s of level.stores) consider({ kind: 'store', of: s.of }, s.x, s.y, s.z, 0.96, 0.8);
+    if (on?.crew?.some((p) => p.adrift && !p.dead)) consider({ kind: 'line', index: 0 }, level.stern.x, level.stern.y, level.stern.z, 1.1, 0.5);
+  } else {
     const { flywheel: f, board } = level;
     consider({ kind: 'main' }, board.main.x, board.main.y, board.main.z, 1, 0.85);
     for (const [index, s] of board.switches.entries()) consider({ kind: 'switch', index }, s.x, s.y, s.z, 1, 0.85);
@@ -216,7 +229,10 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
   for (const [index, peg] of level.pegs.entries()) if (body.suit < 0 || body.suit === index) consider({ kind: 'suit', index }, peg.x, peg.y, peg.z, 1, 0.75);
   // Anything with a use of its own comes before what merely lies about near it.
   for (const [index, l] of (on?.loose ?? []).entries()) if (l.by === 0) consider({ kind: 'loose', index }, l.x, l.y + SHAPE[l.kind].height / 2, l.z, 0.86, 0.86);
-  return best ?? (level.kind === 'ship' && graspable(body.x, body.y, body.z) ? { kind: 'hold' } : null);
+  if (best) return best;
+  // Her ribs are everywhere, but nobody needs telling so until there is a hole.
+  const hangs = level.kind === 'plane' ? leaks.some((l) => Math.hypot(l.x - body.x, l.z - body.z) < TUNING.raid.hole.reach && Math.abs(l.y - eye) < 1.6) : level.kind === 'ship' && graspable(body.x, body.y, body.z);
+  return hangs ? { kind: 'hold' } : null;
 }
 
 /** Can something be handed straight from one place to another, with no deck or wall between? */

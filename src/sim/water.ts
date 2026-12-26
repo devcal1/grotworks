@@ -168,6 +168,8 @@ export interface Flooding {
   slope: Slope;
   /** Which way the sea carries off whoever is in it, in the ship's coordinates. */
   drift?: { x: number; z: number };
+  /** Holes in the aeroplane with the wind at them, and how hard each pulls, 0 to 1. */
+  holes?: { x: number; y: number; z: number; pull: number }[];
 }
 
 const LEAF = 0.16;
@@ -223,6 +225,27 @@ export function waterAt(level: Level, state: Pick<Flooding, 'levels' | 'slope' |
   return surface > h.y0 + 1e-3 ? surface : -Infinity;
 }
 
+/** How the wind pulls at whoever is near a hole, in metres a second. Walls stop it. */
+export function windAt(level: Level, holes: Flooding['holes'], x: number, y: number, z: number): { x: number; z: number } {
+  const total = { x: 0, z: 0 };
+  if (!holes?.length) return total;
+  const H = TUNING.raid.hole;
+  const here = roomAt(level, x, y + 0.3, z);
+  for (const h of holes) {
+    const [dx, dz] = [h.x - x, h.z - z];
+    const away = Math.hypot(dx, dz);
+    // Its middle is in the skin, so it is looked for a little way in.
+    if (away > H.reach || away < 0.05 || Math.abs(h.y - y - 0.5) > 1.6 || roomAt(level, h.x, h.y, h.z * 0.8) !== here) continue;
+    const pull = (H.pull * h.pull * (1 - away / H.reach) ** 0.7) / away;
+    total.x += dx * pull;
+    total.z += dz * pull;
+  }
+  // However many there are, a goblin on its feet can walk away from them.
+  const all = Math.hypot(total.x, total.z);
+  if (all > H.most) for (const k of ['x', 'z'] as const) total[k] *= H.most / all;
+  return total;
+}
+
 const NOWHERE: Pose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turning: 0 };
 
 const solids = new WeakMap<Level, Map<string, Box[]>>();
@@ -269,6 +292,8 @@ export function surroundings(level: Level, state: Flooding, craft = NOWHERE, sea
     waterAt: (x, y, z) => waterAt(level, state, x, y, z),
     slope,
     drift: state.drift ?? LEVEL,
+    towed: level.kind === 'plane',
+    windAt: (x, y, z) => windAt(level, state.holes, x, y, z),
     currentAt(x, y, z) {
       const total = { x: 0, z: 0 };
       const near = (c: { y: number }) => y > c.y - 0.5 && y < c.y + 2;

@@ -69,7 +69,7 @@ function crewOf(count: number, aboard = false) {
   return { world, crew, step, press, go, climb, use, board };
 }
 
-test('a crew takes the raid through both archways, boards, flies, and comes home by the bell', () => {
+test('a crew takes the raid through both archways, boards, and comes home by the bell', () => {
   const { world, crew, step, go, use, board } = crewOf(2);
   for (const p of crew) {
     board(p);
@@ -80,7 +80,7 @@ test('a crew takes the raid through both archways, boards, flies, and comes home
   assert.equal(world.trip.phase, 'dive', 'under way');
   const { plane, ship } = world.sub();
   assert.equal(ship, null);
-  assert.ok(plane!.spares === TUNING.raid.spares && plane!.x > 100, 'flying, with a full barrel');
+  assert.ok(plane!.spares === TUNING.raid.spares && plane!.phase === 'stands', 'at the end of the runway, with a full barrel');
   assert.ok(world.volumes.every((v) => v === 0) && world.leaks.length === 0 && crew.every((p) => !p.dead));
   const { bell } = PLANE;
   go(crew[0]!, bell.x + 0.7, 0.6);

@@ -54,6 +54,7 @@ export const SHAPE: Record<LooseKind, Shape> = {
   coil: { radius: 0.13, height: 0.16, draught: 9, throw: 8 },
   drummer: { radius: 0.15, height: 0.42, draught: 0.24, throw: 6.5 },
   flare: { radius: 0.09, height: 0.34, draught: 0.2, throw: 8.5 },
+  brick: { radius: 0.15, height: 0.16, draught: 9, throw: 7.5, burns: 0.35 },
 };
 
 export const laid = (item: { kind: LooseKind; x: number; y: number; z: number; stored?: boolean }, i: number): Loose =>

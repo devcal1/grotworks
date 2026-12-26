@@ -2,7 +2,7 @@
  * A simulated dive by a crew of four, seen through one of their eyes in a real Chrome window, to find what stutters,
  * what goes wrong and what piles up. It skips through the dive, stopping to look for some seconds at a time, and takes
  * about a minute. `--whole` plays every second of it, which takes as long as a dive does.
- * `npm run soak`, or `npm run soak -- --race`, `--size=3`, `--temper=greedy`, `--seed=2`, `--minutes=5` to stop after that much play, `--again=2` dives running, `--looks=10`,
+ * `npm run soak`, or `npm run soak -- --race`, `--raid`, `--shots=folder` for a picture of each look, `--size=3`, `--temper=greedy`, `--seed=2`, `--minutes=5` to stop after that much play, `--again=2` dives running, `--looks=10`,
  * `--from=4` to begin that many minutes in, `--slow=17` to list every picture that took longer than that, `--profile` for where the time goes, `--memory` for what has been kept by the end, `--webgl` for the fallback, and `--load` to time only the loading.
  */
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import type { Protocol } from 'puppeteer-core';
 import type { World } from '../src/sim/world.ts';
 import { crewOf, type Temper } from '../tests/tempers.ts';
 import { Wreckers } from '../src/bots/wreckers.ts';
+import { Fliers } from '../src/bots/fliers.ts';
 import { openChrome } from './chrome.ts';
 
 const option = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
@@ -30,7 +31,7 @@ const built = spawnSync(process.execPath, [join(root, 'node_modules/vite/bin/vit
 if (built.status !== 0) process.exit(1);
 
 type Bots = { world: World; think(): Map<number, { buttons: number; yaw: number; pitch: number }> };
-const muster = (n: number): Bots => (flag('race') ? new Wreckers(size, seed + n, 150) : crewOf((option('temper') ?? 'careful') as Temper, size, seed + n));
+const muster = (n: number): Bots => (flag('raid') ? new Fliers(size, 'careful', seed + n) : flag('race') ? new Wreckers(size, seed + n, 150) : crewOf((option('temper') ?? 'careful') as Temper, size, seed + n));
 
 /** Which functions the time went to, in milliseconds a frame: with whatever they call, and by themselves. */
 function costs({ nodes, samples = [], timeDeltas = [] }: Protocol.Profiler.Profile, frames: number): void {
@@ -213,6 +214,7 @@ try {
         }
         if (flag('profile')) await cdp.send('Profiler.start');
         for (let s = 0; s < LOOK && !over(); s++) await sleep(1000);
+        if (option('shots')) await page.screenshot({ path: join(option('shots')!, `${String(line).padStart(2, '0')}.png`) as `${string}.png` });
         const profile = flag('profile') ? (await cdp.send('Profiler.stop')).profile : null;
         const { took, slow, work, ...now } = await page.evaluate(`(() => {
           const { view, session } = window.grotworks;

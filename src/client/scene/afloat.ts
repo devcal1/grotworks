@@ -94,7 +94,7 @@ export class Afloat {
 }
 
 /** The things simple enough to build here, all standing on y = 0. */
-function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'plate' | 'coil' | 'drummer' | 'flare', THREE.BufferGeometry> {
+function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'plate' | 'coil' | 'drummer' | 'flare' | 'brick', THREE.BufferGeometry> {
   const m = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const ball = (r: number, x = 1, y = 1, z = 1) => new THREE.SphereGeometry(r, 18, 12).scale(x, y, z);
   const build = (seed: number, draw: (t: Timber) => void) => {
@@ -107,6 +107,11 @@ function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 's
     flare: lureShape('flare'),
     plate: build(311, plate),
     coil: build(312, coil),
+    // Coal dust and goodness knows what, pressed, with a band round it.
+    brick: build(313, (t) => {
+      t.block([-0.16, 0, -0.1], [0.16, 0.16, 0.1], '#2c2628');
+      for (const x of [-0.09, 0.07]) t.block([x, -0.004, -0.104], [x + 0.02, 0.164, 0.104], '#8a4a2a', IRON);
+    }),
     plank: build(301, (t) => {
       t.block([-0.5, 0, -0.09], [0.5, 0.05, 0.09], '#8d7050');
       for (const x of [-0.42, 0.42]) t.shape(ball(0.014), m(x, 0.05, 0.03), '#3a3840', IRON, 0.7);

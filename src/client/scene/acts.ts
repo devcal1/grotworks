@@ -12,6 +12,7 @@ import type { LooseKind } from '../../sim/level.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
 import type { Grip, Grips } from './reach.ts';
+import { YOKE } from './aircraft.ts';
 import { slamGrip } from './fitted.ts';
 import { HANDLE, TURNS } from './throwers.ts';
 import { BEATS, beating, mainGrip } from './levers.ts';
@@ -223,6 +224,11 @@ export class Doings {
       const rod = v3(Math.sin(ballast * 0.75), Math.cos(ballast * 0.75), 0);
       return { move: 'brace', part: 0.25 + ballast * 0.2 + Math.sin(time * 1.7) * 0.02, at: v3(post.at.x, post.at.y, post.at.z), stand: 0.44, hands: [knob, { at: knob.at.clone().addScaledVector(rod, -0.15), bar: rod, palm: v3(0, 0, -1) }] };
     }
+    if (post.kind === 'yoke') {
+      const hub = v3(YOKE.x, YOKE.y, 0);
+      const turned = (sub.plane?.wheel ?? 0) * YOKE.turns;
+      return { move: 'station', part: turned / 6, at: hub, stand: 0.4, hands: [rim(hub, YOKE.round, 1.35 + regrip(turned, 0.9), 1), rim(hub, YOKE.round, -1.35 + regrip(turned, 0.9, 0.5), 1)] };
+    }
     const { ship } = sub;
     if (!ship) return null;
     if (post.kind === 'wheel') {
@@ -321,6 +327,7 @@ export class Doings {
       const hand = (s: number): Grip => ({ at: at.clone().addScaledVector(right, s * 0.2).addScaledVector(UP, s * shake - 0.1), palm: right.clone().multiplyScalar(-s), along: ahead });
       return { move: 'brace', part: time * 1.3, at, stand: 0.44, hands: [hand(1), hand(-1)] };
     }
+    if (kind === 'blaze') return this.beatOut(p, sub.fires.find((o) => o.id === index));
     if (level.kind === 'sub') {
       if (kind === 'main') {
         // Both hands on the bar, coming up with it.
@@ -340,18 +347,6 @@ export class Doings {
       if (kind === 'box') {
         const { x, y, z, yaw } = level.junctions[index]!;
         return this.nail(p, v3(x + Math.sin(yaw) * 0.06, y, z + Math.cos(yaw) * 0.06), yaw);
-      }
-      if (kind === 'blaze') {
-        const f = sub.fires.find((o) => o.id === index);
-        if (!f) return { move: 'station', hands: none };
-        const at = v3(f.x, f.y, f.z);
-        const { ahead, right } = this.toward(p, at);
-        // Up over the head, then down flat with both arms.
-        const u = beating(this.time, p.id);
-        const high = u < BEATS.lands ? THREE.MathUtils.smoothstep(u, 0.02, 0.36) * (1 - THREE.MathUtils.smoothstep(u, 0.44, BEATS.lands)) : 0;
-        const grip = here.clone().addScaledVector(ahead, 0.4 - high * 0.14).addScaledVector(UP, 0.42 + high * 0.72);
-        const hand = (s: number): Grip => ({ at: grip.clone().addScaledVector(right, s * 0.16), bar: right, palm: ahead.clone().multiplyScalar(1 - high).addScaledVector(DOWN, 0.4) });
-        return { move: 'brace', part: u, at, stand: 0.75, hands: [hand(1), hand(-1)] };
       }
       if (kind === 'engine') {
         const { x, y, z } = level.flywheel;
@@ -390,7 +385,20 @@ export class Doings {
       const { right } = this.toward(p, at);
       return { move: 'brace', part: (time * 11) / TURN, at, stand: 0.36, hands: this.stacked(at, UP, right, 0.09) };
     }
-    if (level.kind === 'plane') return { move: 'station', hands: none };
+    if (level.kind === 'plane') {
+      const { stern, motors } = level;
+      if (kind === 'line') {
+        const at = v3(stern.x + 0.3, stern.y - 0.2, 0);
+        return { move: 'haul', part: time * 1.1, at, stand: 0.5, hands: this.pull(at, v3(1, 0.1, 0), 0.34, time * 1.1, this.toward(p, at).right) };
+      }
+      if (kind !== 'motor') return kind === 'hold' ? this.hang(p) : { move: 'station', hands: none };
+      const m = motors[index]!;
+      const at = v3(m.x - 0.06, m.y, m.z);
+      if (sub.plane?.engines[index]?.blaze) return this.beatOut(p, at);
+      // Both hands on its damper, up and down.
+      const { ahead, right } = this.toward(p, at);
+      return { move: 'station', part: time * 1.6, at, stand: 0.45, hands: this.press(at.clone().addScaledVector(UP, Math.sin(time * 6) * 0.06), { ahead, right }, 0.13) };
+    }
     if (kind === 'line') {
       const l = level.lines[index]!;
       const at = v3(l.x, RAIL + 0.03, l.z);
@@ -416,6 +424,19 @@ export class Doings {
     if (kind === 'gun') return this.serve(p, index);
     if (kind === 'bowgun') return this.bow(p);
     return { move: 'station', hands: none };
+  }
+
+  /** A sack up over the head, then down flat on a fire with both arms. */
+  private beatOut(p: Player, f: { x: number; y: number; z: number } | undefined): Act {
+    if (!f) return { move: 'station', hands: [undefined, undefined] };
+    const at = v3(f.x, f.y, f.z);
+    const { ahead, right } = this.toward(p, at);
+    const u = beating(this.time, p.id);
+    const high = u < BEATS.lands ? THREE.MathUtils.smoothstep(u, 0.02, 0.36) * (1 - THREE.MathUtils.smoothstep(u, 0.44, BEATS.lands)) : 0;
+    // There is no room to swing it over one's head in a crawlway.
+    const grip = v3(p.x, p.y, p.z).addScaledVector(ahead, 0.4 - high * 0.14).addScaledVector(UP, 0.42 + high * (p.crouched ? 0.25 : 0.72));
+    const hand = (s: number): Grip => ({ at: grip.clone().addScaledVector(right, s * 0.16), bar: right, palm: ahead.clone().multiplyScalar(1 - high).addScaledVector(DOWN, 0.4) });
+    return { move: 'brace', part: u, at, stand: 0.75, hands: [hand(1), hand(-1)] };
   }
 
   /** Both hands on one short handle, side by side along it. */

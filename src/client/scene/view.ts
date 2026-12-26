@@ -331,6 +331,7 @@ export class View {
       this.renderer.setSize(innerWidth, innerHeight, false);
       const { x, y } = this.renderer.getDrawingBufferSize(new THREE.Vector2());
       this.swimmers.size(x, y);
+      this.flying.fit();
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
     };
@@ -388,7 +389,7 @@ export class View {
       [this.outside, () => this.outside.update({ ...sub, ...raid, wild, hunter: { ...sub.hunter, mood: 'stalking' } }, [diver], null, this.camera, () => goblin.flame, 1, 0, 0.01)],
       [{ scene: swimmers.scene, look: { compileAsync: (r) => swimmers.compileAsync(r, this.camera) }, render: () => swimmers.warm(this.renderer, this.camera) }, () => {}],
       [this.aloft, () => void this.aloft.update({ ...race, levels: vesselOf(RACING).rooms.map((r) => r.floor + 0.3), open: [true, true, true, true], loose: vesselOf(RACING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01)],
-      [this.flying, () => this.flying.update({ ...sub, loose: vesselOf(RAIDING).loose.map(laid) }, [], null, this.camera, 0, 0.01)],
+      [this.flying, () => this.flying.update({ ...sub, loose: vesselOf(RAIDING).loose.map(laid) }, [], null, this.camera, [], 0, 0.01)],
       [this.below, () => this.below.update(race, [diver], null, this.camera, () => goblin.flame, 0, 0.01)],
     ];
     for (const [place, fill] of places) {
@@ -465,6 +466,10 @@ export class View {
     /** Is the crew using some other vessel than the sub? */
     const away = racing || raiding;
     this.vessel = vesselOf(given);
+    if (raiding && !this.opened) {
+      this.opened = true;
+      this.flying.open().then(() => this.due.push(() => this.flying.rehearse()), (error) => console.error(error));
+    }
     // The rooms below are the sub's, whichever vessel the crew has.
     const sub: Sub = away ? { ...this.rest, trip: given.trip } : given;
     // Whoever is in the sea goes up and down with the waves as they are drawn.
@@ -581,7 +586,7 @@ export class View {
       this.floor = null;
     }
     if (this.sailing && given.ship) this.heave(given.ship, time, dt);
-    else if (!this.abroad) this.sway(time);
+    else if (!this.abroad && !this.soaring) this.sway(time);
     this.camera.updateMatrixWorld();
     if (!away) this.afloat.update(sub.loose, everyone, this.still || this.watching ? null : self, this.camera, (x, y, z) => this.wet[Math.max(0, roomAt(this.level, x, y, z))]!, time, dt, this.level);
     this.showHands(self, given, time, dt);
@@ -601,7 +606,7 @@ export class View {
     }
     if (this.soaring) {
       this.under = false;
-      this.flying.update(given, everyone, this.still || this.watching ? null : self, this.camera, time, dt);
+      this.flying.update(given, everyone, this.still || this.watching ? null : self, this.camera, patches, time, dt, this.still ? 1 : this.likes.sway);
       this.flying.render();
       return;
     }
@@ -630,12 +635,14 @@ export class View {
   }
 
   private dived = 0;
+  /** Has the world outside the aeroplane been made? */
+  private opened = false;
 
   /** Dust and splinters from whatever has just been struck. */
   private fly(sub: Sub, dt: number): void {
     const { vessel } = this;
     const { mission } = sub.trip;
-    if (mission === 'dive') this.beats.push(...this.smoulder(sub, dt));
+    if (mission !== 'race') this.beats.push(...this.smoulder(sub, dt));
     const lamps = mission === 'dive' ? this.haunts : null;
     const lit = ({ x, y, z }: { x: number; y: number; z: number }) => {
       // Above deck the sky lights them, and below, whichever lantern is near.
@@ -653,7 +660,7 @@ export class View {
   private smoulder(sub: Sub, dt: number): Beat[] {
     const made: Beat[] = [];
     const often = (perSecond: number) => Math.random() < perSecond * dt;
-    for (const [i, box] of sub.grid.boxes.entries()) {
+    if (!sub.plane) for (const [i, box] of sub.grid.boxes.entries()) {
       const { x, y, z, yaw } = this.level.junctions[i]!;
       if (often(box.sparks > 0 ? 16 : box.damp > 0.04 && live(sub.grid, i) ? 3 + box.damp * 7 : box.broken ? 0.25 : 0)) made.push({ what: 'spark', at: { x: x + Math.sin(yaw) * 0.12, y: y + (Math.random() - 0.5) * 0.2, z: z + Math.cos(yaw) * 0.12 }, yaw, hard: box.sparks > 0 ? 1 : 0.4, who: 0, index: i });
     }

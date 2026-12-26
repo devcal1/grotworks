@@ -504,7 +504,7 @@ export class Cityscape {
   }
 }
 /** What is seen of something through all the air in between. */
-function through(): THREE.Node<'vec4'> {
+export function through(): THREE.Node<'vec4'> {
   const to = positionWorld.sub(cameraPosition);
   return vec4(hazed(output.rgb, normalize(to), to.length()), 1);
 }

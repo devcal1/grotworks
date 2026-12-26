@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 and B2 are built. B3 comes next.
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B3 are built. B4 comes next.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -192,7 +192,7 @@ Built on 2026-12-26. All 72 dives and 24 races came out exactly as before, to th
 - **Fire and smoke** can burn in her (`Raiding.fires`), and beating, scorching and dousing them, stoking and burning things are shared (`hearth.ts`). Nothing lights, spreads or feels them aboard her until B3.
 - **Outside her** is only the open sky of `heights.ts`. `Overcity`, with its clouds and city, is joined to her when she can be flown.
 
-#### [ ] B3: Staying up
+#### [x] B3: Staying up
 
 *Goal: an aeroplane that is a handful before anybody shoots at it.*
 
@@ -201,6 +201,26 @@ Built on 2026-12-26. All 72 dives and 24 races came out exactly as before, to th
 *Clear point: she flies there and back with nothing going wrong.*
 
 **Done when** simulated crews of two to four who look after her fly for 15 minutes and land, and ones who only steer come down.
+
+Built on 2026-12-26. All 72 dives and 24 races came out exactly as before, to the last digit, on the same seeds. `npm run raids` flies her many times over:
+
+| Crew | Landed on the runway | Usual time |
+|---|---|---|
+| Two who look after her | 11 of 12 | 15:10 |
+| Three | 12 of 12 | 15:10 |
+| Four | 12 of 12 | 15:18 |
+| Two, three or four who only steer | 0 of 36 | down after 5 to 9 minutes |
+
+- **She stands with two engines cold.** The crew carries bricks out to them before the brakes come off. The runway ends at a cliff 140 metres high, and she drops before she flies. The runway is 8.5 km from the city.
+- **The wheel** climbs, dives and turns, and a line of text says how high she is, how fast she rises or sinks, and which way the runway is. There are no instruments yet.
+- **Engines** burn a full firebox in five minutes. The fuller, the hotter. Now and then one has a fit and races until somebody holds E at it. Left hot it catches fire, and left burning it falls off. One lost for good makes her a little lighter.
+- **Holes** open one at a time, in twelve places. Several near each other pull no harder than one bad one, or nobody could get past. Boards from racks on two walls mend them.
+- **Changed from the plan:** things are thrown out at the tail, as there are no doors until B4. Furniture cannot be thrown yet. Ice on the engines high up, and cloud as cover, wait for the gnomes in B5. A dead engine slews her round a little.
+- **Landing** is judged by how fast she sinks: well, roughly for 30% of the pay, or not at all. A gentle one in a field is a loss, but a smaller one.
+- **For now** she is paid for having been over the city and home again, as there is nothing to drop on it. The bots that join a game still only ride along.
+- **Drawing it:** `Overcity`, with the runway and cliff added, is drawn first by a second camera, and she is drawn in front of it lying still. Goblins stay in her own coordinates, and the sun goes round her instead.
+- **Speed:** a whole flight by three, seen through the pilot's eyes in Chrome at 1568 by 815, ran at 179 frames a second in WebGPU, and the first six minutes at 214 in WebGL. No picture took longer than 40 ms.
+- **Left for later:** faint ripples at the edges of cloud close by (B8). The sounds have been measured, not heard.
 
 #### [ ] B4: Bombs away
 

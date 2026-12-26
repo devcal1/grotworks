@@ -34,5 +34,8 @@ export const fetchToRepair: Repair = {
   },
 };
 
+/** Aboard the aeroplane: a board over every hole, and rags until it comes. */
+export const boardToRepair: Repair = { needs: () => 'plank', work: fetchToRepair.work };
+
 /** Past a certain size, rags are only spat back. */
 export const takesRags = (leak: Leak): boolean => leak.size < TUNING.parts.rags.tooBig;

@@ -83,12 +83,12 @@ test('the purse goes to the first ship home with something from the wreck', () =
   };
   const won = paid([0], 0);
   assert.equal(won.purse, race.purse);
-  assert.match(headline(won, true), /First home/);
+  assert.match(headline(won, 'race'), /First home/);
   assert.equal(paid([], 0).purse, 0, 'nothing to show for it');
   const beaten = paid([0], 1);
   assert.equal(beaten.purse, 0);
   assert.equal(beaten.gnomes?.home, 1);
-  assert.match(headline(beaten, true), /behind the gnomes/);
+  assert.match(headline(beaten, 'race'), /behind the gnomes/);
 });
 
 test('the crew hears of the gnomes, but not twice of the same thing', () => {
