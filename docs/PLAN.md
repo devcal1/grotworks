@@ -4,7 +4,7 @@ A first-person co-op game for two to four players, in the browser. A crew of gob
 rickety timber submarine down for salvage, keeps it from falling apart, and hides from things
 they can barely see. It has to look incredible and be fun.
 
-**Next: stage 25: names through walls**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 24 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
+**Next: stage 26: divers seen through the windows**, in Part D. It needs a detailed plan when it starts. Stages 1 to 9 and 11 to 25 are built. The race in `SHIP.md` is finished. It has not been released: on 2026-12-25 Todd chose to release "when it's done", so wait for Todd's word.
 On 2026-12-24 Todd found a dive "fun and engaging" and asked for it to be made pretty, which closed stage 11.
 Stage 12 is complete and released as v0.4.0. Stage 10's session has no answers written down yet.
 
@@ -55,6 +55,7 @@ stage says so.
 
 Todd has not ruled on these. They stand unless he says otherwise.
 
+- **Names show through everything**, walls, decks, hull and rock, up to 150 metres off, for the dead too. Behind something they are fainter. They are not shown between the sub and the dock. Added at stage 25.
 - **Drummers, flares and the pulse are there from the first dive**, two drummers and three flares each time, and Mungo sells none. Added at stage 24, with the next three.
 - **A drummer cannot call off a charge** that has begun. Only the pulse can, and only within 13 metres of the hull.
 - **A pulse takes 45% of the jars** and drops the main. It knocks down divers within 3.5 metres and goblins standing in water, and burns out wet boxes.
@@ -608,9 +609,7 @@ be revisited after the playtest; each gets a detailed plan when it starts.
 - [x] **22. More dive sites and jobs.** Detailed plan below.
 - [x] **23. The giant.** It cannot be hurt. Detailed plan below.
 - [x] **24. Decoys, flares and the hull pulse.** Three ways to send a creature off, each at a price. Detailed plan below.
-- [ ] **25. Names through walls.** Asked for by Todd on 2026-12-26. A player's name shows even when their goblin is hidden behind a wall,
-  smaller and fainter the further off they are. It also shows where somebody outside is to those inside the sub.
-  This replaces the present rule in `src/client/names.ts`, where `inSight` hides names behind walls and `place` hides anyone who is not on the same side of the hull.
+- [x] **25. Names through walls.** Asked for by Todd on 2026-12-26. Detailed plan below.
 - [ ] **26. Divers seen through the windows.** Asked for by Todd on 2026-12-26. Whoever is inside can see the others swimming about outside.
   The windows are painted by a shader, `src/client/scene/porthole.ts`, which draws only two passing things at a time and no divers yet.
 
@@ -857,6 +856,19 @@ away with, one for each sense. None of them kills anything, there are only a few
 
 **Done when** each of the three turns what it is meant for and nothing else, each costs something that can be felt, careful crews come home
 at least as often as before without the sea becoming safe, and all three can be read by eye and by ear.
+
+`/clear`
+
+#### [x] Stage 25: Names through walls
+
+A player's name shows wherever their goblin is: behind a wall, on another deck, or out in the sea while the reader is aboard, and the other
+way about. Nobody has to ask where somebody is, though what they are doing there still has to be said.
+
+- The further off, the smaller and fainter. It stops shrinking at about 14 metres, to stay readable, and goes on fading to 50. From 120 metres it fades away, and at 150 it is gone.
+- Behind something it is fainter than in plain view, so it can be told whether a goblin is in this room or the next.
+- It fades between the two, so that a doorway does not make it flicker.
+
+**Done when** a crew aboard can see where a diver is, a diver can see where the crew is, and pictures of both can be read.
 
 `/clear`
 

@@ -354,9 +354,12 @@ const TOURS: Record<string, Tour> = {
   'flow-away': { at: [1.6, 1.35, 1.1], yaw: -WEST - 0.35, pitch: -0.3, wet: { hold: 0.5, helm: 0.05, lock: 9, stores: 9 }, wait: 700 },
   'flow-drain': { at: [0.2, -1.4, 0.9], yaw: WEST + 0.35, pitch: -0.3, wet: { engine: 1.2, lock: 0.06 }, wait: 900 },
   'flow-drain-engine': { at: [-3.9, -1.3, 0.8], yaw: -WEST + 0.4, pitch: -0.4, wet: { lock: 1.0, engine: 0.05 }, wait: 900 },
-  // Names over heads: near and far, out of sight behind a shut hatch, and out in the sea.
+  // Names over heads: near and far, behind a shut hatch, through the decks, a diver from inside, and the crew from outside.
   'names-hold': { at: [3.4, 1.35, 1.0], yaw: WEST - 0.2, pitch: -0.05, crew: [{ x: 1.6, z: 0.4, yaw: -1.2 }, { x: -1.2, z: -0.9, yaw: -1.6 }] },
   'names-shut': { at: [5.6, 1.35, 0.2], yaw: WEST, pitch: -0.05, shut: [0], crew: [{ x: 1.6, z: 0.1, yaw: -1.2 }, { x: 4.9, z: -0.9, yaw: -1.6 }] },
+  'names-decks': { at: [3.4, 1.35, 1.0], yaw: WEST - 0.2, pitch: -0.05, crew: [{ x: -5.5, y: LOW, z: 0.6, yaw: -1.2 }, { x: -0.5, y: 2.5, z: 0.6, yaw: -1.6 }] },
+  'names-diver': { at: [5.6, 1.35, 0.2], yaw: WEST - 0.5, pitch: -0.05, craft: course(0.22, 45), crew: [{ x: -4, y: 0, z: -9, yaw: 0, out: true, hold: { suit: 0, lamp: true } }, { x: -30, y: -4, z: -22, yaw: 0, out: true, hold: { suit: 1, lamp: true } }], wait: 1500 },
+  'names-outside': { at: [-2, 2, 16], yaw: -0.1, pitch: -0.05, out: true, craft: course(0.22, 45), crew: [{ x: 5.6, z: 0.1, yaw: 0 }, { x: -4, y: 0, z: 6, yaw: 0, out: true, hold: { suit: 0, lamp: true } }], wait: 1500 },
   'names-dock': { at: [0, 0, 0], yaw: 0, pitch: 0.02, own: [200, 0, 2.6], trip: { phase: 'dock', job: 0 }, crew: [{ x: 199, y: 0, z: 0, yaw: Math.PI }, { x: 201, y: 0, z: -1, yaw: Math.PI }] },
   falls: { at: [2.9, 1.35, 1.2], yaw: WEST - 0.5, pitch: -0.05, wet: { loft: 0.35, hold: 0.25, lock: 0.7 }, wait: 1500 },
   'falls-below': { at: [2.2, -1.2, -1.7], yaw: WEST + 0.75, pitch: 0.05, wet: { hold: 0.3, lock: 0.5 }, wait: 1500, crew: [{ x: -0.4, y: -2.6, z: 0.9, yaw: -0.9 }] },

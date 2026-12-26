@@ -244,7 +244,7 @@ async function run(): Promise<void> {
     mirror.draw(me?.guise ?? null, scene?.others.map((p) => p.guise) ?? []);
     view.draw(me, look, scene?.others ?? [], now / 1000, elapsed / 1000, scene?.sub, session.patches);
     const { latest } = session;
-    names.update(scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad);
+    names.update(scene?.others ?? [], scene?.sub ?? null, view.camera, view.abroad, elapsed / 1000);
     const able = me && latest && controls.captured && !me.adrift && !me.down && !me.climbing && !me.lock && !latest.loss && !latest.trip.result;
     const taken = new Set(scene?.others.map((p) => p.post));
     const worn = new Set(scene?.others.map((p) => p.suit));

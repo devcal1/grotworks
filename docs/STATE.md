@@ -1,6 +1,6 @@
 # Where the game stands
 
-Stages 1 to 9 and 11 to 24 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
+Stages 1 to 9 and 11 to 25 of `PLAN.md` are built, with all of `SHIP.md`, R1 to R7. The sub, both sailing ships, the gnomes, the race's wreck and course, the sailing wing, the goblins themselves, the hunter, and the sub's wreck, shelf and trench are finished art. A crew takes a job at the dock, steers a three-deck sub
 across a deep, dark, open sea to a wreck, a drowned village or a steam works among geysers, dives for salvage while mending what breaks, and brings it home to be paid, or does not. A second vessel, a sailing ship, can be chosen, sailed round a marked course through a rising storm, stopped at a wreck to dive for salvage, and raced home against a ship of gnomes, who can be shot at.
 
 ## Running it
@@ -151,8 +151,8 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
   C dives while swimming, Space rises.
 - One oxygen tank, read from the gauge in the hold. A bell rings at half, a quarter and a tenth, and
   every lantern gutters as it empties.
-- Players type a name in the menu, which the browser remembers, and it floats over their goblin in its colour. It shows only where the
-  goblin itself can be seen. Results and losses use it too. Without one, a goblin goes by its colour. Recordings hold no names.
+- Players type a name in the menu, which the browser remembers, and it floats over their goblin in its colour. It shows through
+  walls, decks and the hull, smaller and fainter with distance and fainter again behind something, so those aboard see where a diver is. Results and losses use it too. Without one, a goblin goes by its colour. Recordings hold no names.
 - A mirror on the boathouse wall changes how a goblin looks: four faces, eight skins, five kinds of ears, nine things on top, and hair, overalls and shirts.
   W and S choose what, A and D change it, E leaves. The browser remembers. The server keeps skins apart, so two who want the same one get different ones.
 - Goblins turn to what they work and put their hands on it: wheels, cranks, levers, ropes, hatches, guns, rungs and whatever they carry. The player's own hands do too.
@@ -290,7 +290,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 - `keys.ts` is the only place that knows a key. The game's own words still say E, F, W and so on: pass them through `keys.say` (prose, where only E and F count) or `keys.mark` (`<kbd>`), and give static page elements a `<kbd>` or `data-keys`.
 - `sight.ts` works out which rooms can be seen through open hatches, ladder holes and gratings, and the sub draws only those. Whatever is put in the sub should be given its rooms' layers, with `settle` if it stays put and `carry` if it moves; without either it is drawn from everywhere.
 - Take things out of a scene with `letGo` (`letgo.ts`). three.js keeps every mesh it has drawn, geometry and all, until told otherwise.
-- `names.ts` puts names over heads, as page text over the picture. `cleanName` in `protocol.ts` is what the server lets through.
+- `names.ts` puts names over heads, as page text over the picture. `showing` says how large and how plain by distance, and `inSight` whether anything is in the way. `cleanName` in `protocol.ts` is what the server lets through.
 - `music.ts` is the band. `moodOf()` says how things stand, and `Leader` picks the tune on each beat. It can be rendered offline to measure it.
 - Per-object shader values (wetness, lamps, leak size) sit in a mesh's `userData`.
 - `src/client/fate.ts` is everything the page says about breath, death, defeat and coming home. `awards.ts` picks the jokes,
@@ -332,9 +332,9 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-Stage 25 in `PLAN.md`: names through walls. It needs a detailed plan when it starts.
+Stage 26 in `PLAN.md`: divers seen through the windows. It needs a detailed plan when it starts.
 
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village, the Kettles, the giant, and the decoys, flares and pulse are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village, the Kettles, the giant, the decoys, flares and pulse, and names through walls are not released. Todd wants to release when it is done, so ask nothing and release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 

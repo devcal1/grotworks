@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { called, inSight } from '../src/client/names.ts';
+import { called, inSight, showing } from '../src/client/names.ts';
 import { Session } from '../src/client/session.ts';
 import { cleanName, NAME_LENGTH, readClientMessage } from '../src/net/protocol.ts';
 import { startServer } from '../src/server/server.ts';
@@ -54,7 +54,20 @@ test('the crew sees a name at once, sees it change, and still has it after a los
   }
 });
 
-test('a name shows only where its goblin can be seen', () => {
+test('a name is smaller and fainter the further off it is, and fainter again behind a wall', () => {
+  const steps = [1, 3, 6, 10, 20, 40, 80, 120, 149];
+  for (const seen of [true, false]) for (const [i, far] of steps.entries()) {
+    const [near, here] = [showing(steps[Math.max(0, i - 1)]!, seen), showing(far, seen)];
+    assert.ok(here.size <= near.size && here.plain <= near.plain, `${far} metres`);
+    assert.ok(here.plain > 0);
+  }
+  for (const far of steps) assert.ok(showing(far, false).plain < showing(far, true).plain);
+  assert.ok(showing(20, false).plain > 0.4, 'the length of the sub away, behind walls, it can still be read');
+  assert.ok(showing(60, false).plain > 0.25, 'and so can that of a diver well off');
+  assert.equal(showing(190, true).plain, 0, 'but not from the sub to the dock');
+});
+
+test('what stands between two goblins is known', () => {
   const craft = launch();
   const open = SUB.hatches.map(() => true);
   const [helm, hold, loft] = [{ x: 5.6, y: 1.1, z: 0.1 }, { x: 1.8, y: 1.1, z: 0.1 }, { x: 1.8, y: 3.6, z: 0.9 }];

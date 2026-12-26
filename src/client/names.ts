@@ -15,8 +15,6 @@ const skinOf = (p: Known) => worn(p.guise ?? CLASSIC[p.look % CLASSIC.length]!).
 /** What to call a goblin: its player's name, or failing that its colour. */
 export const called = (p: Known) => p.name || skinOf(p).called;
 
-/** Metres at which a name starts to fade and is gone, aboard and in the sea. */
-const FADES = { in: [9, 14], out: [14, 22] } as const;
 type Place = { x: number; y: number; z: number };
 
 /** Does the straight line between two places pass through this box? One that holds the eye does not count. */
@@ -36,7 +34,18 @@ export function crosses(b: Omit<Box, 'kind'>, from: Place, to: Place): boolean {
   return enter > 0;
 }
 
-/** Can one place be seen from another? Names must not give away who is behind a wall. */
+/** Metres at which a name starts to fade, is as faint as it gets, and is gone. The dock is further from the sub than the last. */
+const [FADES, FAINT, GONE] = [6, 50, 150];
+/** How large and how plain a name is this far off, and whether its goblin is in plain view or behind something. */
+export function showing(far: number, seen: boolean): { size: number; plain: number } {
+  if (far >= GONE) return { size: 0, plain: 0 };
+  const faded = Math.min(1, Math.max(0, Math.log(far / FADES) / Math.log(FAINT / FADES)));
+  // The last stretch goes to nothing, so that no name blinks out.
+  const last = Math.min(1, (GONE - far) / 30);
+  return { size: Math.max(0.8, Math.min(1.5, 2.4 * far ** -0.42)), plain: (1 - 0.45 * faded) * (seen ? 1 : 0.8) * last };
+}
+
+/** Can one place be seen from another? A name shows either way, but fainter through a wall. */
 export function inSight(level: Level, sub: Pick<Sub, 'open' | 'craft'>, eye: Place, head: Place, outside: boolean): boolean {
   if (!outside) return !level.boxes.some((b) => b.kind !== 'rope' && b.kind !== 'rail' && crosses(b, eye, head)) && !level.hatches.some((h, i) => !sub.open[i] && crosses(shutBox(h), eye, head));
   // In the sea there is the vessel itself, and rock.
@@ -56,18 +65,21 @@ export function inSight(level: Level, sub: Pick<Sub, 'open' | 'craft'>, eye: Pla
   return openWater(toWorld(sub.craft, eye), toWorld(sub.craft, head));
 }
 
-/** Each player's name over its goblin's head. */
+/** Each player's name over its goblin's head, through walls and through the hull. */
 export class NameTags {
   private readonly box = document.getElementById('names')!;
   private readonly tags = new Map<number, HTMLSpanElement>();
   private readonly at = new THREE.Vector3();
+  /** How plainly each shows now, which follows what it should be, so that a doorway does not make it flicker. */
+  private readonly plain = new Map<number, number>();
 
   /** `others` are in their vessel's coordinates. `abroad` is whether the camera is out in the sea. */
-  update(others: Player[], sub: Sub | null, camera: THREE.PerspectiveCamera, abroad: boolean): void {
+  update(others: Player[], sub: Sub | null, camera: THREE.PerspectiveCamera, abroad: boolean, dt: number): void {
     const here = new Set(others.map((p) => p.id));
     for (const [id, tag] of this.tags) if (!here.has(id)) {
       tag.remove();
       this.tags.delete(id);
+      this.plain.delete(id);
     }
     for (const p of others) {
       let tag = this.tags.get(p.id);
@@ -80,25 +92,29 @@ export class NameTags {
       tag.style.color = skinOf(p).ink;
       const shown = sub && !sub.loss && !sub.trip.result ? this.place(tag, p, sub, camera, abroad) : 0;
       tag.hidden = shown <= 0;
-      if (shown > 0) tag.style.opacity = shown.toFixed(2);
+      if (shown <= 0) {
+        this.plain.delete(p.id);
+        continue;
+      }
+      const was = this.plain.get(p.id) ?? shown;
+      const plain = was + (shown - was) * (1 - Math.exp(-dt * 8));
+      this.plain.set(p.id, plain);
+      tag.style.opacity = plain.toFixed(2);
     }
   }
 
   /** Put it in its place on the page. Says how plainly it shows, 0 to 1. */
   private place(tag: HTMLElement, p: Player, sub: Sub, camera: THREE.PerspectiveCamera, abroad: boolean): number {
-    if (p.out !== abroad) return 0;
     const flat = p.down > 0 || !!p.dead;
     const tall = flat ? 0.35 : p.crouched ? TUNING.goblin.crouchHeight : TUNING.goblin.height;
     const head = { x: p.x, y: p.y + tall * 0.85, z: p.z };
     const far = camera.position.distanceTo(head as THREE.Vector3);
-    const [fade, gone] = FADES[abroad ? 'out' : 'in'];
-    if (far > gone) return 0;
+    if (far >= GONE) return 0;
     this.at.set(p.x, p.y + tall + 0.28, p.z).project(camera);
     if (this.at.z > 1 || Math.abs(this.at.x) > 1.1 || Math.abs(this.at.y) > 1.1) return 0;
-    if (!inSight(vesselOf(sub), sub, camera.position, head, abroad)) return 0;
+    const { size, plain } = showing(far, p.out === abroad && inSight(vesselOf(sub), sub, camera.position, head, abroad));
     const [x, y] = [(this.at.x * 0.5 + 0.5) * innerWidth, (0.5 - this.at.y * 0.5) * innerHeight];
-    const size = Math.max(0.95, Math.min(1.5, 4.2 / far));
     tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%) scale(${size.toFixed(2)})`;
-    return Math.min(1, (gone - far) / (gone - fade));
+    return plain;
   }
 }
