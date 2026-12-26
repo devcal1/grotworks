@@ -338,9 +338,7 @@ Add to the address: `lag=80&jitter=40` for a pretend slow connection (millisecon
 
 ## Next
 
-No stage is planned after 27. Ask Todd whether to release or to add another.
-
-The race, the new goblins, the finished deep, the new sounds, the settings, the feel, the limits on abuse, power and fire, fetched parts, Mungo's wall, the trades, lampjaws, ticks, the village, the Kettles, the giant, the decoys, flares and pulse, names through walls, divers seen through the windows, and the glass nose are not released. Todd wants to release when it is done, so release nothing until Todd says. It then needs a new version number, following `HOSTING.md`, and players on an older version have to reload, as the protocol changed.
+No stage is planned after 27. Everything since v0.4.0 goes out as v0.5.0: the race, the finished art, and stages 13 to 27. Players with the game open have to reload, as the protocol changed.
 
 Stage 12 is complete and released as v0.4.0.
 
