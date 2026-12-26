@@ -95,7 +95,7 @@ const onWing = (side: number, z: number, along: number, over: number) => {
   return v3(x0 + (x1 - x0) * along, 1.15 + over * thick * Math.sin(Math.PI * along) ** 0.25, side * z);
 };
 
-export interface Airframe { group: THREE.Group; /** Whole engines, which may fall off. */ engines: THREE.Object3D[]; props: THREE.Object3D[] }
+export interface Airframe { group: THREE.Group; /** Whole engines, which may fall off. */ engines: THREE.Object3D[]; props: THREE.Object3D[]; /** The frames of her turrets, in step with TURRETS. */ cages: THREE.Object3D[] }
 
 /** All of her outside. `props` turn about X, and `night` keeps her glass from shining. */
 export function airframe(painted: THREE.Material, night = false): Airframe {
@@ -123,12 +123,14 @@ export function airframe(painted: THREE.Material, night = false): Airframe {
   for (const x of [GLASS, 9.6, 10.5, 11.3]) hoop(t, x, 0.985, 0.045, '#8a6c4a', BRASS);
   for (let k = 0; k < 8; k++) t.shape(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([GLASS, 9.3, 10, 10.7, 11.3, 11.7, 11.93, 11.999].map((x) => round(x, (k * Math.PI) / 4 + 0.2, 0.985))), 18, 0.035, 6), HERE, '#8a6c4a', BRASS, 0.4);
   const ball = (x: number, y: number, r: number, start: number, long: number) => {
+    const t = new Timber(814);
     for (const turn of [0, Math.PI / 3, (2 * Math.PI) / 3]) t.shape(new THREE.TorusGeometry(r, 0.03, 6, 30, long).rotateZ(start).rotateY(turn), place(x, y, 0), '#8a6c4a', BRASS, 0.4);
     t.shape(new THREE.TorusGeometry(r, 0.05, 6, 30).rotateX(Math.PI / 2), place(x, y, 0), '#4a4a52', IRON, 0.4);
+    const cage = new THREE.Mesh(t.geometry(), painted);
+    cage.castShadow = cage.receiveShadow = true;
+    return cage;
   };
-  ball(DOME.x, 1.95, 0.7, 0, Math.PI);
-  ball(-6.2, -1.93, 0.62, Math.PI, Math.PI);
-  ball(-14, 0.95, 0.74, 0, Math.PI * 2);
+  const cages = [ball(DOME.x, 1.95, 0.7, 0, Math.PI), ball(-6.2, -1.93, 0.62, Math.PI, Math.PI), ball(-14, 0.95, 0.74, 0, Math.PI * 2)];
   const wood = new THREE.Mesh(t.geometry(), painted);
   wood.castShadow = wood.receiveShadow = true;
 
@@ -162,8 +164,8 @@ export function airframe(painted: THREE.Material, night = false): Airframe {
     props.push(blades);
     return whole.add(body, blades);
   });
-  group.add(wood, ...panes, ...engines);
-  return { group, engines, props };
+  group.add(wood, ...cages, ...panes, ...engines);
+  return { group, engines, props, cages };
 }
 
 /** All of her inside but her ladders, her barrel and her lamps. */
@@ -171,6 +173,17 @@ export function innards(painted: THREE.Material): THREE.Mesh {
   const t = new Timber(821);
   skin(t, 0.965, LINING, true);
   for (const x of [-12.6, -11.2, -9.8, -8.6, -6.6, -5.7, -3.4, -1.2, 0.4, 2.9, 4.1, 5.9, 7.2, 8.4]) hoop(t, x, 0.94, 0.05, '#5a4a3a');
+
+  // What a gunner takes hold of: two grips on a stalk, and for the one underneath a ring in the floor to look down through.
+  const grips = (x: number, y: number, foot: number) => {
+    t.shape(new THREE.CylinderGeometry(0.03, 0.045, y - foot, 10), HERE.clone().setPosition(x, (y + foot) / 2, 0), '#4a4a52', IRON, 0.5);
+    t.beam(v3(x, y - 0.06, 0), v3(0, 0, 1), v3(0, 1, 0), [0.38, 0.05, 0.05], '#4a4a52', { finish: IRON });
+    for (const s of [-1, 1]) t.shape(new THREE.CylinderGeometry(0.03, 0.03, 0.17, 10), HERE.clone().setPosition(x, y, s * 0.17), '#a8742f', BRASS, 0.6);
+  };
+  t.shape(new THREE.TorusGeometry(0.42, 0.045, 8, 30).rotateX(Math.PI / 2), HERE.clone().setPosition(-6.25, FLOORS.works + 0.02, 0), '#a8742f', BRASS, 0.5);
+  t.shape(new THREE.CylinderGeometry(0.4, 0.4, 0.02, 30), HERE.clone().setPosition(-6.25, FLOORS.works + 0.012, 0), '#5d7f8c', IRON, 0.1);
+  grips(-6.15, FLOORS.works + 0.67, FLOORS.works);
+  grips(-13.2, 0.95, 0.32);
 
   /** Boards across her, each as wide as she is there. */
   const floor = (x0: number, x1: number, y: number, colour: string) => {

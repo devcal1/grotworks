@@ -9,7 +9,7 @@ import type { Ship } from '../sim/race.ts';
 import { TUNING } from '../tuning.ts';
 import { rehearse, Sound } from './audio.ts';
 import { BUTTON } from '../sim/movement.ts';
-import { crosshair, pointed } from './aim.ts';
+import { crosshair, pointed, trained } from './aim.ts';
 import { layGun } from '../sim/gunnery.ts';
 import { Learned } from './learned.ts';
 import { Calls } from './calls.ts';
@@ -236,8 +236,8 @@ async function run(): Promise<void> {
         fate.blink();
       }
       // Taking hold of a gun turns one to face out along it.
-      const at = latest?.ship ? level.posts[self.post] : undefined;
-      if (self.post !== wasPost && at && (at.gun !== undefined || at.thrower !== undefined)) turning = { yaw: Math.atan2(Math.sin(at.yaw - controls.yaw), Math.cos(at.yaw - controls.yaw)), pitch: -controls.pitch };
+      const at = latest?.ship || latest?.plane ? level.posts[self.post] : undefined;
+      if (self.post !== wasPost && at && (at.gun !== undefined || at.thrower !== undefined || at.turret !== undefined)) turning = { yaw: Math.atan2(Math.sin(at.yaw - controls.yaw), Math.cos(at.yaw - controls.yaw)), pitch: -controls.pitch };
       wasPost = self.post;
       const share = 1 - Math.exp(-elapsed / 70);
       for (const k of ['yaw', 'pitch'] as const) {
@@ -269,7 +269,10 @@ async function run(): Promise<void> {
     const laid = post && (post.gun !== undefined || post.thrower !== undefined) ? layGun(scene!.sub.ship!, post, ...facing(aboardOf = scene!.sub.ship!)) : null;
     if (!laid) aboardOf = null;
     if (laid) scene!.sub = { ...scene!.sub, ship: pointed(scene!.sub.ship!, post!, laid) };
-    crosshair(laid, laid && scene!.sub.ship!, post);
+    const turret = me && scene?.sub.plane && !me.dead ? vesselOf(scene.sub).posts[me.post]?.turret : undefined;
+    const aimed = turret === undefined ? null : trained(scene!.sub.plane!, turret, look.yaw, look.pitch);
+    if (aimed) scene!.sub = { ...scene!.sub, plane: aimed.plane };
+    crosshair(laid, laid && scene!.sub.ship!, post, aimed);
     view.primping = mirror.open;
     view.following = controls.holds(BUTTON.jump);
     view.code = session.crew;
@@ -291,7 +294,7 @@ async function run(): Promise<void> {
     const going = latest?.trip.going;
     const called = latest ? calls.say(latest, now, !!me?.out || !!scene?.others.some((p) => p.out && !p.dead)) : '';
     const news = !able ? (me?.adrift && !me.dead && latest?.plane ? 'You are out on the end of a line! Shout for somebody to haul you in from the tail.' : me?.adrift && !me.dead ? 'Overboard! Swim at the ship to stay near, and shout for a rope.' : '') : going ? `Casting off in ${Math.ceil(going)}.` : called || keys.say(learned.say() || guide.say(latest, me, scene?.others ?? [], now));
-    prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, laid ? scene!.sub : latest, mirror.open && !going ? '' : news, now, laid);
+    prompt.advise(me && !me.dead && (able || me.lock || me.adrift) ? me : null, laid ? scene!.sub : latest, mirror.open && !going ? '' : news, now, laid, aimed);
     breath.update(me, latest, view.under);
     fate.update(me, latest, view.watching, [...(scene?.others ?? []), ...(me ? [me] : [])]);
     if (!controls.captured) menu.setCrew(session.everyone, session.id);

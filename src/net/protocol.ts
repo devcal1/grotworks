@@ -5,7 +5,7 @@ import { cleanGuise, type Guise } from '../sim/guise.ts';
 import { DIAL_RANGE, type Dials, type Player, type Sub } from '../sim/world.ts';
 
 /** Raised whenever messages change, so an old tab is told to refresh. */
-export const PROTOCOL = 35;
+export const PROTOCOL = 36;
 export const SOCKET_PATH = '/ws';
 
 export interface Hello {

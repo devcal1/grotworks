@@ -6,6 +6,7 @@ import { type Engine, RUNWAY, running, STANDS } from '../sim/flight.ts';
 import { outOf } from '../sim/hull.ts';
 import { BUTTON, STEP } from '../sim/movement.ts';
 import { FLOORS, PLANE, TREADS } from '../sim/plane.ts';
+import { bearsOn, TURRETS } from '../sim/turrets.ts';
 import { roomAt } from '../sim/water.ts';
 import { type Player, World } from '../sim/world.ts';
 import { TUNING } from '../tuning.ts';
@@ -33,8 +34,10 @@ const NODES: Record<string, Spot & { to: string[] }> = {
   starboard: { x: 1.55, y: FLOORS.wing, z: 4.8, to: ['cross', 'out starboard'] },
   'out starboard': { x: 1.55, y: FLOORS.wing, z: 8.8, to: ['starboard'] },
   hatch: { x: -2.72, y: FLOORS.tunnel, z: 0, to: ['behind', 'works'] },
-  works: { x: -2.72, y: FLOORS.works, z: 0, to: ['hatch', 'bay', 'middle'] },
-  middle: { x: -5.4, y: FLOORS.works, z: 0, to: ['works', 'stairs'] },
+  works: { x: -2.72, y: FLOORS.works, z: 0, to: ['hatch', 'bay', 'foot'] },
+  middle: { x: -5.4, y: FLOORS.works, z: 0, to: ['foot', 'stairs'] },
+  foot: { x: -4.6, y: FLOORS.works, z: 0, to: ['works', 'middle', 'dome'] },
+  dome: { x: -4.6, y: 1.2, z: 0, to: ['foot'] },
   stairs: { x: -7.0, y: FLOORS.works, z: 0, to: ['middle', 'tail'] },
   tail: { x: -8.8, y: FLOORS.tail, z: 0, to: ['stairs', 'stern'] },
   stern: { x: -12.4, y: TREADS[3]!.y, z: 0, to: ['tail'] },
@@ -82,6 +85,10 @@ const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  */
 const AIM = { line: 62, timing: 62, stick: 2, apart: 1.1 };
 
+/** How well they shoot: radians that the sight wanders off the mark. */
+const SHOOTING = { wanders: 0.05 };
+const GUNS = PLANE.posts.flatMap((p, post) => (p.turret === undefined ? [] : [{ post, turret: p.turret, at: p, look: p.at, node: ['dome', 'middle', 'stern'][p.turret]! }]));
+
 /**
  * `careful` ones look after her, and bomb. `steerers` get her off the ground and then only fly her. `idle` ones do nothing at all.
  * They circle over the city until it is time to go home.
@@ -92,6 +99,10 @@ export class Fliers {
   /** Seconds aloft before they turn for home, and how many times they go over the city first. */
   readonly stay: number;
   readonly passes: number;
+  /** Do they man the guns? */
+  readonly armed: boolean;
+  /** Goblin seconds spent at the guns, for the table. */
+  gunning = 0;
   private readonly jobs = new Map<number, Job | null>();
   private seq = 0;
   private readonly luck: () => number;
@@ -109,7 +120,8 @@ export class Fliers {
   all = 0;
   lowest = Infinity;
 
-  constructor(size: number, habit: Fliers['habit'], seed: number, stay = 900, passes = 2) {
+  constructor(size: number, habit: Fliers['habit'], seed: number, stay = 900, passes = 2, armed = true) {
+    this.armed = armed;
     this.world = new World({ random: seeded(seed), docked: true });
     this.habit = habit;
     this.stay = stay;
@@ -152,12 +164,19 @@ export class Fliers {
     const flying = is.phase === 'flies';
     if (this.habit === 'steerers' && is.phase !== 'stands') return [];
     if (is.opening || (this.habit === 'careful' && this.run && this.ahead < 1300 && this.run.left > 0)) jobs.push({ key: 'sight', node: 'nose', at: PLANE.posts[1]!, look: PLANE.posts[1]!.at });
+    // Somebody small is walking about undoing her.
+    const gnomes = is.stowaways.filter(({ index }) => world.loose[index]!.by === 0);
+    for (const { index } of gnomes) {
+      const { x, y, z } = world.loose[index]!;
+      jobs.push({ key: `gnome ${index}`, node: nearest({ x, y, z: 0 }), at: { x: x + (x < -11 ? 0.55 : -0.55), y, z: z * 0.6 }, look: { x, y: y + 0.28, z } });
+    }
     if (is.lines.length) jobs.push({ key: 'line', node: 'stern', at: NODES.stern!, look: PLANE.stern });
-    const hot = (e: Engine) => !e.gone && (e.blaze > 0 || e.fit || e.heat > 0.88);
+    const hot = (e: Engine) => !e.gone && (e.blaze > 0 || e.fit || e.heat > 0.88 || e.ice > 0.4);
     for (const [i, e] of is.engines.entries()) if (hot(e)) jobs.push({ key: `cool ${i}`, ...motor(i) });
     for (const f of world.raiding.fires.all) jobs.push({ key: `fire ${f.id}`, node: nearest(f), at: { x: 1.5, y: f.y, z: f.z - Math.sign(f.z) * 1.05 }, look: { ...f, y: f.y + 0.2 } });
     const low = [...is.engines.entries()].filter(([, e]) => !e.gone && e.fire < (flying ? 0.55 : 0.64)).sort(([, a], [, b]) => a.fire - b.fire);
     for (const [i, e] of low) if (e.fire < 0.22 || !flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
+    if (this.armed) jobs.push(...this.guns());
     for (const l of [...world.leaks].sort((a, b) => b.size - a.size)) jobs.push({ key: `leak ${l.id}`, look: l, ...(l.needs && { wants: 'plank' as const }), ...beside(l) });
     for (const [i, e] of low) if (e.fire >= 0.22 && flying) jobs.push({ key: `feed ${i}`, wants: 'brick', ...motor(i) });
     if (this.habit !== 'careful' || !this.bombing) return jobs;
@@ -173,6 +192,32 @@ export class Fliers {
       else if (r.jam || (r.holds < 0 ? is.stock.some((n) => n > 0) && (r.wound < 1) : r.wound < 1)) jobs.push({ key: `bomb ${i}`, ...job });
     }
     return jobs;
+  }
+
+  /** The guns that can be pointed at something, the best first, and no more of them than can be spared. */
+  private guns(): Job[] {
+    const { is } = this.world.raiding;
+    const about = is.foes.filter((f) => f.mood === 'comes' || f.mood === 'busy');
+    if (!about.length) return [];
+    const spare = Math.max(1, Math.min(about.length, this.world.crew() - 2));
+    const score = (turret: number) => about.reduce((n, f) => n + Number(bearsOn(turret, f).bears), 0) + (about.some((f) => f.kind === 'balloon') && turret === 1 ? 0.5 : 0)
+      // Nobody runs from one end of her to the other because a copter has bobbed up.
+      + ([...this.jobs.values()].some((j) => j?.key === `gun ${turret}`) ? 9 : 0);
+    return GUNS.filter((g) => about.some((f) => bearsOn(g.turret, f).bears)).sort((a, b) => score(b.turret) - score(a.turret) || a.turret - b.turret).slice(0, spare).map((g) => ({ key: `gun ${g.turret}`, node: g.node, at: g.at, look: g.look }));
+  }
+  /** At a turret: onto the nearest it can reach, with a hand that is not quite steady. */
+  private gun(p: Player, turret: number): Keys {
+    const { is, hunters } = this.world.raiding;
+    const { eye, yaw } = TURRETS[turret]!;
+    this.gunning += STEP;
+    const marks = hunters.marks().map((m) => ({ ...m, ...bearsOn(turret, m), far: Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z) })).filter((m) => m.bears).sort((a, b) => a.far - b.far);
+    const m = marks[0];
+    if (!m) return { yaw, pitch: 0, buttons: 0 };
+    const t = is.clock * 1.9 + p.id * 3;
+    const off = SHOOTING.wanders;
+    // In bursts, so that it never quite overheats.
+    const firing = m.far < 170 && is.turrets[turret]!.heat < 0.85 && is.clock % 3.4 < 2.6;
+    return { yaw: m.yaw + Math.sin(t) * off + Math.sin(t * 2.7) * off * 0.5, pitch: m.pitch + Math.cos(t * 1.3) * off * 0.7, buttons: firing ? BUTTON.throw : 0 };
   }
 
   /** Is there anything that has to be done before they go? Bombs can be loaded on the way. */
@@ -254,6 +299,8 @@ export class Fliers {
     const give = (job: Job) => {
       const cost = (p: Player) => {
         const held = this.holds(p);
+        // Whoever has a gnome by the collar sees it to the door.
+        if (held === 'gnome') return 99;
         const from = nearest(p);
         const straight = WAYS.get(job.node)!.get(from)!.left;
         const fetch = job.wants && held !== job.wants ? 9 : 0;
@@ -278,9 +325,11 @@ export class Fliers {
     const job = this.jobs.get(p.id);
     if (p.dead || p.adrift || p.down || p.climbing || this.habit === 'idle') return still;
     this.all += STEP;
-    if (p.post >= 0) return job?.key === 'wheel' ? { ...still, buttons: this.steer() } : job?.key === 'sight' && p.post === 1 ? { ...still, buttons: this.bomb() } : { ...still, buttons: this.tap() };
+    if (p.post >= 0) return job?.key === 'wheel' ? { ...still, buttons: this.steer() } : job?.key === 'sight' && p.post === 1 ? { ...still, buttons: this.bomb() } : job?.key.startsWith('gun') && PLANE.posts[p.post]!.turret === Number(job.key.slice(4)) ? this.gun(p, Number(job.key.slice(4))) : { ...still, buttons: this.tap() };
     if (!job) return p.y > FLOORS.wing - 0.1 && Math.abs(p.z) > 1 ? this.go(p, 'cross') ?? still : still;
     const held = this.holds(p);
+    // Out with it, at the stern.
+    if (held === 'gnome') return this.go(p, 'stern') ?? facing(p, PLANE.stern, this.tap());
     // The wrong thing in its arms is put down.
     if (held && held !== job.wants && !(job.key === 'wheel')) return { ...still, pitch: -0.9, buttons: this.tap() };
     if (held && (job.key === 'wheel' || job.key === 'sight')) return { ...still, pitch: -0.9, buttons: this.tap() };
@@ -291,9 +340,11 @@ export class Fliers {
       const at = { x: store.x + (store.of === 'plank' ? (store.x > 0 ? 0.62 : -0.55) : 0), y: store.x > 0 ? FLOORS.flight : FLOORS.works, z: store.z + (store.of === 'brick' ? 0.72 : 0.45) };
       return this.go(p, nearest(at), at) ?? facing(p, store, this.tap());
     }
+    // Up the ladder is as far as it goes.
+    if (job.key === 'gun 0' && p.y > 1) return { ...still, buttons: this.tap() };
     // Near enough to a hole is near enough: there may be a barrel in the way of anything better.
     const there = job.key.startsWith('leak') && Math.hypot(job.look.x - p.x, job.look.z - p.z) < 1.3 && Math.abs(job.at.y - p.y) < 0.6;
-    return (there ? null : this.go(p, job.node, job.at)) ?? facing(p, job.look, job.key === 'wheel' || job.key === 'sight' || job.key === 'pile' || job.wants || held ? this.tap() : BUTTON.use);
+    return (there ? null : this.go(p, job.node, job.at)) ?? facing(p, job.look, job.wants && job.key.startsWith('leak') ? (this.world.tick % 8 < 4 ? BUTTON.use : 0) : job.key === 'wheel' || job.key === 'sight' || job.key === 'pile' || /^g[nu]/.test(job.key) || job.wants || held ? this.tap() : BUTTON.use);
   }
   private tap(): number {
     return this.world.tick % 24 < 4 ? BUTTON.use : 0;
@@ -301,6 +352,8 @@ export class Fliers {
 
   /** One step of the way, or null once it is there. */
   private go(p: Player, node: string, at: Spot = NODES[node]!): Keys | null {
+    // The bubble's ladder has nothing to step off onto half way.
+    if (p.ladder === 2) return { yaw: p.yaw, pitch: 0, buttons: node === 'dome' ? BUTTON.jump : BUTTON.crouch };
     const here = nearest(p);
     const flat = Math.hypot(at.x - p.x, at.z - p.z);
     if (here === node && Math.abs(at.y - p.y) < 0.6 && p.ladder < 0) {

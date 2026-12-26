@@ -443,6 +443,11 @@ function blendPlane(a: Sub, b: Sub, t: number): Sub['plane'] {
   const [g, h] = [from.guess, to.guess];
   if (g && h) mixed.guess = { x: g.x + (h.x - g.x) * t, y: g.y + (h.y - g.y) * t, z: g.z + (h.z - g.z) * t };
   mixed.racks = to.racks.map((r, i) => { const was = from.racks[i]!; return was.holds === r.holds && r.wound > was.wound ? { ...r, wound: was.wound + (r.wound - was.wound) * t } : r; });
+  mixed.turrets = to.turrets.map((g, i) => { const was = from.turrets[i]!; return { ...g, aim: was.aim + Math.atan2(Math.sin(g.aim - was.aim), Math.cos(g.aim - was.aim)) * t, lift: was.lift + (g.lift - was.lift) * t }; });
+  mixed.foes = to.foes.map((f) => {
+    const was = from.foes.find((o) => o.id === f.id);
+    return was ? { ...f, x: was.x + (f.x - was.x) * t, y: was.y + (f.y - was.y) * t, z: was.z + (f.z - was.z) * t, heading: was.heading + Math.atan2(Math.sin(f.heading - was.heading), Math.cos(f.heading - was.heading)) * t } : f;
+  });
   mixed.engines = to.engines.map((e, i) => {
     const was = from.engines[i]!;
     return { ...e, heat: was.heat + (e.heat - was.heat) * t, blaze: was.blaze + (e.blaze - was.blaze) * t };

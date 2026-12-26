@@ -56,7 +56,7 @@ const SAID: Saying[] = ['hail', 'look', 'cheer', 'hush', 'taunt'];
 /** What each loose thing sounds like when it lands: the stuff, how small, and how loud. */
 const LANDS: Partial<Record<LooseKind, readonly [Stuff, number, number]>> = {
   cask: ['thump', 0.85, 1.4], crate: ['thump', 1.1, 1.3], keg: ['thump', 1.5, 1.1], box: ['knock', 1, 1], plank: ['knock', 1.3, 1], brick: ['knock', 0.7, 1.1], bucket: ['knock', 0.9, 0.9], buoy: ['thump', 1.8, 0.8],
-  bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], drummer: ['clang', 1.9, 0.6], flare: ['knock', 1.7, 0.6], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
+  gnome: ['flop', 1.5, 1], bottle: ['glass', 1, 0.7], pan: ['clang', 1.7, 0.7], boot: ['flop', 1, 1], fish: ['flop', 1.3, 1], charge: ['flop', 0.8, 1], skull: ['knock', 1.9, 0.8], ball: ['clang', 0.62, 1.2], harpoon: ['clink', 0.8, 0.9], drummer: ['clang', 1.9, 0.6], flare: ['knock', 1.7, 0.6], plate: ['clang', 1.25, 1], coil: ['clink', 0.7, 0.9],
 };
 /** What a tin goblin plays, over and over: which of eight steps have a stroke in them. */
 const MARCH = [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1];
@@ -509,7 +509,7 @@ export class Sound {
     else if (sub.ship) this.sea.sail(sub.ship, ears, under || abroad, dt);
     else this.sea.hush();
     if (sub.plane && sub.trip.phase !== 'dock' && !sub.loss) {
-      this.sky.fly(sub.plane, sub.holes ?? [], ears, self.adrift, dt);
+      this.sky.fly(sub.plane, sub.holes ?? [], ears, self.adrift, dt, sub.loose);
       this.burning({ ...sub, fires: [...sub.fires, ...sub.plane.engines.flatMap((e, i) => (e.blaze > 0 && !e.gone ? [{ id: -1 - i, ...ENGINES[i]!, room: 2, size: Math.min(1, e.blaze) }] : []))] }, dt);
     } else this.sky.hush();
     if (level.kind === 'sub') this.groan(self, sub, dt);
@@ -776,6 +776,7 @@ export class Sound {
       this.ring(l, { pitch: 640, to: 1150, loud: 0.3 * loud, long: 0.09, type: 'sawtooth' });
       return this.ring(l, { pitch: 1000, to: 560, loud: 0.26 * loud, long: 0.14, type: 'sawtooth', after: 0.09 });
     }
+    if (kind === 'gnome') this.ring(l, { pitch: 900, to: 480, loud: 0.2 * loud, long: 0.2, type: 'triangle' });
     const [stuff, rate, much] = LANDS[kind] ?? ['knock', 1, 1];
     this.cast(l, stuff, 0.75 * much * loud, { rate });
   }

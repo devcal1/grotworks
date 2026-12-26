@@ -1,7 +1,9 @@
 import { bangsOf } from '../sim/bombs.ts';
 import { LANDMARKS, TANKS } from '../sim/city.ts';
 import { powerOf, running } from '../sim/flight.ts';
+import type { Loose } from '../sim/loose.ts';
 import { ENGINES, RACKS } from '../sim/plane.ts';
+import { TURRETS } from '../sim/turrets.ts';
 import type { Plane } from '../sim/raid.ts';
 import { TUNING } from '../tuning.ts';
 import { sound } from './boom.ts';
@@ -26,6 +28,9 @@ export class AirSounds {
   private was: { clock: number; phase: Plane['phase']; gone: boolean[]; lit: boolean[]; runs: number } | null = null;
   private bombs: { clock: number; doors: number; jams: number; holds: number; lit: boolean; drops: number } | null = null;
   private readonly loud: GainNode;
+  private fight: { clock: number; bangs: number[]; jams: boolean[]; foes: Map<number, { bangs: number; hurt: number; falls: boolean; at: Spot }>; crew: number } | null = null;
+  /** Seconds until each kind of them, and each gnome aboard, is next heard. */
+  private readonly next = new Map<string, number>();
   private rattle = 0;
   private pops = 0;
   private timbers = 3;
@@ -72,14 +77,14 @@ export class AirSounds {
   }
 
   hush(): void {
-    this.was = this.bombs = null;
+    this.was = this.bombs = this.fight = null;
     if (this.quiet) return;
     this.quiet = true;
     for (const g of [...this.drones.map((d) => d.gain.gain), this.wind.gain, this.howl.gain]) g.setTargetAtTime(0, this.kit.context.currentTime, 0.3);
   }
 
   /** `outside` is on the end of a line. */
-  fly(plane: Plane, holes: { x: number; y: number; z: number; pull: number }[], ears: Spot, outside: boolean, dt: number): void {
+  fly(plane: Plane, holes: { x: number; y: number; z: number; pull: number }[], ears: Spot, outside: boolean, dt: number, loose: Loose[] = []): void {
     const { kit } = this;
     const now = kit.context.currentTime;
     this.quiet = false;
@@ -102,6 +107,7 @@ export class AirSounds {
       }
     }
     this.war(plane, ears, dt);
+    this.gnomes(plane, ears, loose, dt);
     const breath = 0.8 + 0.14 * Math.sin(clock * 0.61) + 0.1 * Math.sin(clock * 1.73 + 1);
     const fast = Math.min(1.4, plane.speed / 42);
     const near = holes.reduce((sum, h) => sum + h.pull / (0.6 + Math.hypot(h.x - ears.x, h.y - ears.y, h.z - ears.z) ** 1.3), 0);
@@ -133,6 +139,72 @@ export class AirSounds {
       kit.creak({ x: ears.x + (Math.random() - 0.5) * 7, y: ears.y, z: Math.random() < 0.5 ? -1.5 : 1.5 }, 0.12 + Math.random() * 0.1);
     }
   }
+  /** Our guns and theirs, and everything of theirs that is heard coming before it is seen. */
+  private gnomes(plane: Plane, ears: Spot, loose: Loose[], dt: number): void {
+    const { kit } = this;
+    const { clock } = plane;
+    const was = this.fight;
+    const is = { clock, bangs: plane.turrets.map((t) => t.bangs), jams: plane.turrets.map((t) => t.jammed), foes: new Map(plane.foes.map((f) => [f.id, { bangs: f.bangs, hurt: f.hurt, falls: f.mood === 'falls', at: { x: f.x, y: f.y, z: f.z } }])), crew: plane.stowaways.length };
+    this.fight = is;
+    if (!was || clock < was.clock || clock > was.clock + 2) return;
+    const every = (key: string, seconds: number) => {
+      const left = (this.next.get(key) ?? 0) - dt;
+      this.next.set(key, left > 0 ? left : seconds);
+      return left <= 0;
+    };
+    for (const [i, { eye }] of TURRETS.entries()) {
+      if (is.bangs[i]! > was.bangs[i]!) {
+        kit.puff(eye, { pitch: 1300 + Math.random() * 200, to: 180, loud: 1.5, long: 0.07, type: 'lowpass' });
+        kit.puff(eye, { pitch: 170, to: 60, loud: 1.2, long: 0.09, type: 'lowpass' });
+      }
+      if (is.jams[i] && !was.jams[i]) kit.puff(eye, { pitch: 3800, to: 2200, loud: 0.9, long: 1.6, type: 'highpass' });
+      if (!is.jams[i] && was.jams[i]) for (const after of [0, 0.12]) kit.puff(eye, { pitch: 1700, to: 700, loud: 0.8, long: 0.05, type: 'bandpass', after });
+    }
+    for (const f of plane.foes) {
+      const before = was.foes.get(f.id);
+      // Brought closer than it is, along the way it lies, so that far things are quiet but not lost.
+      const [dx, dy, dz] = [f.x - ears.x, f.y - ears.y, f.z - ears.z];
+      const far = Math.hypot(dx, dy, dz) || 1;
+      const near = Math.min(far, 3 + Math.log1p(far / 12) * 3);
+      const at = { x: ears.x + (dx / far) * near, y: ears.y + (dy / far) * near, z: ears.z + (dz / far) * near };
+      if (f.mood === 'falls') {
+        if (before && !before.falls) {
+          kit.ring(at, { pitch: 1500, to: 260, loud: 0.5, long: 2.4, attack: 0.1 });
+          for (let k = 0; k < 4; k++) kit.puff(at, { pitch: 700 - k * 90, to: 150, loud: 1.3, long: 0.12, type: 'lowpass', after: k * 0.09 });
+        }
+        continue;
+      }
+      if (before && f.hurt > before.hurt) kit.ring(at, { pitch: 900 + Math.random() * 700, to: 700, loud: 0.3, long: 0.09, type: 'triangle' });
+      if (before && f.bangs > before.bangs) for (let k = 0; k < 5; k++) {
+        kit.puff(at, { pitch: 2100, to: 500, loud: 1.7, long: 0.05, type: 'bandpass', after: k * 0.075 });
+        kit.puff({ x: ears.x + (Math.random() - 0.5) * 6, y: ears.y + 0.5, z: Math.sign(f.z) * 1.7 }, { pitch: 900, to: 240, loud: 0.8, long: 0.05, type: 'bandpass', after: 0.25 + k * 0.08 });
+      }
+      if (f.kind === 'goose' && every(`goose ${f.id}`, far > 200 ? 0.8 : 0.4)) {
+        // One honk is two notes, neither of them right.
+        const up = 1 + (f.id % 3) * 0.08 + Math.max(0, 1 - far / 200) * 0.25;
+        kit.ring(at, { pitch: 330 * up, to: 420 * up, loud: 0.42, long: 0.12, type: 'sawtooth' });
+        kit.ring(at, { pitch: 430 * up, to: 290 * up, loud: 0.42, long: 0.2, type: 'sawtooth', after: 0.12 });
+      }
+      if (f.kind === 'copter' && every(`copter ${f.id}`, 0.085)) kit.puff(at, { pitch: 620 + (f.id % 4) * 60, to: 300, loud: 0.55, long: 0.045, type: 'bandpass' });
+      if (f.kind === 'copter' && every(`bell ${f.id}`, 4 + Math.random() * 3)) for (const after of [0, 0.13]) kit.ring(at, { pitch: 2350, loud: 0.12, long: 0.35, after });
+      if (f.kind === 'balloon' && every(`balloon ${f.id}`, 3.4)) kit.puff(at, { pitch: 480, to: 900, loud: 1.1, long: 1.5, type: 'bandpass' });
+    }
+    for (const [id, { at, falls }] of was.foes) if (!is.foes.has(id) && !falls && Math.hypot(at.x, at.y, at.z) < 20) {
+      // Into an engine, with one last thing to say about it.
+      kit.puff(at, { pitch: 900, to: 60, loud: 3, long: 0.5, type: 'lowpass' });
+      kit.ring(at, { pitch: 620, to: 210, loud: 0.7, long: 0.35, type: 'sawtooth' });
+    }
+    for (const g of plane.stowaways) {
+      const item = loose[g.index];
+      if (!item) continue;
+      // A ratchet while it is at the screws, and something to say when it is picked up.
+      if (g.work > 0 && every(`screw ${g.index}`, 0.55)) for (const after of [0, 0.09, 0.18]) kit.puff(item, { pitch: 2700, to: 1500, loud: 0.8, long: 0.03, type: 'bandpass', after });
+      else if (item.by > 0 && every(`grumble ${g.index}`, 0.5)) kit.ring(item, { pitch: 520 + Math.random() * 380, to: 420 + Math.random() * 420, loud: 0.13, long: 0.16, type: 'triangle' });
+      else if (!g.work && every(`hum ${g.index}`, 2.6)) for (const [k, pitch] of [660, 784, 660, 523].entries()) kit.ring(item, { pitch, loud: 0.07, long: 0.14, type: 'triangle', after: k * 0.16 });
+    }
+    if (is.crew < was.crew) kit.ring(BELOW, { pitch: 1300, to: 240, loud: 0.3, long: 2.2, attack: 0.05 });
+  }
+
   /** Bombs, guns, and the bay that the one is loaded in to be out of the way of the other. */
   private war(plane: Plane, ears: Spot, dt: number): void {
     const { kit } = this;

@@ -194,7 +194,11 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
     consider({ kind: 'hatch', index }, (h.x0 + h.x1) / 2, h.y0 + 0.93, (h.z0 + h.z1) / 2, 1, 0.8);
   }
   for (const [index, p] of level.pumps.entries()) consider({ kind: 'pump', index }, p.x, p.y, p.z, 1.05, 0.7);
-  for (const [index, { at, gun }] of level.posts.entries()) if (gun === undefined) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);
+  for (const [index, { at, gun, turret }] of level.posts.entries()) {
+    // Up in the bubble there is nothing else to take hold of.
+    if (turret === 0 && body.y > 0.9 && Math.hypot(body.x - at.x, body.z - at.z) < 0.7) return { kind: 'post', index };
+    if (gun === undefined) consider({ kind: 'post', index }, at.x, at.y, at.z, 1, 0.75);
+  }
   if (level.kind === 'ship') {
     consider({ kind: 'bell' }, level.bell.x, level.bell.y, level.bell.z, 1, 0.75);
     for (const [index, c] of level.covers.entries()) consider({ kind: 'cover', index }, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2, 0.95, 0.8);
@@ -241,7 +245,11 @@ export function findTarget(level: Level, leaks: Leak[], body: Body & { armed?: b
   // Dressed, only its own peg will do.
   for (const [index, peg] of level.pegs.entries()) if (body.suit < 0 || body.suit === index) consider({ kind: 'suit', index }, peg.x, peg.y, peg.z, 1, 0.75);
   // Anything with a use of its own comes before what merely lies about near it.
-  for (const [index, l] of (on?.loose ?? []).entries()) if (l.by === 0) consider({ kind: 'loose', index }, l.x, l.y + SHAPE[l.kind].height / 2, l.z, 0.86, 0.86);
+  for (const [index, l] of (on?.loose ?? []).entries()) if (l.by === 0) {
+    // One that is walking off is wanted more than anything it walks past.
+    const quick = l.kind === 'gnome';
+    consider({ kind: 'loose', index }, l.x, l.y + SHAPE[l.kind].height / 2, l.z, quick ? 1.2 : 0.86, quick ? 0.72 : 0.86);
+  }
   if (best) return best;
   // Her ribs are everywhere, but nobody needs telling so until there is a hole.
   const hangs = level.kind === 'plane' ? leaks.some((l) => Math.hypot(l.x - body.x, l.z - body.z) < TUNING.raid.hole.reach && Math.abs(l.y - eye) < 1.6) : level.kind === 'ship' && graspable(body.x, body.y, body.z);

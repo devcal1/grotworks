@@ -400,7 +400,10 @@ export class World {
   private planeSent(): Plane {
     const { is } = this.raiding;
     const { guess } = is;
-    return { ...is, doors: round(is.doors), lit: round(is.lit, 100), guess: guess && { x: round(guess.x, 10), y: round(guess.y, 10), z: round(guess.z, 10) }, racks: is.racks.map((r) => ({ ...r, wound: round(r.wound), armed: round(r.armed) })), x: round(is.x), y: round(is.y), z: round(is.z), heading: round(is.heading, 1e4), speed: round(is.speed), climb: round(is.climb), bank: round(is.bank, 1e4), turning: round(is.turning, 1e4), wheel: round(is.wheel), clock: round(is.clock), engines: is.engines.map((e) => ({ ...e, fire: round(e.fire), heat: round(e.heat), blaze: round(e.blaze) })), lines: is.lines.map((l) => ({ ...l, long: round(l.long), part: round(l.part) })) };
+    return {
+      ...is, hidden: round(is.hidden, 100), turrets: is.turrets.map((t) => ({ ...t, aim: round(t.aim), lift: round(t.lift), heat: round(t.heat, 100) })), foes: is.foes.map((f) => ({ ...f, x: round(f.x, 100), y: round(f.y, 100), z: round(f.z, 100), heading: round(f.heading, 100), hurt: round(f.hurt, 100) })),
+      doors: round(is.doors), lit: round(is.lit, 100), guess: guess && { x: round(guess.x, 10), y: round(guess.y, 10), z: round(guess.z, 10) }, racks: is.racks.map((r) => ({ ...r, wound: round(r.wound), armed: round(r.armed) })), x: round(is.x), y: round(is.y), z: round(is.z), heading: round(is.heading, 1e4), speed: round(is.speed), climb: round(is.climb), bank: round(is.bank, 1e4), turning: round(is.turning, 1e4), wheel: round(is.wheel), clock: round(is.clock), engines: is.engines.map((e) => ({ ...e, fire: round(e.fire), heat: round(e.heat), ice: round(e.ice, 100), blaze: round(e.blaze) })), lines: is.lines.map((l) => ({ ...l, long: round(l.long), part: round(l.part) })),
+    };
   }
 
   private shipSent(): Ship {

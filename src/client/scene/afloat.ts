@@ -4,6 +4,7 @@ import { BURNT, carriedAt, type Loose, SHAPE } from '../../sim/loose.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './ease.ts';
+import { drawGnome } from './gnome.ts';
 import { heldBefore } from './hands.ts';
 import { lureShape } from './lures.ts';
 import { coil, plate } from './parts.ts';
@@ -11,7 +12,7 @@ import { carry } from './sight.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
 
 /** How each kind sits in the arms, turned from how it stands. */
-const HELD: Partial<Record<LooseKind, [number, number, number]>> = { buoy: [1.35, 0, 0], pan: [0.5, 0, 0], plank: [0, Math.PI / 2, 0], fish: [0.4, 0.6, 0], flare: [0.35, 0, 0.5], plate: [1.05, 0, 0], coil: [0.35, 0, 0.5], harpoon: [0, Math.PI / 2 - 0.25, 0.1], bottle: [0.3, 0, 0] };
+const HELD: Partial<Record<LooseKind, [number, number, number]>> = { buoy: [1.35, 0, 0], pan: [0.5, 0, 0], plank: [0, Math.PI / 2, 0], fish: [0.4, 0.6, 0], flare: [0.35, 0, 0.5], plate: [1.05, 0, 0], coil: [0.35, 0, 0.5], harpoon: [0, Math.PI / 2 - 0.25, 0.1], gnome: [0, Math.PI, 0], bottle: [0.3, 0, 0] };
 /** Extra size for models made for something else. */
 const SIZE: Partial<Record<LooseKind, number>> = { cask: 0.8, crate: 0.72 };
 
@@ -87,6 +88,8 @@ export class Afloat {
           (Math.sin(t * 1.3) * 0.16 + (item.kind === 'bottle' ? 0.9 : 0.1)) * own.lift + own.tumble, item.yaw, Math.sin(t * 1.05 + 1) * 0.14 * own.lift,
         );
       }
+      // A gnome waddles along, and kicks when it is carried.
+      if (item.kind === 'gnome') mesh.rotateZ(holder ? Math.sin(t * 13) * 0.13 : speed > 0.25 && own.spin < 1 ? Math.sin(t * 11) * 0.12 : 0);
       mesh.userData.wet = wet(item.x, item.y, item.z);
       if (level) carry(level, mesh, mesh.position, 0.5, 0.7);
     }
@@ -94,7 +97,7 @@ export class Afloat {
 }
 
 /** The things simple enough to build here, all standing on y = 0. */
-function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'plate' | 'coil' | 'drummer' | 'flare' | 'brick', THREE.BufferGeometry> {
+function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'plate' | 'coil' | 'drummer' | 'flare' | 'brick' | 'gnome', THREE.BufferGeometry> {
   const m = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const ball = (r: number, x = 1, y = 1, z = 1) => new THREE.SphereGeometry(r, 18, 12).scale(x, y, z);
   const build = (seed: number, draw: (t: Timber) => void) => {
@@ -107,6 +110,7 @@ function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 's
     flare: lureShape('flare'),
     plate: build(311, plate),
     coil: build(312, coil),
+    gnome: build(314, (t) => drawGnome(t)),
     // Coal dust and goodness knows what, pressed, with a band round it.
     brick: build(313, (t) => {
       t.block([-0.16, 0, -0.1], [0.16, 0.16, 0.1], '#2c2628');

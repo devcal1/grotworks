@@ -131,7 +131,7 @@ const SPARES = { x: -3.6, y: FLOORS.works + 0.95, z: 0.86, foot: FLOORS.works, y
 /** Boards hang on two walls, one at each end of her, and fuel is piled in the works. */
 const STORES = [{ of: 'brick', x: -5.4, y: FLOORS.works + 0.6, z: -0.98 }, { of: 'plank', x: -2.42, y: -0.25, z: -1.1 }, { of: 'plank', x: 5.32, y: 0.55, z: -1.05 }] as const;
 /** How many of each there can be lying about at once. */
-const LYING = { brick: 8, plank: 6 };
+const LYING = { brick: 8, plank: 6, gnome: 3 };
 /** Where her skin tears. */
 const tears = [-1, 1].flatMap((side) => ([[1, 5.7, 7.7, 0.15, 0.95], [0, 9.2, 10.0, -0.7, 0.1], [5, -7.3, -6.0, -0.5, 0.5], [5, -4.4, -2.8, -0.4, 0.6], [6, -9.9, -8.3, 0.1, 0.9], [6, -11.2, -10.3, 0.4, 1.0]] as const)
   .map(([room, x0, x1, y0, y1]) => ({ room, side: side as -1 | 1, x0, x1, y0, y1 })));
@@ -213,6 +213,10 @@ export const PLANE: PlaneLevel = {
   posts: [
     { kind: 'yoke', x: 7.58, y: FLOORS.flight, z: 0, yaw: -WEST, at: { ...WHEEL, x: 8.0 } },
     { kind: 'sight', x: 9.98, y: FLOORS.nose, z: 0, yaw: -WEST, at: { x: SIGHT.x - 0.12, y: FLOORS.nose + 0.95, z: 0 } },
+    // The turrets: hanging on the ladder up into the bubble, kneeling at a hole in the floor, and right aft.
+    { kind: 'turret', turret: 0, x: DOME.x, y: 1.2, z: DOME.z, yaw: WEST, at: { x: DOME.x - 0.35, y: 2.2, z: 0 } },
+    { kind: 'turret', turret: 1, x: -5.75, y: FLOORS.works, z: 0, yaw: WEST, at: { x: -6.25, y: FLOORS.works + 0.12, z: 0 } },
+    { kind: 'turret', turret: 2, x: -12.5, y: TREADS[3]!.y, z: 0, yaw: WEST, at: { x: -13.2, y: 0.95, z: 0 } },
   ],
   hooks: RACKS.map(({ x, side }) => ({ x, y: -0.35, z: side * 0.8 })),
   pile: { x: -6.1, y: FLOORS.works + 0.6, z: 0.8 },
@@ -223,7 +227,7 @@ export const PLANE: PlaneLevel = {
     { kind: 'crate', x: 7.6, y: FLOORS.flight, z: 1.05 }, { kind: 'boot', x: 5.6, y: FLOORS.flight, z: -1.0 }, { kind: 'bottle', x: 7.2, y: FLOORS.flight, z: -1.1 }, { kind: 'duck', x: 9.7, y: FLOORS.nose, z: 0.45 },
     { kind: 'pan', x: -3.4, y: FLOORS.works, z: -0.85 }, { kind: 'plank', x: -4.4, y: FLOORS.works, z: -0.7 }, { kind: 'keg', x: -6.6, y: FLOORS.works, z: -0.75 }, { kind: 'bucket', x: -4.7, y: FLOORS.works, z: 0.9 },
     { kind: 'box', x: -9.2, y: FLOORS.tail, z: 0.6 }, { kind: 'fish', x: -9.9, y: FLOORS.tail, z: -0.5 },
-    ...(['brick', 'plank'] as const).flatMap((kind) => Array.from({ length: LYING[kind] }, () => ({ kind, x: 0, y: 0, z: 0, stored: true }))),
+    ...(['brick', 'plank', 'gnome'] as const).flatMap((kind) => Array.from({ length: LYING[kind] }, () => ({ kind, x: 0, y: 0, z: 0, stored: true }))),
   ],
   fittings: {
     portholes: [],

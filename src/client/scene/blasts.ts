@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, exp, float, Fn, If, Break, instanceIndex, int, interleavedGradientNoise, Loop, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionWorld, screenCoordinate, smoothstep, texture3D, uniform, uniformArray, uv, varying, vec3, vec4 } from 'three/tsl';
+import { DRIFT } from '../../sim/clouds.ts';
 import { billows } from './billows.ts';
 
 type Scalar = THREE.Node<'float'>;
@@ -20,7 +21,7 @@ export interface Blast { x: number; z: number; /** When, by the mission's clock.
 export const DAY = new THREE.Vector3(0.62, 0.56, -0.67).normalize();
 export const DAYWARD = vec3(DAY.x, DAY.y, DAY.z);
 /** Where the smoke leans: metres a second, high up. */
-export const DRIFT = { x: 5.5, z: 3 };
+export { DRIFT };
 
 /** How much the camera magnifies: the number its projection stretches heights by. */
 export const zoomed = uniform(1);

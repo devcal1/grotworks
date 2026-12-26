@@ -10,7 +10,7 @@ import { World } from '../src/sim/world.ts';
 import { TUNING } from '../src/tuning.ts';
 
 const R = TUNING.raid;
-const engine = (fire: number): Engine => ({ fire, heat: 0, fit: false, blaze: 0, gone: false });
+const engine = (fire: number): Engine => ({ fire, heat: 0, fit: false, blaze: 0, ice: 0, gone: false });
 const way = (good: number, more: Partial<Way> = {}): Way => ({ ...START, heading: 0, speed: 0, climb: 0, bank: 0, turning: 0, phase: 'runs', engines: [0, 1, 2, 3].map((i) => engine(i < good ? 0.6 : 0)), ...more });
 const aloft = (good: number, more: Partial<Way> = {}) => way(good, { phase: 'flies', x: 0, y: R.height, speed: 42, ...more });
 const level = { side: 0, ahead: 0 };

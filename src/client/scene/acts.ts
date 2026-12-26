@@ -67,7 +67,7 @@ function rim(hub: V3, round: number, angle: number, inward: number): Grip {
 
 /** Half the width between two hands on each thing carried, how far up it they are, and whether they go beneath. */
 const HOLDS: Partial<Record<LooseKind, [wide: number, up: number, under?: boolean]>> = {
-  cask: [0.24, 0.24], crate: [0.29, 0.22], keg: [0.2, 0.2], box: [0.22, 0.14], bucket: [0.155, 0.13], plank: [0.1, 0.0, true], plate: [0.2, 0.0], coil: [0.115, 0.07], buoy: [0.2, 0.06], fish: [0.09, 0.0, true], pan: [0.13, 0.02], harpoon: [0.05, 0.04, true],
+  cask: [0.24, 0.24], crate: [0.29, 0.22], keg: [0.2, 0.2], box: [0.22, 0.14], bucket: [0.155, 0.13], plank: [0.1, 0.0, true], plate: [0.2, 0.0], coil: [0.115, 0.07], buoy: [0.2, 0.06], fish: [0.09, 0.0, true], pan: [0.13, 0.02], harpoon: [0.05, 0.04, true], gnome: [0.12, 0.26],
 };
 
 interface Remembered { throttle: number; ballast: number; pushed: number; ping: number; pinged: number }
@@ -227,6 +227,13 @@ export class Doings {
     if (post.kind === 'sight') {
       const box = v3(post.at.x, post.at.y - 0.18, 0);
       return { move: 'stoop', at: box, stand: 0.36, hands: [{ at: box.clone().addScaledVector(right, 0.2), palm: right.clone().negate(), along: UP }, { at: box.clone().addScaledVector(right, -0.2), palm: right.clone(), along: UP }] };
+    }
+    if (post.kind === 'turret') {
+      // By the grips, wherever it is pointed.
+      const t = sub.plane?.turrets[post.turret!];
+      const bar = v3(post.at.x + (post.turret ? 0.1 : 0), Math.min(post.at.y + (post.turret === 1 ? 0.55 : 0), p.y + 0.95), 0);
+      const hand = (s: number): Grip => ({ at: bar.clone().addScaledVector(right, s * 0.17), bar: UP, palm: right.clone().multiplyScalar(-s) });
+      return { move: post.turret === 1 ? 'stoop' : 'brace', part: (t?.aim ?? 0) * 0.5, at: bar, stand: 0.34, hands: [hand(1), hand(-1)] };
     }
     if (post.kind === 'yoke') {
       const hub = v3(YOKE.x, YOKE.y, 0);

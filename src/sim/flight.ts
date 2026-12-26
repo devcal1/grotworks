@@ -16,6 +16,8 @@ export interface Engine {
   fit: boolean;
   /** How much of it is on fire, 0 to 1. */
   blaze: number;
+  /** How iced up it is, 0 to 1. */
+  ice: number;
   /** Has it fallen off? */
   gone: boolean;
 }
@@ -40,8 +42,16 @@ export interface Way {
   engines: Engine[];
 }
 
+/** Ice grows on it high up, and melts lower down. */
+export function freeze(e: Engine, y: number, eager: number, seconds: number): void {
+  const I = R.ice;
+  // One on fire has no such trouble.
+  if (e.gone || e.blaze || y < I.below) e.ice = Math.max(0, e.ice - seconds / I.melts);
+  else if (y > I.above) e.ice = Math.min(1, e.ice + (seconds * eager) / I.grows);
+}
+
 /** What an engine gives, from 0 to 1. */
-export const powerOf = (e: Engine): number => (e.gone ? 0 : Math.min(1, e.fire / E.sags) * (1 - 0.6 * e.blaze));
+export const powerOf = (e: Engine): number => (e.gone ? 0 : Math.min(1, e.fire / E.sags) * (1 - 0.6 * e.blaze) * (1 - R.ice.costs * e.ice));
 export const running = (e: Engine): boolean => !e.gone && e.fire > 0;
 
 const table = (list: readonly number[], at: number) => {
@@ -126,6 +136,6 @@ export function burnOn(e: Engine, idle: boolean, eager: number, seconds: number)
   // Once it is all alight it hangs on a little longer.
   e.blaze = Math.max(0.12, e.blaze) + (seconds * eager) / E.burns;
   if (e.blaze < 1 + E.hangs / E.burns) return false;
-  Object.assign(e, { fire: 0, heat: 0, blaze: 0, fit: false, gone: true });
+  Object.assign(e, { fire: 0, heat: 0, blaze: 0, ice: 0, fit: false, gone: true });
   return true;
 }

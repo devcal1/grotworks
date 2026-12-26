@@ -26,6 +26,8 @@ import type { Creature, Species } from '../src/sim/wildlife.ts';
 import { LOCK_STEPS, toWorld } from '../src/sim/diving.ts';
 import { type LooseKind, LOW, POT, SUB, TOP } from '../src/sim/level.ts';
 import { GATES, TURN } from '../src/sim/course.ts';
+import { mounted } from '../src/sim/turrets.ts';
+import type { Foe } from '../src/sim/hunters.ts';
 import type { Gnomes } from '../src/sim/gnomes.ts';
 import type { Ship } from '../src/sim/race.ts';
 import { stocked } from '../src/sim/bay.ts';
@@ -131,6 +133,10 @@ interface Tour extends Spot {
   ship?: Partial<Ship>;
   /** The same for the aeroplane, and who is out behind her, and how far: -1 for the player. */
   plane?: Partial<Plane>;
+  /** All her guns going, this way and this far up. */
+  shoots?: [aim: number, lift: number];
+  /** Gnomes aboard, where they stand and which way they face. */
+  stowaways?: [x: number, y: number, z: number, yaw: number][];
   tows?: [who: number, long: number][];
   /** The gnomes' ship, held where it is. Without this there is none. */
   gnomes?: Partial<Gnomes>;
@@ -163,7 +169,7 @@ interface Tour extends Spot {
   /** Is what they carry a bucket with water in it? */
   full?: boolean;
   /** Parts in the arms of the crew, and of the player. */
-  carries?: Part[];
+  carries?: (Part | 'gnome')[];
   mine?: LooseKind;
   /** The weather on a race, 0 to 1, how long the sea has been going, and the ship's heading. `stopped` holds the sea at that moment. */
   sea?: { storm: number; clock?: number; heading?: number; stopped?: boolean };
@@ -228,7 +234,7 @@ const hung = (site: typeof SUMP, eye: [number, number, number]) => { const [e, c
 /** A moment when a geyser has been blowing for this long. */
 const blowing = (i: number, into: number) => GEYSERS[i]!.start + GEYSERS[i]!.every * 3 + into;
 const HAUL = [0, 1, 6, 4, 7, 5, 2, 3, 11, 14, 9];
-const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0, dropped: 0, flattened: 0, ...more });
+const tally = (look: number, more: object) => ({ look, hammered: 0, pumped: 0, steered: 0, hauled: 0, pings: 0, floored: 0, deaths: 0, outside: 0, stoked: 0, pelted: 0, stabbed: 0, pried: 0, bailed: 0, hoisted: 0, fired: 0, doused: 0, rewired: 0, fitted: 0, wrecked: 0, launched: 0, pulsed: 0, dropped: 0, flattened: 0, downed: 0, evicted: 0, ...more });
 const swimmer = { suit: 0, lamp: true, vx: 0, vy: 0, vz: 0 };
 /** Making for a mark, this many metres short of it, with the sail set as it should be. */
 const sailing = (mark: number, short: number, storm: number, more: Partial<Ship> = {}): Pick<Tour, 'trip' | 'sea' | 'ship'> => {
@@ -265,7 +271,7 @@ const AFLOAT = { trip: { mission: 'race' as const, job: 0 }, sea: { storm: 0.1, 
 /** Everything Mungo sells. */
 const ALL = WARES.map((w) => w.key);
 const RAID = { trip: { mission: 'raid', job: 0 } } as const;
-const burning = (...fires: number[]): Plane['engines'] => fires.map((fire) => ({ fire, heat: 0.4, fit: false, blaze: 0, gone: false }));
+const burning = (...fires: number[]): Plane['engines'] => fires.map((fire) => ({ fire, heat: 0.4, fit: false, blaze: 0, ice: 0, gone: false }));
 /** In the air on the way to the city, unless it is told otherwise. */
 const ALOFT: Partial<Plane> = { phase: 'flies', x: -2600, y: 1500, z: 240, heading: -0.08, speed: 42, climb: 0, bank: 0, turning: 0, clock: 40, engines: burning(0.6, 0.6, 0.6, 0.6) };
 /** A bomb already on its way: which kind, where it comes down, and how many seconds ago it did, by a clock that says 200. */
@@ -279,10 +285,28 @@ const RACKED = { ...stocked(), racks: [{ holds: 0, wound: 1, jam: false, armed: 
 const under = { at: [0, 0, 0] as [number, number, number], yaw: -Math.PI / 2, pitch: -0.36 };
 const STOOD: Partial<Plane> = { ...START, phase: 'stands', heading: 0, speed: 0, climb: 0, engines: burning(0, 0.6, 0.6, 0) };
 /** One engine alight, one racing, and one that has gone. */
-const WOES: Partial<Plane> = { ...ALOFT, bank: 0.2, engines: [{ fire: 0.5, heat: 1, fit: false, blaze: 0.8, gone: false }, { fire: 0.6, heat: 0.4, fit: false, blaze: 0, gone: false }, { fire: 0.6, heat: 0.95, fit: true, blaze: 0, gone: false }, { fire: 0, heat: 0, fit: false, blaze: 0, gone: true }] };
+const WOES: Partial<Plane> = { ...ALOFT, bank: 0.2, engines: [{ fire: 0.5, heat: 1, fit: false, blaze: 0.8, ice: 0, gone: false }, { fire: 0.6, heat: 0.4, fit: false, blaze: 0, ice: 0, gone: false }, { fire: 0.6, heat: 0.95, fit: true, blaze: 0, ice: 0, gone: false }, { fire: 0, heat: 0, fit: false, blaze: 0, ice: 0, gone: true }] };
 const TORN = [{ panel: 0, along: 0.5, up: 0.5, size: 0.9 }, { panel: 1, along: 0.4, up: 0.5, size: 0.3 }, { panel: 6, along: 0.5, up: 0.5, size: 0.55 }, { panel: 10, along: 0.5, up: 0.5, size: 1 }, { panel: 3, along: 0.5, up: 0.5, size: 0.8 }];
 const FLIERS = [{ x: 7.3, y: -0.45, z: 0.1, yaw: -Math.PI / 2 }, { x: 6.0, y: -0.45, z: 0.75, yaw: -2.2 }];
+const foe = (kind: Foe['kind'], x: number, y: number, z: number, more: Partial<Foe> = {}): Foe => ({ id: 40 + kind.length * 1000 + Math.round(Math.abs(x * 7 + z)), kind, x, y, z, heading: Math.atan2(-z, -x), mood: 'busy', hurt: 0, bangs: 0, ...more });
+const COPTERS = [foe('copter', -34, 9, 14), foe('copter', -40, 3, -6), foe('copter', -27, 14, -13)];
+const FIGHT = (foes: Foe[], aim = Math.PI / 2, lift = 0.2): Pick<Tour, 'plane' | 'shoots'> => ({ plane: { ...ALOFT, foes }, shoots: [aim, lift] });
 const TOURS: Record<string, Tour> = {
+  // The gnomes, and what is done about them.
+  'foe-top': { at: [0, 0, 0], yaw: Math.PI / 2 + 0.05, pitch: 0.2, own: [-4.6, 1.2, 0], me: { post: 2, y: 1.2 }, ...RAID, crew: FLIERS, ...FIGHT(COPTERS) },
+  'foe-tail': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0.12, own: [-12.5, 0.1, 0], me: { post: 4 }, ...RAID, crew: FLIERS, ...FIGHT([foe('goose', -42, 7, 5), foe('goose', -60, 9, -9), foe('copter', -30, 3, -10)], Math.PI / 2, 0.12) },
+  'foe-belly': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: -0.95, own: [-5.75, -1.35, 0], me: { post: 3 }, ...RAID, crew: FLIERS, ...FIGHT([foe('balloon', -22, -32, 6)], Math.PI / 2, -0.95) },
+  'foe-copter': { at: [-30, 4, 9], yaw: 0.45, pitch: -0.1, ...RAID, crew: FLIERS, ...FIGHT([foe('copter', -32, 3, 4.6, { heading: 0.7 })]) },
+  'foe-goose': { at: [-30, 4, 9], yaw: 0.45, pitch: -0.1, ...RAID, crew: FLIERS, ...FIGHT([foe('goose', -32, 3, 4.6, { heading: 0.7 })]) },
+  'foe-balloon': { at: [-24, 4, 17], yaw: -0.65, pitch: -0.1, ...RAID, crew: FLIERS, ...FIGHT([foe('balloon', -14, -1, 4)]) },
+  'foe-falls': { at: [-30, 6, 12], yaw: 0.45, pitch: 0, ...RAID, crew: FLIERS, wait: 1200, ...FIGHT([foe('copter', -34, 3, 1, { mood: 'falls', hurt: 1 })]) },
+  'foe-all': { at: [-26, 11, 24], yaw: -0.75, pitch: -0.28, ...RAID, crew: [], ...FIGHT([foe('copter', -22, 5, 8), foe('copter', -27, 2, -6), foe('goose', -8, 7, 13), foe('balloon', -14, -6, 5)], 1.9, 0.15) },
+  'foe-aboard': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: -0.25, own: [-8.9, -0.55, 0.1], ...RAID, crew: [{ x: -12.4, y: 0.1, z: 0.1, yaw: -1.5, hold: { post: 4 } }], plane: ALOFT, stowaways: [[-10.3, -0.55, -0.25, -1.3], [-11.0, -0.35, 0.4, Math.PI]] },
+  'foe-held': { at: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, own: [-10.6, -0.35, 0], mine: 'gnome', ...RAID, crew: [FLIERS[0]!], plane: ALOFT },
+  'foe-carried': { at: [-10.9, 0.7, -0.4], yaw: -1.9, pitch: -0.25, ...RAID, crew: [{ x: -9.2, y: -0.55, z: 0, yaw: Math.PI / 2 }], carries: ['gnome'], plane: ALOFT },
+  'foe-gunner': { at: [-3.0, 0.4, 0.9], yaw: 0.95, pitch: 0.2, ...RAID, crew: [{ x: -4.6, y: 1.2, z: 0, yaw: Math.PI / 2, hold: { post: 2, y: 1.2 } }], ...FIGHT(COPTERS) },
+  'foe-gunners': { at: [-3.2, 0.1, 0.55], yaw: Math.PI / 2 - 0.2, pitch: -0.35, ...RAID, crew: [{ x: -5.75, y: -1.35, z: 0, yaw: Math.PI / 2, hold: { post: 3 } }], ...FIGHT(COPTERS) },
+  'foe-ice': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.1, own: [1.35, 0.72, -8.8], me: { crouched: true }, ...RAID, crew: FLIERS, plane: { ...ALOFT, y: 1950, engines: burning(0.6, 0.6, 0.6, 0.6).map((e) => ({ ...e, ice: 0.8 })) } },
   // The aeroplane, from the quay and then from end to end.
   'field-way': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.05, own: [225, 0, 0.6], trip: { phase: 'dock', job: 0 } },
   'field-dock': { at: [0, 0, 0], yaw: -Math.PI / 2 - 0.45, pitch: 0.08, own: [234.5, 0, -1.4], trip: { mission: 'raid', phase: 'dock', job: 0 }, crew: [{ x: 243, y: 0, z: -1.6, yaw: 0 }, { x: 247, y: 0, z: 1.2, yaw: 2 }] },
@@ -743,7 +767,7 @@ const TOURS: Record<string, Tour> = {
   'light-far': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [1.9, NEST, 0.3], ...sailing(-1, 230, 0.6, { sail: 0.6 }) },
   gust: { at: [0, 0, 0], yaw: -WEST, pitch: -0.12, own: [1.9, NEST, 0.3], ...sailing(1, 150, 0.35, { heading: 0.2 }), gust: 5.5 },
   'sea-chart': { at: [0, 0, 0], yaw: WEST, pitch: 0, own: [-8.4, DECKS.top, 0], ...sailing(3, 130, 0.4), gnomes: { x: GATES[2]!.x, z: GATES[2]!.z, heading: 0.9, sail: 0.8, speed: 5, passed: 3 } },
-  'home-raid': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [5.7, -0.45, 0.3], wait: 4000, crew: FLIERS, plane: { ...STOOD, phase: 'down', been: true }, world: { lostAt: Infinity }, trip: { mission: 'raid', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 918, stowed: [], worth: 0, pay: 274, purse: 0, gnomes: null, down: { how: 'rough', cost: 36, been: true, downs: [1, 4, 5], passes: 2 }, dumped: 0, mended: 11, woken: 0, left: [], ready: [], tally: [tally(0, { steered: 840 }), tally(1, { dropped: 9, flattened: 3 }), tally(2, { hammered: 90, floored: 2 })] } } },
+  'home-raid': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0, own: [5.7, -0.45, 0.3], wait: 4000, crew: FLIERS, plane: { ...STOOD, phase: 'down', been: true }, world: { lostAt: Infinity }, trip: { mission: 'raid', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 918, stowed: [], worth: 0, pay: 274, purse: 0, gnomes: null, down: { how: 'rough', cost: 36, been: true, downs: [1, 4, 5], passes: 2 }, dumped: 0, mended: 11, woken: 0, left: [], ready: [], tally: [tally(0, { steered: 840 }), tally(1, { dropped: 9, flattened: 3, downed: 0, evicted: 0 }), tally(2, { hammered: 90, floored: 2 })] } } },
   'home-race': { at: [0, 0, 0], yaw: -WEST, pitch: 0, own: [-2, DECKS.top, 1], ...sailing(0, -6, 0.9), wait: 5000, world: { lostAt: Infinity }, trip: { mission: 'race', phase: 'home', job: 0, bank: 505, trips: 1, stowed: [], result: { seconds: 702, stowed: [], worth: 0, pay: 120, purse: 0, gnomes: { home: 655, loot: 6 }, dumped: 0, mended: 12, woken: 1, left: [], ready: [], tally: [tally(0, { steered: 640 }), tally(1, { hoisted: 210, fired: 0, floored: 2 }), tally(2, { bailed: 38, hammered: 90 })] } } },
   covers: { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [3] },
   'covers-shut': { at: [0, 0, 0], yaw: -WEST - 0.2, pitch: -0.5, own: [-4.6, DECKS.top, 1.2], trip: { mission: 'race', job: 0 }, sea: { storm: 0.3 }, shut: [2, 3, 1] },
@@ -965,7 +989,7 @@ try {
         const from = performance.now();
         const plane = tour.plane ?? ALOFT;
         // The clock has to go on, or the clouds would not drift nor anything be fed.
-        held.push([world.raiding.is, { ...plane, get clock() { return (plane.clock ?? 0) + (performance.now() - from) / 1000; }, get engines() { return structuredClone(plane.engines); }, get lines() { return (tour.tows ?? []).map(([who, long]) => ({ id: who < 0 ? me : bots[who]!.id, long, part: 0.3 })); } }]);
+        held.push([world.raiding.is, { ...plane, get clock() { return (plane.clock ?? 0) + (performance.now() - from) / 1000; }, get engines() { return structuredClone(plane.engines); }, get turrets() { return tour.shoots ? [0, 1, 2].map(() => ({ aim: tour.shoots![0], lift: tour.shoots![1], heat: 0.6, jammed: false, bangs: Math.floor(performance.now() / 140) })) : mounted(); }, get lines() { return (tour.tows ?? []).map(([who, long]) => ({ id: who < 0 ? me : bots[who]!.id, long, part: 0.3 })); } }]);
       }
       Object.assign(world.hunter, new Prowler(Math.random).is, tour.hunter);
       if (tour.hunter) held.push([world.hunter, tour.hunter]);
@@ -1038,6 +1062,7 @@ try {
         const item = kind && world.loose.find((l) => l.kind === kind && l.by <= 0);
         if (item) item.by = who;
       }
+      for (const [i, [x, y, z, yaw]] of (tour.stowaways ?? []).entries()) Object.assign(world.loose.filter((l) => l.kind === 'gnome')[i]!, { x, y, z, yaw, by: 0, still: false });
       const { lures } = world.undersea;
       lures.left.splice(0, Infinity, ...tour.hooks ?? TUNING.lures.many);
       lures.all.length = 0;

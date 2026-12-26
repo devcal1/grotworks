@@ -12,6 +12,7 @@ import { fromSub, Prowler } from '../../sim/hunter.ts';
 import type { Patch } from '../../sim/damage.ts';
 import type { Ship } from '../../sim/race.ts';
 import { lookOf, sightOf } from '../../sim/gunnery.ts';
+import { TURRETS } from '../../sim/turrets.ts';
 import { seaOn } from '../../sim/ship.ts';
 import { laid } from '../../sim/loose.ts';
 import { roomAt, waterAt, surfaceMid } from '../../sim/water.ts';
@@ -928,11 +929,12 @@ export class View {
     this.camera.position.z -= Math.cos(look.yaw) * shove * much;
     this.camera.position.y += dip * much;
     const post = this.vessel.posts[self.post];
-    const gunning = post?.gun !== undefined || post?.thrower !== undefined;
+    const gunning = post?.gun !== undefined || post?.thrower !== undefined || post?.turret !== undefined;
     this.aiming = ease(this.aiming, gunning ? 1 : 0, 11, dt);
-    // Out at the port, over the barrel, and back again.
-    if (post?.kind === 'cannon') Object.assign(this.sighting, sightOf(post));
-    this.leaning = ease(this.leaning, post?.kind === 'cannon' ? 1 : 0, 9, dt);
+    // Out at the port, over the barrel, and back again; or out into the glass of a turret.
+    const out = post?.kind === 'cannon' ? sightOf(post) : post?.turret !== undefined ? TURRETS[post.turret]!.eye : null;
+    if (out) Object.assign(this.sighting, out);
+    this.leaning = ease(this.leaning, out ? 1 : 0, 9, dt);
     if (this.leaning > 0.002) this.camera.position.lerp(this.sighting, this.leaning);
     if (!self.out && !self.adrift) return;
     // Hung in the swell, never quite level.

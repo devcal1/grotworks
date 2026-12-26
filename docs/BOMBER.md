@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B4 are built. B5 comes next.
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B5 are built. B6 comes next.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -252,13 +252,37 @@ They brought down 62 of the 132 landmarks they flew at on one pass and two, whic
 - **Speed:** a whole flight by three, seen through one goblin's eyes in Chrome, was sampled at 149 frames a second in WebGPU. 99.8% of pictures came within 17 ms, and the worst took 50.
 - **Left for later:** spectators and score cards (B8), instruments, and bots who can bomb (B6). The sounds have not been heard by anybody.
 
-#### [ ] B5: The gnomes
+#### [x] B5: The gnomes
 
 - The three turrets, pedal-copters, rocket geese, boarding balloons, and the gnomes who come aboard.
 
 *Clear point: turrets and pedal-copters.*
 
 **Done when** crews who man the guns lose fewer engines than crews who do not, and nobody has to man them all the time.
+
+Built on 2026-12-27. All 72 dives and 24 races came out exactly as before, to the last digit, on the same seeds. `npm run raids -- --guns=no` flies crews who never touch a gun. Careful crews, 40 flights of each, twice over the city:
+
+| Crew | With guns: landed, engines lost | Without |
+|---|---|---|
+| Two | 30 of 40, 8 | 26 of 40, 5 |
+| Three | 34 of 40, 0 | 29 of 40, 7 |
+| Four | 39 of 40, 2 | 34 of 40, 3 |
+| Together | 103 of 120, 10 | 89 of 120, 15 |
+
+They spend 1 to 5% of their time at the guns. Threes and fours lose fewer engines for it, 2 against 10. Pairs lose no fewer, as whoever is shooting is not mending, though more of them get home. So few engines are lost that the figure for pairs could be chance.
+
+- **A turret** is taken with E and worked with the mouse: hold to shoot. About three seconds of that is as much as a gun will stand, and then it stops for four to cool. The crosshair says how hot it is and whether anything is under it, and a line of text says what is about and where. A gunner's eyes are out in the glass, and the frame round them is not drawn, as it hid whatever was most worth seeing.
+- **They come one lot at a time,** 45 seconds after leaving the ground and then about every 45: a copter, a goose, a balloon with a goose, and then mixtures. Bigger crews get more. Nothing comes over the city, or close to home.
+- **Pedal-copters** keep forty metres off, shoot holes in her or overheat an engine, and go home after 42 seconds.
+- **Rocket geese** are heard from 640 metres. One picks an engine and sets it alight. From 150 metres it has made up its mind: a full turn begun then makes it miss five times in six, and one begun at 60 metres hardly ever.
+- **Balloons** rise under the tail and put gnomes in. Each walks to a panel and has it off in 14 seconds. Picked up, it can be thrown out of the tail with E. Put down or hit with a fish, it gets up again after a few seconds.
+- **Cloud** hides her after three seconds in it, and everything after her gives up. The browsers draw the clouds from the same sums as the server hides her by.
+- **High up,** above 1,900 metres, nothing with pedals follows, but above 1,800 ice takes up to 70% of an engine's power. E chips it off, and below 1,650 metres it melts.
+- **Nobody is hurt.** Everyone shot down has an umbrella.
+- **Changed from the plan:** copters come singly for pairs and up to three together for four, not always in threes. Balloons are shot down, not popped, and take 14 shots.
+- **For now** all of it is in plain shapes, to be finished in B7 and B8, and ice is only told of, not seen.
+- **Speed:** a whole flight by three, seen through one goblin's eyes in Chrome, was sampled at 150 frames a second in WebGPU. 99.7% of pictures came within 17 ms, and the worst took 55.
+- **Left for later:** bots who can shoot for people (B6). The sounds have not been heard by anybody.
 
 #### [ ] B6: A whole run
 

@@ -1,14 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { Break, exp, float, Fn, If, int, interleavedGradientNoise, Loop, max, min, mix, normalize, screenCoordinate, screenUV, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { billows } from './billows.ts';
-import { blastLight, DAY, DAYWARD, DRIFT, formAt, going, SOUND, spotAt } from './blasts.ts';
+import { CLOUDS, DRIFT } from '../../sim/clouds.ts';
+import { blastLight, DAY, DAYWARD, formAt, going, SOUND, spotAt } from './blasts.ts';
 import { noiseTexture } from './noise.ts';
 
 type Scalar = THREE.Node<'float'>;
 type Vec = THREE.Node<'vec3'>;
 
 /** Where the floor of cloud lies, and how high its towers go. She flies at `fly`. */
-export const CLOUDS = { floor: 960, top: 2250, fly: 1500 };
+export { CLOUDS };
 /** The mission's clock, for whatever drifts. */
 export const time = uniform(0);
 const breeze = vec3(DRIFT.x, 0, DRIFT.z).mul(time);
@@ -30,7 +31,7 @@ export function hazed(seen: Vec, way: Vec, far: Scalar): Vec {
   return mix(seen, openSky(vec3(way.x, 0.015, way.z).normalize()).mul(vec3(0.5, 0.6, 0.85)), thick);
 }
 
-/** How much cloud there is over a place, 0 for open sky to 1 for the heart of a tower. */
+/** How much cloud there is over a place, 0 for open sky to 1 for the heart of a tower. In step with src/sim/clouds.ts, which hides her in them. */
 const cover = (at: THREE.Node<'vec2'>): Scalar => {
   const p = at.sub(breeze.xz);
   const wide = texture(noiseTexture(), p.div(11000).add(vec2(0.13, 0.4))).level(float(0)).r;

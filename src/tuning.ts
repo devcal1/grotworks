@@ -876,6 +876,80 @@ export const TUNING = {
       /** How far a blast throws her, at 1500 metres from a plain one. */
       heaves: 2.6,
     },
+    /** The turrets. A gun fires for as long as it is held, and gets hot. */
+    guns: {
+      /** Seconds between shots, what each adds to the heat, and how much of it goes in a second. At 1 it stops until it is down to `cooled`. */
+      every: 0.14,
+      heats: 0.05,
+      cools: 0.2,
+      cooled: 0.25,
+      /** Metres it carries, and how near the line of it counts: metres, and more for each metre off. */
+      range: 260,
+      wide: 0.6,
+      spreads: 0.008,
+    },
+    /** What the gnomes send up. Lists go by how many are aboard. */
+    foes: {
+      /** Seconds from leaving the ground to the first of them, and from the last of one lot to the next lot. */
+      first: 45,
+      every: [32, 58],
+      /** How near the city's middle they leave her to its guns, and how near home they leave her alone. */
+      city: 1700,
+      home: 3200,
+      /** Above this many metres nothing with pedals will follow her. */
+      thin: 1900,
+      /** Seconds in cloud before they have lost her. */
+      loses: 3,
+      copter: {
+        /** Metres off when they are first seen. */
+        sees: 330,
+        many: [1, 1, 2, 3],
+        /** Shots to bring one down, and how big it is to a gunner. */
+        tough: 12,
+        size: 1.7,
+        /** Metres a second, metres off that they keep, seconds they stay, and seconds between bursts. */
+        speed: 21,
+        keeps: 40,
+        stays: 42,
+        every: [5, 8],
+        /** How often a burst tears her, how big the hole is, and how often an engine catches it instead. */
+        hits: 0.34,
+        hole: 0.25,
+        engine: 0.25,
+      },
+      goose: {
+        /** Heard from a long way off, so that there is time to get to a gun. */
+        sees: 640,
+        many: [1, 1, 2, 2],
+        tough: 4,
+        size: 1.6,
+        speed: 30,
+        /** Radians a second it can turn. She can turn faster than it can follow. */
+        turns: 0.13,
+        /** Metres from an engine that counts as having flown into it. */
+        near: 2.6,
+        /** How much of the engine is alight at once. */
+        lights: 0.65,
+      },
+      balloon: {
+        many: [1, 1, 1, 1],
+        tough: 14,
+        size: 3,
+        /** Metres a second that it rises. */
+        speed: 7,
+        /** How many get out of it. */
+        lands: [1, 1, 2, 2],
+      },
+      gnome: {
+        /** Metres a second on foot, seconds to undo a panel, how big a hole that leaves, and seconds to get up again. */
+        walks: 0.9,
+        undoes: 14,
+        hole: 0.3,
+        dazed: 3.5,
+      },
+    },
+    /** Ice on the engines: above so many metres it grows, for so many seconds to the full, and below the other it melts. */
+    ice: { above: 1800, grows: 80, below: 1650, melts: 30, /** How much of an engine's power it takes, and how fast it is chipped off. */ costs: 0.7, chips: 0.3 },
     flak: {
       /** Metres from the middle of the city within which she is shot at, and beyond which the next time counts as another pass. */
       range: 1500,
