@@ -318,6 +318,7 @@ const TOURS: Record<string, Tour> = {
   'foe-gunner': { at: [-3.0, 0.4, 0.9], yaw: 0.95, pitch: 0.2, ...RAID, crew: [{ x: -4.6, y: 1.2, z: 0, yaw: Math.PI / 2, hold: { post: 2, y: 1.2 } }], ...FIGHT(COPTERS) },
   'foe-gunners': { at: [-3.2, 0.1, 0.55], yaw: Math.PI / 2 - 0.2, pitch: -0.35, ...RAID, crew: [{ x: -5.75, y: -1.35, z: 0, yaw: Math.PI / 2, hold: { post: 3 } }], ...FIGHT(COPTERS) },
   'foe-ice': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: -0.1, own: [1.35, 0.72, -8.8], me: { crouched: true }, ...RAID, crew: FLIERS, plane: { ...ALOFT, y: 1950, engines: burning(0.6, 0.6, 0.6, 0.6).map((e) => ({ ...e, ice: 0.8 })) } },
+  'foe-ice-out': { at: [8, 2.6, -9.5], yaw: 1.95, pitch: -0.18, ...RAID, crew: [], plane: { ...ALOFT, y: 1950, engines: burning(0.6, 0.6, 0.6, 0.6).map((e) => ({ ...e, ice: 0.9 })) } },
   // The aeroplane, from the quay and then from end to end.
   'field-way': { at: [0, 0, 0], yaw: -Math.PI / 2, pitch: 0.05, own: [225, 0, 0.6], trip: { phase: 'dock', job: 0 } },
   'field-dock': { at: [0, 0, 0], yaw: -Math.PI / 2 - 0.45, pitch: 0.08, own: [234.5, 0, -1.4], trip: { mission: 'raid', phase: 'dock', job: 0 }, crew: [{ x: 243, y: 0, z: -1.6, yaw: 0 }, { x: 247, y: 0, z: 1.2, yaw: 2 }] },

@@ -1,3 +1,4 @@
+import { scoreOf } from './score.ts';
 import { GATES, MARKS } from '../sim/course.ts';
 import { progress } from '../sim/pilot.ts';
 import { LOOT, worthOf } from '../sim/salvage.ts';
@@ -48,13 +49,13 @@ export class Calls {
     return what === 'rock' ? 'We have hit a rock. It has not noticed.' : near < TUNING.guns.insults ? 'Missed, but near enough to annoy them.' : 'Missed.';
   }
 
-  private over: { dive: number; downs: number; told: number; lit: boolean; jams: number; passes: number; clock: number; foes: number; aboard: number; hidden: boolean; ship: string; bags: number; ports: boolean } | null = null;
+  private over: { dive: number; downs: number; told: number; lit: boolean; jams: number; passes: number; clock: number; foes: number; aboard: number; hidden: boolean; ship: string; bags: number; ports: boolean; marked: number } | null = null;
   /** The same of the bombing raid: what has come down, what missed, and what the city is doing about it. */
   private raid(plane: Plane, dive: number, now: number): string {
     const { over: was } = this;
     const landed = (d: Plane['drops'][number]) => (d.dud ? d.at + 18.5 : bangsOf(d).at(-1)!.at + 0.6);
     const down = plane.drops.filter((d) => plane.clock > landed(d));
-    const is = { dive, downs: plane.downs.length, told: down.length, lit: plane.lit > (was?.lit ? 0.15 : 0.75), jams: plane.racks.filter((r) => r.jam).length, passes: plane.passes, clock: plane.clock, foes: Math.max(was?.dive === dive ? was.foes : 0, ...plane.foes.map((f) => f.id)), aboard: plane.stowaways.length, hidden: plane.hidden >= 1, ship: plane.decorum?.mood ?? '', bags: plane.decorum?.bags.filter((h) => h >= 1).length ?? 0, ports: (plane.decorum?.ports ?? 0) > 0 };
+    const is = { dive, downs: plane.downs.length, told: down.length, lit: plane.lit > (was?.lit ? 0.15 : 0.75), jams: plane.racks.filter((r) => r.jam).length, passes: plane.passes, clock: plane.clock, foes: Math.max(was?.dive === dive ? was.foes : 0, ...plane.foes.map((f) => f.id)), aboard: plane.stowaways.length, hidden: plane.hidden >= 1, ship: plane.decorum?.mood ?? '', bags: plane.decorum?.bags.filter((h) => h >= 1).length ?? 0, ports: (plane.decorum?.ports ?? 0) > 0, marked: plane.drops.filter((d) => plane.clock > scoreOf(d, plane.downs).at + 1).length };
     this.over = is;
     if (!was || was.dive !== dive || is.clock < was.clock) [this.words, this.until] = ['', 0];
     else {
@@ -70,6 +71,13 @@ export class Calls {
                   : is.hidden && !was.hidden && plane.foes.length ? 'They have lost us in the cloud.'
                     : is.passes > was.passes && is.passes > 1 ? 'Here we go again. They are ready for us this time.' : '';
       if (news) [this.words, this.until] = [news, now + STAYS];
+      // And then the people on the hills hold up their cards, which is said after whatever else there was to say.
+      const judged = is.marked > was.marked ? plane.drops[is.marked - 1] : undefined;
+      if (judged) {
+        const { marks } = scoreOf(judged, plane.downs);
+        const said = marks.every((m) => !m) ? 'The people on the hills give it nothing at all.' : `The people on the hills give it ${marks.slice(0, -1).join(', ')} and ${marks.at(-1)}.`;
+        [this.words, this.until] = [now < this.until && this.words ? `${this.words} ${said}` : said, now + STAYS];
+      }
     }
     return now < this.until ? this.words : '';
   }

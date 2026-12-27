@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, cross, exp, float, Fn, fract, If, int, Loop, max, mix, modelWorldMatrix, mx_noise_float, normalize, output, positionGeometry, positionWorld, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { AVENUES, bent, type Building, BUILDINGS, CITY, type Kind, LANDMARKS, RINGS, RIVER, riverAt } from '../../sim/city.ts';
+import { AVENUES, bent, BUILDINGS, CITY, LANDMARKS, RINGS, RIVER, riverAt } from '../../sim/city.ts';
+import { type Score } from '../score.ts';
 import { type Blast, blastLight, DAY, going, SOUND, spotAt } from './blasts.ts';
+import { Barges, buildHills, buildRoads, countryside, Crowd, fields, type Look, type Stands } from './country.ts';
 import { hazed, shade, time } from './heights.ts';
 import { noiseTexture } from './noise.ts';
 
@@ -97,7 +99,7 @@ class Pieces {
     }
     return this;
   }
-  geometry(all: Building[]): THREE.InstancedBufferGeometry {
+  geometry(all: Stands[]): THREE.InstancedBufferGeometry {
     const g = new THREE.InstancedBufferGeometry();
     const put = (name: string, from: number[], n: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(from, n));
     put('position', this.at, 3);
@@ -119,7 +121,7 @@ class Pieces {
 }
 
 const eaves = (up: number): P => [0, 1, 0, up];
-const MODELS: Record<Kind, (p: Pieces) => Pieces> = {
+const MODELS: Record<Look, (p: Pieces) => Pieces> = {
   house: (p) => p.walls(2, 2, 2).gable(3, 0.52)
     .box(STONE, -0.36, -0.27, eaves(0.2), eaves(0.72), 0.06, 0.2).box(STONE, 0.28, 0.36, eaves(0.2), eaves(0.68), -0.2, -0.06)
     .box(WALL, -0.12, 0.08, eaves(0.02), eaves(0.3), 0.3, 0.46, ROOF).box(WALL, -0.3, -0.14, eaves(0.02), eaves(0.28), -0.46, -0.3, ROOF),
@@ -206,11 +208,25 @@ const MODELS: Record<Kind, (p: Pieces) => Pieces> = {
     for (const x of [-0.48, 0.48]) for (const z of [-0.46, 0.46]) p.round(STONE, 8, [[0.09, 0, 0], [0.085, 1, 0.3]], 2, x, z, 0.64).round(ROOF, 8, [[0.11, 1, 0.3], [0, 1, 0.75]], 1, x, z, 0.64);
     return p;
   },
+  // A striped awning on four posts, and something underneath that will not be the same tomorrow.
+  stall: (p) => {
+    for (const x of [-0.46, 0.46]) for (const z of [-0.44, 0.44]) p.box(STONE, x - 0.03, x + 0.03, 0, 1, z - 0.03, z + 0.03);
+    return p.box(WALL, -0.4, 0.4, 0, 0.4, -0.3, 0.3, LEAF).face(ROOF, [-0.56, 1, 0.56, -0.1], [0.56, 1, 0.56, -0.1], [0.56, 1, 0, 0.22], [-0.56, 1, 0, 0.22]).face(ROOF, [0.56, 1, -0.56, -0.1], [-0.56, 1, -0.56, -0.1], [-0.56, 1, 0, 0.22], [0.56, 1, 0, 0.22]).piece();
+  },
+  mill: (p) => {
+    p.round(WALL, 8, [[0.5, 0, 0], [0.42, 0.5, 0], [0.34, 1, 0]], 2).round(ROOF, 8, [[0.4, 1, 0], [0.3, 1, 0.25], [0, 1, 0.5]], 1);
+    for (let k = 0; k < 4; k++) {
+      const a = 0.4 + (k / 4) * Math.PI * 2;
+      const at = (r: number, w: number): P => [Math.cos(a) * r - Math.sin(a) * w, 1, 0.5, 0.12 + Math.sin(a) * r + Math.cos(a) * w];
+      p.face(DIAL, at(0.12, -0.03), at(1.15, -0.03), at(1.15, 0.24), at(0.12, 0.2)).piece();
+    }
+    return p;
+  },
   tree: (p) => p.round(LEAF, 7, [[0.2, 0.12, 0], [0.5, 0.4, 0], [0.42, 0.74, 0], [0.18, 0.96, 0], [0, 1, 0]], 1),
 };
 
 /** The landmarks' own buildings, which stand up to anything but what brings the whole landmark down. */
-const MARKED: Partial<Record<Kind, number>> = { factory: 0, tank: 1, vault: 2, guild: 5 };
+const MARKED: Partial<Record<Look, number>> = { factory: 0, tank: 1, vault: 2, guild: 5 };
 const [STATUE, CLOCK] = [LANDMARKS[3]!, LANDMARKS[4]!];
 /** What the two that fall over in one piece are made of, in metres. The Duke is larger than life, and always was. */
 const PLINTH = 16;
@@ -264,8 +280,6 @@ function drawMap(): { ground: THREE.CanvasTexture; lamps: THREE.CanvasTexture } 
     if (shut) on.closePath();
   };
   const round = (r: number, from = 0, to = Math.PI * 2, steps = 240) => Array.from({ length: steps + 1 }, (_, i) => bent(r, from + ((to - from) * i) / steps));
-  c.fillStyle = '#6c7a45';
-  c.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
   // Cobbles everywhere inside the walls, then a garden in the middle of each block.
   path(c, round(CITY.wall), true);
   c.fillStyle = '#93826f';
@@ -289,7 +303,7 @@ function drawMap(): { ground: THREE.CanvasTexture; lamps: THREE.CanvasTexture } 
   c.lineCap = 'round';
   for (let i = 0; i < AVENUES; i++) {
     const a = (i / AVENUES) * Math.PI * 2;
-    const line = Array.from({ length: 60 }, (_, k) => bent(CITY.square - 20 + (k / 59) * (CITY.wall - CITY.square + 150), a));
+    const line = Array.from({ length: 60 }, (_, k) => bent(CITY.square - 20 + (k / 59) * (CITY.wall - CITY.square + 142), a));
     path(c, line);
     c.strokeStyle = '#a7937a';
     c.lineWidth = CITY.avenue;
@@ -388,18 +402,21 @@ const SCARS = 48;
 /** Grand Pompington. */
 export class Cityscape {
   readonly group = new THREE.Group();
-  private readonly kinds: { kind: Kind; all: Building[]; hit: THREE.InstancedBufferAttribute }[] = [];
+  private readonly kinds: { kind: Look; all: Stands[]; hit: THREE.InstancedBufferAttribute }[] = [];
   /** The Duke, his head, and the clock tower, which are moved about whole. */
   private readonly whole: Record<'duke' | 'head' | 'tower', THREE.Mesh>;
   /** When each of LANDMARKS was hit and which way it was pushed, for those that have been. */
   private readonly fallen = new Map<number, { at: number; way: number }>();
   private readonly scars = new THREE.InstancedBufferAttribute(new Float32Array(SCARS * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private struck = 0;
+  private readonly crowd = new Crowd();
+  private readonly barges = new Barges();
 
   constructor() {
     const material = this.stuff();
-    for (const kind of Object.keys(MODELS) as Kind[]) {
-      const all = BUILDINGS.filter((b) => b.kind === kind);
+    const stands: Stands[] = [...BUILDINGS, ...countryside()];
+    for (const kind of Object.keys(MODELS) as Look[]) {
+      const all = stands.filter((b) => b.kind === kind);
       const g = MODELS[kind](new Pieces()).geometry(all);
       const mesh = new THREE.Mesh(g, material);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -419,7 +436,7 @@ export class Cityscape {
     plinth.rotation.y = STATUE.turn;
     this.whole = { duke: one(DUKE, 0.4), head: one(HEAD, 0.4), tower: one(TOWER, 0.74) };
     this.topple(0);
-    this.group.add(this.ground(), this.burns());
+    this.group.add(this.ground(), this.burns(), this.crowd.mesh, this.barges.mesh);
   }
 
   /** Knocks down whatever a bomb would. The pieces are flung by the shader, from here on. */
@@ -455,6 +472,12 @@ export class Cityscape {
     const hit = this.whole[mark === 4 ? 'tower' : 'duke'].geometry.getAttribute('hit') as THREE.InstancedBufferAttribute;
     hit.setXYZW(0, at, 0, 0, -1);
     hit.needsUpdate = true;
+  }
+
+  /** What moves about in it, whatever else is going on. */
+  live(clock: number, score: Score | null): void {
+    this.barges.update(clock);
+    this.crowd.show(score);
   }
 
   /** Puts the Duke and the clock tower wherever they have got to. True while either is on the move. */
@@ -535,7 +558,14 @@ export class Cityscape {
     const since = time.sub(hit.x).sub(hit.w.oneMinus().max(0).mul(seed).mul(1.3)).toVar();
     // Beyond where houses fall, only the odd bit of roof goes.
     const loose = hit.w.greaterThan(0).or(more.y.greaterThan(0.5).and(more.y.lessThan(1.5)).and(seed.lessThan(hit.w.add(0.9).mul(0.3))));
-    const flying = loose.and(since.greaterThan(0));
+    const gone = loose.and(since.greaterThan(0));
+    // Some of the ground floor only loses its top, and is left standing in the rubble like bad teeth.
+    const column = fract(sin(pivot.xz.dot(vec2(37.7, 71.3)).add(stand.w.mul(57))).mul(4375.5));
+    const force = hit.w.clamp(0, 1);
+    const upper = pivot.y.greaterThan(0.5);
+    // Further out there is some upstairs left as well.
+    const stump = gone.and(more.y.lessThan(0.5)).and(pivot.y.lessThan(0.9)).and(column.lessThan(upper.select(float(0.55).sub(force.mul(0.75)), float(0.95).sub(force.mul(0.55)))));
+    const flying = gone.and(stump.not());
     const power = hit.w.clamp(0, 1);
     const up = power.mul(power).mul(other.mul(62).add(12)).add(third.mul(6)).mul(middle.y.div(sizes.y).mul(0.6).add(0.5));
     const out = power.mul(seed.mul(46).add(10)).add(4);
@@ -547,8 +577,11 @@ export class Cityscape {
     const tumble = (v: Vec): Vec => v.mul(angle.cos()).add(cross(spin, v).mul(angle.sin())).add(spin.mul(spin.dot(v)).mul(angle.cos().oneMinus()));
     const spread = vec3(hit.y, 0, hit.z).add(vec3(other.sub(0.5), 0, third.sub(0.5)).mul(0.9));
     const flown = vec3(0, middle.y.add(up.mul(t)).sub(t.mul(t).mul(fall / 2)).max(0.2), 0).add(spread.mul(out).mul(t));
+    const bitten = fract(sin(positionGeometry.xz.dot(vec2(41.3, 89.7)).add(seed.mul(57))).mul(4375.5)).mul(0.85).add(0.1);
+    const whole = column.lessThan(float(0.55).sub(force.mul(0.75))).and(upper.not());
+    const left = whole.select(float(1), mix(float(1), upper.select(bitten.mul(0.5).add(0.5), bitten), smoothstep(0, 0.5, since)));
     const placed = Fn(() => {
-      const at = turn(local).toVar();
+      const at = turn(stump.select(local.mul(vec3(1, left, 1)), local) as unknown as Vec).toVar();
       If(flying, () => { at.assign(tumble(turn(local.sub(middle))).mul(0.85).add(turn(vec3(middle.x, 0, middle.z))).add(flown)); });
       return at.add(vec3(stand.x, 0, stand.y));
     })() as Vec;
@@ -562,9 +595,9 @@ export class Cityscape {
     const luck = varying(stand.w) as Scalar;
     const place = varying(local) as Vec;
     const flat = varying(attribute<'vec3'>('normal', 'vec3')) as Vec;
-    const down = varying(flying.select(float(1), float(0))) as Scalar;
+    const down = varying(gone.select(float(1), float(0))) as Scalar;
     const lampsOut = varying(time.greaterThan(hit.x).select(float(1), float(0))) as Scalar;
-    const black = varying(flying.select(power.mul(0.6).add(0.25), float(0)).add(lampsOut.mul(hit.w.add(1).clamp(0, 1)).mul(0.35)).clamp(0, 0.92)) as Scalar;
+    const black = varying(gone.select(stump.select(power.mul(0.3).add(0.35), power.mul(0.6).add(0.25)), float(0)).add(lampsOut.mul(hit.w.add(1).clamp(0, 1)).mul(0.35)).clamp(0, 0.92)) as Scalar;
     const burning = varying(flying.select(exp(since.div(seed.mul(9).add(2)).negate()).mul(power.add(0.15)).mul(smoothstep(0.45, 0.95, other)), float(0))) as Scalar;
     const wall = pick(WALLS, fract(luck.mul(5.3)));
     const roof = pick(ROOFS, luck);
@@ -594,20 +627,16 @@ export class Cityscape {
     const p = positionWorld;
     const at = p.xz.div(HALF * 2).add(0.5);
     const inside = smoothstep(HALF, HALF - 90, max(p.x.abs(), p.z.abs()));
-    const map = texture(ground, at).rgb;
+    const drawn = texture(ground, at);
+    const map = drawn.rgb;
     const grain = texture(noiseTexture(), p.xz.div(23));
     const broad = texture(noiseTexture(), p.xz.div(310));
-    // Fields beyond the walls, in patches, with hedges between them.
-    const cells = texture(noiseTexture(), p.xz.div(vec2(3300, 2600)));
-    const crop = texture(noiseTexture(), p.xz.div(3900).add(0.3)).r;
-    const wide = texture(noiseTexture(), p.xz.div(17000)).r;
-    const field = mix(mix(vec3(0.24, 0.3, 0.09), vec3(0.58, 0.44, 0.15), smoothstep(0.35, 0.65, crop)), vec3(0.09, 0.15, 0.055), smoothstep(0.62, 0.86, cells.g).mul(0.8).max(smoothstep(0.52, 0.66, wide)));
-    const paint = mix(field, map, inside).mul(grain.b.mul(0.35).add(broad.r.mul(0.3)).add(0.62));
+    const paint = mix(fields(p), map, inside.mul(smoothstep(0.3, 0.7, drawn.a))).mul(grain.b.mul(0.35).add(broad.r.mul(0.3)).add(0.62));
     // The river, by the same sum as in city.ts, for it runs off the map.
     const x = p.x;
     const mid = (at: Scalar): Scalar => RIVER.bends.reduce<Scalar>((z, { wide, long, off }) => z.add(at.div(long).add(off).sin().mul(wide)), float(RIVER.past));
     const slope = mid(x.add(5)).sub(mid(x.sub(5))).div(10);
-    const bridge = smoothstep(0.02, 0.0, map.b.sub(map.r)).mul(inside);
+    const bridge = smoothstep(0.02, 0.0, map.b.sub(map.r)).mul(inside).mul(smoothstep(0.3, 0.7, drawn.a));
     const water = smoothstep(CITY.river / 2 + 1, CITY.river / 2 - 1, p.z.sub(mid(x)).abs().div(slope.mul(slope).add(1).sqrt())).mul(bridge.oneMinus());
     material.colorNode = mix(paint, vec3(0.03, 0.06, 0.09), water).mul(shade(p));
     // Dust and tiles race out along the ground with the bang.
@@ -628,6 +657,7 @@ export class Cityscape {
     const mesh = new THREE.Mesh(g, material);
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
+    mesh.add(buildHills(material), buildRoads());
     return mesh;
   }
 
@@ -653,8 +683,12 @@ export class Cityscape {
     const r = q.length().add(torn.r.sub(0.5).mul(0.35)).add(rays.sub(0.5).mul(0.5));
     const burnt = smoothstep(0.95, 0.42, r).mul(smoothstep(0, 0.4, age));
     const flicker = mx_noise_float(vec3(p.x.div(14), p.z.div(14), time.mul(1.7))).mul(0.5).add(0.6);
-    const embers = smoothstep(0.62, 0.05, r).mul(smoothstep(0.42, 0.72, fine.g.mul(0.5).add(torn.b.mul(0.5)))).mul(flicker).mul(exp(age.div(-26))).mul(5);
-    const soot = vec3(0.026, 0.021, 0.02).mul(fine.b.add(0.4)).mul(blastLight(p, vec3(0, 1, 0)).add(1));
+    const embers = smoothstep(0.62, 0.05, r).mul(smoothstep(0.5, 0.78, fine.g.mul(0.5).add(torn.b.mul(0.5)))).mul(flicker).mul(exp(age.div(-22))).mul(3.6);
+    // Brick, slate and plaster, in heaps, and a hole in the middle with a pale lip.
+    const bits = texture(noiseTexture(), p.xz.div(9.7));
+    const rubble = mix(vec3(0.16, 0.075, 0.05), vec3(0.2, 0.18, 0.16), bits.r).mul(smoothstep(0.5, 0.74, bits.b.mul(0.6).add(fine.r.mul(0.45)))).mul(smoothstep(0.12, 0.3, r)).mul(smoothstep(0.85, 0.5, r));
+    const lip = vec3(0.17, 0.13, 0.1).mul(exp(r.sub(0.13).div(0.035).pow(2).negate())).mul(fine.b.add(0.3));
+    const soot = vec3(0.026, 0.021, 0.02).mul(fine.b.add(0.4)).add(rubble).add(lip).mul(blastLight(p, vec3(0, 1, 0)).add(1));
     const way = normalize(p.sub(cameraPosition));
     material.colorNode = hazed(soot.add(vec3(1, 0.28, 0.045).mul(embers)), way, p.sub(cameraPosition).length());
     material.opacityNode = burnt.mul(0.94);

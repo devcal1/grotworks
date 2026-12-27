@@ -83,3 +83,9 @@ test('the ship has a shanty, which goes wild with the storm', () => {
   const mood = moodOf(SUB, { ...w.sub(), trip: { ...w.sub().trip, phase: 'dive', mission: 'race' } }, w.addPlayer());
   assert.ok(mood.sails && mood.sea);
 });
+
+test('the aeroplane has a march, which gives way to nothing but a rest', () => {
+  const heard = hear(new Leader(() => 0.5), { flies: true, peril: 0.5 }, 60);
+  assert.equal(heard.at(-1), 'march');
+  assert.ok(!heard.includes('shanty') && !heard.includes('shark'));
+});

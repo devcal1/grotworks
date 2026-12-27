@@ -19,7 +19,7 @@ const out = resolve(folder);
 mkdirSync(out, { recursive: true });
 
 type At = [number, number, number];
-interface Scene { at: At; to: At; wide?: number; scope?: boolean; clock?: number; bombs?: { x: number; z: number; at: number; seed: number }[] }
+interface Scene { at: At; to: At; wide?: number; scope?: boolean; clock?: number; /** What the hills say. */ marks?: number[]; bombs?: { x: number; z: number; at: number; seed: number }[] }
 const T = 40;
 /** The block the plain bomb is shown on. */
 const [X, Z] = [260, -390];
@@ -30,6 +30,8 @@ const many = [[0, -420], [520, -250], [-420, -520], [-250, 260], [420, 380], [76
 const SCENES: Record<string, Scene> = {
   city: { ...HIGH, clock: T }, down: { at: [100, 1500, 100], to: [100, 0, 99], clock: T }, clouds: { at: [-1500, 1500, 1500], to: [2000, 1350, -900], clock: T },
   scope: { ...SCOPE, clock: T },
+  country: { at: [-3600, 1500, 900], to: [-700, 100, 100], clock: T }, village: { at: [2900, 420, 700], to: [2300, 0, 100], clock: T },
+  cards: { at: [100, 1500, 200], to: [380, 0, 1400], clock: T, marks: [8, 10, 7, 9, 3] }, hill: { at: [250, 330, 900], to: [414, 30, 1590], wide: 40, clock: T, marks: [8, 10, 7, 9, 3] },
   // From much lower than she ever flies, to see that what falls down does it properly.
   ...Object.fromEntries([0.25, 1, 3, 30].map((a) => [`near-${a}`, { at: [X - 330, 190, Z + 260], to: [X, 20, Z], wide: 50, scope: true, ...one(a) }])),
   ...Object.fromEntries([0.06, 0.5, 1.2, 2.5, 5, 10, 20, 40].map((a) => [`bang-${a}`, { ...HIGH, ...one(a) }])),
@@ -53,6 +55,7 @@ try {
   const set = (s: Scene) => page!.evaluate((s) => {
     trial.over.mend();
     trial.still = s;
+    trial.over.score = s.marks ? { at: (s.clock ?? 0) - 5, marks: s.marks } : null;
     for (const b of s.bombs ?? []) trial.bang(b);
   }, s);
   const shoot = async (clock: number) => {

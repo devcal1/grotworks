@@ -4,9 +4,10 @@ import { BURNT, carriedAt, type Loose, SHAPE } from '../../sim/loose.ts';
 import type { Player } from '../../sim/world.ts';
 import type { Assets } from './assets.ts';
 import { ease } from './ease.ts';
-import { drawGnome } from './gnome.ts';
+import { figure, STANCES } from './gnomefolk.ts';
 import { heldBefore } from './hands.ts';
 import { lureShape } from './lures.ts';
+import { fleshMaterial } from './painted.ts';
 import { coil, plate } from './parts.ts';
 import { carry } from './sight.ts';
 import { BRASS, IRON, Timber, WOOD } from './timber.ts';
@@ -22,13 +23,15 @@ export class Afloat {
   private readonly items: { mesh: THREE.Mesh; lift: number; by: number; slip: THREE.Vector3; last: THREE.Vector3; tumble: number; spin: number }[] = [];
   readonly shapes: Record<LooseKind, THREE.BufferGeometry>;
   private readonly painted: THREE.Material;
+  private readonly skin: THREE.Material;
   /** What shows in a full bucket. */
   private readonly brim = new THREE.Mesh(new THREE.CircleGeometry(0.135, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#2b6a68', roughness: 0.12, metalness: 0.1 }));
 
   constructor(assets: Assets, painted: THREE.Material) {
     const prop = (name: string) => assets.props.get(name)!;
-    this.shapes = { cask: prop('cask'), crate: prop('crate'), keg: prop('keg'), bucket: prop('bucket'), box: prop('box'), bottle: prop('bottle'), harpoon: assets.tackle.get('harpoon')!.clone().translate(0, 0.05, 0), ...made() };
+    this.shapes = { cask: prop('cask'), crate: prop('crate'), keg: prop('keg'), bucket: prop('bucket'), box: prop('box'), bottle: prop('bottle'), harpoon: assets.tackle.get('harpoon')!.clone().translate(0, 0.05, 0), /** Made facing +X, where all that is loose faces -Z. */ gnome: figure(assets, 3, STANCES.shouting(0.3, 1), 0.4).rotateY(Math.PI / 2), ...made() };
     this.painted = painted;
+    this.skin = fleshMaterial(assets);
   }
 
   /** `self` is the player's own goblin, whose arms are in front of `camera`. */
@@ -36,7 +39,7 @@ export class Afloat {
     for (const [i, item] of loose.entries()) {
       let own = this.items[i];
       if (!own) {
-        const mesh = new THREE.Mesh(this.shapes[item.kind], this.painted);
+        const mesh = new THREE.Mesh(this.shapes[item.kind], item.kind === 'gnome' ? this.skin : this.painted);
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.rotation.order = 'YXZ';
         mesh.scale.setScalar(SIZE[item.kind] ?? 1);
@@ -97,7 +100,7 @@ export class Afloat {
 }
 
 /** The things simple enough to build here, all standing on y = 0. */
-function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'plate' | 'coil' | 'drummer' | 'flare' | 'brick' | 'gnome', THREE.BufferGeometry> {
+function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 'skull' | 'ball' | 'charge' | 'plate' | 'coil' | 'drummer' | 'flare' | 'brick', THREE.BufferGeometry> {
   const m = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const ball = (r: number, x = 1, y = 1, z = 1) => new THREE.SphereGeometry(r, 18, 12).scale(x, y, z);
   const build = (seed: number, draw: (t: Timber) => void) => {
@@ -110,7 +113,6 @@ function made(): Record<'plank' | 'pan' | 'boot' | 'duck' | 'buoy' | 'fish' | 's
     flare: lureShape('flare'),
     plate: build(311, plate),
     coil: build(312, coil),
-    gnome: build(314, (t) => drawGnome(t)),
     // Coal dust and goodness knows what, pressed, with a band round it.
     brick: build(313, (t) => {
       t.block([-0.16, 0, -0.1], [0.16, 0.16, 0.1], '#2c2628');

@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true });
 /** Runs in the browser. Everything it needs, it imports there. */
 const record = async (name: string): Promise<{ samples: string; rate: number; crowd: number }> => {
   const load = (path: string) => import(/* @vite-ignore */ path);
-  const [{ Sound }, { World }, { SUB }, sites, { NEPHEW }] = await Promise.all(['/src/client/audio.ts', '/src/sim/world.ts', '/src/sim/level.ts', '/src/sim/sites.ts', '/src/sim/salvage.ts'].map(load));
+  const [{ Sound }, { World }, { SUB }, sites, { NEPHEW }, { landing }, { LANDMARKS }] = await Promise.all(['/src/client/audio.ts', '/src/sim/world.ts', '/src/sim/level.ts', '/src/sim/sites.ts', '/src/sim/salvage.ts', '/src/sim/bombs.ts', '/src/sim/city.ts'].map(load));
   const world = new World();
   if (name.startsWith('air-')) world.trip.mission = 'raid';
   const crew = [0, 1, 2, 3].map(() => world.addPlayer());
@@ -151,6 +151,18 @@ const record = async (name: string): Promise<{ samples: string; rate: number; cr
       falling: (t: number) => { Object.assign(sub.plane, { climb: -9, y: 110 - t * 9 }); },
       home: (t: number) => { Object.assign(sub.plane, { climb: -2.5, y: 170 - t * 2.5, been: true, x: -11800 }); },
       holed: () => { sub.holes = [{ x: 6.6, y: 0.4, z: 1.7, pull: 0.9 }]; },
+      // The tune, as it is and with everything wrong, and with the gentry about.
+      march: () => { sound.tunes = 0.7; },
+      'march-gentry': () => { sound.tunes = 0.7; sub.plane.decorum = { x: 60, y: 10, z: 160, heading: 0, mood: 'busy', bags: [0, 0, 0], ports: 0, bangs: 0 }; },
+      sirens: (t: number) => { Object.assign(sub.plane, { x: -3760 + t * 42, z: 0 }); },
+      // Something brought down, a miss in a field, and one that did not go off.
+      ...Object.fromEntries(([['cheers', 0, false], ['groans', 9000, false], ['cough', 0, true]] as const).map(([kind, off, dud]) => [kind, () => {
+        const m = LANDMARKS[0]!;
+        const drop = { id: 1, kind: 0, at: 10, x: m.x + off, y: 1500, z: m.z, vx: 0, vy: 0, vz: 0, seed: 0.3, dud };
+        const lands = drop.at + landing(drop).after;
+        // The bang itself is over before this starts.
+        Object.assign(sub.plane, { clock: sub.plane.clock - 40 + lands + 1.2, x: 0, z: 0, been: true, drops: [drop], downs: off || dud ? [] : [{ mark: 0, at: lands, way: 0, seed: 0.1 }] });
+      }])),
       everything: (t: number) => {
         sound.tunes = 0.7;
         Object.assign(sub.plane, { bank: Math.sin(t * 1.3) * 0.5, climb: -9, y: 110 - t * 9 });

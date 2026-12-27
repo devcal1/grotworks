@@ -14,10 +14,11 @@ import { unseen } from '../../sim/hunters.ts';
 import { mounted } from '../../sim/turrets.ts';
 import type { Player, Sub } from '../../sim/world.ts';
 import { TUNING } from '../../tuning.ts';
+import { shown } from '../score.ts';
 import { buildAerodrome } from './aerodrome.ts';
 import { Afloat } from './afloat.ts';
 import { Decor } from './airship.ts';
-import { airframe, buildWheel, Innards, RUNGS, YOKE } from './aircraft.ts';
+import { type Airframe, airframe, buildWheel, Innards, RUNGS, YOKE } from './aircraft.ts';
 import { Airstream } from './airstream.ts';
 import type { Assets } from './assets.ts';
 import { Blazes } from './blazes.ts';
@@ -72,6 +73,7 @@ export class Flying {
   private readonly engines: THREE.Object3D[];
   private readonly props: THREE.Object3D[];
   private readonly cages: THREE.Object3D[];
+  private readonly ice: Airframe['ice'];
   private readonly wheel: THREE.Object3D;
   private readonly bricks: THREE.InstancedMesh;
   private readonly boards: THREE.InstancedMesh;
@@ -96,8 +98,9 @@ export class Flying {
     this.painted = painted;
     this.bay = new BombBay(assets, painted);
     this.innards = new Innards(assets, this.sun, this.blazes);
-    const { group, engines, props, cages } = airframe(assets, painted);
+    const { group, engines, props, cages, ice } = airframe(assets, painted);
     this.cages = cages;
+    this.ice = ice;
     [this.engines, this.props, this.wheel] = [engines, props, buildWheel(assets, painted)];
     this.lanterns = PLANE.fittings.lanterns.map((l, i) => new Lantern(l, i + 14, assets, painted));
     this.spares = new Spares(PLANE, assets, painted);
@@ -111,8 +114,8 @@ export class Flying {
     const hole = new THREE.MeshBasicNodeMaterial({ fog: false });
     hole.colorNode = this.beyond.rgb;
     this.stream = new Airstream(hole);
-    this.skirmish = new Skirmish(painted);
-    this.decor = new Decor(painted);
+    this.skirmish = new Skirmish(assets, painted);
+    this.decor = new Decor(assets, painted);
     this.dials = new Instruments(assets, painted);
 
     const heap = (kind: 'brick' | 'plank', most: number) => {
@@ -263,6 +266,7 @@ export class Flying {
     if (sub.plane) this.prepare();
     this.pose(plane, camera, time, dt, sway);
     this.bomb(plane);
+    if (this.over) this.over.score = shown(plane.drops, plane.downs, plane.clock);
     const scoped = !!self && !self.dead && !!this.over && PLANE.posts[self.post]?.kind === 'sight' && plane.phase === 'flies';
     if (scoped) this.sight(plane, after);
     this.scoped = scoped;
@@ -277,6 +281,10 @@ export class Flying {
       const whole = this.engines[i]!;
       if (whole.visible === e.gone) this.sun.shadow.needsUpdate = true;
       whole.visible = !e.gone;
+      for (const ice of this.ice[i]!) {
+        ice.grown.value = e.ice;
+        ice.mesh.visible = e.ice > 0.02 && !e.gone;
+      }
       // One that is having a fit shakes in its bed.
       whole.rotation.x = e.fit ? Math.sin(time * 47) * 0.02 : 0;
       this.props[i]!.rotation.x += (running(e) ? 0.25 + 0.75 * powerOf(e) : Math.min(0.12, plane.speed / 300)) * (e.fit ? 1.5 : 1) * TURNS * Math.PI * 2 * dt;

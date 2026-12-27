@@ -1,6 +1,6 @@
 /** The *Flying Fortnight*, from art/plane.py and art/air.py: her outside, for the dock and the sky, and her rooms. In her own coordinates. */
 import * as THREE from 'three/webgpu';
-import { positionWorld, step, uniform, vec3 } from 'three/tsl';
+import { attribute, fract, mix, positionGeometry, positionWorld, smoothstep, step, uniform, vec3 } from 'three/tsl';
 import { CRAWL, DOME, ENGINES, FLOORS, middleAt, PLANE, thickAt, WHEEL } from '../../sim/plane.ts';
 import type { Plane } from '../../sim/raid.ts';
 import { GLASS } from './airshape.ts';
@@ -12,7 +12,52 @@ import { paintedMaterial } from './painted.ts';
 import { glowMaterial } from './quarters.ts';
 import { Sign } from './signs.ts';
 
-export interface Airframe { group: THREE.Group; /** Whole engines, which may fall off. */ engines: THREE.Object3D[]; props: THREE.Object3D[]; /** The frames of her turrets, in step with TURRETS. */ cages: THREE.Object3D[] }
+/** Frost and icicles for something of hers, set wherever its own surface will take them. `grown` is 0 to 1. */
+export function rime(on: THREE.BufferGeometry, many: number, seed = 1, /** Only further forward than this. */ from = -Infinity): { mesh: THREE.Mesh; grown: THREE.UniformNode<'float', number> } {
+  let s = seed * 7919;
+  const luck = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const [p, n] = [on.getAttribute('position'), on.getAttribute('normal')];
+  const [at, normal, feet]: [number[], number[], number[]] = [[], [], []];
+  const add = (g: THREE.BufferGeometry, x: number, y: number, z: number) => {
+    const loose = g.index ? g.toNonIndexed() : g;
+    const q = loose.getAttribute('position');
+    for (let i = 0; i < q.count; i++) {
+      at.push(q.getX(i) + x, q.getY(i) + y, q.getZ(i) + z);
+      feet.push(x, y, z);
+    }
+    normal.push(...loose.getAttribute('normal').array);
+  };
+  for (let i = 0, tries = 0; i < many && tries < many * 60; tries++) {
+    const k = Math.floor(luck() * p.count);
+    const [x, y, z, ny] = [p.getX(k), p.getY(k), p.getZ(k), n.getY(k)];
+    if (x < from) continue;
+    if (ny < -0.25) {
+      const long = 0.1 + luck() ** 2 * 0.42;
+      add(new THREE.ConeGeometry(0.016 + long * 0.045, long, 7).rotateX(Math.PI).translate(0, -long / 2 + 0.02, 0), x, y, z);
+    } else if (ny > 0.35 || n.getX(k) > 0.6) {
+      // Lying on whatever it is on.
+      const lies = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.getX(k), ny, n.getZ(k)).normalize());
+      add(new THREE.IcosahedronGeometry(0.05 + luck() * 0.1, 1).scale(1.35, 0.3, 1.35).applyQuaternion(lies), x, y, z);
+    }
+    else continue;
+    i++;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('foot', new THREE.Float32BufferAttribute(feet, 3));
+  const grown = uniform(0);
+  const material = new THREE.MeshStandardNodeMaterial({ color: '#cfe6f2', roughness: 0.14, metalness: 0, emissive: '#27425a', emissiveIntensity: 0.5 });
+  const foot = attribute<'vec3'>('foot', 'vec3');
+  // Some come early and some late.
+  const own = fract(foot.x.mul(37.1).add(foot.z.mul(91.7))).mul(0.5);
+  material.positionNode = mix(foot, positionGeometry, smoothstep(own, own.add(0.5), grown));
+  const mesh = new THREE.Mesh(g, material);
+  mesh.visible = false;
+  return { mesh, grown };
+}
+
+export interface Airframe { /** How much ice each engine has on it. */ ice: ReturnType<typeof rime>[][]; group: THREE.Group; /** Whole engines, which may fall off. */ engines: THREE.Object3D[]; props: THREE.Object3D[]; /** The frames of her turrets, in step with TURRETS. */ cages: THREE.Object3D[] }
 
 const solid = (shape: THREE.BufferGeometry, material: THREE.Material) => {
   const mesh = new THREE.Mesh(shape, material);
@@ -40,12 +85,24 @@ export function airframe(assets: Assets, painted: THREE.Material, night?: THREE.
   const glass = new THREE.MeshBasicNodeMaterial({ color: night ? '#27304a' : '#a9c6cf', transparent: true, opacity: night ? 0.35 : 0.09, depthWrite: false, side: THREE.DoubleSide });
   const panes = [nose(), ...BUBBLES.map(([x, y, r]) => new THREE.SphereGeometry(r, 24, 16).translate(x, y, 0))].map((g) => new THREE.Mesh(g, glass));
   const props: THREE.Object3D[] = [];
+  const ice = night ? [] : ENGINES.map((e, i) => {
+    // Its back end is in the crawlway, where the ice only hangs from the ceiling over the firebox.
+    const outside = rime(part('engine'), 130, i + 1, CRAWL.x1 + 0.45 - e.x);
+    const ceiling = new THREE.PlaneGeometry(0.16, 1.5, 3, 24).rotateX(Math.PI / 2).translate(CRAWL.x1 - 0.12 - e.x, CRAWL.top + 0.25 - e.y, 0);
+    const inside = rime(ceiling, 26, i + 9);
+    inside.mesh.position.set(e.x, e.y, e.z);
+    return [outside, inside];
+  });
   const engines = ENGINES.map(({ x, y, z }, i) => {
     const [whole, blades] = [new THREE.Group(), new THREE.Mesh(part('prop'), painted)];
     whole.position.set(x, y, z);
     blades.position.x = 1.66;
     blades.rotation.x = i;
     props.push(blades);
+    if (ice[i]) {
+      whole.add(ice[i][0]!.mesh);
+      group.add(ice[i][1]!.mesh);
+    }
     return whole.add(solid(part('engine'), painted), blades);
   });
   if (night) for (const o of [...cages, ...engines]) o.traverse((c) => { c.castShadow = false; });
@@ -80,7 +137,7 @@ export function airframe(assets: Assets, painted: THREE.Material, night?: THREE.
     });
     group.add(name.mesh);
   }
-  return { group, engines, props, cages };
+  return { group, engines, props, cages, ice };
 }
 
 /** What gets into her rooms by their windows. */

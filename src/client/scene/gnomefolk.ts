@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Assets } from './assets.ts';
 
 /** How they were made, in art/gnomes.py: neck and shoulder heights, half across the shoulders, and the lengths of an arm. */
@@ -69,6 +70,28 @@ export class Gnome {
   }
 }
 
+/** One holding still, as a single shape, for whatever there are many of or is seen from far off. */
+export function figure(assets: Assets, look: number, stance: Stance, size = 1): THREE.BufferGeometry {
+  const gnome = new Gnome(assets, look, new THREE.Material(), stance.holds ? [stance.holds] : []);
+  gnome.pose(stance);
+  gnome.group.scale.setScalar(size);
+  gnome.group.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [];
+  gnome.group.traverse((o) => { if (o instanceof THREE.Mesh) parts.push(loose(o.geometry).applyMatrix4(o.matrixWorld)); });
+  return mergeGeometries(parts);
+}
+/** A copy with every number in a list of its own, as files keep them mixed together. */
+function loose(from: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', '_tint', '_mat']) {
+    const a = from.getAttribute(name);
+    const to = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) to[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new THREE.BufferAttribute(to, a.itemSize));
+  }
+  return g.setIndex(from.index!.clone());
+}
+
 const beat = (time: number, rate: number, phase: number) => Math.sin(time * rate + phase);
 
 /** What they are seen doing. `t` is seconds, and `i` keeps any two from doing it in step. */
@@ -102,5 +125,9 @@ export const STANCES = {
   waving: (t: number, i: number): Stance => ({ right: { lift: 2.9, out: 0.35 + beat(t, 5, i) * 0.4, bend: 0.15 }, left: { lift: 0.1, bend: 0.3 }, lean: -0.05, hop: Math.max(0, beat(t, 5, i)) * 0.03 }),
   /** `stroke` goes round once for each pull of the oar. */
   rowing: (stroke: number): Stance => ({ right: { lift: 1.3 + Math.sin(stroke) * 0.12, bend: 0.75 - Math.cos(stroke) * 0.6 }, left: { lift: 1.3 + Math.sin(stroke) * 0.12, bend: 0.75 - Math.cos(stroke) * 0.6 }, lean: 0.12 + Math.cos(stroke) * 0.32 }),
+  /** Knees up and pedalling, one hand on the bars and the other on whatever goes bang. */
+  pedalling: (t: number, i: number): Stance => ({ right: { lift: 1.2, out: 0.25, bend: 0.35 }, left: { lift: 1.25, bend: 0.3 }, lean: 0.2 + beat(t, 6, i) * 0.05, sway: beat(t, 6, i + 1) * 0.07, nod: 0.12, look: beat(t, 0.7, i) * 0.3 }),
+  /** On the end of an umbrella. */
+  dangling: (t: number, i: number): Stance => ({ right: { lift: 3.0, out: -0.12, bend: 0.05 }, left: { lift: 0.25 + beat(t, 2.3, i) * 0.3, out: 0.5, bend: 0.5 }, sway: beat(t, 1.7, i) * 0.12, nod: 0.25, look: beat(t, 0.8, i) * 0.7 }),
   idling: (t: number, i: number): Stance => ({ right: { lift: 0.1 + beat(t, 1.1, i) * 0.06, bend: 0.35 }, left: { lift: 0.1 - beat(t, 1.1, i) * 0.06, bend: 0.35 }, look: beat(t, 0.5, i * 2) * 0.6, sway: beat(t, 0.9, i) * 0.03 }),
 } as const;

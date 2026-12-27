@@ -1,75 +1,31 @@
 /**
  * The *Decorum*, as big as everything else the gnomes have is small, its broadsides, and its crew leaving under umbrellas. It is
- * in the aeroplane's coordinates, as its simulation is. Plain shapes for now: docs/BOMBER.md finishes them in B8.
+ * in the aeroplane's coordinates, as its simulation is. It is made by art/flyers.py.
  */
 import * as THREE from 'three/webgpu';
 import type { Airship } from '../../sim/decorum.ts';
 import type { Plane } from '../../sim/raid.ts';
 import { TUNING } from '../../tuning.ts';
 import { ease } from './ease.ts';
-import { drawGnome } from './gnome.ts';
-import { BRASS, IRON, Timber, WOOD } from './timber.ts';
+import type { Assets } from './assets.ts';
+import { figure, Gnome, type Stance, STANCES } from './gnomefolk.ts';
+import { fleshMaterial } from './painted.ts';
+import { glowMaterial } from './quarters.ts';
 
 const D = TUNING.raid.decorum;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const place = (x: number, y: number, z: number) => new THREE.Matrix4().setPosition(x, y, z);
-const built = (seed: number, draw: (t: Timber) => void) => {
-  const t = new Timber(seed);
-  draw(t);
-  return t.geometry();
-};
 /** Gun ports a side, how far below the bags its deck is, and how many leave it when it goes. */
 const PORTS = 7;
 const DECK = -11.5;
 const LEAVE = 16;
 const portAt = (i: number) => (i - (PORTS - 1) / 2) * 3.4;
 
-/** One of three, striped, as wide as a gunner has to hit. Its bow is along +X. */
-const bag = () => built(921, (t) => {
-  for (let k = 0; k < 12; k++) t.shape(new THREE.SphereGeometry(D.size, 5, 20, (k * Math.PI) / 6, Math.PI / 6).rotateZ(Math.PI / 2).scale(1.38, 1, 1), place(0, 0, 0), k % 2 ? '#f0ead8' : '#3f6f9c', WOOD, 0.08);
-  for (const x of [-4.4, 0, 4.4]) t.shape(new THREE.TorusGeometry(D.size * Math.sqrt(1 - (x / (D.size * 1.38)) ** 2) + 0.03, 0.1, 6, 40).rotateY(Math.PI / 2), place(x, 0, 0), '#c9a23a', BRASS, 0.4);
-});
-/** What hangs under them: a town hall with the manners of a warship. */
-const hull = () => built(922, (t) => {
-  t.block([-15, DECK - 3.4, -2.6], [14, DECK, 2.6], '#e9e2d0');
-  t.block([-15.2, DECK - 0.1, -2.9], [14.2, DECK + 0.12, 2.9], '#6d5138');
-  t.block([-15.1, DECK - 1.15, -2.68], [14.1, DECK - 0.95, 2.68], '#3f6f9c');
-  t.shape(new THREE.ConeGeometry(2.45, 5.5, 4, 1).rotateY(Math.PI / 4).rotateZ(-Math.PI / 2), place(16.6, DECK - 1.7, 0), '#e9e2d0', WOOD, 0.15);
-  // A front door, a clock and window boxes, right aft where the captain lives.
-  t.block([-14, DECK, -2], [-7.5, DECK + 3.2, 2], '#f0ead8');
-  t.block([-14.3, DECK + 3.2, -2.3], [-7.2, DECK + 3.5, 2.3], '#b3392c');
-  for (const s of [-1, 1]) {
-    for (const x of [-13, -11.2, -9.4]) {
-      t.block([x, DECK + 1.2, s * 2 - 0.05], [x + 0.9, DECK + 2.5, s * 2 + 0.05], '#31445a', IRON);
-      t.block([x - 0.1, DECK + 0.95, s * 2.12 - 0.12], [x + 1, DECK + 1.2, s * 2.12 + 0.12], '#8d3f5a');
-    }
-    for (let x = -6.5; x < 14; x += 1.7) t.beam(v3(x, DECK + 0.55, s * 2.75), v3(0, 1, 0), v3(1, 0, 0), [1.1, 0.08, 0.08], '#f0ead8');
-    t.beam(v3(3.5, DECK + 1.1, s * 2.75), v3(1, 0, 0), v3(0, 1, 0), [21, 0.1, 0.12], '#c9a23a');
-    for (let i = 0; i < PORTS; i++) {
-      t.block([portAt(i) - 0.8, DECK - 3, s * 2.62 - 0.05], [portAt(i) + 0.8, DECK - 1.5, s * 2.62 + 0.05], '#1c1a20', IRON);
-      t.shape(new THREE.CylinderGeometry(0.3, 0.36, 2.2, 14).rotateX(Math.PI / 2), place(portAt(i), DECK - 2.25, s * 2.5), '#a8742f', BRASS, 0.5);
-    }
-    for (const k of [-1, 0, 1]) for (const e of [-4, 4]) t.beam(v3(k * D.apart * 0.62 + e * 0.7, DECK / 2 - 2.4, s * 2.5), v3(e * 0.35, 7.5, s * 0.5), v3(1, 0, 0), [7.6, 0.07, 0.07], '#6d5138');
-    for (const x of [-16, -13]) t.shape(new THREE.CylinderGeometry(0.09, 0.09, 2.4, 8).rotateX(Math.PI / 2), place(x, DECK - 1.6, s * 3.6), '#4a4a52', IRON, 0.5);
-  }
-  // A keel along under all three, so that they stay in line.
-  t.beam(v3(0, -D.size - 0.4, 0), v3(1, 0, 0), v3(0, 1, 0), [D.apart * 2 + 12, 0.35, 0.5], '#6d5138');
-  for (const x of [-4, 0, 5, 10]) drawGnome(t, place(x, DECK + 0.12, 1.6).scale(v3(1.6, 1.6, 1.6)));
-});
-const rudder = () => built(923, (t) => {
-  for (const s of [-1, 1]) t.beam(v3(-26, s * 4, 0), v3(1, -s * 0.12, 0), v3(0, 0, 1), [6, 0.2, 5], '#b3392c');
-  for (const s of [-1, 1]) t.beam(v3(-26, 0, s * 4), v3(1, 0, -s * 0.12), v3(0, 1, 0), [6, 0.2, 5], '#b3392c');
-});
-/** A port's lid, hinged along its top edge. */
-const lid = () => built(924, (t) => t.block([-0.85, -1.55, -0.06], [0.85, 0, 0.06], '#b3392c'));
-const screw = () => built(925, (t) => {
-  for (let k = 0; k < 4; k++) t.beam(v3(0, Math.cos((k * Math.PI) / 2) * 0.95, Math.sin((k * Math.PI) / 2) * 0.95), v3(0, Math.cos((k * Math.PI) / 2), Math.sin((k * Math.PI) / 2)), v3(1, 0, 0), [1.9, 0.08, 0.4], '#d8d0bc');
-});
-const umbrella = () => built(926, (t) => {
-  t.shape(new THREE.SphereGeometry(1.1, 16, 6, 0, Math.PI * 2, 0, 1.15).scale(1, 0.7, 1), place(0, 1.35, 0), '#3f6f9c', WOOD, 0.2);
-  t.shape(new THREE.CylinderGeometry(0.02, 0.02, 1.7, 6), place(0, 1.15, 0), '#6d5138', WOOD, 0.4);
-  drawGnome(t, new THREE.Matrix4().makeScale(1.6, 1.6, 1.6));
-});
+/** Who is on deck, where, and what about. The captain has the bow, and a telescope. */
+const HANDS: { look: number; at: [number, number]; does: keyof typeof STANCES }[] = [
+  { look: 0, at: [12.4, 0], does: 'watching' }, { look: 1, at: [6.6, -0.9], does: 'gloating' }, { look: 2, at: [9.4, 0.95], does: 'gloating' }, { look: 3, at: [-4, 0], does: 'idling' }, { look: 1, at: [1.4, 1.6], does: 'shouting' }, { look: 2, at: [1.4, -1.6], does: 'shouting' }, { look: 3, at: [-6.9, 0.9], does: 'waving' },
+];
+/** Theirs are larger than life here, or nobody would make them out. */
+const LARGE = 1;
 
 interface Ball { from: THREE.Vector3; to: THREE.Vector3; age: number }
 interface Puff { at: THREE.Vector3; way: THREE.Vector3; age: number; size: number; lasts: number }
@@ -82,7 +38,9 @@ export class Decor {
   private readonly screws: THREE.Mesh[];
   private readonly balls: THREE.InstancedMesh;
   private readonly smoke: THREE.InstancedMesh;
-  private readonly bails: THREE.InstancedMesh;
+  private readonly bails: THREE.InstancedMesh[];
+  private readonly hands: Gnome[];
+  private reek = 0;
   private readonly shots: Ball[] = [];
   private readonly puffs: Puff[] = [];
   private readonly left = [1, 1, 1];
@@ -91,8 +49,10 @@ export class Decor {
   private lean = 0;
   private from = v3(0, 0, 0);
 
-  constructor(painted: THREE.Material) {
-    const [balloon, flap, fan] = [bag(), lid(), screw()];
+  constructor(assets: Assets, painted: THREE.Material) {
+    const made = (name: string) => assets.decorum.get(name)!;
+    const [balloon, flap, fan] = [made('bag'), made('lid'), made('screw')];
+    const skin = fleshMaterial(assets);
     this.bags = [1, 0, -1].map((k) => {
       const m = new THREE.Mesh(balloon, painted);
       m.position.x = k * D.apart;
@@ -106,10 +66,16 @@ export class Decor {
     }
     this.screws = [-1, 1].map((s) => {
       const m = new THREE.Mesh(fan, painted);
-      m.position.set(-16.4, DECK - 1.6, s * 4.8);
+      m.position.set(-16.6, DECK - 1.6, s * 4.8);
       return m;
     });
-    this.ship.add(new THREE.Mesh(hull(), painted), new THREE.Mesh(rudder(), painted), ...this.bags, ...this.lids, ...this.screws);
+    this.hands = HANDS.map(({ look, at: [x, z] }) => {
+      const g = new Gnome(assets, look, skin, ['spyglass', 'cup']);
+      g.group.position.set(x, DECK + 0.05, z);
+      g.group.scale.setScalar(LARGE);
+      return g;
+    });
+    this.ship.add(new THREE.Mesh(made('hull'), painted), new THREE.Mesh(made('rudder'), painted), new THREE.Mesh(made('glow'), glowMaterial()), ...this.hands.map((h) => h.group), ...this.bags, ...this.lids, ...this.screws);
     this.ship.visible = false;
     const many = (g: THREE.BufferGeometry, m: THREE.Material, most: number) => {
       const mesh = new THREE.InstancedMesh(g, m, most);
@@ -119,8 +85,9 @@ export class Decor {
     };
     this.balls = many(new THREE.SphereGeometry(0.45, 14, 10), new THREE.MeshStandardNodeMaterial({ color: '#24242a', roughness: 0.5 }), 24);
     this.smoke = many(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardNodeMaterial({ color: '#e8e2d8', roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }), 70);
-    this.bails = many(umbrella(), painted, LEAVE);
-    this.group.add(this.ship, this.balls, this.smoke, this.bails);
+    // The umbrella, and whoever is on it.
+    this.bails = [many(assets.flyers.get('umbrella')!, painted, LEAVE), many(figure(assets, 1, STANCES.dangling(0, 0), 0.62).translate(0, -0.27, -0.1), skin, LEAVE)];
+    this.group.add(this.ship, this.balls, this.smoke, ...this.bails);
   }
 
   private puff(at: THREE.Vector3, way: THREE.Vector3, size: number, lasts: number): void {
@@ -161,6 +128,19 @@ export class Decor {
     }
     for (const m of this.lids) m.rotation.x = -(m.userData.side as number) * Math.min(1, a.ports * 1.15) * 1.9;
     for (const m of this.screws) m.rotation.x += dt * (sinks ? 2 : 9);
+    for (const [i, h] of this.hands.entries()) {
+      h.group.visible = !sinks;
+      const { does } = HANDS[i]!;
+      const pose = STANCES[a.mood === 'seeks' && does === 'gloating' ? 'watching' : does] as (t: number, i: number) => Stance;
+      h.pose(pose(time, i));
+      // All of them are looking at us, in one way or another.
+      h.group.rotation.y = does === 'idling' ? Math.sin(time * 0.3) * 2 : Math.atan2(a.z, -a.x) + a.heading;
+    }
+    // Somebody is making tea.
+    if ((this.reek -= dt) <= 0) {
+      this.reek = 0.35;
+      this.puff(v3(-13.2, DECK + 5.7, 1.1).applyMatrix4(ship.matrix), v3(-9, 1.6, 0), 0.7, 3);
+    }
     ship.updateMatrixWorld();
     if (was && a.bangs > was.bangs) {
       const side = a.z > 0 ? -1 : 1;
@@ -214,9 +194,12 @@ export class Decor {
       if (since < 0) continue;
       const side = i % 2 ? 1 : -1;
       const x = this.from.x + (i - LEAVE / 2) * 1.7 - this.sinking * 14 + since * 5;
-      this.bails.setMatrixAt(n++, new THREE.Matrix4().compose(v3(x, this.from.y - (this.sinking - since) * 9 - since * 2.6 + Math.min(1, since) * 1.5, this.from.z + side * (3 + Math.min(4, since) * 2)), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(time * 1.7 + i) * 0.2, i, 0)), v3(1, 1, 1)));
+      this.bails[0]!.setMatrixAt(n++, new THREE.Matrix4().compose(v3(x, this.from.y - (this.sinking - since) * 9 - since * 2.6 + Math.min(1, since) * 1.5, this.from.z + side * (3 + Math.min(4, since) * 2)), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(time * 1.7 + i) * 0.2, i, 0)), v3(1.6, 1.6, 1.6)));
     }
-    this.bails.count = n;
-    this.bails.instanceMatrix.needsUpdate = true;
+    for (const b of this.bails) {
+      b.instanceMatrix = this.bails[0]!.instanceMatrix;
+      b.count = n;
+    }
+    this.bails[0]!.instanceMatrix.needsUpdate = true;
   }
 }

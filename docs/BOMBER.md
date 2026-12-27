@@ -3,7 +3,7 @@
 The same goblins take a patchwork bomber over a smug human city, knock down its most pompous buildings, and try to get home
 with enough aeroplane left to land. Staying up is the enemy. The gnomes, in assorted flying contraptions, are the hunters.
 
-**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B7 are built. B8 comes next.
+**Status:** ideas and layout drawing approved by Todd on 2026-12-26. He added that the city is far, far below, and the crew fly among the clouds. B1 to B8 are all built.
 How we work, the checks and "What makes it fun" in `PLAN.md` all apply here.
 
 ## What Todd asked for
@@ -220,7 +220,7 @@ Built on 2026-12-26. All 72 dives and 24 races came out exactly as before, to th
 - **For now** she is paid for having been over the city and home again, as there is nothing to drop on it. The bots that join a game still only ride along.
 - **Drawing it:** `Overcity`, with the runway and cliff added, is drawn first by a second camera, and she is drawn in front of it lying still. Goblins stay in her own coordinates, and the sun goes round her instead.
 - **Speed:** a whole flight by three, seen through the pilot's eyes in Chrome at 1568 by 815, ran at 179 frames a second in WebGPU, and the first six minutes at 214 in WebGL. No picture took longer than 40 ms.
-- **Left for later:** faint ripples at the edges of cloud close by (B8). The sounds have been measured, not heard.
+- **Left for later:** faint ripples at the edges of cloud close by (gone since B8). The sounds have been measured, not heard.
 
 #### [x] B4: Bombs away
 
@@ -250,7 +250,7 @@ They brought down 62 of the 132 landmarks they flew at on one pass and two, whic
 - **Smoke hides targets only from the windows.** The sight's glass sees through it once the fire is out, as decided in B1, so it does not spoil a second pass.
 - **For now** only the pilot, the sight, the racks and the pile are worked. Bots that join a game still only ride along.
 - **Speed:** a whole flight by three, seen through one goblin's eyes in Chrome, was sampled at 149 frames a second in WebGPU. 99.8% of pictures came within 17 ms, and the worst took 50.
-- **Left for later:** spectators and score cards (B8), instruments, and bots who can bomb (both since built in B6). The sounds have not been heard by anybody.
+- **Left for later:** spectators and score cards (since built in B8), instruments, and bots who can bomb (both since built in B6). The sounds have not been heard by anybody.
 
 #### [x] B5: The gnomes
 
@@ -280,7 +280,7 @@ They spend 1 to 5% of their time at the guns. Threes and fours lose fewer engine
 - **High up,** above 1,900 metres, nothing with pedals follows, but above 1,800 ice takes up to 70% of an engine's power. E chips it off, and below 1,650 metres it melts.
 - **Nobody is hurt.** Everyone shot down has an umbrella.
 - **Changed from the plan:** copters come singly for pairs and up to three together for four, not always in threes. Balloons are shot down, not popped, and take 14 shots.
-- **For now** all of it is in plain shapes, to be finished in B7 and B8, and ice is only told of, not seen.
+- **For now** all of it is in plain shapes, finished since in B7 and B8, and ice was only told of, not seen, until B8.
 - **Speed:** a whole flight by three, seen through one goblin's eyes in Chrome, was sampled at 150 frames a second in WebGPU. 99.7% of pictures came within 17 ms, and the worst took 55.
 - **Left for later:** bots who can shoot for people (since built in B6). The sounds have not been heard by anybody.
 
@@ -307,7 +307,7 @@ None of 36 careless flights got home, nor any of 36 by crews who only steer. The
 - **Bots** do everything: fly, feed, mend, load, bomb, shoot and throw out gnomes, and leave alone whatever a person is doing. At the bomb sight with a person at the wheel, a bot calls which way to turn. With a simulated person who only flies, one bot, two and three brought 7, 7 and 10 flights of 10 home. With one who does nothing at all, one or two bots never got home in 4 flights each, and three did in 2 of 4.
 - **Smoke blows away** in the air, faster with the bomb doors open. Until this stage a fire in the wing filled it with smoke that stayed, and one goblin after another went in and choked.
 - **Changed from the plan:** the *Decorum* is as rare as once a run and scaled by the size of the crew, and pairs hardly ever sink it.
-- **For now** the *Decorum* is in plain shapes, to be finished in B8.
+- **For now** the *Decorum* is in plain shapes (finished since in B8).
 - **Speed:** a whole flight by simulated goblins, seen through one goblin's eyes in Chrome, was sampled at 122 frames a second in WebGPU. 99.6% of pictures came within 17 ms, and the worst took 40. The WebGL fallback has been seen in pictures, with no errors.
 - **Left for later:** the sounds have not been heard by anybody.
 
@@ -326,11 +326,22 @@ Built on 2026-12-27. Nothing about how she flies or breaks has changed.
 - **Speed:** a raid by simulated goblins, sampled for about 11 minutes of play, ran at 117 frames a second in WebGPU. 99.5% of pictures came within 17 ms, and the worst took 43. Pictures of every room were taken in WebGPU, whole and burning, and with holes in the flight deck and the works. A selection was taken in the WebGL fallback. None had errors.
 - **Left for later:** nobody has heard the sounds. A first visit downloads 15 MB more than it did, and takes about half a second longer to load here. Compressing a build for release now takes several minutes.
 
-#### [ ] B8: The city and the sky, finished
+#### [x] B8: The city and the sky, finished
 
 - Grand Pompington, its spectators, the clouds, the gnomes' contraptions and the *Decorum*. Sounds and music for the run.
 
 **Done when** the city matches the block made in B1, whole and in ruins, at 60 fps. Then Claude offers Todd a release.
+
+Built on 2026-12-27. All of it is in the browsers only. Nothing about how anything flies, falls or pays has changed.
+
+- **The gnomes' craft** are models now: a pedal-copter that is mostly bath chair, a goose in goggles that did not volunteer, a striped balloon with a wicker basket, and an umbrella each. The gnomes from the race ride in them, pedal, point and dangle. They are the size they were, so they are as hard to hit as they were. Our own guns are finished too, and so is a gnome in somebody's arms.
+- **The *Decorum*** is a town hall on a hull, with a lawn, an awning, lit windows, a clock and a swan, under three gas bags with a teapot on each side. Seven gnomes on deck watch us, and one of them is making tea.
+- **The country** round the city has fields with hedges, woods, eight roads with villages and windmills, barges on the river and a market in the square. None of it can be hit, and the server knows nothing of it.
+- **The people** sit on five hills outside the walls. After each bomb they hold up cards that together make a number from 0 to 10, a hill at a time, to be read from over the city. Bringing something down gets the most, a field 1, and a Special that nobody armed nothing. The line of news says the numbers too. They pay nothing.
+- **Ruins** keep some of their walls, more of them further out, among rubble. **Clouds** have no rings in them close to, and there is thin cloud high above. **Ice** can be seen growing on the engines.
+- **Sounds:** a march for the raid, by a tuba, a kazoo and a drum, with brass and then the funk band joining in as things go wrong, and a harpsichord while the *Decorum* is there. The city winds up its sirens as she first comes near, and the hills clap, cheer, groan, or cough once.
+- **Speed:** a raid by simulated goblins, sampled over about 13 minutes of play, ran at 115 frames a second in WebGPU. 99.6% of pictures came within 17 ms, and the worst took 53. The city by itself, with eight bombs going off, took under 10 ms a picture in WebGPU and in the WebGL fallback. Pictures were taken in both, without errors.
+- **Left for later:** nobody has heard the sounds, only measured them. A first visit downloads about 8 MB more than it did, before compression.
 
 ## Main risks
 

@@ -112,9 +112,10 @@ export function airNode(smoke: THREE.Texture, solid: Scalar): THREE.Node<'vec4'>
     // Clouds are bright towards the sun, and brightest at their edges.
     const facing = way.dot(DAYWARD);
     const shine = facing.mul(0.5).add(0.5).pow(6).mul(1.5).add(facing.max(0).pow(40).mul(2.6)).add(0.72).toVar();
-    const step = max(to.sub(from).div(70), t.div(60)).clamp(16, 330).toVar();
-    t.addAssign(step.mul(jitter));
-    Loop(84, () => {
+    // Short steps close to, or a cloud she is in comes out in rings, and longer ones the further off it is.
+    const stepped = (t: Scalar) => t.mul(0.056).clamp(15, 420);
+    t.addAssign(stepped(t).mul(jitter));
+    Loop(96, () => {
       If(t.greaterThan(to).or(clear.lessThan(0.012)), () => { Break(); });
       If(mixed.lessThan(0.5).and(t.greaterThan(smoky)), () => {
         mixed.assign(1);
@@ -122,7 +123,7 @@ export function airNode(smoke: THREE.Texture, solid: Scalar): THREE.Node<'vec4'>
         clear.mulAssign(burnt.a.oneMinus());
       });
       const p = eye.add(way.mul(t)).toVar();
-      const stride = max(step, t.div(52)).toVar();
+      const stride = stepped(t).toVar();
       // How much explosions have left of it.
       const left = float(1).toVar();
       // Each explosion blows a hole in the floor of cloud, and heaps it up round the edge.
@@ -177,7 +178,12 @@ export const ripple = (ground: Vec): Scalar => Fn(() => {
 /** The whole sky, behind everything. */
 export function buildOpenSky(): THREE.Mesh {
   const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-  material.colorNode = openSky(lookOut());
+  // Thin stuff, miles above anything, drawn out by a wind that nobody down here has met.
+  const way = lookOut();
+  const over = way.xz.div(way.y.max(0.04)).add(breeze.xz.div(9000));
+  const [combed, torn] = [texture(noiseTexture(), vec2(over.x.mul(0.05).add(over.y.mul(0.02)), over.y.mul(0.21))), texture(noiseTexture(), over.mul(0.035))];
+  const wisps = smoothstep(0.42, 0.95, combed.r.mul(0.6).add(torn.b.mul(0.55))).mul(smoothstep(0.05, 0.3, way.y)).mul(0.5);
+  material.colorNode = mix(openSky(way), vec3(1.15, 0.84, 0.66).add(vec3(1, 0.6, 0.3).mul(way.dot(DAYWARD).max(0).pow(6).mul(0.8))), wisps);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(30000, 32, 16), material);
   dome.frustumCulled = false;
   dome.renderOrder = -10;

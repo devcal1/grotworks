@@ -1,83 +1,28 @@
 /**
  * The gnomes who come after the aeroplane, her three pairs of guns, and what flies between them. All of it is in her own
- * coordinates, like everything aboard. Plain shapes for now: docs/BOMBER.md finishes them in B7.
+ * coordinates, like everything aboard. Their craft are made by art/flyers.py, and whoever is in them by art/gnomes.py.
  */
 import * as THREE from 'three/webgpu';
+import { mix, positionGeometry, smoothstep, vec3 } from 'three/tsl';
 import type { Foe, FoeKind } from '../../sim/hunters.ts';
 import type { Plane } from '../../sim/raid.ts';
 import { lookOf } from '../../sim/gunnery.ts';
 import { TURRETS } from '../../sim/turrets.ts';
 import { TUNING } from '../../tuning.ts';
-import { drawGnome } from './gnome.ts';
-import { BRASS, IRON, Timber, WOOD } from './timber.ts';
+import type { Assets } from './assets.ts';
+import { Gnome, STANCES } from './gnomefolk.ts';
+import { fleshMaterial } from './painted.ts';
+import { glowMaterial } from './quarters.ts';
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
-const built = (seed: number, draw: (t: Timber) => void) => {
-  const t = new Timber(seed);
-  draw(t);
-  return t.geometry();
-};
+/** How much smaller they are than they were made, and where the pedals and the sails of a copter go. */
+const SMALL = 0.74;
+const [CRANK, SAILS] = [v3(0.3, -0.3, 0), v3(0.1, 1.2, 0)];
+/** Where a goose's wings leave it, and how long the inner half of each is. */
+const SHOULDER = v3(0.05, 0.12, 0.24);
+const ELBOW = 0.72;
 
-/** Two barrels, along -Z from the gunner's eyes and a little below them. */
-const guns = () => built(901, (t) => {
-  for (const s of [-1, 1]) {
-    t.shape(new THREE.CylinderGeometry(0.045, 0.055, 1.35, 12).rotateX(Math.PI / 2), place(s * 0.2, -0.3, -0.95), '#4a4a52', IRON, 0.5);
-    t.shape(new THREE.CylinderGeometry(0.075, 0.06, 0.16, 12).rotateX(Math.PI / 2), place(s * 0.2, -0.3, -1.6), '#a8742f', BRASS, 0.5);
-    t.block([s * 0.2 - 0.08, -0.42, -0.4], [s * 0.2 + 0.08, -0.2, 0.02], '#5a4a3a', IRON);
-  }
-  t.block([-0.26, -0.4, -0.3], [0.26, -0.33, -0.18], '#6d5138');
-});
-/** A bicycle that has been told it can fly, with its bow along +X. */
-const copter = () => built(902, (t) => {
-  t.beam(v3(-0.5, -0.1, 0), v3(1, 0.12, 0), v3(0, 1, 0), [2.6, 0.1, 0.1], '#c9c2b2');
-  t.beam(v3(0.1, 0.45, 0), v3(0, 1, 0), v3(1, 0, 0), [1.4, 0.07, 0.07], '#4a4a52', { finish: IRON });
-  t.shape(new THREE.TorusGeometry(0.36, 0.035, 8, 22), place(0.55, -0.35, 0), '#a8742f', BRASS, 0.5);
-  t.shape(new THREE.TorusGeometry(0.28, 0.035, 8, 22), place(-0.45, -0.4, 0), '#a8742f', BRASS, 0.5);
-  t.shape(new THREE.CylinderGeometry(0.06, 0.08, 0.8, 10).rotateZ(Math.PI / 2), place(1.05, 0.05, 0.2), '#3a3a42', IRON, 0.5);
-  t.shape(new THREE.SphereGeometry(0.17, 12, 8), place(0.62, 0.05, 0.2), '#a8742f', BRASS, 0.5);
-  t.shape(new THREE.ConeGeometry(0.3, 0.7, 4).rotateZ(Math.PI / 2), place(-1.7, 0, 0), '#b3392c', WOOD, 0.3);
-});
-const rider = () => built(909, (t) => drawGnome(t, place(-0.05, -0.02, 0, 0, -Math.PI / 2).scale(v3(1.5, 1.5, 1.5))));
-const rotor = () => built(903, (t) => {
-  for (const s of [-1, 1]) t.beam(v3(s * 0.85, 0, 0), v3(1, 0, 0), v3(0, 1, s * 0.25), [1.65, 0.04, 0.24], '#d8d0bc');
-  t.shape(new THREE.SphereGeometry(0.11, 10, 8), place(0, 0, 0), '#a8742f', BRASS, 0.5);
-});
-/** With somebody's rocket tied to it. Its beak is along +X. */
-const goose = () => built(904, (t) => {
-  t.shape(new THREE.SphereGeometry(0.42, 18, 12).scale(1.7, 0.85, 0.9), place(0, 0, 0), '#efeadf', WOOD, 0.15);
-  t.beam(v3(1.0, 0.24, 0), v3(1, 0.3, 0), v3(0, 1, 0), [0.95, 0.17, 0.17], '#efeadf');
-  t.shape(new THREE.SphereGeometry(0.17, 12, 10), place(1.48, 0.4, 0), '#efeadf', WOOD, 0.15);
-  t.shape(new THREE.ConeGeometry(0.09, 0.34, 8).rotateZ(-Math.PI / 2), place(1.75, 0.38, 0), '#d8761e', WOOD, 0.3);
-  for (const s of [-1, 1]) t.shape(new THREE.SphereGeometry(0.03, 8, 6), place(1.55, 0.47, s * 0.13), '#120c0a', WOOD, 0);
-  t.shape(new THREE.CylinderGeometry(0.17, 0.17, 1.5, 14).rotateZ(Math.PI / 2), place(-0.25, 0.48, 0), '#b3392c', WOOD, 0.3);
-  t.shape(new THREE.ConeGeometry(0.17, 0.35, 14).rotateZ(-Math.PI / 2), place(0.67, 0.48, 0), '#e2b02c', WOOD, 0.3);
-  for (const x of [-0.7, 0.2]) t.shape(new THREE.TorusGeometry(0.42, 0.03, 6, 20).rotateY(Math.PI / 2), place(x, 0.13, 0), '#6d5138', WOOD, 0.4);
-});
-const wing = () => built(905, (t) => t.beam(v3(-0.1, 0, 0.75), v3(0, 0, 1), v3(0, 1, 0), [1.5, 0.08, 0.6], '#e4dfd2'));
-const envelope = () => built(906, (t) => {
-  // Striped, and as clean as the day it was sewn.
-  for (let k = 0; k < 10; k++) t.shape(new THREE.SphereGeometry(2.7, 5, 18, (k * Math.PI) / 5, Math.PI / 5), place(0, 5.2, 0), k % 2 ? '#f0ead8' : '#3f6f9c', WOOD, 0.1);
-  t.shape(new THREE.ConeGeometry(1.5, 1.6, 18, 1, true).rotateX(Math.PI), place(0, 2.35, 0), '#f0ead8', WOOD, 0.1);
-});
-const basket = () => built(907, (t) => {
-  t.block([-0.6, -0.4, -0.6], [0.6, -0.3, 0.6], '#8d7050');
-  for (const s of [-1, 1]) {
-    t.block([-0.6, -0.4, s * 0.58 - 0.03], [0.6, 0.35, s * 0.58 + 0.03], '#a5855c');
-    t.block([s * 0.58 - 0.03, -0.4, -0.6], [s * 0.58 + 0.03, 0.35, 0.6], '#a5855c');
-    for (const q of [-1, 1]) t.beam(v3(s * 0.62, 1.05, q * 0.62), v3(s * 0.12, 1, q * 0.12), v3(1, 0, 0), [1.5, 0.03, 0.03], '#6d5138');
-  }
-});
-const party = () => built(910, (t) => {
-  for (const s of [-1, 1]) drawGnome(t, place(0, 0.02, s * 0.27).scale(v3(1.3, 1.3, 1.3)));
-});
-const umbrella = () => built(908, (t) => {
-  t.shape(new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, 1.15).scale(1, 0.7, 1), place(0, 1.35, 0), '#3f6f9c', WOOD, 0.2);
-  t.shape(new THREE.CylinderGeometry(0.02, 0.02, 1.7, 6), place(0, 1.15, 0), '#6d5138', WOOD, 0.4);
-  drawGnome(t, place(0, 0, 0).scale(v3(1.4, 1.4, 1.4)));
-});
-
-interface Figure { all: THREE.Group; body: THREE.Object3D; spins: THREE.Object3D[]; bails: THREE.Object3D; /** Whoever is in it, until they leave. */ crew: THREE.Object3D | null; since: number; roll: number; /** How high it was when it was hit. */ top: number }
+interface Figure { all: THREE.Group; body: THREE.Object3D; spins: THREE.Object3D[]; /** The outer halves of a goose's wings. */ tips: THREE.Object3D[]; flame: THREE.Object3D | null; bails: THREE.Object3D; /** Whoever is on the umbrella, and in it until then. */ faller: Gnome; crew: Gnome[]; since: number; roll: number; /** How high it was when it was hit. */ top: number }
 interface Streak { from: THREE.Vector3; way: THREE.Vector3; age: number; speed: number; lasts: number; long: number }
 const STREAKS = 90;
 /** Metres a second. */
@@ -86,8 +31,10 @@ const FAST = 240;
 export class Skirmish {
   readonly group = new THREE.Group();
   private readonly painted: THREE.Material;
+  private readonly assets: Assets;
+  private readonly skin: THREE.Material;
+  private readonly shine = glowMaterial();
   private readonly mounts: THREE.Mesh[];
-  private readonly shapes: Record<'copter' | 'rider' | 'party' | 'rotor' | 'goose' | 'wing' | 'envelope' | 'basket' | 'umbrella', THREE.BufferGeometry>;
   private readonly figures = new Map<number, Figure>();
   private readonly streaks: Streak[] = [];
   private readonly lines: THREE.InstancedMesh;
@@ -95,51 +42,76 @@ export class Skirmish {
   private was: { bangs: number[]; foes: Map<number, { bangs: number; hurt: number }> } | null = null;
   private readonly kicks = [0, 0, 0];
 
-  constructor(painted: THREE.Material) {
+  constructor(assets: Assets, painted: THREE.Material) {
     this.painted = painted;
-    this.shapes = { copter: copter(), rider: rider(), party: party(), rotor: rotor(), goose: goose(), wing: wing(), envelope: envelope(), basket: basket(), umbrella: umbrella() };
-    const barrels = guns();
+    this.assets = assets;
+    this.skin = fleshMaterial(assets);
+    const barrels = assets.flyers.get('guns')!;
     this.mounts = TURRETS.map(() => new THREE.Mesh(barrels, painted));
     for (const m of this.mounts) m.rotation.order = 'YXZ';
     const hot = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(3, 1.7, 0.6), fog: false });
     this.lines = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), hot, STREAKS);
     this.lines.frustumCulled = false;
     this.lines.count = 0;
-    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 10).rotateZ(Math.PI / 2).translate(-1.55, 0.48, 0), hot);
+    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1, 12, 1, true).rotateZ(Math.PI / 2).translate(-0.5, 0, 0), burning());
     this.group.add(...this.mounts, this.lines);
   }
 
-  private figure(kind: FoeKind): Figure {
-    const { shapes, painted } = this;
-    const part = (g: THREE.BufferGeometry, into: THREE.Object3D, x = 0, y = 0, z = 0) => {
-      const m = new THREE.Mesh(g, painted);
-      m.position.set(x, y, z);
+  private figure(kind: FoeKind, id: number): Figure {
+    const { painted, assets } = this;
+    const part = (name: string, into: THREE.Object3D, at = v3(0, 0, 0), material: THREE.Material = painted) => {
+      const m = new THREE.Mesh(assets.flyers.get(name)!, material);
+      m.position.copy(at);
       into.add(m);
       return m;
     };
+    /** `look` is one of four. The captain, who is 0, has an airship to be on. */
+    const gnome = (look: number, into: THREE.Object3D, x: number, y: number, z: number, size = SMALL) => {
+      const g = new Gnome(assets, look, this.skin, ['spyglass', 'axe']);
+      g.group.position.set(x, y, z);
+      g.group.scale.setScalar(size);
+      into.add(g.group);
+      return g;
+    };
+    const look = 1 + (id % 3);
     const [all, body] = [new THREE.Group(), new THREE.Group()];
+    const crew: Gnome[] = [];
     let spins: THREE.Object3D[] = [];
-    let crew: THREE.Object3D | null = null;
+    let tips: THREE.Object3D[] = [];
+    let flame: THREE.Object3D | null = null;
     if (kind === 'copter') {
-      part(shapes.copter, body);
-      crew = part(shapes.rider, body);
-      spins = [part(shapes.rotor, body, 0.1, 1.2)];
+      part('copter', body);
+      part('glow', body, undefined, this.shine);
+      crew.push(gnome(look, body, -0.06, -0.36, 0));
+      spins = [part('rotor', body, SAILS), part('crank', body, CRANK)];
     } else if (kind === 'goose') {
-      part(shapes.goose, body);
-      const other = part(shapes.wing, body, 0, 0.1, -0.2);
-      other.scale.z = -1;
-      spins = [part(shapes.wing, body, 0, 0.1, 0.2), other];
-      body.add(this.flame.clone());
+      part('goose', body);
+      for (const s of [1, -1]) {
+        const wing = new THREE.Group();
+        wing.position.set(SHOULDER.x, SHOULDER.y, SHOULDER.z * s);
+        wing.scale.z = s;
+        part('wing_in', wing);
+        tips.push(part('wing_out', wing, v3(0, 0, ELBOW)));
+        body.add(wing);
+        spins.push(wing);
+      }
+      flame = this.flame.clone();
+      flame.position.set(-1.0, 0.52, 0);
+      body.add(flame);
     } else {
-      part(shapes.basket, body);
-      crew = part(shapes.party, body);
-      spins = [part(shapes.envelope, body)];
+      part('basket', body);
+      // On a box each, to see over the side.
+      crew.push(gnome(look, body, 0.24, -0.08, 0.26, 0.85), gnome(1 + ((id + 1) % 3), body, -0.2, -0.08, -0.26, 0.85));
+      spins = [part('envelope', body)];
     }
-    const bails = part(shapes.umbrella, all);
+    const bails = new THREE.Group();
+    part('umbrella', bails);
+    // Its hand is where the handle is.
+    const faller = gnome(look, bails, 0, -0.27, -0.1, 0.62);
     bails.visible = false;
-    all.add(body);
+    all.add(body, bails);
     this.group.add(all);
-    return { all, body, spins, bails, crew, since: 0, roll: 0, top: 0 };
+    return { all, body, spins, tips, flame, bails, faller, crew, since: 0, roll: 0, top: 0 };
   }
 
   private streak(from: THREE.Vector3, way: THREE.Vector3, speed = FAST, lasts = 0.9, long = 5): void {
@@ -184,7 +156,7 @@ export class Skirmish {
 
   private move(f: Foe, was: { bangs: number; hurt: number } | undefined, time: number, dt: number): void {
     let g = this.figures.get(f.id);
-    if (!g) this.figures.set(f.id, g = this.figure(f.kind));
+    if (!g) this.figures.set(f.id, g = this.figure(f.kind, f.id));
     g.all.position.set(f.x, f.y, f.z);
     const falls = f.mood === 'falls';
     g.since = falls ? g.since + dt : 0;
@@ -193,13 +165,25 @@ export class Skirmish {
     g.body.rotation.set(0, -f.heading, 0);
     if (f.kind === 'copter') {
       g.spins[0]!.rotation.y += dt * (falls ? 4 : 17);
+      g.spins[1]!.rotation.z -= dt * (falls ? 0 : 7);
+      g.crew[0]!.pose(STANCES.pedalling(t, f.id));
       if (!falls) g.body.rotation.z = Math.sin(t * 2.3) * 0.12;
-    } else if (f.kind === 'goose') for (const [i, w] of g.spins.entries()) w.rotation.x = Math.sin(t * 15) * 0.7 * (i ? 1 : -1);
+    } else if (f.kind === 'goose') {
+      // Down hard and up easily, the tips always a little behind.
+      const beat = t * (falls ? 5 : 15);
+      for (const [i, w] of g.spins.entries()) w.rotation.x = -(Math.sin(beat + Math.sin(beat) * 0.35) * 0.62 + 0.12) * (i ? -1 : 1);
+      for (const w of g.tips) w.rotation.x = -Math.sin(beat - 1.1) * 0.6 - 0.1;
+      g.flame!.scale.set((falls ? 0 : 1.5) + Math.sin(t * 47) * 0.25 + Math.sin(t * 31) * 0.2, 1, 1);
+      g.flame!.visible = !falls;
+    }
     else {
       g.body.rotation.z = Math.sin(t * 0.8) * 0.05;
       // It goes down like any balloon that has been shot.
       const left = falls ? Math.max(0.2, 1 - g.since * 0.5) : 1 - f.hurt * 0.2;
       g.spins[0]!.scale.set(left, 0.4 + left * 0.6, left);
+      g.crew[0]!.pose(falls ? STANCES.shouting(t, f.id) : STANCES.watching(t, f.id));
+      g.crew[1]!.pose(f.mood === 'goes' ? STANCES.waving(t, 2) : STANCES.shouting(t, 2 + f.id));
+      g.crew[0]!.group.rotation.y = Math.atan2(f.z, -f.x) + f.heading;
     }
     if (falls) {
       g.roll += dt * (f.kind === 'balloon' ? 1 : 5);
@@ -208,7 +192,8 @@ export class Skirmish {
     }
     // Nobody is hurt. They have umbrellas.
     g.bails.visible = falls && f.kind !== 'goose' && g.since > 0.35;
-    if (g.crew) g.crew.visible = !g.bails.visible;
+    for (const c of g.crew) c.group.visible = !g.bails.visible;
+    if (g.bails.visible) g.faller.pose(STANCES.dangling(t, f.id));
     if (g.bails.visible) g.bails.position.set(3, Math.max(2.5, g.top - f.y - 2.5 * g.since), Math.sin(t * 2) * 0.6);
     if (was && f.hurt > was.hurt) for (let k = 0; k < 4; k++) this.streak(g.all.position.clone(), v3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 9 + Math.random() * 12, 0.35, 0.3);
     if (was && f.bangs > was.bangs) for (let k = 0; k < 5; k++) {
@@ -238,4 +223,12 @@ export class Skirmish {
     this.lines.count = n;
     this.lines.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** What comes out of the back of a rocket, from its hottest at the nozzle to nothing. Made pointing along -X, a metre long. */
+function burning(): THREE.Material {
+  const m = new THREE.MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const along = positionGeometry.x.negate();
+  m.colorNode = mix(vec3(5, 3.6, 2.2), vec3(3, 0.7, 0.12), smoothstep(0.05, 0.5, along)).mul(smoothstep(1, 0.25, along));
+  return m;
 }

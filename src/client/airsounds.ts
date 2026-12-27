@@ -7,6 +7,7 @@ import { TURRETS } from '../sim/turrets.ts';
 import type { Plane } from '../sim/raid.ts';
 import { TUNING } from '../tuning.ts';
 import { sound } from './boom.ts';
+import { scoreOf, verdict } from './score.ts';
 import { GOES, STRIKES } from './scene/cityscape.ts';
 import type { Kit } from './seasounds.ts';
 
@@ -26,7 +27,7 @@ export class AirSounds {
   private readonly wind: Rush;
   private readonly howl: Rush;
   private was: { clock: number; phase: Plane['phase']; gone: boolean[]; lit: boolean[]; runs: number } | null = null;
-  private bombs: { clock: number; doors: number; jams: number; holds: number; lit: boolean; drops: number } | null = null;
+  private bombs: { clock: number; doors: number; jams: number; holds: number; lit: boolean; drops: number; near: boolean } | null = null;
   private readonly loud: GainNode;
   private fight: { clock: number; bangs: number[]; jams: boolean[]; foes: Map<number, { bangs: number; hurt: number; falls: boolean; at: Spot }>; crew: number } | null = null;
   /** Seconds until each kind of them, and each gnome aboard, is next heard. */
@@ -315,7 +316,7 @@ export class AirSounds {
     const { kit } = this;
     const { clock, racks } = plane;
     const was = this.bombs;
-    const is = { clock, doors: plane.doors, jams: racks.filter((r) => r.jam).length, holds: racks.filter((r) => r.holds >= 0 && r.wound >= 1).length, lit: plane.lit > (was?.lit ? 0.3 : 0.75), drops: plane.drops.length };
+    const is = { clock, doors: plane.doors, jams: racks.filter((r) => r.jam).length, holds: racks.filter((r) => r.holds >= 0 && r.wound >= 1).length, lit: plane.lit > (was?.lit ? 0.3 : 0.75), drops: plane.drops.length, near: plane.phase === 'flies' && Math.hypot(plane.x, plane.z) < (was?.near ? 4600 : 3700) };
     this.bombs = is;
     if (!was || clock < was.clock || clock > was.clock + 2) return;
     const passed = (at: number) => at <= clock && at > was.clock;
@@ -347,6 +348,28 @@ export class AirSounds {
         if (Math.random() < 0.4) kit.ring(BELOW, { pitch: 900, to: 2300, loud: 0.05, long: 0.7, attack: 0.1 });
         for (let k = 0; k < 6; k++) kit.puff(BELOW, { pitch: 3000 + Math.random() * 2000, to: 1500, loud: 0.13, long: 0.04, type: 'bandpass', after: 0.2 + Math.random() * 0.8 });
       }
+    }
+    // Somebody down there has a handle to turn, and three of them start at once, or nearly.
+    if (is.near && !was.near && !plane.been) for (const [i, top] of [430, 392, 466].entries()) for (let k = 0; k < 3; k++) {
+      const after = i * 1.3 + k * 6.2;
+      kit.ring({ x: BELOW.x + 2, y: BELOW.y, z: (i - 1) * 3 }, { pitch: 150, to: top, loud: 0.075, long: 3.3, type: 'sawtooth', attack: 0.9, after });
+      kit.ring({ x: BELOW.x + 2, y: BELOW.y, z: (i - 1) * 3 }, { pitch: top, to: 160, loud: 0.075, long: 3.2, type: 'sawtooth', attack: 0.1, after: after + 2.9 });
+    }
+    // What the hills make of it, if they could be heard from up here, which for this they can.
+    for (const d of plane.drops) {
+      const score = scoreOf(d, plane.downs);
+      if (!passed(score.at)) continue;
+      const liked = verdict(score);
+      if (liked < 0.5) {
+        // One cough.
+        for (const after of [1.2, 1.5]) kit.puff(BELOW, { pitch: 620, to: 260, loud: 0.9, long: 0.13, type: 'bandpass', after });
+        continue;
+      }
+      for (let k = 0; k < 14 + liked * 9; k++) kit.puff({ ...BELOW, z: (Math.random() - 0.5) * 6 }, { pitch: 1500 + Math.random() * 900, to: 1100, loud: 0.06 + liked * 0.022, long: 0.035, type: 'bandpass', after: 0.4 + Math.random() ** 1.6 * (1.4 + liked * 0.35) });
+      if (liked > 6.5) for (let k = 0; k < 9; k++) {
+        const pitch = 330 + Math.random() * 330;
+        kit.ring({ ...BELOW, z: (Math.random() - 0.5) * 6 }, { pitch, to: pitch * (1.25 + Math.random() * 0.3), loud: 0.035, long: 1.3 + Math.random(), type: 'sawtooth', attack: 0.25, after: 0.2 + Math.random() * 0.7 });
+      } else if (liked < 3) for (let k = 0; k < 6; k++) kit.ring({ ...BELOW, z: (k - 3) }, { pitch: 250 + k * 17, to: 150 + k * 9, loud: 0.035, long: 1.5, type: 'sawtooth', attack: 0.2, after: 0.4 + k * 0.05 });
     }
     // Shells: a flat crack, near enough to hear at once.
     for (const s of plane.shells) if (passed(s.at)) {

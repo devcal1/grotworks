@@ -53,6 +53,20 @@ const HAULED: { root: number; notes: number[] }[][] = ([
   ['Am', 'Am'], ['G', 'G'], ['Am', 'C'], ['Em', 'Am'], ['F', 'F'], ['C', 'C'], ['G', 'G'], ['E', 'Am'],
 ] as const).map((bar) => bar.map((name) => ({ Am: { root: 33, notes: [57, 60, 64] }, G: { root: 31, notes: [55, 59, 62] }, C: { root: 36, notes: [55, 60, 64] }, Em: { root: 28, notes: [55, 59, 64] }, F: { root: 29, notes: [57, 60, 65] }, E: { root: 28, notes: [56, 59, 64] } })[name]));
 
+/** The march, for the raids: brisk, brassy, and a little too pleased with itself. Eight bars, as keys and how many sixteenths each lasts. */
+const MARCH: [number, number][][] = [
+  [[67, 3], [67, 1], [70, 2], [67, 2], [74, 4], [70, 4]], [[72, 3], [70, 1], [69, 2], [70, 2], [67, 6], [0, 2]],
+  [[67, 3], [67, 1], [70, 2], [74, 2], [79, 4], [77, 4]], [[75, 3], [74, 1], [72, 2], [69, 2], [74, 6], [0, 2]],
+  [[79, 6], [77, 2], [75, 4], [74, 4]], [[77, 6], [75, 2], [74, 4], [72, 4]],
+  [[75, 3], [74, 1], [72, 2], [70, 2], [69, 2], [70, 2], [72, 2], [69, 2]], [[67, 4], [62, 2], [66, 2], [67, 4], [0, 4]],
+];
+/** Under it, for each half bar. */
+const MARCHED: { root: number; notes: number[] }[][] = ([
+  ['Gm', 'Gm'], ['F', 'Gm'], ['Gm', 'Gm'], ['Cm', 'D'], ['Eb', 'Eb'], ['Bb', 'Bb'], ['Cm', 'D'], ['D', 'Gm'],
+] as const).map((bar) => bar.map((name) => ({ Gm: { root: 31, notes: [55, 58, 62] }, F: { root: 29, notes: [57, 60, 65] }, Cm: { root: 36, notes: [55, 60, 63] }, D: { root: 38, notes: [54, 57, 62] }, Eb: { root: 39, notes: [55, 58, 63] }, Bb: { root: 34, notes: [53, 58, 62] } })[name]));
+/** Beats a minute of it. */
+export const marchAt = (wild: number) => 112 + 40 * wild;
+
 const hertz = (key: number) => 440 * 2 ** ((key - 69) / 12);
 const over = (x: number, from: number, to: number) => Math.max(0, Math.min(1, (x - from) / (to - from)));
 
@@ -87,6 +101,9 @@ export interface Mood {
   /** Is it the ship they are going in? She has a tune of her own, and the weather is in it. */
   sails: boolean;
   storm: number;
+  /** Is it the aeroplane? That has a march, and `gentry` is whether the *Decorum* is there to spoil it. */
+  flies?: boolean;
+  gentry?: boolean;
 }
 
 /** How close the two notes creep for the giant, whatever it is about. It has no theme: everybody is holding their breath. */
@@ -102,10 +119,10 @@ export function moodOf(level: Level, sub: Sub, self: Player): Mood {
   // The small ones count too, for whoever is out there with them.
   const small = self.out && !self.dead ? sub.sharks.reduce((most, s) => (s.mood === 'leaving' ? most : Math.max(most, 0.25 + 0.65 * over(awayFrom(s, self), 24, 4))), 0) : 0;
   const pack = self.out && !self.dead && (sub.pack.mood === 'curious' || sub.pack.mood === 'hunting') ? sub.pack.fish.reduce((most, f) => Math.max(most, 0.2 + 0.6 * over(awayFrom(f, self), 24, 4)), 0) : 0;
-  return { peril: danger(level, sub, self), shark: Math.max(small, pack, sea ? VAST[sub.giant.mood] : 0, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea, sails: trip.mission === 'race', storm: sea ? sub.ship?.storm ?? 0 : 0 };
+  return { peril: danger(level, sub, self), shark: Math.max(small, pack, sea ? VAST[sub.giant.mood] : 0, hunter.mood === 'losing' ? near * 0.6 : near), boss: about && (hunter.mood === 'hunting' || hunter.act === 'lunge'), sea, sails: trip.mission === 'race', flies: trip.mission === 'raid', gentry: !!sub.plane?.decorum && sub.plane.decorum.mood !== 'sinks', storm: sea ? sub.ship?.storm ?? 0 : 0 };
 }
 
-export type Tune = 'funk' | 'shanty' | 'rest' | 'shark' | 'boss';
+export type Tune = 'funk' | 'shanty' | 'march' | 'rest' | 'shark' | 'boss';
 
 /** Chooses what to play, a beat at a time. Trouble cuts in at once; peace has to last. */
 export class Leader {
@@ -123,9 +140,9 @@ export class Leader {
   private between([a, b]: readonly [number, number]): number { return Math.round(a + (b - a) * this.random()); }
 
   /** Call on every beat. `bar` is whether it is the first of a bar. */
-  beat({ peril, shark, boss, sea, sails, storm }: Mood, bar: boolean): Tune {
+  beat({ peril, shark, boss, sea, sails, storm, flies }: Mood, bar: boolean): Tune {
     this.beats++;
-    const own: Tune = sails ? 'shanty' : 'funk';
+    const own: Tune = sails ? 'shanty' : flies ? 'march' : 'funk';
     const foe: Tune | null = boss ? 'boss' : shark > 0 ? 'shark' : null;
     // Worse at once; better only at a bar line, once it has had a few bars.
     const worse = foe === 'boss' ? this.tune !== 'boss' : foe === 'shark' && this.tune !== 'boss' && this.tune !== 'shark';
@@ -167,7 +184,7 @@ export const tempoAt = (peril: number) => TEMPO[0] + (TEMPO[1] - TEMPO[0]) * Mat
 /**
  * A small band, made up as it goes. Funk while all is well, turning to techno as things go wrong: the
  * worse they are, the faster it plays and the more of it joins in. The hunter has two tunes of its own.
- * On the ship they play a shanty instead, which starts as a stroll round the windlass and ends as a brawl.
+ * In the aeroplane it is a march. On the ship they play a shanty instead, which starts as a stroll round the windlass and ends as a brawl.
  */
 export class Music {
   private readonly c: BaseAudioContext;
@@ -248,6 +265,13 @@ export class Music {
         const triplet = 20 / reelAt(this.wild);
         this.haul(this.next, this.step, triplet);
         this.next += triplet;
+        this.step++;
+        continue;
+      }
+      if (tune === 'march') {
+        const sixteenth = 15 / marchAt(this.wild);
+        this.strut(this.next, this.step, sixteenth, !!mood.gentry);
+        this.next += sixteenth;
         this.step++;
         continue;
       }
@@ -377,6 +401,76 @@ export class Music {
     if (wild > 0.55 && beat >= 6 && verse % 2 === 1) this.fiddle(at, notes[beat % 3]! + 24 + (beat >= 9 ? 1 : 0) * (wild > 0.8 ? 1 : 0), long * 0.8, 0.05 * wild);
     this.squelch(t, ACID[(beat + (bar % 2) * 4) % BAR]!, root, long, over(wild, 0.45, 0.85) * 0.9, bar);
     if (wild > 0.75 && beat === 0 && verse % 4 === 2) this.siren(at, long * REEL * 2, 0.03);
+  }
+
+  /**
+   * The march. A tuba, somebody's kazoo and a drum to begin with. Brass takes the tune over, and the worse things
+   * get the more of the funk band turns up to help. The gentry bring a harpsichord, and play it over the top.
+   */
+  private strut(at: number, step: number, long: number, gentry: boolean): void {
+    const { wild } = this;
+    const [beat, bar] = [step % BAR, Math.floor(step / BAR)];
+    const [verse, round] = [bar % 8, Math.floor(bar / 8)];
+    const { root, notes } = MARCHED[verse]![beat < 8 ? 0 : 1]!;
+    const swell = verse >= 4;
+    if (beat === 0) this.delay.delayTime.setTargetAtTime(long * 3, at, 0.05);
+    // Left, right.
+    if (beat % 8 === 0) wild > 0.4 ? this.kick(at, 0.75 + 0.2 * wild, 0.35 + 0.5 * wild) : this.drum(at, 62, 0.6, 0.2);
+    if (beat % 8 === 4 && wild > 0.6) this.kick(at, 0.65, 0.7);
+    if (beat % 4 === 0) this.tuba(at, beat % 8 === 0 ? root : root - 5, long * 2.6, 0.34);
+    else if (wild > 0.5 && beat % 4 === 2) this.slap(at, root + 12, long, false, true);
+    // The snare has been waiting all its life for this.
+    const tap = [0.5, 0, 0.16, 0.2, 0.42, 0, 0.18, 0.12, 0.5, 0, 0.16, 0.2, 0.42, 0.14, 0.2, 0.24][beat]!;
+    this.snare(at, tap * (0.42 + 0.4 * wild));
+    if (verse % 4 === 3 && beat >= 12) for (const n of [0, long / 2]) this.snare(at + n, 0.1 + 0.05 * (beat - 12) + 0.15 * wild);
+    if (beat % 4 === 2) {
+      this.squeeze(at, notes, long * 1.1, 0.05 + 0.02 * wild);
+      this.hiss(at, 8200, 0.04, 0.09 + 0.08 * wild);
+    }
+    if (beat === 0 && verse % 4 === 0) this.hiss(at, 5200, 0.9, 0.16 + 0.1 * wild);
+    for (let i = 0, from = 0; i < MARCH[verse]!.length; i++) {
+      const [key, lasts] = MARCH[verse]![i]!;
+      if (from === beat && key) {
+        const time = long * lasts * (lasts > 3 ? 0.9 : 0.7);
+        const brass = swell || round % 2 === 1 || wild > 0.45;
+        if (brass) {
+          this.brass(at, key, time, 0.085 + 0.03 * wild);
+          if (swell || wild > 0.6) this.brass(at, notes.reduce((best, n) => (Math.abs(n + 12 - key + 4) < Math.abs(best - key + 4) ? n + 12 : best), 0), time, 0.045 + 0.02 * wild);
+        } else this.kazoo(at, key, time, 0.075);
+        if (wild > 0.7) this.fiddle(at, key + 12, time, 0.045);
+      }
+      from += lasts;
+    }
+    if (beat === 12 && (verse === 1 || verse === 7)) this.shout(at, root + 24, long * 2.4, 0.13 + 0.1 * wild);
+    if (gentry) for (const n of [0, long / 2]) this.pluck(at + n, notes[(beat + (n ? 1 : 0)) % 3]! + 24 + (beat % 8 >= 4 ? 12 : 0), 0.075, 6500);
+    this.squelch(at, ACID[beat]!, root, long, over(wild, 0.5, 0.9) * 0.85, bar);
+    if (wild > 0.8 && beat === 0 && verse % 4 === 2) this.siren(at, long * BAR * 2, 0.03);
+  }
+  private tuba(at: number, key: number, long: number, loud: number): void {
+    const f = this.filter('lowpass', 520, 1.5, this.shaped(at, loud, long, this.pumped, 0.02));
+    f.frequency.setValueAtTime(260, at);
+    f.frequency.linearRampToValueAtTime(620, at + 0.05);
+    for (const [type, up] of [['sawtooth', 0], ['triangle', 0], ['sine', 12]] as const) this.tone(type, hertz(key + up), at, long, f);
+  }
+  /** Bright as it is blown, and duller as it is held. */
+  private brass(at: number, key: number, long: number, loud: number): void {
+    const g = this.shaped(at, loud, Math.max(0.09, long), this.pumped, 0.022);
+    g.connect(this.echo);
+    const f = this.filter('lowpass', 1500, 1.2, g);
+    f.frequency.setValueAtTime(700, at);
+    f.frequency.linearRampToValueAtTime(3400, at + 0.05);
+    f.frequency.setTargetAtTime(1700, at + 0.06, 0.12);
+    for (const detune of [-11, 8]) {
+      const o = this.tone('sawtooth', hertz(key) * 0.985, at, long, f, detune);
+      o.frequency.exponentialRampToValueAtTime(hertz(key), at + 0.035);
+    }
+  }
+  private kazoo(at: number, key: number, long: number, loud: number): void {
+    const g = this.shaped(at, loud, Math.max(0.08, long), this.pumped, 0.012);
+    const f = this.filter('bandpass', 1350, 1.4, g);
+    const o = this.tone('square', hertz(key) * 0.94, at, long, f);
+    o.frequency.exponentialRampToValueAtTime(hertz(key), at + 0.05);
+    this.tone('sawtooth', hertz(key), at, long, f, 14);
   }
 
   /** One note of the tune, by whoever has it. */

@@ -3,6 +3,7 @@ import { exp, float, interleavedGradientNoise, mix, screenCoordinate, screenUV, 
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { type Blast, buildFronts, buildSmoke, buildSparks, glasses, setBlasts, zoomed } from './blasts.ts';
 import { Cityscape, citySun } from './cityscape.ts';
+import type { Score } from '../score.ts';
 import { grade } from './grade.ts';
 import { airNode, buildOpenSky, camera as seen, lookOut, ripple, setCamera, time } from './heights.ts';
 
@@ -35,6 +36,8 @@ export class Overcity {
   /** What has gone off, oldest first. */
   readonly blasts: Blast[] = [];
   private shaken = 0;
+  /** What the hills are saying. */
+  score: Score | null = null;
 
   private readonly renderer: THREE.WebGPURenderer;
   readonly camera: THREE.PerspectiveCamera;
@@ -141,6 +144,7 @@ export class Overcity {
     this.lens.far.value = camera.far;
     glasses.value = this.scope.value;
     zoomed.value = camera.projectionMatrix.elements[5]!;
+    this.city.live(clock, this.score);
     if (this.city.topple(clock) || clock < this.shaken) this.sun.shadow.needsUpdate = true;
     renderer.setRenderTarget(this.solid);
     renderer.render(this.scene, camera);

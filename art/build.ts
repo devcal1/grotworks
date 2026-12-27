@@ -36,6 +36,9 @@ const SCRIPTS: Record<string, string[]> = {
   // The aeroplane: her rooms, then all of her that is seen from outside or moves.
   ...Object.fromEntries(['flight', 'bay', 'wings', 'works', 'tail'].map((n) => [`air-${n}`, ['air.py', '--', n]])),
   plane: ['plane.py'],
+  // What comes after her: the gnomes' small craft, and the airship.
+  flyers: ['flyers.py', '--', 'craft'],
+  decorum: ['flyers.py', '--', 'decorum'],
   // And what furnishes the dock's flying wing.
   field: ['field.py'],
   tackle: ['tackle.py'],
